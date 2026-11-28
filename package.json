@@ -1,0 +1,10 @@
+{
+  "name": "rko-solver-validation",
+  "private": true,
+  "scripts": {
+    "test": "export PYO3_PYTHON=$(uv run --locked python -c 'import sys; print(sys.executable)') && cargo test --release && uv run --locked pytest tests -q -n 4",
+    "typecheck": "uv run --locked python tools/quality_gate.py",
+    "lint": "uv run --locked ruff check . && uv run --locked ruff format --check . && cargo fmt --all --check && cargo clippy --workspace --all-targets --release -- -D warnings",
+    "build": "export PYO3_PYTHON=$(uv run --locked python -c 'import sys; print(sys.executable)') && cargo build --release && uv build"
+  }
+}
