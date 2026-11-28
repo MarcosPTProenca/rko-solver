@@ -8,6 +8,8 @@ Public limitations: `docs/status.md`. Reproducible measurements: `benchmarks/`.
 Do not commit local audits, agent plans, migration diaries, generated analysis or
 editor settings. Keep those ignored; retain only maintained user documentation,
 benchmark code and an explicitly identified reference measurement in Git.
+Project vision: `VISION.md`. Consult it when proposing scope, architecture or
+algorithmic changes; RKO owns the evidence required to promote changes.
 
 ## DO
 
