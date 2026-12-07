@@ -50,6 +50,7 @@ def rvnd(
     cost: Callable[[Any], float],
     strategy: int = 2,
     pool: ElitePool | None = None,
+    should_stop: Callable[[], bool] | None = None,
 ) -> tuple[np.ndarray, float]:
     """Applies Random Variable Neighborhood Descent to a random-key solution.
 
@@ -59,8 +60,10 @@ def rvnd(
       cost (Callable[[Any], float]): Objective function over the decoded solution.
       strategy (int): Improvement strategy passed to each neighborhood operator
         (1 = sequential acceptance, 2 = fixed-base best improvement).
-      pool (object | None): Optional elite solution pool forwarded to
+      pool (ElitePool | None): Optional elite solution pool forwarded to
         nelder_mead_search for pool-aware simplex initialisation.
+      should_stop (Callable[[], bool] | None): Optional cooperative stop predicate
+        polled between candidate evaluations.
 
     Returns:
       tuple[np.ndarray, float]: Best key vector and corresponding cost found
@@ -68,6 +71,7 @@ def rvnd(
 
     Raises:
       ValueError: When required by external domain validation.
+      Exception: If the decoder, objective or stop predicate raises.
     """
     random = RandomStreams.python_rng()
     current = keys.copy()
@@ -76,17 +80,27 @@ def rvnd(
     neighborhoods: list[int] = [0, 1, 2, 3]
 
     while neighborhoods:
+        if should_stop is not None and should_stop():
+            return current, current_cost
         idx = random.randint(0, len(neighborhoods) - 1)
         k = neighborhoods[idx]
 
         if k == 0:
-            candidate, candidate_cost = swap_ls(current.copy(), decoder, cost, strategy)
+            candidate, candidate_cost = swap_ls(
+                current.copy(), decoder, cost, strategy, should_stop=should_stop
+            )
         elif k == 1:
-            candidate, candidate_cost = mirror_ls(current.copy(), decoder, cost, strategy)
+            candidate, candidate_cost = mirror_ls(
+                current.copy(), decoder, cost, strategy, should_stop=should_stop
+            )
         elif k == 2:
-            candidate, candidate_cost = nelder_mead_search(current.copy(), decoder, cost, pool=pool)
+            candidate, candidate_cost = nelder_mead_search(
+                current.copy(), decoder, cost, pool=pool, should_stop=should_stop
+            )
         else:
-            candidate, candidate_cost = farey_ls(current.copy(), decoder, cost, strategy)
+            candidate, candidate_cost = farey_ls(
+                current.copy(), decoder, cost, strategy, should_stop=should_stop
+            )
 
         if candidate_cost < current_cost:
             current = candidate

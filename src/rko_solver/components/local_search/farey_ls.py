@@ -56,6 +56,7 @@ def farey_ls(
     cost: Callable[[Any], float],
     strategy: int = 2,
     rk_order: list[int] | None = None,
+    should_stop: Callable[[], bool] | None = None,
 ) -> tuple[np.ndarray, float]:
     """Runs local search with discretization through Farey intervals.
 
@@ -65,12 +66,14 @@ def farey_ls(
       cost (Callable[[Any], float]): Objective function over the decoded solution.
       strategy (int): Sweep policy (1: sequential acceptance; 2: fixed-base best).
       rk_order (list[int] | None): Optional base indices, copied and shuffled for the sweep.
+      should_stop (Callable[[], bool] | None): Optional cooperative stop predicate.
 
     Returns:
       tuple[np.ndarray, float]: Pair with best key vector and corresponding cost.
 
     Raises:
       ValueError: When required by external domain validation.
+      Exception: If the decoder, objective or stop predicate raises.
     """
     random = RandomStreams.python_rng()
     n = len(keys)
@@ -90,6 +93,8 @@ def farey_ls(
         for i in range(n):
             idx = order[i]
             for j in range(len(FAREY_INTERVALS) - 1):
+                if should_stop is not None and should_stop():
+                    return best, best_cost
                 candidate = best.copy()
                 candidate[idx] = random.uniform(FAREY_INTERVALS[j], FAREY_INTERVALS[j + 1])
 
@@ -103,6 +108,8 @@ def farey_ls(
     for i in range(n):
         idx = order[i]
         for j in range(len(FAREY_INTERVALS) - 1):
+            if should_stop is not None and should_stop():
+                return best, best_cost
             candidate = current.copy()
             candidate[idx] = random.uniform(FAREY_INTERVALS[j], FAREY_INTERVALS[j + 1])
 

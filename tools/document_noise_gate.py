@@ -47,6 +47,7 @@ DOC_ALLOW = frozenset(
         "LICENSE",
         "LICENSE.md",
         "docs/installation.md",
+        "docs/local-search-budgets.md",
         "docs/references.md",
         ".github/pull_request_template.md",
     }

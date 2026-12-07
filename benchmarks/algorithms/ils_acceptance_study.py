@@ -41,6 +41,7 @@ from ..modeling.hard_cases import HardCases
 from ..modeling.key_feasibility import KeyFeasibilityStudy
 from ..modeling.qualification_cases import QualificationCases
 from collections import deque
+from collections.abc import Callable
 from pathlib import Path
 from rko_solver.components.local_search.rvnd import rvnd
 from rko_solver.components.shaking.random import shake
@@ -125,19 +126,33 @@ class AcceptanceStudy:
         """
         rng = np.random.default_rng(seed)
         np.random.seed(seed)
-        state = AcceptanceStudy._start(rng.random(n), decoder)
         began = time.perf_counter()
+        deadline = began + seconds
+
+        def should_stop() -> bool:
+            """Stop the local-search study at its absolute wall-clock deadline.
+
+            Returns:
+                bool: Whether the study deadline has been reached.
+            """
+            return time.perf_counter() >= deadline
+
+        state = AcceptanceStudy._start(rng.random(n), decoder, should_stop)
         iterations = restarts = 0
-        while time.perf_counter() - began < seconds:
+        while not should_stop():
             iterations += 1
             base = state["best"] if arm == "strict" else state["current"]
             shaken = shake(base[0].copy(), 0.10, 0.40)
-            candidate, candidate_cost = rvnd(shaken, decoder.decode, decoder.cost)
+            candidate, candidate_cost = rvnd(
+                shaken, decoder.decode, decoder.cost, should_stop=should_stop
+            )
             AcceptanceStudy._accept(arm, state, candidate, candidate_cost)
             if arm == "restart" and state["stalled"] >= RESTART_AFTER:
                 restarts += 1
                 state["stalled"] = 0
-                state["current"] = AcceptanceStudy._start(rng.random(n), decoder)["current"]
+                state["current"] = AcceptanceStudy._start(rng.random(n), decoder, should_stop)[
+                    "current"
+                ]
         best_keys, best_cost = state["best"]
         return {
             "arm": arm,
@@ -148,9 +163,22 @@ class AcceptanceStudy:
         }
 
     @staticmethod
-    def _start(keys: np.ndarray, decoder: CaseDecoder) -> dict[str, object]:
-        """Local-search a starting point and seed the best, current and history records."""
-        start, cost = rvnd(keys, decoder.decode, decoder.cost)
+    def _start(
+        keys: np.ndarray,
+        decoder: CaseDecoder,
+        should_stop: Callable[[], bool] | None = None,
+    ) -> dict[str, object]:
+        """Local-search a starting point and seed acceptance state.
+
+        Args:
+            keys (np.ndarray): Initial random-key vector.
+            decoder (CaseDecoder): Decoder and objective shared by the study arms.
+            should_stop (Callable[[], bool] | None): Optional study-budget predicate.
+
+        Returns:
+            dict[str, object]: Best, current, history and stagnation state.
+        """
+        start, cost = rvnd(keys, decoder.decode, decoder.cost, should_stop=should_stop)
         return {
             "best": (start.copy(), cost),
             "current": (start.copy(), cost),

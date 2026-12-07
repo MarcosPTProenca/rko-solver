@@ -147,7 +147,7 @@ def test_document_noise_gate_admits_the_policy_documents() -> None:
     """Policy files are maintained project documents, not session scratch."""
     listing = (
         ".github/pull_request_template.md\nSECURITY.md\nVISION.md\n"
-        "docs/VISION.md\ndocs/scratch-notes.md"
+        "docs/VISION.md\ndocs/local-search-budgets.md\ndocs/scratch-notes.md"
     )
     assert document_noise_gate._noise_paths(listing) == ["docs/VISION.md", "docs/scratch-notes.md"]
 

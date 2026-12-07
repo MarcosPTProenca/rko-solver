@@ -6,6 +6,7 @@ Objective:
 Technical approach:
 - Maintain a three-point simplex with objective evaluation over decoded solutions.
 - Apply reflection, expansion, contraction, and shrink steps until stabilization.
+- Poll an optional caller-owned cooperative stop predicate between simplex iterations.
 - When an elite pool is available, use its top-2 solutions as the other two
   simplex vertices. The pinned original C++ instead samples distinct pool members
   and reuses their scores; the matched benchmark normalizes those policies explicitly.
@@ -20,6 +21,8 @@ Important criteria:
 - Reset the stagnation counter when improvement occurs.
 - Use a minimum iteration limit based on problem dimension.
 - Pool is optional; behaviour degrades gracefully to random simplex when absent.
+- Initial simplex construction completes before the first stop poll; each later iteration is
+  indivisible.
 - Reference: docs/references.md, section nelder-mead-simplex
 
 Inputs/Outputs:
@@ -65,6 +68,7 @@ def _evaluate(
 
     Raises:
         ValueError: When required by external domain validation.
+        Exception: If the decoder or objective raises.
     """
     return cost(decoder(keys))
 
@@ -74,6 +78,7 @@ def nelder_mead_search(
     decoder: Callable[[np.ndarray], Any],
     cost: Callable[[Any], float],
     pool: ElitePool | None = None,
+    should_stop: Callable[[], bool] | None = None,
 ) -> tuple[np.ndarray, float]:
     """Runs Nelder-Mead local search on a random-key vector.
 
@@ -88,12 +93,15 @@ def nelder_mead_search(
         cost (Callable[[Any], float]): Objective function over the decoded solution.
         pool (object | None): Optional elite solution pool with a
           ``get_elite(k)`` method returning ``(cost, keys_list)`` pairs.
+        should_stop (Callable[[], bool] | None): Optional cooperative stop predicate
+            polled between simplex iterations.
 
     Returns:
         tuple[np.ndarray, float]: Best found vector and corresponding cost.
 
     Raises:
         ValueError: When required by external domain validation.
+        Exception: If the decoder, objective or stop predicate raises.
     """
     numpy_rng = RandomStreams.numpy_rng()
     n = len(keys)
@@ -140,6 +148,8 @@ def nelder_mead_search(
         max_iter = 1
 
     while iter_count <= max_iter:
+        if should_stop is not None and should_stop():
+            return x_best.keys.copy(), x_best.ofv
         shrink = False
 
         xr_keys = _blend(x0.keys, x3.keys, -1)

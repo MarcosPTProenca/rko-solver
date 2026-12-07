@@ -27,6 +27,7 @@ boundaries and scientific claims that have not been established.
 | Run compiled, block or built-in objectives | [Rust and C++ engines](native.md) |
 | Run from the terminal | [Repository example runner](running.md) |
 | Understand workers, startup and resource limits | [Process workers](process-workers.md), [initialization](driver-initialization.md), [native threads](native-threads.md) |
+| Bound standalone local-search sweeps | [Cooperative local-search budgets](local-search-budgets.md) |
 | Convert a bounded mathematical model | [Model contracts](modeling.md), [historical qualification](model-validation.md) |
 | Check a final solution | [Optional validation](solution-validation.md) |
 | Export offline analysis | [Reports](reporting.md) |
