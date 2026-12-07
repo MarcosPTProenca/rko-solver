@@ -98,16 +98,6 @@ jobs:
           path: pyproject.toml
           if-no-files-found: error
           retention-days: 1
-      - name: Download artifact contract v8.0.2
-        if: runner.os == 'Linux'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: ci-artifact-contract-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/rko-artifact-contract
-      - name: Verify artifact round trip
-        if: runner.os == 'Linux'
-        shell: bash
-        run: cmp pyproject.toml "$RUNNER_TEMP/rko-artifact-contract/pyproject.toml"
   minimum-numpy:
     runs-on: ubuntu-latest
     steps:
@@ -181,12 +171,21 @@ jobs:
         run: uv run --locked python -m benchmarks.engines.engine_ratio --reference "$(uv run --locked python -m benchmarks.references.store engine-ratio-reference.json)"
 
   quality-gate:
+    needs: quality
     runs-on: ubuntu-latest
     steps:
       - name: Checkout v7.0.1
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
+      - name: Download artifact contract v8.0.2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: ci-artifact-contract-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/rko-artifact-contract
+      - name: Verify artifact round trip
+        shell: bash
+        run: cmp pyproject.toml "$RUNNER_TEMP/rko-artifact-contract/pyproject.toml"
       - name: Set up uv v10.3.2
         uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
       - name: Sync locked dependencies
