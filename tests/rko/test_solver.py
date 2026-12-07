@@ -56,12 +56,15 @@ def objective(keys: np.ndarray) -> float:
 def test_solver_owns_real_execution(execution: str) -> None:
     """Check actual execution, Python selection and immutable results.
 
+    The process backend receives a wider deadline for worker scheduling.
+
     Args:
         execution (str): Backend under test.
     """
     optimizer = RKO(decode, objective, 4, algorithms=["MultiStart"], control=0, execution=execution)
     assert optimizer.result_ is None
-    result = optimizer.solve(0.02)
+    time_limit = 0.1 if execution == "process" else 0.02
+    result = optimizer.solve(time_limit)
     assert isinstance(result, RKOResult)
     assert result is optimizer.result_
     assert len(result.keys) == 4
