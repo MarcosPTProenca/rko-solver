@@ -56,6 +56,7 @@ def farey_ls(
     cost: Callable[[Any], float],
     strategy: int = 2,
     rk_order: list[int] | None = None,
+    should_stop: Callable[[], bool] | None = None,
 ) -> tuple[np.ndarray, float]:
     """Runs local search with discretization through Farey intervals.
 
@@ -65,12 +66,14 @@ def farey_ls(
       cost (Callable[[Any], float]): Objective function over the decoded solution.
       strategy (int): Sweep policy (1: sequential acceptance; 2: fixed-base best).
       rk_order (list[int] | None): Optional base indices, copied and shuffled for the sweep.
+      should_stop (Callable[[], bool] | None): Optional cooperative stop predicate.
 
     Returns:
       tuple[np.ndarray, float]: Pair with best key vector and corresponding cost.
 
     Raises:
       ValueError: When required by external domain validation.
+      Exception: If the decoder, objective or stop predicate raises.
     """
     random = RandomStreams.python_rng()
     n = len(keys)
@@ -86,32 +89,16 @@ def farey_ls(
     best = current.copy()
     best_cost = current_cost
 
-    if strategy == 1:
-        for i in range(n):
-            idx = order[i]
-            for j in range(len(FAREY_INTERVALS) - 1):
-                candidate = best.copy()
-                candidate[idx] = random.uniform(FAREY_INTERVALS[j], FAREY_INTERVALS[j + 1])
-
-                candidate_cost = cost(decoder(candidate))
-                if candidate_cost < best_cost:
-                    best = candidate
-                    best_cost = candidate_cost
-        return best, best_cost
-
-    improved = False
     for i in range(n):
         idx = order[i]
         for j in range(len(FAREY_INTERVALS) - 1):
-            candidate = current.copy()
+            if should_stop is not None and should_stop():
+                return best, best_cost
+            candidate = (best if strategy == 1 else current).copy()
             candidate[idx] = random.uniform(FAREY_INTERVALS[j], FAREY_INTERVALS[j + 1])
 
             candidate_cost = cost(decoder(candidate))
             if candidate_cost < best_cost:
                 best = candidate
                 best_cost = candidate_cost
-                improved = True
-
-    if improved:
-        return best, best_cost
-    return current, current_cost
+    return best, best_cost

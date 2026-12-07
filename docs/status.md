@@ -48,7 +48,7 @@ revision being reviewed; this page is not an assertion that every future run pas
 | --- | --- |
 | Callback behavior | Callbacks must return valid finite values and manage their own randomness, mutation and concurrent access. Library-owned seeds do not seed callback-global generators. |
 | Solver concurrency | Independent instances may overlap. Do not call `solve` concurrently on the same mutable instance. |
-| Time limits | Deadlines are cooperative. An active callback can overrun; blocked Python threads cannot be safely killed. Process watchdogs do not make this a hard real-time API. |
+| Time limits | Deadlines are cooperative. An active callback can overrun; blocked Python threads cannot be safely killed. Standalone Python local-search components can poll an opt-in `should_stop` predicate; see [its stopping contract](local-search-budgets.md). Process watchdogs do not make this a hard real-time API. |
 | Reproducibility | Fixed seeds do not remove timed scheduling, elite-exchange or callback-state differences. Evaluation limits bound work but do not make all concurrent configurations deterministic. |
 | Worker resources | Process discovery and `n_jobs` do not cap numerical-library threads, independent solvers or every container quota. Oversubscription remains possible. |
 | Provenance | Result snapshots do not capture every callback/data/source identity or adaptive trajectory. They are not a complete replay artifact. |

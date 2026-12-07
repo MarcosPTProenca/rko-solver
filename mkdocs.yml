@@ -43,6 +43,7 @@ nav:
       - Rust and C++ engines, problem styles: native.md
       - Running scripts: running.md
       - Process workers and budgets: process-workers.md
+      - Cooperative local-search budgets: local-search-budgets.md
       - Native thread resources: native-threads.md
       - Optional pool initialization: driver-initialization.md
   - Configure:
