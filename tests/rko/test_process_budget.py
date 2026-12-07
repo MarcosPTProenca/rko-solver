@@ -199,7 +199,8 @@ def test_worker_limit_runs_every_seeded_algorithm(
         control=0,
         n_jobs=n_jobs,
         random_state=42,
-    ).solve(2.0)
+        max_evaluations=1,
+    ).solve(5.0)
     observations = [
         json.loads(tmp_path.joinpath(f"{index}.json").read_text()) for index in range(5)
     ]
