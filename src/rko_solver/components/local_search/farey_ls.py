@@ -89,36 +89,16 @@ def farey_ls(
     best = current.copy()
     best_cost = current_cost
 
-    if strategy == 1:
-        for i in range(n):
-            idx = order[i]
-            for j in range(len(FAREY_INTERVALS) - 1):
-                if should_stop is not None and should_stop():
-                    return best, best_cost
-                candidate = best.copy()
-                candidate[idx] = random.uniform(FAREY_INTERVALS[j], FAREY_INTERVALS[j + 1])
-
-                candidate_cost = cost(decoder(candidate))
-                if candidate_cost < best_cost:
-                    best = candidate
-                    best_cost = candidate_cost
-        return best, best_cost
-
-    improved = False
     for i in range(n):
         idx = order[i]
         for j in range(len(FAREY_INTERVALS) - 1):
             if should_stop is not None and should_stop():
                 return best, best_cost
-            candidate = current.copy()
+            candidate = (best if strategy == 1 else current).copy()
             candidate[idx] = random.uniform(FAREY_INTERVALS[j], FAREY_INTERVALS[j + 1])
 
             candidate_cost = cost(decoder(candidate))
             if candidate_cost < best_cost:
                 best = candidate
                 best_cost = candidate_cost
-                improved = True
-
-    if improved:
-        return best, best_cost
-    return current, current_cost
+    return best, best_cost

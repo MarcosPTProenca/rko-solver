@@ -73,6 +73,49 @@ def _evaluate(
     return cost(decoder(keys))
 
 
+def _stop_requested(should_stop: Callable[[], bool] | None) -> bool:
+    """Reports whether the optional cooperative stop predicate requests a stop.
+
+    Args:
+        should_stop (Callable[[], bool] | None): Optional cooperative stop predicate.
+
+    Returns:
+        bool: True when a predicate exists and returns True.
+
+    Raises:
+        Exception: If the stop predicate raises.
+    """
+    return should_stop is not None and should_stop()
+
+
+def _shrink(
+    x1: _Point,
+    x2: _Point,
+    x3: _Point,
+    decoder: Callable[[np.ndarray], Any],
+    cost: Callable[[Any], float],
+) -> tuple[_Point, _Point]:
+    """Moves the two worse simplex vertices halfway toward the best vertex.
+
+    Args:
+        x1 (_Point): Best simplex vertex.
+        x2 (_Point): Second vertex, replaced by its shrunk point.
+        x3 (_Point): Worst vertex, replaced by its shrunk point.
+        decoder (Callable[[np.ndarray], Any]): Solution decoding function.
+        cost (Callable[[Any], float]): Objective function over the decoded solution.
+
+    Returns:
+        tuple[_Point, _Point]: Evaluated shrunk replacements for x2 and x3.
+
+    Raises:
+        Exception: If the decoder or objective raises.
+    """
+    x2_keys = _blend(x1.keys, x2.keys, 1)
+    shrunk_x2 = _Point(x2_keys, _evaluate(x2_keys, decoder, cost))
+    x3_keys = _blend(x1.keys, x3.keys, 1)
+    return shrunk_x2, _Point(x3_keys, _evaluate(x3_keys, decoder, cost))
+
+
 def nelder_mead_search(
     keys: np.ndarray,
     decoder: Callable[[np.ndarray], Any],
@@ -147,9 +190,7 @@ def nelder_mead_search(
     if max_iter < 1:
         max_iter = 1
 
-    while iter_count <= max_iter:
-        if should_stop is not None and should_stop():
-            return x_best.keys.copy(), x_best.ofv
+    while iter_count <= max_iter and not _stop_requested(should_stop):
         shrink = False
 
         xr_keys = _blend(x0.keys, x3.keys, -1)
@@ -202,17 +243,10 @@ def nelder_mead_search(
                         shrink = True
 
         if shrink:
-            x2_keys = _blend(x1.keys, x2.keys, 1)
-            x2 = _Point(x2_keys, _evaluate(x2_keys, decoder, cost))
-            if x2.ofv < x_best.ofv:
-                x_best = x2
-                improved = True
-                improved_x1 = 1
-
-            x3_keys = _blend(x1.keys, x3.keys, 1)
-            x3 = _Point(x3_keys, _evaluate(x3_keys, decoder, cost))
-            if x3.ofv < x_best.ofv:
-                x_best = x3
+            x2, x3 = _shrink(x1, x2, x3, decoder, cost)
+            shrunk_best = min((x2, x3), key=lambda p: p.ofv)
+            if shrunk_best.ofv < x_best.ofv:
+                x_best = shrunk_best
                 improved = True
                 improved_x1 = 1
 

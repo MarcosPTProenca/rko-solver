@@ -67,28 +67,10 @@ def mirror_ls(
     best = current.copy()
     best_cost = current_cost
 
-    if strategy == 1:
-        for i in range(n):
-            if should_stop is not None and should_stop():
-                return best, best_cost
-            candidate = best.copy()
-            idx = order[i]
-            if candidate[idx] > 0.00001:
-                candidate[idx] = 1.0 - candidate[idx]
-            else:
-                candidate[idx] = 0.99999
-
-            candidate_cost = cost(decoder(candidate))
-            if candidate_cost < best_cost:
-                best = candidate
-                best_cost = candidate_cost
-        return best, best_cost
-
-    improved = False
     for i in range(n):
         if should_stop is not None and should_stop():
             return best, best_cost
-        candidate = current.copy()
+        candidate = (best if strategy == 1 else current).copy()
         idx = order[i]
         if candidate[idx] > 0.00001:
             candidate[idx] = 1.0 - candidate[idx]
@@ -99,8 +81,4 @@ def mirror_ls(
         if candidate_cost < best_cost:
             best = candidate
             best_cost = candidate_cost
-            improved = True
-
-    if improved:
-        return best, best_cost
-    return current, current_cost
+    return best, best_cost

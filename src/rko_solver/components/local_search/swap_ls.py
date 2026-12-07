@@ -68,28 +68,11 @@ def swap_ls(
     best = current.copy()
     best_cost = current_cost
 
-    if strategy == 1:
-        for i in range(n - 1):
-            for j in range(i + 1, n):
-                if should_stop is not None and should_stop():
-                    return best, best_cost
-                candidate = best.copy()
-                a = order[i]
-                b = order[j]
-                candidate[a], candidate[b] = candidate[b], candidate[a]
-
-                candidate_cost = cost(decoder(candidate))
-                if candidate_cost < best_cost:
-                    best = candidate
-                    best_cost = candidate_cost
-        return best, best_cost
-
-    improved = False
     for i in range(n - 1):
         for j in range(i + 1, n):
             if should_stop is not None and should_stop():
                 return best, best_cost
-            candidate = current.copy()
+            candidate = (best if strategy == 1 else current).copy()
             a = order[i]
             b = order[j]
             candidate[a], candidate[b] = candidate[b], candidate[a]
@@ -98,8 +81,4 @@ def swap_ls(
             if candidate_cost < best_cost:
                 best = candidate
                 best_cost = candidate_cost
-                improved = True
-
-    if improved:
-        return best, best_cost
-    return current, current_cost
+    return best, best_cost
