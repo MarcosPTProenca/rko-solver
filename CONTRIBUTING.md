@@ -144,6 +144,8 @@ Link new user-facing pages from an existing guide.
 
 ## Automation and policy
 
+Pull requests merge only when the required CI (continuous integration) checks pass.
+
 `pre-commit install` registers two hook types. The commit hooks are fast: Ruff, import contracts,
 the structure and comment gate, the document-noise gate for new Markdown, dead-code detection,
 and a hook that regenerates the service image lock when `uv.lock` or `pyproject.toml` change.
