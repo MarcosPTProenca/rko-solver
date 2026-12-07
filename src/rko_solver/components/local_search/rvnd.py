@@ -44,6 +44,22 @@ from collections.abc import Callable
 from typing import Any
 
 
+def _continue_search(neighborhoods: list[int], should_stop: Callable[[], bool] | None) -> bool:
+    """Report whether RVND has work and its caller has not requested stopping.
+
+    Args:
+        neighborhoods (list[int]): Remaining neighborhood identifiers.
+        should_stop (Callable[[], bool] | None): Optional cooperative stop predicate.
+
+    Returns:
+        bool: Whether another neighborhood may start.
+
+    Raises:
+        Exception: If the stop predicate raises.
+    """
+    return bool(neighborhoods) and not (should_stop is not None and should_stop())
+
+
 def rvnd(
     keys: np.ndarray,
     decoder: Callable[[np.ndarray], Any],
@@ -79,9 +95,7 @@ def rvnd(
 
     neighborhoods: list[int] = [0, 1, 2, 3]
 
-    while neighborhoods:
-        if should_stop is not None and should_stop():
-            return current, current_cost
+    while _continue_search(neighborhoods, should_stop):
         idx = random.randint(0, len(neighborhoods) - 1)
         k = neighborhoods[idx]
 
