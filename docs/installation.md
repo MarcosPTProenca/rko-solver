@@ -30,10 +30,10 @@ and [release-tagged README](https://github.com/MarcosPTProenca/rko-solver/blob/v
 
 ## Install the development checkout
 
-Use Python **3.14 or newer**, [uv](https://docs.astral.sh/uv/) and a
-[Rust toolchain](https://rustup.rs/). The declared minimum is Python 3.14;
-functional checks currently cover CPython 3.14, not every future interpreter
-accepted by the metadata.
+Use Python **3.12 or newer**, [uv](https://docs.astral.sh/uv/) and a
+[Rust toolchain](https://rustup.rs/). The declared minimum is Python 3.12;
+continuous integration (CI) tests CPython 3.12, 3.13 and 3.14 across the supported
+operating-system matrix, not every future interpreter accepted by the metadata.
 
 From a terminal:
 
@@ -105,7 +105,7 @@ Documentation tools are separate from runtime extras. Preview with
 ## Platforms, C++ and free threading
 
 The regular release policy covers Linux x86_64/aarch64, Windows x86_64/ARM64 and
-macOS x86_64/arm64. Its `cp314-abi3` tag uses the stable application binary
+macOS x86_64/arm64. Its `cp312-abi3` tag uses the stable application binary
 interface; it is **not** a promise that the same artifact works on free-threaded
 CPython. Other systems may need a source build and are not certified by that
 platform matrix.

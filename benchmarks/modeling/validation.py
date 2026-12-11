@@ -48,6 +48,7 @@ from pathlib import Path
 from rko_solver import RKO
 from rko_solver.modeling.results import ModelResult
 from rko_solver.modeling.results import ModelSolution
+from rko_solver.orchestration.processes import ProcessAssignments
 from rko_solver.solver import RKOResult
 from typing import Any
 from typing import Required
@@ -187,7 +188,7 @@ class ModelValidationCampaign:
             "processor": platform.processor(),
             "cpu_model": runtime["cpu_model"],
             "python": platform.python_version(),
-            "available_cpus": os.process_cpu_count(),
+            "available_cpus": ProcessAssignments.available_cpus(),
             "versions": runtime["versions"],
             "thread_environment": {
                 key: os.environ.get(key)

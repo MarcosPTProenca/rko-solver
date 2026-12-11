@@ -195,7 +195,7 @@ class JobManager:
                 self.records[record.id] = record
                 shutil.rmtree(directory / "work", ignore_errors=True)
                 self._persist(record)
-            except ValueError, OSError, TypeError:
+            except (ValueError, OSError, TypeError):
                 shutil.rmtree(directory)
         self._prune()
         while len(self.records) > self.limits.max_records:
@@ -288,7 +288,7 @@ class JobManager:
                 return None
             data = json.loads(path.read_text(encoding="utf-8"))
             return data if isinstance(data, dict) and "numerical" in data else None
-        except OSError, ValueError:
+        except (OSError, ValueError):
             return None
 
     def view(self, identifier: str) -> dict[str, object]:
@@ -465,7 +465,7 @@ class JobManager:
                     ):
                         error = "worker_failed"
                     break
-        except OSError, EOFError, ValueError, RuntimeError:
+        except (OSError, EOFError, ValueError, RuntimeError):
             state, error = "failed", "worker_failed"
         finally:
             self._terminate(process, grouped)

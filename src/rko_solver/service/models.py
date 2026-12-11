@@ -21,6 +21,8 @@ Inputs/Outputs:
 - Output: validated settings and callback definitions without executing optimization.
 """
 
+from __future__ import annotations
+
 from ..assessment import ValidationReport
 from ..explain import DecoderDiagram
 from ..orchestration.configuration import MH_SPECS

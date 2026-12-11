@@ -27,6 +27,8 @@ Inputs/Outputs:
 - Output: immutable bounded decision evidence or an explicit unavailable status.
 """
 
+from __future__ import annotations
+
 import hashlib
 import json
 import math

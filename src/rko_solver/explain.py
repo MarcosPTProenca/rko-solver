@@ -322,7 +322,7 @@ class _SourceDiagram:
         self.source = textwrap.dedent(source)
         try:
             tree = ast.parse(self.source)
-        except SyntaxError, RecursionError:
+        except (SyntaxError, RecursionError):
             raise ValueError("Invalid or excessively nested Python decoder source.") from None
         if sum(1 for _ in ast.walk(tree)) > 4000:
             raise ValueError("Python decoder source exceeds 4000 syntax nodes.")

@@ -26,11 +26,11 @@ Inputs/Outputs:
 
 from __future__ import annotations
 
-import os
 import time
 from ..result import RKOResult
 from .auto import AutoCandidate
 from .auto import AutoEngine
+from .processes import ProcessAssignments
 from collections.abc import Sequence
 from dataclasses import replace
 from typing import Any
@@ -107,7 +107,7 @@ class AutoRun:
             _native.cpp_available(),
             time.perf_counter,
         )
-        cpus = max(1, os.process_cpu_count() or 1)
+        cpus = ProcessAssignments.available_cpus()
         candidate = AutoEngine.build(selection.chosen, cpus)
         if solver.verbose:
             print(

@@ -211,7 +211,7 @@ class JobWorker:
         except BaseException:
             try:
                 connection.send_bytes(json.dumps({"error": f"{phase}_failed"}).encode())
-            except OSError, EOFError:
+            except (OSError, EOFError):
                 pass
         finally:
             connection.close()

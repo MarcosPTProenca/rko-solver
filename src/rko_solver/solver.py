@@ -27,7 +27,6 @@ from __future__ import annotations
 
 import copy
 import numpy as np
-import os
 import platform
 import time
 from .components.random_streams import RandomStreams
@@ -55,6 +54,7 @@ from .orchestration.initialization import PoolStartup
 from .orchestration.limits import RunLimits
 from .orchestration.limits import SearchLimits
 from .orchestration.preparation import SolverPreparation
+from .orchestration.processes import ProcessAssignments
 from .orchestration.processes import run_processes
 from .orchestration.search import SearchReporting
 from .orchestration.search import SearchSession
@@ -340,7 +340,7 @@ class RKO:
             self.random_state,
             self.n_variables,
         )
-        available_cpus = max(1, os.process_cpu_count() or 1) if execution == "process" else None
+        available_cpus = ProcessAssignments.available_cpus() if execution == "process" else None
         no_search = model_state.no_search
         self.initial_keys.require_search(no_search)
         if no_search:

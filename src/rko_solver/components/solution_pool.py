@@ -189,7 +189,7 @@ class SolutionPool:
         while not self._progress_stop.wait(1.0):
             try:
                 self._report_status()
-            except OSError, ValueError:
+            except (OSError, ValueError):
                 return
 
     def start_progress(self) -> None:

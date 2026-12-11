@@ -186,7 +186,7 @@ def test_worker_limit_runs_every_seeded_algorithm(
         cpus (int | None): Simulated process-usable CPU discovery.
         expected_workers (int): Independently expected search process count.
     """
-    monkeypatch.setattr(os, "process_cpu_count", lambda: cpus)
+    monkeypatch.setattr(os, "process_cpu_count", lambda: cpus, raising=False)
     names = ("MultiStart", "SA", "PSO", "GA", "BRKGA")
     seeds = [int(seed.generate_state(1)[0]) for seed in np.random.SeedSequence(42).spawn(5)]
     expected = tuple(tuple(np.random.RandomState(seed).random_sample(2)) for seed in seeds)
@@ -231,7 +231,7 @@ def test_direct_process_dispatch_resolves_cpu_default(
         monkeypatch (pytest.MonkeyPatch): Parent CPU discovery replacement.
         cpus (int | None): One usable CPU or unavailable discovery.
     """
-    monkeypatch.setattr(os, "process_cpu_count", lambda: cpus)
+    monkeypatch.setattr(os, "process_cpu_count", lambda: cpus, raising=False)
     names = ("MultiStart", "SA")
     seeds = [int(seed.generate_state(1)[0]) for seed in np.random.SeedSequence(42).spawn(2)]
     expected = tuple(tuple(np.random.RandomState(seed).random_sample(2)) for seed in seeds)

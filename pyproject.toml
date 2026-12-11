@@ -7,7 +7,7 @@ name = "rko-solver"
 version = "0.3.0a4"
 description = "Cooperative random-key optimization with configurable metaheuristic portfolios"
 readme = "README.md"
-requires-python = ">=3.14"
+requires-python = ">=3.12"
 license = "Apache-2.0 AND MIT"
 license-files = [
     "LICENSE",
@@ -19,6 +19,8 @@ classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Science/Research",
     "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
     "Programming Language :: Rust",
     "Operating System :: POSIX :: Linux",
@@ -118,7 +120,7 @@ tuning = [
 
 [tool.ruff]
 line-length = 100
-target-version = "py314"
+target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "D", "ANN"]
@@ -218,7 +220,7 @@ pytest_add_cli_args_test_selection = [
 ]
 
 [tool.mypy]
-python_version = "3.14"
+python_version = "3.12"
 ignore_missing_imports = true
 exclude = ["tests/"]
 

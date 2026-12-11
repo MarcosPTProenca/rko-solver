@@ -35,6 +35,7 @@ from __future__ import annotations
 import math
 import multiprocessing as mp
 import numpy as np
+import sys
 from ..components.random_streams import RandomStreams
 from ..components.solution_pool import validate_rank_pair
 from multiprocessing import shared_memory
@@ -143,7 +144,10 @@ class SharedElitePool:
         """
         self.capacity = state["capacity"]
         self.dimension = state["dimension"]
-        self._block = shared_memory.SharedMemory(name=state["name"], track=False)
+        if sys.version_info >= (3, 13):
+            self._block = shared_memory.SharedMemory(name=state["name"], track=False)
+        else:
+            self._block = shared_memory.SharedMemory(name=state["name"])
         self._lock = state["lock"]
         self._owner = False
         self._bind()

@@ -32,10 +32,12 @@ Inputs/Outputs:
 - Output: an `AutoSelection` record plus the best probe solution.
 """
 
+from __future__ import annotations
+
 import math
 import numpy as np
-import os
 import statistics
+from .processes import ProcessAssignments
 from collections.abc import Callable
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -298,7 +300,7 @@ class AutoEngine:
             RuntimeError: If every candidate fails; the first error is chained in the text.
         """
         started = clock()
-        cpus = max(1, os.process_cpu_count() or 1)
+        cpus = ProcessAssignments.available_cpus()
         candidates = cls.candidates(solver._kind(), cpus, cpp_available, requested)
         budget = cls.FRACTION * time_limit if auto_time is None else auto_time
         per_probe = max(budget / (len(candidates) * cls.REPEATS), cls.MINIMUM_PROBE)

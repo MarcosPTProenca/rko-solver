@@ -213,6 +213,23 @@ class ProcessAssignments:
     """
 
     @staticmethod
+    def available_cpus() -> int:
+        """Return the logical CPU count available to the current process.
+
+        Returns:
+            int: Positive process-available CPU count.
+        """
+        process_cpu_count = getattr(os, "process_cpu_count", None)
+        if process_cpu_count is not None:
+            return max(1, process_cpu_count() or 1)
+        if hasattr(os, "sched_getaffinity"):
+            try:
+                return max(1, len(os.sched_getaffinity(0)))
+            except OSError:
+                pass
+        return max(1, os.cpu_count() or 1)
+
+    @staticmethod
     def groups(
         names: tuple[str, ...], random_state: int | None, n_jobs: int | None
     ) -> list[tuple[tuple[str, int], ...]]:
@@ -232,7 +249,7 @@ class ProcessAssignments:
             for name, sequence in zip(names, seeds, strict=True)
         )
         worker_count = min(
-            max(1, os.process_cpu_count() or 1) if n_jobs is None else n_jobs, len(names)
+            ProcessAssignments.available_cpus() if n_jobs is None else n_jobs, len(names)
         )
         return [assignments[index::worker_count] for index in range(worker_count)]
 
