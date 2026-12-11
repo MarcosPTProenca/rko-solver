@@ -26,7 +26,7 @@ jobs:
       - name: Set up uv v10.3.2
         uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
         with:
-          python-version: '3.14'
+          python-version: '3.12'
       - name: Qualified individual frontend
         if: matrix.frontend != 'combined'
         run: uv run --locked --extra ${{ matrix.frontend }} pytest tests/rko/test_model_adapters.py tests/rko/test_model_factory.py tests/rko/test_model_repair.py -q
