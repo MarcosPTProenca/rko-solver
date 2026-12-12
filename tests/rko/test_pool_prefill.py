@@ -389,7 +389,7 @@ def test_startup_seed_is_independent_of_portfolio() -> None:
             pool_size=2,
             prefill_pool=True,
             random_state=12,
-        ).solve(0.2)
+        ).solve(0.01)
         reports.append(result.initialization)
     assert reports[0].random_state == reports[1].random_state
     assert reports[0].n_evaluations == reports[1].n_evaluations == 3
