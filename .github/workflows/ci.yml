@@ -79,6 +79,11 @@ jobs:
         run: uv run --locked ruff check .
       - name: Ruff format check
         run: uv run --locked ruff format --check .
+      - name: Build and smoke the Python 3.12 self-evolve image
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
+        run: |
+          docker build --tag localhost/rko-self-evolve:ci --file benchmarks/self_evolve/Containerfile src
+          docker run --rm --network none localhost/rko-self-evolve:ci python -c 'import sys; import numpy; import rko_solver.experimental.self_evolve.worker; assert sys.version_info[:2] == (3, 12)'
       - name: Full test suite, including the tuning harness
         if: runner.os != 'Linux'
         run: uv run --locked --group tuning pytest tests -q -n 4
