@@ -37,6 +37,7 @@ import sys
 from array import array
 from collections import deque
 from collections.abc import Callable
+from collections.abc import Iterable
 from collections.abc import Sequence
 from contextvars import ContextVar
 from dataclasses import asdict
@@ -214,11 +215,11 @@ class DecisionTrace:
             raise ValueError("Unavailable evidence requires an explicit reason.")
 
     @staticmethod
-    def digest(keys: Sequence[float]) -> str:
+    def digest(keys: Iterable[float]) -> str:
         """Bind canonical IEEE-754 coordinates without storing source arrays/payloads.
 
         Args:
-            keys (Sequence[float]): Original detached chromosome coordinates.
+            keys (Iterable[float]): Original chromosome coordinates.
 
         Returns:
             str: SHA-256 binding checksum, not cryptographic proof of execution.
@@ -323,16 +324,18 @@ class _TraceCell:
         self.events.append(event)
         self.encoded_bytes += size
 
-    def seal(self, keys: Sequence[float], cost: float) -> None:
+    def seal(self, keys: Iterable[float], cost: float) -> None:
         """Associate emitted events with that same invocation's finite objective.
 
         Args:
-            keys (Sequence[float]): Original detached keys.
+            keys (Iterable[float]): Original candidate keys.
             cost (float): Completed finite original objective.
         """
         self.keys_digest, self.cost = DecisionTrace.digest(keys), cost
         if self.events is not None:
-            state = "truncated" if self.dropped else ("recorded" if self.events else "no_events")
+            state: Literal["recorded", "no_events", "truncated"] = (
+                "truncated" if self.dropped else ("recorded" if self.events else "no_events")
+            )
             self.witness = DecisionTrace(
                 state,
                 self.identity,
@@ -439,6 +442,8 @@ class _ObservedCost(float):
     Attributes:
         _cell (_TraceCell): Small reference; content can be evicted by its session store.
     """
+
+    _cell: _TraceCell
 
     def __new__(cls, value: float, cell: _TraceCell) -> Self:
         """Construct a normal-valued float with an internal original-observation reference.

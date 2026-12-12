@@ -17,7 +17,8 @@ Flow (pseudocode):
 Important criteria:
 - `Numba` validates its function and dimension when constructed and loads the compiled
   extension only when a native engine needs it.
-- `Callbacks` defers validation to `solve`, like the positional `RKO(decoder, cost, n)` form.
+- Short-form callback construction validates required inputs; direct `Callbacks` instances defer
+  runtime validation to `solve`.
 
 Inputs/Outputs:
 - Input: callbacks, a Numba function or a block function plus the key dimension.
@@ -36,6 +37,7 @@ from .orchestration.types import DecoderFn
 from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar
+from typing import cast
 
 
 @dataclass(frozen=True)
@@ -56,6 +58,29 @@ class Callbacks:
     cost: CostFn
     n_variables: int
     kind: ClassVar[str] = "callbacks"
+
+    @classmethod
+    def from_short_form(
+        cls, decoder: object, cost: CostFn | None, n_variables: int | None
+    ) -> Callbacks:
+        """Build a callback problem from the positional `RKO` constructor inputs.
+
+        Args:
+            decoder (object): Candidate random-key decoder; it must be callable.
+            cost (CostFn | None): Objective callback applied to decoded candidates.
+            n_variables (int | None): Random-key dimension, which must be present.
+
+        Returns:
+            Callbacks: Validated callback problem definition.
+
+        Raises:
+            TypeError: If the decoder is not callable or the cost or dimension is missing.
+        """
+        if not callable(decoder):
+            raise TypeError("RKO(decoder, cost, n_variables) needs a callable decoder.")
+        if cost is None or n_variables is None:
+            raise TypeError("RKO(decoder, cost, n_variables) needs a cost and a dimension.")
+        return cls(cast(DecoderFn, decoder), cost, n_variables)
 
 
 class Numba:

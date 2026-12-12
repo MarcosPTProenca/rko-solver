@@ -42,6 +42,7 @@ from multiprocessing.connection import Connection
 from pathlib import Path
 from pydantic import JsonValue
 from threadpoolctl import threadpool_limits
+from typing import Any
 
 if sys.platform == "linux":
     import resource
@@ -150,7 +151,7 @@ class JobWorker:
                     history_limit=32,
                 )
                 result = solver.solve(time_limit=options.time_limit)
-                data: dict[str, object] = {
+                data: dict[str, Any] = {
                     "numerical": asdict(result)
                     | {
                         "n_evaluations": result.n_evaluations,
@@ -184,10 +185,7 @@ class JobWorker:
                         data["postprocessing"] = {"state": "completed", "origin": "post_run_decode"}
                     except Exception:
                         data["solution"] = None
-                        data["postprocessing"] = {
-                            "state": "failed",
-                            "code": "postprocessing_failed",
-                        }
+                        data["postprocessing"].update(state="failed", code="postprocessing_failed")
                 data["postprocessing"]["elapsed_seconds"] = time.monotonic() - started
                 JobWorker.write_result(target, data, limits.max_json_bytes)
                 if options.report:

@@ -71,7 +71,9 @@ def compile_objective(function: object, cost: object | None = None) -> CompiledO
     """
     carray, cfunc, types = _numba_modules()
     if cost is not None:
-        return _compile_pair(function, cost)
+        return _compile_pair(
+            cast(Callable[..., object], function), cast(Callable[..., float], cost)
+        )
     if hasattr(function, "address") and hasattr(function, "ctypes"):
         return CompiledObjective(int(function.address), function)
     if not hasattr(function, "py_func"):
@@ -79,7 +81,7 @@ def compile_objective(function: object, cost: object | None = None) -> CompiledO
             "Pass a numba @njit function of one float64 array or a cfunc with signature "
             "float64(CPointer(float64), intp)."
         )
-    inner = function
+    inner = cast(Callable[..., float], function)
     signature = types.float64(types.CPointer(types.float64), types.intp)
 
     @cfunc(signature, nopython=True)
@@ -161,7 +163,7 @@ def _numba_modules() -> tuple[Any, Any, Any]:
     return carray, cfunc, types
 
 
-def _compile_pair(decoder: Callable[..., object], cost: Callable[..., object]) -> CompiledObjective:
+def _compile_pair(decoder: Callable[..., object], cost: Callable[..., float]) -> CompiledObjective:
     """Compile a Numba decoder and cost into one native entry point.
 
     Args:
@@ -180,6 +182,8 @@ def _compile_pair(decoder: Callable[..., object], cost: Callable[..., object]) -
         hasattr(decoder, "address")
         or not hasattr(decoder, "py_func")
         or not hasattr(cost, "py_func")
+        or not callable(decoder)
+        or not callable(cost)
     ):
         raise ValueError("With cost=, both decoder and cost must be numba @njit functions.")
     signature = types.float64(types.CPointer(types.float64), types.intp)

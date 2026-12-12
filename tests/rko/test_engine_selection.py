@@ -141,6 +141,12 @@ def test_constructor_rejects_ambiguous_problem_arguments() -> None:
         RKO(Callbacks(decode, cost, 30), decoder=decode)
     with pytest.raises(TypeError, match="needs a cost"):
         RKO(decode)
+    with pytest.raises(TypeError, match="needs a cost"):
+        RKO(decode, cost)
+    with pytest.raises(TypeError, match="needs a cost"):
+        RKO(decode, n_variables=30)
+    with pytest.raises(TypeError, match="needs a callable decoder"):
+        RKO(cost=cost, n_variables=30)
 
 
 def test_builtin_and_numba_problems_need_a_compiled_engine() -> None:

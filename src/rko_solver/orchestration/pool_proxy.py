@@ -25,6 +25,7 @@ from __future__ import annotations
 
 from ..components.random_streams import RandomStreams
 from ..components.solution_pool import SolutionPool
+from collections.abc import Callable
 from multiprocessing.managers import BaseManager
 from multiprocessing.managers import BaseProxy
 from typing import Any
@@ -139,8 +140,10 @@ class PoolManager(BaseManager):
     - Own pool lifetime and serialize access through its existing lock.
 
     Attributes:
-        SolutionPool (Callable): Registered constructor returning a pool proxy.
+        SolutionPool (Callable[..., PoolProxy]): Registered constructor returning a pool proxy.
     """
+
+    SolutionPool: Callable[..., PoolProxy]
 
 
 PoolManager.register("SolutionPool", SolutionPool, proxytype=PoolProxy)

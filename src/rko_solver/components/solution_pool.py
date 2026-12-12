@@ -109,6 +109,15 @@ class ElitePool(SolutionPoolWriter, Protocol):
         """
         ...
 
+    @property
+    def best(self) -> tuple[float, list[float]] | None:
+        """Return the lowest-cost entry, or None when the pool is empty.
+
+        Returns:
+            tuple[float, list[float]] | None: Detached best entry, if present.
+        """
+        ...
+
 
 class SolutionPool:
     """Thread-safe fixed-capacity pool of elite solutions.
