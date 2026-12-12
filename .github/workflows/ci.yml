@@ -101,6 +101,49 @@ jobs:
           path: pyproject.toml
           if-no-files-found: error
           retention-days: 1
+
+  quality-ubuntu-required:
+    name: quality (ubuntu-latest)
+    if: always()
+    needs: quality
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require the complete quality matrix
+        shell: bash
+        env:
+          QUALITY_MATRIX_RESULT: ${{ needs.quality.result }}
+        run: |
+          echo "Quality matrix result: $QUALITY_MATRIX_RESULT"
+          test "$QUALITY_MATRIX_RESULT" = success
+
+  quality-macos-required:
+    name: quality (macos-latest)
+    if: always()
+    needs: quality
+    runs-on: macos-latest
+    steps:
+      - name: Require the complete quality matrix
+        shell: bash
+        env:
+          QUALITY_MATRIX_RESULT: ${{ needs.quality.result }}
+        run: |
+          echo "Quality matrix result: $QUALITY_MATRIX_RESULT"
+          test "$QUALITY_MATRIX_RESULT" = success
+
+  quality-windows-required:
+    name: quality (windows-latest)
+    if: always()
+    needs: quality
+    runs-on: windows-latest
+    steps:
+      - name: Require the complete quality matrix
+        shell: bash
+        env:
+          QUALITY_MATRIX_RESULT: ${{ needs.quality.result }}
+        run: |
+          echo "Quality matrix result: $QUALITY_MATRIX_RESULT"
+          test "$QUALITY_MATRIX_RESULT" = success
+
   minimum-numpy:
     runs-on: ubuntu-latest
     steps:
