@@ -32,7 +32,6 @@ import itertools
 import json
 import math
 import numpy as np
-import os
 import platform
 import subprocess
 import sys
@@ -46,6 +45,7 @@ from .structure_construction import StructureConstruction
 from pathlib import Path
 from rko_solver import RKO
 from rko_solver.modeling.records import ModelEvaluation
+from rko_solver.orchestration.processes import ProcessAssignments
 from typing import Any
 from typing import TextIO
 
@@ -244,7 +244,7 @@ class DecoderQualification:
             "python": platform.python_version(),
             "numpy": np.__version__,
             "platform": platform.platform(),
-            "cpus": os.process_cpu_count(),
+            "cpus": ProcessAssignments.available_cpus(),
             "metric_limits": "Exact sampled-output collisions, not evolving-population diversity; "
             "cooperative timing, not hard deadlines; synthetic cases only.",
         }

@@ -10,7 +10,7 @@ interpreting a passing test suite as release or scientific validation.
 The [architecture guide](docs/architecture.md) maps the public API, the three engines
 (`src/rko_solver`, `engines/rust`, `engines/cpp`) and where to change what.
 
-Use Python 3.14, [uv](https://docs.astral.sh/uv/) and a [Rust toolchain](https://rustup.rs/).
+Use Python 3.12 or newer, [uv](https://docs.astral.sh/uv/) and a [Rust toolchain](https://rustup.rs/).
 [Installation/version boundaries](docs/installation.md) explain why this source checkout
 can differ from a published package with the same version string:
 
@@ -117,7 +117,7 @@ killed and unviable or untested mutants count for nothing. To see survivors loca
 `mutants.out/missed.txt`. A survivor is a question about the tests, not a defect: either add a test
 that kills it or decide the mutation is equivalent to the original code.
 
-Supported minimums, each tested in CI: Python 3.14, NumPy 2.3.2 (the first release with a
+Supported minimums, each tested in CI: Python 3.12, NumPy 2.3.2 (the first release with a
 Python 3.14 wheel; the previous `>=2.0.0` bound could never be installed or tested on 3.14) and
 Rust 1.90 (`rust-version`; the code compiles on 1.88 but not 1.85, and 1.90 is the tested floor).
 The main job runs on Ubuntu, Windows and macOS. [Scheduled deep checks](.github/workflows/scheduled.yml)
@@ -129,8 +129,8 @@ marks the workflow red.
 
 [CI](.github/workflows/ci.yml) checks Ubuntu/Windows/macOS, benchmark diagnostics, and
 isolated wheel/sdist installations using `tools/smoke_installed.py`. A source-tree
-import alone does not prove an installed package works. CI currently uses Python
-3.14; additional interpreter/platform support needs explicit coverage.
+import alone does not prove an installed package works. CI tests Python 3.12, 3.13
+and 3.14; additional interpreter/platform support needs explicit coverage.
 
 Documentation changes should keep relative links and runnable examples correct.
 Keep the [README](README.md) as the entry point and detailed contracts in

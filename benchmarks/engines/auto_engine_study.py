@@ -32,7 +32,6 @@ Inputs/Outputs:
 import argparse
 import csv
 import numpy as np
-import os
 import statistics
 import sys
 import time
@@ -40,13 +39,14 @@ from collections.abc import Sequence
 from pathlib import Path
 from rko_solver import RKO
 from rko_solver import Numba
+from rko_solver.orchestration.processes import ProcessAssignments
 
 INSTANCE_SEED = 20261120
 CALIBRATION_SEED = 20261120
 FIXED = {
     "process": {"engine": "python", "execution": "process"},
     "rust": {"engine": "rust"},
-    "rust-threads": {"engine": "rust", "n_jobs": max(2, os.process_cpu_count() or 2)},
+    "rust-threads": {"engine": "rust", "n_jobs": max(2, ProcessAssignments.available_cpus())},
     "cpp": {"engine": "cpp"},
 }
 CASES = ("knapsack-callbacks", "tsp-callbacks", "heavy-numpy", "heavy-python", "tsp-numba")

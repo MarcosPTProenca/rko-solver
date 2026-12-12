@@ -43,6 +43,7 @@ import random as random
 import sys
 from ..random_streams import RandomStreams
 from collections.abc import Callable
+from collections.abc import Iterable
 from dataclasses import dataclass
 from dataclasses import field
 from itertools import product
@@ -164,9 +165,9 @@ class QLearningController:
         num_par = len(parameters)
         states: list[QState] = []
         for coordinates in product(*parameters):
-            values = list(coordinates)
-            if state_filter is None or state_filter(values):
-                states.append(QState(label=len(states), par=values))
+            candidate_values = list(coordinates)
+            if state_filter is None or state_filter(candidate_values):
+                states.append(QState(label=len(states), par=candidate_values))
         num_states = len(states)
 
         patterns: list[dict[tuple[float, ...], list[int]]] = []
@@ -180,19 +181,19 @@ class QLearningController:
         ):
             patterns = [{} for _ in range(num_par)]
             for index, state in enumerate(states):
-                values = tuple(state.par)
+                signature_values = tuple(state.par)
                 for axis, table in enumerate(patterns):
-                    signature = values[:axis] + values[axis + 1 :]
+                    signature = signature_values[:axis] + signature_values[axis + 1 :]
                     table.setdefault(signature, []).append(index)
 
         for i in range(num_states):
-            candidates = range(num_states)
+            current_values = tuple(states[i].par)
+            candidates: Iterable[int] = range(num_states)
             if patterns:
-                values = tuple(states[i].par)
                 candidates = sorted(
                     set().union(
                         *(
-                            table[values[:axis] + values[axis + 1 :]]
+                            table[current_values[:axis] + current_values[axis + 1 :]]
                             for axis, table in enumerate(patterns)
                         )
                     )

@@ -27,7 +27,6 @@ from __future__ import annotations
 
 import copy
 import numpy as np
-import os
 import platform
 import time
 from .components.random_streams import RandomStreams
@@ -55,6 +54,7 @@ from .orchestration.initialization import PoolStartup
 from .orchestration.limits import RunLimits
 from .orchestration.limits import SearchLimits
 from .orchestration.preparation import SolverPreparation
+from .orchestration.processes import ProcessAssignments
 from .orchestration.processes import run_processes
 from .orchestration.search import SearchReporting
 from .orchestration.search import SearchSession
@@ -82,6 +82,7 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Literal
 from typing import Unpack
+from typing import cast
 
 Engine = Literal["python", "rust", "cpp", "auto"]
 Execution = Literal["process", "thread", "sequential"]
@@ -222,11 +223,9 @@ class RKO:
         ):
             if cost is not None or n_variables is not None:
                 raise TypeError("'cost' and 'n_variables' belong to the problem object.")
-            self.problem = problem
+            self.problem = cast(Problem, problem)
         else:
-            if cost is None and n_variables is None:
-                raise TypeError("RKO(decoder, cost, n_variables) needs a cost and a dimension.")
-            self.problem = Callbacks(problem, cost, n_variables)
+            self.problem = Callbacks.from_short_form(problem, cost, n_variables)
         if isinstance(self.problem, Callbacks):
             self.decoder, self.cost = self.problem.decoder, self.problem.cost
             self.n_variables = self.problem.n_variables
@@ -340,7 +339,7 @@ class RKO:
             self.random_state,
             self.n_variables,
         )
-        available_cpus = max(1, os.process_cpu_count() or 1) if execution == "process" else None
+        available_cpus = ProcessAssignments.available_cpus() if execution == "process" else None
         no_search = model_state.no_search
         self.initial_keys.require_search(no_search)
         if no_search:
@@ -399,17 +398,21 @@ class RKO:
         self.result_ = result
         return result
 
-    def _native_object(self) -> object:
-        """Return the extension problem for a compiled or built-in problem.
+    def _native_object(self) -> NativeProblem:
+        """Return the native problem object required by a compiled engine.
 
         Returns:
-            object: The object passed to the compiled engines.
+            NativeProblem: The built-in or compiled problem passed to the native engine.
 
         Raises:
             ImportError: If a `Numba` problem needs the missing compiled extension.
+            RuntimeError: If the solver has no compiled problem object.
         """
         problem = self._native_problem
-        return problem.native() if isinstance(problem, Numba) else problem
+        if problem is None:
+            raise RuntimeError("The solver has no compiled problem object.")
+        native = problem.native() if isinstance(problem, Numba) else problem
+        return cast(NativeProblem, native)
 
     def _kind(self) -> str:
         """Classify how the problem is defined, which decides the candidate engines.

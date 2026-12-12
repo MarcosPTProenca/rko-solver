@@ -22,6 +22,8 @@ Inputs/Outputs:
 - Output: no mutation, or a parameter-specific ValueError.
 """
 
+from __future__ import annotations
+
 import math
 from ..orchestration.limits import RunLimits
 from ..parameters.loader import _NAME_TO_FILE
@@ -29,6 +31,11 @@ from ..parameters.loader import _ONLINE_AXES
 from collections.abc import Callable
 from itertools import product
 from numbers import Real
+from typing import TYPE_CHECKING
+from typing import cast
+
+if TYPE_CHECKING:
+    from ..metaheuristics.base import MetaheuristicBase
 
 
 class ParameterValidator:
@@ -58,7 +65,7 @@ class ParameterValidator:
     POSITIVE = {"t0", "hs", "he", "sigma"}
 
     @classmethod
-    def check(cls, algorithm: object, name: str) -> Callable[[list[float]], bool] | None:
+    def check(cls, algorithm: MetaheuristicBase, name: str) -> Callable[[list[float]], bool] | None:
         """Validate constructor attributes and reachable online configurations.
 
         Args:
@@ -156,34 +163,37 @@ class ParameterValidator:
         Raises:
             ValueError: If an individual or coupled constraint is violated.
         """
+        numeric_values: dict[str, int | float] = {}
         for key, value in values.items():
             if isinstance(value, bool) or not isinstance(value, Real) or not math.isfinite(value):
                 raise ValueError(f"{name}: '{key}' must be a finite number, not a boolean.")
+            numeric_value = cast(int | float, value)
+            numeric_values[key] = numeric_value
             if key in cls.INTEGER_MINIMUMS and (
-                int(value) != value or value < cls.INTEGER_MINIMUMS[key]
+                int(numeric_value) != numeric_value or numeric_value < cls.INTEGER_MINIMUMS[key]
             ):
                 raise ValueError(
                     f"{name}: '{key}' must be integral and >= {cls.INTEGER_MINIMUMS[key]}."
                 )
-            if key in cls.PROBABILITIES and not 0 <= value <= 1:
+            if key in cls.PROBABILITIES and not 0 <= numeric_value <= 1:
                 raise ValueError(f"{name}: '{key}' must be in [0, 1].")
-            if key in cls.POSITIVE and value <= 0:
+            if key in cls.POSITIVE and numeric_value <= 0:
                 raise ValueError(f"{name}: '{key}' must be positive.")
-            if key in ("alpha", "alpha_lns") and not 0 < value < 1:
+            if key in ("alpha", "alpha_lns") and not 0 < numeric_value < 1:
                 raise ValueError(f"{name}: '{key}' must be strictly between 0 and 1.")
-            if key in ("c1", "c2", "w") and value < 0:
+            if key in ("c1", "c2", "w") and numeric_value < 0:
                 raise ValueError(f"{name}: '{key}' must be nonnegative.")
         if not check_joint:
             return
-        if "beta_max" in values and values["beta_min"] > values["beta_max"]:
+        if "beta_max" in numeric_values and numeric_values["beta_min"] > numeric_values["beta_max"]:
             raise ValueError(f"{name}: beta_min must not exceed beta_max.")
-        if "he" in values and values["he"] > values["hs"]:
+        if "he" in numeric_values and numeric_values["he"] > numeric_values["hs"]:
             raise ValueError(f"{name}: he must not exceed hs.")
         if name in ("BRKGA", "BRKGA_CS"):
-            cls._genetic_population(name, values)
+            cls._genetic_population(name, numeric_values)
 
     @staticmethod
-    def _genetic_population(name: str, values: dict[str, object]) -> None:
+    def _genetic_population(name: str, values: dict[str, int | float]) -> None:
         """Check the BRKGA population split into elite, mutants and crossover offspring.
 
         Args:

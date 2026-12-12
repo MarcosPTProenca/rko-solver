@@ -1,11 +1,11 @@
 """Real-spawn startup stages for a domain-neutral cooperative portfolio.
 
 Objective:
-- Separate parent validation, manager startup and worker preparation latency.
+- Separate parent validation, elite-pool setup and worker preparation latency.
 - Identify environment costs without confusing them with solver optimizations.
 
 Technical approach:
-- Wrap the existing factory, manager start and worker entry without replacing them.
+- Wrap the existing factory, pool scope and worker entry without replacing their behavior.
 - Record the first candidate and construction timings in per-process JSON files.
 - Report interpreter, dependency and source paths for controlled environment comparisons.
 
@@ -16,6 +16,7 @@ Flow (pseudocode):
 4. Emit JSONL measurements and restore all patched entry points.
 
 Important criteria:
+- Pool setup includes the production manager startup or shared-pool allocation.
 - Startup and callbacks use real clocks; there are no latency pass/fail thresholds.
 - Both environments must use the same source, interpreter version and lockfile.
 - Worker entry includes spawn/bootstrap imports, not just Python process creation.
@@ -30,6 +31,7 @@ Inputs/Outputs:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import numpy as np
@@ -39,13 +41,16 @@ import rko_solver.solver as solver_module
 import sys
 import tempfile
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass
+from multiprocessing.context import BaseContext
 from pathlib import Path
 from rko_solver import RKO
+from rko_solver.components.shared_pool import SharedElitePool
 from rko_solver.metaheuristics.base import MetaheuristicBase
 from rko_solver.orchestration import processes
 from rko_solver.orchestration.configuration import parse_run_config
-from rko_solver.orchestration.processes import PoolManager
+from rko_solver.orchestration.pool_proxy import PoolProxy
 from rko_solver.parameters.loader import load_config
 
 _WORKER = processes._worker
@@ -96,7 +101,7 @@ class StartupProbe:
     """Time production spawn stages while preserving searches and their RNGs.
 
     Responsibilities:
-    - Observe parent construction and actual manager startup boundaries.
+    - Observe parent construction and production elite-pool setup boundaries.
     - Observe child entry/preparation and validate the first executed stream.
     """
 
@@ -174,9 +179,9 @@ class StartupProbe:
             RuntimeError: If the production portfolio fails.
         """
         parent_calls: list[float] = []
-        managers: list[tuple[float, float]] = []
+        pool_setups: list[tuple[float, float, str]] = []
         original_build = solver_module.build_metaheuristic
-        original_start = PoolManager.start
+        original_pool_scope = processes._pool_scope
         original_worker = processes._worker
 
         def build(*values: object, **kwargs: object) -> MetaheuristicBase:
@@ -194,20 +199,41 @@ class StartupProbe:
             parent_calls.append(time.perf_counter() - before)
             return algorithm
 
-        def start(manager: PoolManager, *values: object, **kwargs: object) -> None:
-            """Measure the existing manager's synchronous startup.
+        @contextlib.contextmanager
+        def pool_scope(
+            capacity: int,
+            dimension: int,
+            verbose: bool,
+            started_at: float | None,
+            context: BaseContext,
+            shared: bool,
+        ) -> Iterator[PoolProxy | SharedElitePool]:
+            """Measure setup time for the production elite-pool implementation.
 
             Args:
-                manager (PoolManager): Actual production manager.
-                values (object): Original startup positional arguments.
-                kwargs (object): Original startup keyword arguments.
+                capacity (int): Maximum number of retained candidates.
+                dimension (int): Number of keys in each candidate.
+                verbose (bool): Whether progress output was requested.
+                started_at (float | None): Solve origin for manager timestamps.
+                context (BaseContext): Multiprocessing context for pool resources.
+                shared (bool): Whether to use shared memory instead of a manager.
+
+            Yields:
+                PoolProxy | SharedElitePool: Initialized production elite pool.
+
+            Raises:
+                OSError: If shared-memory allocation fails.
+                RuntimeError: If manager startup fails.
             """
             before = time.perf_counter()
-            original_start(manager, *values, **kwargs)
-            managers.append((before, time.perf_counter()))
+            with original_pool_scope(
+                capacity, dimension, verbose, started_at, context, shared
+            ) as pool:
+                pool_setups.append((before, time.perf_counter(), type(pool).__name__))
+                yield pool
 
         solver_module.build_metaheuristic = build
-        PoolManager.start = start
+        processes._pool_scope = pool_scope
         processes._worker = StartupProbe.worker
         try:
             names = parse_run_config(load_config()).active_metaheuristics
@@ -228,7 +254,7 @@ class StartupProbe:
             for repeat in range(repeats):
                 for workers in (1, 4) if repeat % 2 == 0 else (4, 1):
                     parent_calls.clear()
-                    managers.clear()
+                    pool_setups.clear()
                     with tempfile.TemporaryDirectory(prefix="rko-startup-stages-") as temporary:
                         directory = Path(temporary)
                         before = time.perf_counter()
@@ -241,7 +267,7 @@ class StartupProbe:
                             n_jobs=workers,
                             random_state=42,
                         ).solve(0.2)
-                        assert len(managers) == 1
+                        assert len(pool_setups) == 1
                         reports = {report.algorithm: report for report in result.searches}
                         first = []
                         prepared = []
@@ -274,9 +300,10 @@ class StartupProbe:
                                     "budget_seconds": 0.2,
                                     "elapsed_seconds": result.elapsed_seconds,
                                     "parent_construction_seconds": sum(parent_calls),
-                                    "manager_seconds": managers[0][1] - managers[0][0],
-                                    "worker_entry_after_manager_seconds": [
-                                        item["entered"] - managers[0][1] for item in prepared
+                                    "pool_type": pool_setups[0][2],
+                                    "pool_setup_seconds": pool_setups[0][1] - pool_setups[0][0],
+                                    "worker_entry_after_pool_setup_seconds": [
+                                        item["entered"] - pool_setups[0][1] for item in prepared
                                     ],
                                     "worker_construction_seconds": [
                                         item["construction_seconds"] for item in prepared
@@ -290,7 +317,7 @@ class StartupProbe:
                         )
         finally:
             solver_module.build_metaheuristic = original_build
-            PoolManager.start = original_start
+            processes._pool_scope = original_pool_scope
             processes._worker = original_worker
 
 

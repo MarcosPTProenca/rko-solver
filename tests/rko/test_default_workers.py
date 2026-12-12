@@ -45,7 +45,7 @@ def test_process_default_snapshots_available_cpus(
     """
     counts = iter((cpus,))
     forwarded: list[object] = []
-    monkeypatch.setattr(os, "process_cpu_count", lambda: next(counts))
+    monkeypatch.setattr(os, "process_cpu_count", lambda: next(counts), raising=False)
 
     def dispatch(*args: object, **kwargs: object) -> tuple[list[float], float]:
         """Observe dispatch without starting an operating-system process.
@@ -75,7 +75,7 @@ def test_process_default_snapshots_available_cpus(
     assert result.available_cpus == available
     assert result.n_jobs == requested
     assert result.n_workers == min(3, available if requested is None else requested)
-    monkeypatch.setattr(os, "process_cpu_count", lambda: 99)
+    monkeypatch.setattr(os, "process_cpu_count", lambda: 99, raising=False)
     assert result.available_cpus == available
     assert result.n_workers == min(3, available if requested is None else requested)
 
@@ -88,7 +88,7 @@ def test_each_solve_refreshes_capacity(monkeypatch: pytest.MonkeyPatch) -> None:
     """
     counts = iter((1, 2))
     forwarded: list[object] = []
-    monkeypatch.setattr(os, "process_cpu_count", lambda: next(counts))
+    monkeypatch.setattr(os, "process_cpu_count", lambda: next(counts), raising=False)
 
     def dispatch(*args: object, **kwargs: object) -> tuple[list[float], float]:
         """Capture the resolved per-solve limit.
@@ -129,7 +129,7 @@ def test_nonprocess_modes_do_not_query_capacity(
         execution (str): Existing nonprocess execution mode.
         expected (int): Existing worker cardinality.
     """
-    monkeypatch.setattr(os, "process_cpu_count", lambda: next(iter(())))
+    monkeypatch.setattr(os, "process_cpu_count", lambda: next(iter(())), raising=False)
     result = RKO(
         lambda keys: keys,
         lambda keys: float(keys[0]),

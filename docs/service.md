@@ -16,7 +16,7 @@ PyPI package or an unmerged future release. This workflow does not upload anythi
 
 ```bash
 uv sync --locked --extra service --extra reports
-uv run --locked rko-solver-service scaffold ../my-private-service --wheel /absolute/path/to/reviewed/rko_solver-VERSION-cp314-abi3-manylinux_2_28_x86_64.whl
+uv run --locked rko-solver-service scaffold ../my-private-service --wheel /absolute/path/to/reviewed/rko_solver-VERSION-cp312-abi3-manylinux_2_28_x86_64.whl
 ```
 
 Use the Linux wheel (x86_64 or aarch64, matching the image architecture) of a reviewed release or of the Wheels workflow (a wheel

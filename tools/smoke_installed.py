@@ -26,7 +26,6 @@ Inputs/Outputs:
 """
 
 import numpy as np
-import os
 import pickle
 import random
 import shutil
@@ -46,6 +45,7 @@ from rko_solver import assess_result
 from rko_solver.components.adaptive_control.q_learning import QLearningController
 from rko_solver.explain import DecoderDiagram
 from rko_solver.metaheuristics import SA
+from rko_solver.orchestration.processes import ProcessAssignments
 from rko_solver.parameters.loader import default_params_dir
 from rko_solver.problems import Knapsack
 from rko_solver.reporting import OptimizationReport
@@ -169,7 +169,10 @@ def _check_free_threading() -> None:
     Raises:
         RuntimeError: If this free-threaded build has enabled its global interpreter lock.
     """
-    if sysconfig.get_config_var("Py_GIL_DISABLED") and sys._is_gil_enabled():
+    if (
+        sysconfig.get_config_var("Py_GIL_DISABLED")
+        and getattr(sys, "_is_gil_enabled", lambda: True)()
+    ):
         raise RuntimeError("Free-threaded installation enabled the global interpreter lock.")
 
 
@@ -289,7 +292,7 @@ def main() -> None:
             assert result.stop_reason == "time_limit"
             assert result.n_workers == 1
             assert result.available_cpus == (
-                max(1, os.process_cpu_count() or 1) if execution == "process" else None
+                ProcessAssignments.available_cpus() if execution == "process" else None
             )
             assert len(result.searches) == 1
             report = result.searches[0]
@@ -334,7 +337,7 @@ def main() -> None:
         random_state=42,
     ).solve(0.2)
     assert automatic.n_jobs is None
-    assert automatic.available_cpus == max(1, os.process_cpu_count() or 1)
+    assert automatic.available_cpus == ProcessAssignments.available_cpus()
     assert automatic.n_workers == min(2, automatic.available_cpus)
     assert [report.algorithm for report in automatic.searches] == ["MultiStart", "PSO"]
     assert np.isclose(automatic.cost, objective(np.asarray(automatic.keys)))

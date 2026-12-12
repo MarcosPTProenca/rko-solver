@@ -141,6 +141,7 @@ class PersistentPodmanRunner(PodmanRunner):
         if self._container is not None:
             return
         started = time.monotonic()
+        charge_started = time.perf_counter()
         name = "rko-evolve-session-" + uuid.uuid4().hex
         command = self._container_command(name)
         prefix = command[: command.index(self.image)]
@@ -169,7 +170,7 @@ class PersistentPodmanRunner(PodmanRunner):
             self._stop()
             raise SandboxError("Cannot start/qualify leased isolated runtime.") from error
         finally:
-            self.startup_cpu_charge += time.monotonic() - started
+            self.startup_cpu_charge += time.perf_counter() - charge_started
 
     def _stop(self) -> None:
         """Remove the leased container and disable the runner on unconfirmed cleanup.

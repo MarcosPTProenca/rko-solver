@@ -263,7 +263,7 @@ def assert_processes_stopped(pids: tuple[int, ...]) -> None:
         while True:
             try:
                 status_text = status.read_text()
-            except FileNotFoundError, ProcessLookupError:
+            except (FileNotFoundError, ProcessLookupError):
                 break
             if "State:\tZ" in status_text:
                 break
@@ -433,8 +433,6 @@ def test_busy_health_cancel_and_descendant_cleanup(
             path: Path,
             encoding: str | None = None,
             errors: str | None = None,
-            *,
-            newline: str | None = None,
         ) -> str:
             """Expose one pending child exit before reading its actual kernel state.
 
@@ -442,7 +440,6 @@ def test_busy_health_cancel_and_descendant_cleanup(
                 path (Path): Requested filesystem path.
                 encoding (str | None): Optional text encoding.
                 errors (str | None): Optional decoding error policy.
-                newline (str | None): Optional newline translation policy.
 
             Returns:
                 str: One running observation or the actual file contents.
@@ -454,7 +451,7 @@ def test_busy_health_cancel_and_descendant_cleanup(
             if pending and path == Path(f"/proc/{marker['child']}/status"):
                 pending = False
                 return "State:\tR (running)\n"
-            return read_status(path, encoding=encoding, errors=errors, newline=newline)
+            return read_status(path, encoding=encoding, errors=errors)
 
         monkeypatch.setattr(Path, "read_text", pending_exit)
         assert_processes_stopped((marker["pid"], marker["child"]))

@@ -90,7 +90,7 @@ def _controlled(
     monkeypatch.setattr(streams, "numpy", generator)
     monkeypatch.setattr(streams.python, "uniform", lambda lower, upper: 0.5)
     monkeypatch.setattr(streams.python, "shuffle", lambda values: None)
-    monkeypatch.setattr(streams.python, "randrange", lambda stop: 0)
+    monkeypatch.setattr(streams.python, "randrange", lambda start, stop=None: 0)
 
 
 def _script(algorithm: GRASP, monkeypatch: pytest.MonkeyPatch, values: list[float]) -> list[float]:

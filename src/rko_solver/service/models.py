@@ -21,6 +21,8 @@ Inputs/Outputs:
 - Output: validated settings and callback definitions without executing optimization.
 """
 
+from __future__ import annotations
+
 from ..assessment import ValidationReport
 from ..explain import DecoderDiagram
 from ..orchestration.configuration import MH_SPECS
@@ -32,6 +34,7 @@ from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
 from pydantic import JsonValue
+from typing import Any
 from typing import Literal
 
 
@@ -127,7 +130,7 @@ class ProblemDefinition:
     decoder: DecoderFn
     cost: CostFn
     n_variables: int
-    validator: Callable[[object], ValidationReport] | None = None
+    validator: Callable[[Any], ValidationReport] | None = None
     serialize_solution: Callable[[object], JsonValue] | None = None
     diagram: DecoderDiagram | None = None
 

@@ -192,7 +192,7 @@ class OptimizationReport:
             Figure: Plotly figure with directed transitions and escaped plain labels.
         """
         nodes, edges = diagram["nodes"], diagram["edges"]
-        adjacency = {node["id"]: [] for node in nodes}
+        adjacency: dict[str, list[str]] = {node["id"]: [] for node in nodes}
         for edge in edges:
             adjacency[edge["source"]].append(edge["target"])
         start = next(node["id"] for node in nodes if node["kind"] == "start")

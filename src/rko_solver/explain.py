@@ -180,7 +180,7 @@ class DecoderDiagram:
         terminals = {node.id for node in nodes if node.kind in ("end", "error")}
         if len(identifiers) != len(nodes) or len(starts) != 1 or not terminals:
             raise ValueError("Diagrams require unique IDs, one start and an end/error terminal.")
-        adjacency = {identifier: [] for identifier in identifiers}
+        adjacency: dict[str, list[str]] = {identifier: [] for identifier in identifiers}
         if len(set(edges)) != len(edges):
             raise ValueError("Duplicate diagram edges are not supported.")
         for edge in edges:
@@ -322,7 +322,7 @@ class _SourceDiagram:
         self.source = textwrap.dedent(source)
         try:
             tree = ast.parse(self.source)
-        except SyntaxError, RecursionError:
+        except (SyntaxError, RecursionError):
             raise ValueError("Invalid or excessively nested Python decoder source.") from None
         if sum(1 for _ in ast.walk(tree)) > 4000:
             raise ValueError("Python decoder source exceeds 4000 syntax nodes.")
@@ -348,7 +348,7 @@ class _SourceDiagram:
             ast.Continue,
             ast.Pass,
         )
-        pending = [(self.function, False)]
+        pending: list[tuple[ast.AST, bool]] = [(self.function, False)]
         while pending:
             node, inside_loop = pending.pop()
             if node is not self.function and (

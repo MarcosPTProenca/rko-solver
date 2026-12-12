@@ -41,7 +41,7 @@ def test_installed_smoke_rejects_threading_fallback(
         lock_enabled (bool): Simulated current interpreter-lock state.
     """
     monkeypatch.setattr(sysconfig, "get_config_var", Mock(return_value=int(free_threaded)))
-    monkeypatch.setattr(sys, "_is_gil_enabled", Mock(return_value=lock_enabled))
+    monkeypatch.setattr(sys, "_is_gil_enabled", Mock(return_value=lock_enabled), raising=False)
     if free_threaded and lock_enabled:
         with pytest.raises(RuntimeError, match="Free-threaded installation enabled"):
             smoke_installed._check_free_threading()
