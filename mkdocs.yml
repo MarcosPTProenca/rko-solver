@@ -65,6 +65,7 @@ nav:
       - Performance boundaries: performance.md
   - Develop:
       - Architecture and repository map: architecture.md
+      - Declarative decoder ADR (Slice 0): declarative-decoder-adr.md
       - Extending numerical kernels: extending.md
       - Building and publishing these docs: documentation-site.md
   - Reference:

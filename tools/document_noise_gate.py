@@ -49,6 +49,7 @@ DOC_ALLOW = frozenset(
         "docs/installation.md",
         "docs/local-search-budgets.md",
         "docs/references.md",
+        "docs/declarative-decoder-adr.md",
         ".github/pull_request_template.md",
     }
 )
