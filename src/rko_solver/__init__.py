@@ -28,6 +28,11 @@ from .assessment import SolutionAssessment
 from .assessment import ValidationCheck
 from .assessment import ValidationReport
 from .assessment import assess_result
+from .declarative import CompiledProgram
+from .declarative import DecodedAssignment
+from .declarative import Decoder
+from .declarative import DecoderData
+from .declarative import DecoderIR
 from .modeling.linear import RepairDiagnostic
 from .modeling.results import ModelAssignment
 from .modeling.results import ModelResult
@@ -51,6 +56,11 @@ __all__ = [
     "NativeObjective",
     "Numba",
     "Blocks",
+    "CompiledProgram",
+    "DecodedAssignment",
+    "Decoder",
+    "DecoderData",
+    "DecoderIR",
     "problems",
     "RKOResult",
     "ModelAssignment",
