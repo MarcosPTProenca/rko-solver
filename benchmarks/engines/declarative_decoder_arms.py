@@ -435,7 +435,10 @@ class BaselineArmFactory:
         """
         if shutil.which("cc") is None:
             return self.skipped_arm("native_c_objective_rust", "rust", "C compiler not found")
-        temp_dir = tempfile.TemporaryDirectory(prefix="rko_slice0_c_")
+        temp_dir = tempfile.TemporaryDirectory(
+            prefix="rko_slice0_c_",
+            ignore_cleanup_errors=True,
+        )
         root = Path(temp_dir.name)
         source_path = root / "assignment.c"
         library_path = root / "libassignment.so"
