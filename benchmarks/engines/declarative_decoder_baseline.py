@@ -152,7 +152,7 @@ class DeclarativeDecoderBaseline:
             completed = subprocess.run(
                 list(command), cwd=cwd, capture_output=True, text=True, check=False, timeout=10
             )
-        except OSError, subprocess.SubprocessError:
+        except (OSError, subprocess.SubprocessError):
             return None
         if completed.returncode != 0:
             return None
