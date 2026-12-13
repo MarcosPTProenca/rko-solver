@@ -28,8 +28,10 @@
 //! - Output: a dictionary with best keys/cost and per-search reports.
 
 mod compiled;
+mod decoder;
 
 use compiled::{CompiledAdapter, CompiledProblem};
+use decoder::CompiledDecoderProblem;
 use numpy::{PyArray1, PyArrayMethods, PyReadonlyArray1};
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
@@ -338,6 +340,90 @@ fn cpp_available() -> bool {
     rko_cpp::available()
 }
 
+fn run_stateless<'py>(
+    py: Python<'py>,
+    engine: &str,
+    problem: &dyn Problem,
+    specs: &[Spec],
+    config: &Config,
+) -> PyResult<Bound<'py, PyDict>> {
+    let outcome = py.detach(|| execute(engine, problem, specs, config));
+    match outcome {
+        Ok(result) => result_to_dict(py, &result),
+        Err(error) => Err(engine_error(&error)),
+    }
+}
+
+fn run_callback<'py>(
+    py: Python<'py>,
+    callback: &CallbackProblem,
+    engine: &str,
+    specs: &[Spec],
+    config: &Config,
+) -> PyResult<Bound<'py, PyDict>> {
+    let adapter = CallbackAdapter(callback);
+    let outcome = py.detach(|| execute(engine, &adapter, specs, config));
+    let stored = callback
+        .failure
+        .lock()
+        .expect("failure lock poisoned")
+        .take();
+    if let Some(error) = stored {
+        return Err(error);
+    }
+    match outcome {
+        Ok(result) => result_to_dict(py, &result),
+        Err(error) => Err(engine_error(&error)),
+    }
+}
+
+fn run_batch<'py>(
+    py: Python<'py>,
+    batch: &BatchProblem,
+    engine: &str,
+    specs: &[Spec],
+    config: &Config,
+) -> PyResult<Bound<'py, PyDict>> {
+    let adapter = BatchAdapter(batch);
+    let outcome = py.detach(|| execute(engine, &adapter, specs, config));
+    let stored = batch.failure.lock().expect("failure lock poisoned").take();
+    if let Some(error) = stored {
+        return Err(error);
+    }
+    match outcome {
+        Ok(result) => result_to_dict(py, &result),
+        Err(error) => Err(engine_error(&error)),
+    }
+}
+
+fn dispatch_problem<'py>(
+    py: Python<'py>,
+    problem: &Bound<'py, PyAny>,
+    engine: &str,
+    specs: &[Spec],
+    config: &Config,
+) -> PyResult<Bound<'py, PyDict>> {
+    if let Ok(knapsack) = problem.cast::<KnapsackProblem>() {
+        return run_stateless(py, engine, &knapsack.get().inner, specs, config);
+    }
+    if let Ok(compiled) = problem.cast::<CompiledProblem>() {
+        let adapter = CompiledAdapter(compiled.get());
+        return run_stateless(py, engine, &adapter, specs, config);
+    }
+    if let Ok(compiled_decoder) = problem.cast::<CompiledDecoderProblem>() {
+        return run_stateless(py, engine, compiled_decoder.get().inner(), specs, config);
+    }
+    if let Ok(callback) = problem.cast::<CallbackProblem>() {
+        return run_callback(py, callback.get(), engine, specs, config);
+    }
+    if let Ok(batch) = problem.cast::<BatchProblem>() {
+        return run_batch(py, batch.get(), engine, specs, config);
+    }
+    Err(PyValueError::new_err(
+        "problem must be a KnapsackProblem, CallbackProblem, BatchProblem, CompiledProblem or CompiledDecoderProblem",
+    ))
+}
+
 /// Runs a native portfolio and returns a result dictionary.
 #[pyfunction]
 #[pyo3(signature = (problem, specs, time_limit, seed, pool_size, threads=None, history_limit=0, ls_strategy=1, flags=(false, false), engine="rust", max_evaluations=None, initial_keys=None))]
@@ -372,55 +458,7 @@ fn run<'py>(
         sa_t0_auto: false,
         initial_keys: initial_keys.unwrap_or_default(),
     };
-    if let Ok(knapsack) = problem.cast::<KnapsackProblem>() {
-        let knapsack = knapsack.get();
-        let outcome = py.detach(|| execute(engine, &knapsack.inner, &specs, &config));
-        return match outcome {
-            Ok(result) => result_to_dict(py, &result),
-            Err(error) => Err(engine_error(&error)),
-        };
-    }
-    if let Ok(callback) = problem.cast::<CallbackProblem>() {
-        let callback = callback.get();
-        let adapter = CallbackAdapter(callback);
-        let outcome = py.detach(|| execute(engine, &adapter, &specs, &config));
-        let stored = callback
-            .failure
-            .lock()
-            .expect("failure lock poisoned")
-            .take();
-        if let Some(error) = stored {
-            return Err(error);
-        }
-        return match outcome {
-            Ok(result) => result_to_dict(py, &result),
-            Err(error) => Err(engine_error(&error)),
-        };
-    }
-    if let Ok(batch) = problem.cast::<BatchProblem>() {
-        let batch = batch.get();
-        let adapter = BatchAdapter(batch);
-        let outcome = py.detach(|| execute(engine, &adapter, &specs, &config));
-        let stored = batch.failure.lock().expect("failure lock poisoned").take();
-        if let Some(error) = stored {
-            return Err(error);
-        }
-        return match outcome {
-            Ok(result) => result_to_dict(py, &result),
-            Err(error) => Err(engine_error(&error)),
-        };
-    }
-    if let Ok(compiled) = problem.cast::<CompiledProblem>() {
-        let adapter = CompiledAdapter(compiled.get());
-        let outcome = py.detach(|| execute(engine, &adapter, &specs, &config));
-        return match outcome {
-            Ok(result) => result_to_dict(py, &result),
-            Err(error) => Err(engine_error(&error)),
-        };
-    }
-    Err(PyValueError::new_err(
-        "problem must be a KnapsackProblem, CallbackProblem, BatchProblem or CompiledProblem",
-    ))
+    dispatch_problem(py, problem, engine, &specs, &config)
 }
 
 /// Native engine module.
@@ -430,6 +468,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<CallbackProblem>()?;
     module.add_class::<BatchProblem>()?;
     module.add_class::<CompiledProblem>()?;
+    module.add_class::<CompiledDecoderProblem>()?;
     module.add_function(wrap_pyfunction!(run, module)?)?;
     module.add_function(wrap_pyfunction!(cpp_available, module)?)?;
     Ok(())
