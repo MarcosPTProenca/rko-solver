@@ -41,6 +41,7 @@ nav:
       - Portfolio usage: usage.md
       - Individual solvers: standalone.md
       - Rust and C++ engines, problem styles: native.md
+      - Declarative decoder (experimental): declarative-decoder.md
       - Running scripts: running.md
       - Process workers and budgets: process-workers.md
       - Cooperative local-search budgets: local-search-budgets.md

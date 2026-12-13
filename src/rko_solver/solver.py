@@ -31,6 +31,7 @@ import platform
 import time
 from .components.random_streams import RandomStreams
 from .components.solution_pool import SolutionPool
+from .declarative.program import CompiledProgram
 from .engines.rust.batch import BatchObjective
 from .engines.rust.batch import identity_decoder
 from .engines.rust.runner import NativeRunner
@@ -411,7 +412,7 @@ class RKO:
         problem = self._native_problem
         if problem is None:
             raise RuntimeError("The solver has no compiled problem object.")
-        native = problem.native() if isinstance(problem, Numba) else problem
+        native = problem.native() if isinstance(problem, (Numba, CompiledProgram)) else problem
         return cast(NativeProblem, native)
 
     def _kind(self) -> str:
