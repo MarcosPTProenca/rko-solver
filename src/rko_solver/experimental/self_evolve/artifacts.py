@@ -339,7 +339,7 @@ class DecoderArtifact:
         runtime = metadata.get("runtime")
         if (
             not isinstance(runtime, dict)
-            or runtime.get("python") != ">=3.12"
+            or runtime.get("python") not in (">=3.12", ">=3.14")
             or runtime.get("numpy") != ">=2"
         ):
             raise ValueError("Incompatible artifact runtime requirements.")

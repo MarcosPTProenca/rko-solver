@@ -109,6 +109,23 @@ def test_exported_evidence_is_hash_bound(tmp_path: Path) -> None:
         DecoderArtifact.load(output)
 
 
+def test_legacy_runtime_metadata_remains_compatible(tmp_path: Path) -> None:
+    """Load artifacts created before the supported Python floor was lowered.
+
+    Args:
+        tmp_path (Path): Temporary parent for an artifact with legacy runtime metadata.
+    """
+    output = tmp_path / "legacy-artifact"
+    artifact = DecoderArtifact.create("knapsack", Problem.seed_source("knapsack"))
+    artifact.export(output)
+    manifest = output / "manifest.json"
+    data = json.loads(manifest.read_text())
+    data["runtime"]["python"] = ">=3.14"
+    manifest.write_text(json.dumps(data))
+
+    assert DecoderArtifact.load(output).source == artifact.source
+
+
 def test_incompatible_runtime_and_schema_fail_without_import(tmp_path: Path) -> None:
     """Metadata cannot request an unsupported runtime or silently change the decoder contract.
 
