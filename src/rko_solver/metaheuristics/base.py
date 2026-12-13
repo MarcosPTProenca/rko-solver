@@ -29,7 +29,6 @@ import sys
 import threading
 import time
 from ..components.solution_pool import ElitePool
-from ..components.solution_pool import SolutionPoolWriter
 from abc import ABC
 from abc import abstractmethod
 from collections.abc import Callable
@@ -99,22 +98,33 @@ class ShakingOperator(Protocol):
 
 
 class MetaheuristicBase(ABC):
-    """Abstract base class for all metaheuristic algorithms in the RKO framework.
+    """Provide shared lifecycle state and operator contracts for metaheuristics.
 
-    Every concrete metaheuristic must inherit from this class and implement
-    the :meth:`solve` method, which is the main entry point for the search loop.
+    Responsibilities:
+    - Retain the shared elite pool, callbacks and optional operators.
+    - Track timing, adaptive-control state and cooperative cancellation.
+    - Define the abstract solve contract for concrete search algorithms.
 
-    Example::
-
-      class MySA(MetaheuristicBase):
-        def solve(self, limit_time: float) -> tuple[list[object], list[float], float]:
-          self._start_timer()
-          return [], [], 0.0
+    Attributes:
+        solution_pool (ElitePool): Pool used by searches and local operators.
+        decoder (Callable[[np.ndarray], Any]): Converts keys into a problem solution.
+        cost (Callable[[Any], float]): Evaluates a decoded solution.
+        tam_solution (int): Number of random keys in each candidate.
+        parameters (list[list[float]]): Adaptive-control parameter grid.
+        sigma (float): BRKGA path-relinking parameter when required.
+        _state_filter (Callable[[list[float]], bool] | None): Adaptive-state feasibility rule.
     """
+
+    decoder: Callable[[np.ndarray], Any]
+    cost: Callable[[Any], float]
+    tam_solution: int
+    parameters: list[list[float]]
+    sigma: float
+    _state_filter: Callable[[list[float]], bool] | None
 
     def __init__(
         self,
-        solution_pool: SolutionPoolWriter,
+        solution_pool: ElitePool,
         name: str = "",
         local_search_operator: LocalSearchOperator | None = None,
         shaking_operator: ShakingOperator | None = None,
@@ -122,7 +132,7 @@ class MetaheuristicBase(ABC):
         """Initialise the metaheuristic.
 
         Args:
-          solution_pool (SolutionPoolWriter): Pool used to exchange solutions.
+          solution_pool (ElitePool): Pool used to exchange and inspect solutions.
           name (str): Log label; defaults to the class name.
           local_search_operator (LocalSearchOperator | None): Optional local-search implementation.
           shaking_operator (ShakingOperator | None): Optional perturbation implementation.

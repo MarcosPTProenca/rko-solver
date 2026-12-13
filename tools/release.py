@@ -251,12 +251,12 @@ class ReleaseManager:
             str: One of the supported platform names.
 
         Raises:
-            ValueError: If the wheel is not a CPython 3.14 abi3 build for exactly one platform.
+            ValueError: If the wheel is not a CPython 3.12 abi3 build for exactly one platform.
         """
         found = set()
         for tag in tags:
-            if tag.interpreter != "cp314" or tag.abi != "abi3":
-                raise ValueError("Release wheels must be CPython 3.14 abi3 builds.")
+            if tag.interpreter != "cp312" or tag.abi != "abi3":
+                raise ValueError("Release wheels must be CPython 3.12 abi3 builds.")
             matches = [name for name, rule in cls.platforms.items() if rule.fullmatch(tag.platform)]
             if len(matches) != 1:
                 raise ValueError(f"Unsupported wheel platform tag: {tag.platform}.")
@@ -392,7 +392,7 @@ class ReleaseManager:
         if (
             message["Name"] != "rko-solver"
             or message["Version"] != version
-            or message["Requires-Python"] != ">=3.14"
+            or message["Requires-Python"] != ">=3.12"
             or message["License-Expression"] != self.license_expression
         ):
             raise ValueError("Distribution metadata differs from approved release policy.")
@@ -644,7 +644,7 @@ class ReleaseManager:
         host = "test.pypi.org" if index == "testpypi" else "pypi.org"
         with tempfile.TemporaryDirectory(prefix="rko-index-check-") as directory:
             environment = Path(directory) / "venv"
-            subprocess.run(["uv", "venv", "--python", "3.14", str(environment)], check=True)
+            subprocess.run(["uv", "venv", "--python", "3.12", str(environment)], check=True)
             python = environment / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
             subprocess.run(
                 [

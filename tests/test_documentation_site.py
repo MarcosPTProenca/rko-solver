@@ -232,7 +232,7 @@ def test_preview_serves_pages_assets_and_search_at_project_prefix() -> None:
                 with urlopen(base, timeout=1.0) as response:
                     home = response.read()
                 break
-            except URLError, TimeoutError:
+            except (URLError, TimeoutError):
                 time.sleep(0.2)
         else:
             pytest.fail("Preview server did not become ready within the startup allowance.")

@@ -44,6 +44,7 @@ from dataclasses import field
 from importlib.metadata import version
 from pathlib import Path
 from rko_solver import RKO
+from rko_solver.orchestration.processes import ProcessAssignments
 from rko_solver.orchestration.search import _BudgetExpired
 from threadpoolctl import threadpool_info
 from threadpoolctl import threadpool_limits
@@ -246,7 +247,7 @@ def main() -> None:
                 "numpy": np.__version__,
                 "threadpoolctl": version("threadpoolctl"),
                 "platform": platform.platform(),
-                "available_cpus": os.process_cpu_count(),
+                "available_cpus": ProcessAssignments.available_cpus(),
                 "rko-solver": version("rko-solver"),
                 "source": str(Path(__file__).resolve()),
                 "dimension": args.dimension,

@@ -209,7 +209,7 @@ Kernel, Python-callback and native-callback paths must be measured separately.
    wheel covers CPython 3.14's free-threaded build or every NumPy binding. Current
    release checks install the source distribution on free-threaded CPython 3.14 on Linux
    and run the installed-package smoke without enabling the global interpreter lock.
-   Published wheels remain regular `cp314-abi3` builds; this source-install check does not
+   Published wheels remain regular `cp312-abi3` builds; this source-install check does not
    certify free-threaded wheels or prove a threading speedup.
 7. **Resolve attribution and release policy.** The upstream C++ MIT license is
    visible [7], but it does not settle the combined project's imported-code review

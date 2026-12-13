@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import numpy as np
 from ..components.random_streams import RandomStreams
-from ..components.solution_pool import SolutionPoolWriter
+from ..components.solution_pool import ElitePool
 from ..components.validation import ParameterValidator
 from .base import MetaheuristicBase
 from collections.abc import Callable
@@ -52,7 +52,7 @@ class MultiStart(MetaheuristicBase):
 
     def __init__(
         self,
-        solution_pool: SolutionPoolWriter,
+        solution_pool: ElitePool,
         decoder: Callable[[np.ndarray], Any],
         cost: Callable[[Any], float],
         tam_solution: int,
@@ -62,7 +62,7 @@ class MultiStart(MetaheuristicBase):
         """Initialises the MultiStart metaheuristic.
 
         Args:
-          solution_pool: Shared pool for exchanging elite solutions.
+          solution_pool (ElitePool): Shared pool for exchanging elite solutions.
           decoder: Function that converts a key vector into a problem solution.
           cost: Objective function applied to a decoded solution.
           tam_solution: Length of the random-key vector.

@@ -126,7 +126,7 @@ def test_reward_survives_incumbent_update(name: str, monkeypatch: pytest.MonkeyP
         monkeypatch.setattr(streams, "numpy", generator)
         monkeypatch.setattr(streams.python, "uniform", lambda lower, upper: 0.5)
         monkeypatch.setattr(streams.python, "shuffle", lambda values: None)
-        monkeypatch.setattr(streams.python, "randrange", lambda stop: 0)
+        monkeypatch.setattr(streams.python, "randrange", lambda start, stop=None: 0)
         monkeypatch.setattr(
             algorithm, "local_search_operator", lambda *args, **kwargs: next(solutions)
         )

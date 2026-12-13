@@ -356,7 +356,7 @@ class PiProcess:
                         return True
             except FileNotFoundError:
                 continue
-            except OSError, ValueError, IndexError:
+            except (OSError, ValueError, IndexError):
                 return True
         return any(PiProcess._group_exists(group) for group in unseen)
 

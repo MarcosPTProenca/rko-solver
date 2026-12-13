@@ -22,9 +22,11 @@ Inputs/Outputs:
 """
 
 import numpy as np
+import os
 import pytest
 from rko_solver import RKO
 from rko_solver.orchestration.auto import AutoEngine
+from rko_solver.orchestration.processes import ProcessAssignments
 
 native = pytest.importorskip("rko_solver._native")
 PROFITS = [10 + (index * 37) % 91 for index in range(40)]
@@ -71,6 +73,19 @@ def names(kind: str, cpp: bool = True, requested: list[str] | None = None) -> li
         list[str]: Candidate names in preference order.
     """
     return [item.name for item in AutoEngine.candidates(kind, 8, cpp, requested)]
+
+
+def test_available_cpu_count_falls_back_to_process_affinity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Use process affinity when Python lacks the process CPU count API.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Isolate operating-system CPU metadata.
+    """
+    monkeypatch.delattr(os, "process_cpu_count", raising=False)
+    monkeypatch.setattr(os, "sched_getaffinity", lambda _pid: {0, 1, 2}, raising=False)
+    assert ProcessAssignments.available_cpus() == 3
 
 
 def test_candidates_depend_on_how_the_problem_is_defined() -> None:

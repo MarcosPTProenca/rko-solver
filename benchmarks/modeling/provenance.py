@@ -48,7 +48,7 @@ class CampaignProvenance:
                 for line in Path("/proc/cpuinfo").read_text().splitlines()
                 if line.startswith("model name")
             )
-        except OSError, StopIteration:
+        except (OSError, StopIteration):
             cpu_model = platform.processor() or "unavailable"
         versions = {}
         for package in ("rko-solver", "numpy", "scipy", "pyomo", "pulp", "ortools"):

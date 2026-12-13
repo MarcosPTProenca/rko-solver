@@ -23,12 +23,12 @@ from __future__ import annotations
 
 import hashlib
 import numpy as np
-import os
 import platform
 import subprocess
 from datetime import UTC
 from datetime import datetime
 from pathlib import Path
+from rko_solver.orchestration.processes import ProcessAssignments
 from typing import TYPE_CHECKING
 from typing import Any
 
@@ -108,7 +108,7 @@ class ModelProbeProvenance:
             "python": platform.python_version(),
             "numpy": np.__version__,
             "platform": platform.platform(),
-            "available_cpus": os.process_cpu_count(),
+            "available_cpus": ProcessAssignments.available_cpus(),
             "repeats": repeats,
             "target_seconds": target_seconds,
             "disabled_protection_ratio": threshold,

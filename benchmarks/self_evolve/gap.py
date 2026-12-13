@@ -17,6 +17,8 @@ Inputs/Outputs:
 - Output: frontend-independent formulation and exact small reference objective/witness.
 """
 
+from __future__ import annotations
+
 import itertools
 import math
 from benchmarks.modeling.schema import CaseRow

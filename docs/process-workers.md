@@ -3,9 +3,10 @@
 ## Behavior change
 
 Previously, omitted/`None` `n_jobs` created one spawned search worker per selected
-algorithm. It now uses the smaller of portfolio size and the process-usable logical
-CPU count from `os.process_cpu_count()`, with a conservative one-worker fallback
-when discovery is unavailable. This also applies to `run()` and the CLI when
+algorithm. It now uses the smaller of portfolio size and the process-available
+logical processor count. Python 3.13+ uses `os.process_cpu_count()`, with a one-worker
+fallback if it returns no count. Python 3.12 uses process affinity when available,
+then `os.cpu_count()`, with a minimum of one. This also applies to `run()` and the CLI when
 `--n-jobs` is omitted. Existing positive explicit limits retain their meaning,
 including limits greater than the detected CPU count. Zero, negative, boolean and
 non-integer limits remain invalid. Sequential and thread execution are unchanged.

@@ -159,8 +159,9 @@ class SA(MetaheuristicBase):
         if self.control == 1:
             ql = self._build_controller(self.parameters, limit_time, self._state_filter)
             st = random.randint(0, len(ql.states) - 1)
-            sa_max, t0, alpha, beta_min, beta_max = ql.states[st].par
-            sa_max = int(sa_max)
+            state_values = ql.states[st].par
+            sa_max = int(state_values[0])
+            t0, alpha, beta_min, beta_max = state_values[1:]
         keys: np.ndarray = numpy_rng.random(n)
         current_cost: float = self.cost(self.decoder(keys))
 
@@ -177,8 +178,9 @@ class SA(MetaheuristicBase):
                     epsilon, lf, df, _, _, _ = self.schedule_parameters(ql, limit_time)
                     at = ql.choose_action(st, epsilon)
                     next_state = ql.states[st].Ai[at]
-                    sa_max, t0, alpha, beta_min, beta_max = ql.states[next_state].par
-                    sa_max = int(sa_max)
+                    state_values = ql.states[next_state].par
+                    sa_max = int(state_values[0])
+                    t0, alpha, beta_min, beta_max = state_values[1:]
                 best_ofv_level: float = math.inf
                 iter_t: int = 0
                 while iter_t < sa_max and not self.time_limit_reached(limit_time):

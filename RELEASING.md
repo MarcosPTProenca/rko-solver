@@ -19,7 +19,7 @@ Prepare a new version and changelog before another candidate; a published index
 version can never be reused. Follow [installation/version boundaries](docs/installation.md)
 when choosing documentation for an existing package.
 
-The release policy requires **one CPython 3.14 abi3
+The release policy requires **one CPython 3.12 abi3
 wheel per platform plus the sdist**: Linux x86_64 and aarch64 (`manylinux_2_28`, with
 the optional C++ reference engine and its OpenMP runtime bundled), Windows x86_64 and
 ARM64, and macOS arm64 and x86_64. Core is NumPy-only; reports are optional. The
@@ -31,10 +31,10 @@ sdist, not by reusing the regular `abi3` wheel. The complete installed-package s
 canonical Python sequential/thread/process and Rust built-in/callback/block solves; it fails
 if the free-threaded interpreter enables its global interpreter lock. This is functional
 coverage, not a throughput claim or certification of free-threaded wheels on other platforms.
-Other interpreters are not certified, and metadata's >=3.14 is not evidence
-that every future Python release was tested. No older-Python support is added.
+CPython 3.12, 3.13 and 3.14 are tested in CI; metadata's >=3.12 does not establish
+that every future Python release is tested. Python versions older than 3.12 are not supported.
 
-The validator admits exactly that set: the wheel tags must be `cp314-abi3` for one
+The validator admits exactly that set: the wheel tags must be `cp312-abi3` for one
 of the six platforms, each wheel must contain the compiled module, only the Linux
 wheels may bundle shared libraries (the OpenMP runtime), and the sdist must carry the
 Cargo workspace needed to build. Third-party Rust crate notices

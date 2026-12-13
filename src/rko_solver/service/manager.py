@@ -42,7 +42,10 @@ from .worker import JobWorker
 from collections import deque
 from dataclasses import asdict
 from dataclasses import dataclass
+from multiprocessing.process import BaseProcess
 from pathlib import Path
+from typing import TextIO
+from typing import cast
 from uuid import UUID
 from uuid import uuid4
 
@@ -134,7 +137,7 @@ class JobManager:
         self._pending: tuple[str, JobSubmission] | None = None
         self._active: str | None = None
         self._thread: threading.Thread | None = None
-        self._storage_lock = None
+        self._storage_lock: TextIO | None = None
 
     def start(self) -> None:
         """Acquire one-worker storage ownership and recover only bounded lifecycle metadata.
@@ -163,11 +166,13 @@ class JobManager:
         if (self.storage / "instance.lock").is_symlink():
             raise RuntimeError("Invalid private storage lock.")
         self.storage.chmod(0o700)
-        self._storage_lock = (self.storage / "instance.lock").open("a")
+        storage_lock = (self.storage / "instance.lock").open("a")
+        self._storage_lock = storage_lock
         try:
-            fcntl.flock(self._storage_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(storage_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError as exc:
-            self._storage_lock.close()
+            storage_lock.close()
+            self._storage_lock = None
             raise RuntimeError("Use one HTTP worker per service storage/container.") from exc
         for directory in sorted(self.storage.iterdir()):
             if not directory.is_dir() or directory.is_symlink():
@@ -195,7 +200,7 @@ class JobManager:
                 self.records[record.id] = record
                 shutil.rmtree(directory / "work", ignore_errors=True)
                 self._persist(record)
-            except ValueError, OSError, TypeError:
+            except (ValueError, OSError, TypeError):
                 shutil.rmtree(directory)
         self._prune()
         while len(self.records) > self.limits.max_records:
@@ -288,7 +293,7 @@ class JobManager:
                 return None
             data = json.loads(path.read_text(encoding="utf-8"))
             return data if isinstance(data, dict) and "numerical" in data else None
-        except OSError, ValueError:
+        except (OSError, ValueError):
             return None
 
     def view(self, identifier: str) -> dict[str, object]:
@@ -371,7 +376,7 @@ class JobManager:
             return content
 
     @staticmethod
-    def _terminate(process: mp.Process, grouped: bool) -> None:
+    def _terminate(process: BaseProcess, grouped: bool) -> None:
         """Terminate the owned group before reaping its leader, including lingering descendants.
 
         Args:
@@ -416,7 +421,8 @@ class JobManager:
             ),
         )
         grouped = False
-        state, error = "failed", "worker_failed"
+        state = "failed"
+        error: str | None = "worker_failed"
         started = time.monotonic()
         try:
             process.start()
@@ -444,7 +450,8 @@ class JobManager:
                     continue
                 message = parent.recv_bytes(self.limits.max_json_bytes)
                 if message == b"ready" and not ready:
-                    if os.getpgid(process.pid) != process.pid or process.pid == os.getpgrp():
+                    pid = cast(int, process.pid)
+                    if os.getpgid(pid) != pid or pid == os.getpgrp():
                         raise RuntimeError("Job process ownership handshake failed.")
                     grouped, ready = True, True
                     with self._lock:
@@ -465,7 +472,7 @@ class JobManager:
                     ):
                         error = "worker_failed"
                     break
-        except OSError, EOFError, ValueError, RuntimeError:
+        except (OSError, EOFError, ValueError, RuntimeError):
             state, error = "failed", "worker_failed"
         finally:
             self._terminate(process, grouped)

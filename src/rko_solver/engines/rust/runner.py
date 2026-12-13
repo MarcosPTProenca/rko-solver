@@ -212,7 +212,8 @@ class NativeRunner:
             problem = native.BatchProblem(problem.scores, self.n_variables, problem.batch_size)
         gil_bound = isinstance(problem, (native.CallbackProblem, native.BatchProblem))
         if workers is None and gil_bound and self.engine == "rust":
-            workers = default_callback_workers(gil_enabled=sys._is_gil_enabled())
+            gil_state = getattr(sys, "_is_gil_enabled", lambda: True)
+            workers = default_callback_workers(gil_enabled=gil_state())
         seed = secrets.randbits(63) if random_state is None else random_state
         result = native.run(
             problem,

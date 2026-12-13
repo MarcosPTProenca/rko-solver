@@ -390,7 +390,7 @@ class PublicStudy:
             return subprocess.check_output(
                 ["git", "rev-parse", "--short", "HEAD"], text=True, stderr=subprocess.DEVNULL
             ).strip()
-        except OSError, subprocess.CalledProcessError:
+        except (OSError, subprocess.CalledProcessError):
             return "unknown"
 
 

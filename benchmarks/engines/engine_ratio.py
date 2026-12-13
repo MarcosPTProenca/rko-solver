@@ -43,7 +43,6 @@ from __future__ import annotations
 import argparse
 import json
 import numpy as np
-import os
 import platform
 import statistics
 import sys
@@ -52,6 +51,7 @@ from pathlib import Path
 from rko_solver import RKO
 from rko_solver import Callbacks
 from rko_solver import problems
+from rko_solver.orchestration.processes import ProcessAssignments
 
 DEFAULT_ALGORITHMS = ("SA", "BRKGA", "ILS")
 HISTORICAL_PARAMETERS: dict[str, dict[str, float]] = {
@@ -243,7 +243,7 @@ class EngineRatio:
                 "numpy": np.__version__,
                 "platform": platform.platform(),
                 "cpu_model": cls.cpu_model(),
-                "cpus": os.process_cpu_count(),
+                "cpus": ProcessAssignments.available_cpus(),
                 "seconds": args.seconds,
                 "repeats": args.repeats,
             },

@@ -20,8 +20,8 @@ Bash continuation backslashes with PowerShell backticks.
 `rko-solver ...`; running the Python module directly also remains supported. Startup
 is additional to the process search budget; see README for stopping limits.
 The packaged default selects ten algorithms. Without `--n-jobs`, process mode
-uses at most the smaller of portfolio size and `os.process_cpu_count()` usable
-logical CPUs (one if discovery is unavailable). `--n-jobs 4` explicitly requests
+uses at most the smaller of portfolio size and the process-available processor
+count (one-worker minimum). `--n-jobs 4` explicitly requests
 up to four search workers plus the pool manager, even if fewer CPUs are available. Assignments are round-robin; each worker executes
 its group sequentially. At each dispatch its remaining common-deadline time is
 shared equally among that worker's remaining searches. Ten algorithms on four

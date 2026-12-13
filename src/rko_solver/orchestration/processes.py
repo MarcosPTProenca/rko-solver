@@ -70,6 +70,7 @@ from multiprocessing.process import BaseProcess
 from multiprocessing.sharedctypes import Synchronized
 from multiprocessing.synchronize import Event
 from pathlib import Path
+from time import perf_counter
 from typing import Unpack
 from typing import cast
 
@@ -213,6 +214,23 @@ class ProcessAssignments:
     """
 
     @staticmethod
+    def available_cpus() -> int:
+        """Return the logical CPU count available to the current process.
+
+        Returns:
+            int: Positive process-available CPU count.
+        """
+        process_cpu_count = getattr(os, "process_cpu_count", None)
+        if process_cpu_count is not None:
+            return max(1, process_cpu_count() or 1)
+        if hasattr(os, "sched_getaffinity"):
+            try:
+                return max(1, len(os.sched_getaffinity(0)))
+            except OSError:
+                pass
+        return max(1, os.cpu_count() or 1)
+
+    @staticmethod
     def groups(
         names: tuple[str, ...], random_state: int | None, n_jobs: int | None
     ) -> list[tuple[tuple[str, int], ...]]:
@@ -232,7 +250,7 @@ class ProcessAssignments:
             for name, sequence in zip(names, seeds, strict=True)
         )
         worker_count = min(
-            max(1, os.process_cpu_count() or 1) if n_jobs is None else n_jobs, len(names)
+            ProcessAssignments.available_cpus() if n_jobs is None else n_jobs, len(names)
         )
         return [assignments[index::worker_count] for index in range(worker_count)]
 
@@ -412,7 +430,7 @@ def run_processes(
         initialization_done = not startup_required
         initialization_released, phase = False, "startup"
         deadline = context.Value("d", 0.0)
-        processes: list[mp.Process] = []
+        processes: list[BaseProcess] = []
         connections: list[Connection] = []
         pending: dict[Connection, str] = {}
         stopped: list[tuple[str, int]] = []
@@ -458,7 +476,7 @@ def run_processes(
                 pending[parent] = name
 
             while pending:
-                available = wait(list(pending), timeout=max(0.0, expires - time.perf_counter()))
+                available = cast(list[Connection], wait(pending, max(0, expires - perf_counter())))
                 if not available:
                     stopped = StoppedSearches.settle(
                         phase, results, pool, pending, connections, groups
@@ -467,11 +485,11 @@ def run_processes(
                 for connection in available:
                     name = pending[connection]
                     try:
-                        status, payload = connection.recv()
+                        status, payload = cast(tuple[str, object], connection.recv())
                     except EOFError as exc:
                         raise RuntimeError(f"{name}: worker exited without a result.") from exc
                     if status == "error":
-                        cause, details = payload
+                        cause, details = cast(tuple[BaseException, str], payload)
                         raise RuntimeError(f"{name}: worker failed.\n{details}") from cause
                     if status == "ready":
                         ready.add(connection)
@@ -486,9 +504,9 @@ def run_processes(
                         model_evidence.extend(cast(list[ModelEvidence], payload))
                     elif status == "metadata":
                         assert search_metadata is not None
-                        search_metadata.extend(payload)
+                        search_metadata.extend(cast(list[SearchMetadata], payload))
                     else:
-                        results.append(payload)
+                        results.append(cast(RunResult, payload))
                         del pending[connection]
                 if not start.is_set() and len(ready) == len(groups):
                     if initialization_done:

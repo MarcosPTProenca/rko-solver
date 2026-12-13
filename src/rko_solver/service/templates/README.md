@@ -10,7 +10,7 @@ own self-contained scheduling problem, so the scaffold needs nothing but the ins
 
 Place one reviewed **same-version Linux-compatible RKO wheel** in `wheels/`.
 The SDK must include the service API; an older PyPI release will not work.
-Use the Linux wheel for your image architecture (`cp314-abi3-manylinux_2_28_x86_64` or
+Use the Linux wheel for your image architecture (`cp312-abi3-manylinux_2_28_x86_64` or
 `..._aarch64`) of a reviewed release
 or of the repository's Wheels workflow; a wheel built on macOS or Windows does not
 install in this Linux image, and neither does one for another architecture. Copy it

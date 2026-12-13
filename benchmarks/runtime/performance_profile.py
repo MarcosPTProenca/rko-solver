@@ -45,6 +45,7 @@ from rko_solver.metaheuristics.grasp import GRASP
 from rko_solver.metaheuristics.ipr import IPR
 from rko_solver.metaheuristics.multi_start import MultiStart
 from rko_solver.metaheuristics.sa import SA
+from rko_solver.orchestration.processes import ProcessAssignments
 
 
 class PerformanceProbe:
@@ -114,7 +115,7 @@ class PerformanceProbe:
                     check=True,
                     timeout=10,
                 )
-            except OSError, subprocess.SubprocessError:
+            except (OSError, subprocess.SubprocessError):
                 git[label] = None
             else:
                 git[label] = (
@@ -132,7 +133,7 @@ class PerformanceProbe:
             "platform": platform.platform(),
             "processor": platform.processor() or None,
             "logical_cpus": os.cpu_count(),
-            "process_cpus": os.process_cpu_count(),
+            "process_cpus": ProcessAssignments.available_cpus(),
             "affinity": (
                 sorted(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else None
             ),

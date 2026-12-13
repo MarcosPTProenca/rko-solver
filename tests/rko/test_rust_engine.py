@@ -335,7 +335,8 @@ def test_python_bound_problems_default_to_one_worker_and_explicit_caps_win() -> 
     callbacks = RKO(lambda keys: keys, python_cost, 60, algorithms=algorithms, engine="rust").solve(
         0.3
     )
-    if sys._is_gil_enabled():
+    gil_state = getattr(sys, "_is_gil_enabled", None)
+    if gil_state is None or gil_state():
         assert batched.n_workers == 1
         assert callbacks.n_workers == 1
     else:

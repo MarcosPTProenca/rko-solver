@@ -304,7 +304,7 @@ class NativeReport:
         self.rows = list(rows)
 
     @staticmethod
-    def load(path: Path = EVIDENCE) -> NativeReport:
+    def load(path: Path = EVIDENCE) -> "NativeReport":
         """Read the compressed evidence file.
 
         Args:

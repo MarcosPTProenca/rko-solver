@@ -156,7 +156,7 @@ class ModelTransportProbe:
         finally:
             try:
                 parent.send(None)
-            except BrokenPipeError, EOFError, OSError:
+            except (BrokenPipeError, EOFError, OSError):
                 pass
             parent.close()
             worker.join(timeout=5)

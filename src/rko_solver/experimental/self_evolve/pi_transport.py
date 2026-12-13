@@ -124,7 +124,7 @@ class PiTransport:
         except PiError as error:
             error.usage = protocol.usage if protocol else error.usage
             raise
-        except OSError, ValueError, TypeError, KeyError, RecursionError:
+        except (OSError, ValueError, TypeError, KeyError, RecursionError):
             raise PiError("candidate", usage=protocol.usage if protocol else None) from None
 
     def _metadata(

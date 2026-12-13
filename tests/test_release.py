@@ -27,6 +27,7 @@ import pytest
 import shutil
 import subprocess
 import tarfile
+from packaging.utils import parse_wheel_filename
 from pathlib import Path
 from tools.release import ReleaseManager
 from unittest.mock import Mock
@@ -66,7 +67,7 @@ def payload(tmp_path: Path) -> tuple[ReleaseManager, Path]:
     dist.mkdir(parents=True)
     metadata = (
         b"Metadata-Version: 2.4\nName: rko-solver\nVersion: 0.3.0a1\n"
-        b"Requires-Python: >=3.14\nLicense-Expression: Apache-2.0 AND MIT\n"
+        b"Requires-Python: >=3.12\nLicense-Expression: Apache-2.0 AND MIT\n"
         b"Requires-Dist: numpy>=2.0.0\n\nDescription\n"
     )
     resources = {
@@ -84,12 +85,12 @@ def payload(tmp_path: Path) -> tuple[ReleaseManager, Path]:
         "macosx_10_12_x86_64": ("rko_solver/_native.abi3.so", []),
     }
     for tag, (module, libraries) in wheels.items():
-        with ZipFile(dist / f"rko_solver-0.3.0a1-cp314-abi3-{tag}.whl", "w") as archive:
+        with ZipFile(dist / f"rko_solver-0.3.0a1-cp312-abi3-{tag}.whl", "w") as archive:
             prefix = "rko_solver-0.3.0a1.dist-info/"
             archive.writestr(prefix + "METADATA", metadata)
             archive.writestr(
                 prefix + "WHEEL",
-                f"Root-Is-Purelib: false\nTag: cp314-abi3-{tag}\n",
+                f"Root-Is-Purelib: false\nTag: cp312-abi3-{tag}\n",
             )
             archive.writestr(module, b"binary")
             for library in libraries:
@@ -112,6 +113,12 @@ def payload(tmp_path: Path) -> tuple[ReleaseManager, Path]:
             member.size = len(content)
             archive.addfile(member, io.BytesIO(content))
     return ReleaseManager(source), release
+
+
+def test_release_wheel_targets_python_312_stable_abi() -> None:
+    """Accept release wheels built for the proposed Python 3.12 minimum."""
+    _, _, _, tags = parse_wheel_filename("rko_solver-0.3.0a1-cp312-abi3-win_amd64.whl")
+    assert ReleaseManager._platform(tags) == "windows-x86_64"
 
 
 @pytest.mark.parametrize(
@@ -232,11 +239,11 @@ def test_dirty_source_and_unsupported_wheel_tags_cannot_be_promoted(
     """
     manager, directory = payload
     wheel = next((directory / "dist").glob("*win_amd64.whl"))
-    wheel.rename(wheel.with_name("rko_solver-0.3.0a1-cp314-cp314-win_amd64.whl"))
+    wheel.rename(wheel.with_name("rko_solver-0.3.0a1-cp312-cp312-win_amd64.whl"))
     with pytest.raises(ValueError, match="abi3"):
         manager.create(directory)
-    wheel = next((directory / "dist").glob("*cp314-cp314-win_amd64.whl"))
-    wheel.rename(wheel.with_name("rko_solver-0.3.0a1-cp314-abi3-win32.whl"))
+    wheel = next((directory / "dist").glob("*cp312-cp312-win_amd64.whl"))
+    wheel.rename(wheel.with_name("rko_solver-0.3.0a1-cp312-abi3-win32.whl"))
     with pytest.raises(ValueError, match="platform tag"):
         manager.create(directory)
     wheel = next((directory / "dist").glob("*win32.whl"))

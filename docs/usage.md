@@ -23,7 +23,7 @@ C++ comparison goals and native-engine limits are in [performance](performance.m
 
 ## Development setup
 
-Requires Python 3.14+ and [uv](https://docs.astral.sh/uv/):
+Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/):
 
 ```bash
 git clone https://github.com/MarcosPTProenca/rko-solver.git
@@ -140,9 +140,10 @@ and also accepts `verbose=True`.
 The `engine` chooses who runs the search. `execution` only exists for the Python engine:
 
 - **`engine="python", execution="process"` (default):** `n_jobs=None` uses at most
-  `min(number_of_algorithms, os.process_cpu_count() or 1)` search workers,
-  plus one manager hosting the shared elite pool. CPU discovery is affinity-aware;
-  unavailable discovery falls back to one. A positive `n_jobs` overrides this
+  the smaller of portfolio size and the process-available processor count for search
+  workers, plus one manager hosting the shared elite pool. Python 3.13+ uses
+  `os.process_cpu_count()`; Python 3.12 uses processor affinity when available, then
+  `os.cpu_count()`. Discovery has a one-worker minimum. A positive `n_jobs` overrides this
   automatic cap, even above available CPUs, without dropping algorithms:
   assignments are round-robin and each worker runs its
   assigned searches sequentially. Before each search, that worker divides the

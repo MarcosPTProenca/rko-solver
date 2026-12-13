@@ -38,6 +38,7 @@ from dataclasses import field
 from pathlib import Path
 from rko_solver import RKO
 from rko_solver.orchestration.configuration import parse_run_config
+from rko_solver.orchestration.processes import ProcessAssignments
 from rko_solver.parameters.loader import load_config
 
 
@@ -200,7 +201,7 @@ def main() -> None:
                 "python": sys.version,
                 "numpy": np.__version__,
                 "platform": platform.platform(),
-                "cpus": os.process_cpu_count(),
+                "cpus": ProcessAssignments.available_cpus(),
                 "algorithms": names,
                 "dimension": dimension,
                 "search_seconds": budget,
@@ -251,10 +252,10 @@ def main() -> None:
                         for index in range(len(names))
                     ]
                     pids = {row["pid"] for row in records}
-                    expected_workers = min(limit or max(1, os.process_cpu_count() or 1), len(names))
+                    expected_workers = min(limit or ProcessAssignments.available_cpus(), len(names))
                     assert len(pids) == expected_workers == result.n_workers
                     assert result.n_jobs == limit
-                    assert result.available_cpus == max(1, os.process_cpu_count() or 1)
+                    assert result.available_cpus == ProcessAssignments.available_cpus()
                     assert all(0.0 <= key < 1.0 for key in result.keys)
                     keys = np.asarray(result.keys)
                     decoded = np.argsort(keys, kind="stable") if objective.ordering else keys

@@ -41,6 +41,7 @@ from benchmarks.runtime.process_budget import Objective
 from pathlib import Path
 from rko_solver import RKO
 from rko_solver.orchestration.configuration import parse_run_config
+from rko_solver.orchestration.processes import ProcessAssignments
 from rko_solver.parameters.loader import load_config
 
 
@@ -164,7 +165,7 @@ def main() -> None:
                 "python": sys.version,
                 "numpy": np.__version__,
                 "platform": platform.platform(),
-                "available_cpus": os.process_cpu_count(),
+                "available_cpus": ProcessAssignments.available_cpus(),
                 "baseline_source": str(baseline),
                 "current_source": str(current),
                 "budget_seconds": args.budget,

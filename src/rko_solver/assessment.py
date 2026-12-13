@@ -86,16 +86,16 @@ class ValidationCheck:
             raise ValueError("Check name must not be empty.")
         if type(self.status) is not str or self.status not in ("passed", "failed", "not_checked"):
             raise ValueError("Check status must be passed, failed or not_checked.")
-        for value in (self.value, self.limit):
-            if value is None:
+        for diagnostic in (self.value, self.limit):
+            if diagnostic is None:
                 continue
-            if type(value) not in (str, int, float, bool):
+            if type(diagnostic) not in (str, int, float, bool):
                 raise ValueError("Check values and limits must be finite primitive scalars.")
-            if isinstance(value, str) and len(value) > 256:
+            if isinstance(diagnostic, str) and len(diagnostic) > 256:
                 raise ValueError("Check value/limit labels must be at most 256 characters.")
-            if type(value) in (int, float):
+            if isinstance(diagnostic, (int, float)):
                 try:
-                    finite = math.isfinite(value)
+                    finite = math.isfinite(diagnostic)
                 except OverflowError:
                     finite = False
                 if not finite:
