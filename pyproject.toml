@@ -92,7 +92,7 @@ dev = [
     "pre-commit>=4.2.0",
     "pytest>=9.0.2",
     "ruff==0.15.7",
-    "lizard>=1.21,<2",
+    "lizard>=1.21,<1.26",
     "mypy==1.19.1",
     "vulture==2.14",
     "pip-audit==2.10.0",
