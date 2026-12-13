@@ -31,6 +31,13 @@ RKO pursues leadership among random-key metaheuristic frameworks through solutio
 RKO aims to match or exceed the original C++ RKO and relevant random-key implementations under comparable resources, while strong external metaheuristics and exact methods provide scientific context.
 Backend selection and performance changes follow measured workload characteristics, preserve correctness and account for end-to-end solution quality.
 
+## Declarative decoders and compilation-independent execution
+
+RKO may provide an optional declarative, typed way to compose random-key decoders and objective evaluation, allowing users to describe problem logic through a Python-facing builder or a versioned portable representation without writing native code. A validated intermediate representation may be executed or compiled by a qualified native backend so that problem data preparation and Python integration do not impose per-candidate interpreter overhead on supported workloads.
+Declarative capabilities must remain domain-neutral, composable through explicit contracts, inspectable, deterministic under their declared semantics, and compatible with independent feasibility and objective verification. Unsupported Python behavior, problem structures or backend capabilities must fail explicitly or use a clearly identified opt-in fallback; RKO does not promise to compile arbitrary Python, replace existing custom decoders, or guarantee native-speed execution for every model.
+Implementation must reuse the existing search engine and problem contracts rather than introduce a competing solver. Compact, immutable instance data and reusable per-worker evaluation state are preferred where measured beneficial, while exact problem semantics, constraints, random-key representation and safe concurrency take precedence over microbenchmark speed.
+The declarative interface and its execution strategies earn adoption through representative, reproducible experiments comparing Python callbacks, existing compiled-decoder options, and native evaluation in both fixed-work and equal-wall-time regimes, including data preparation, compilation, feasibility and solution quality. The user remains free to choose the appropriate supported implementation path.
+
 ## Scientific evidence precedes promotion
 
 Scientific evaluation is a permanent development discipline, and proposed algorithmic, modeling and computational improvements carry the burden of demonstrating their value.
