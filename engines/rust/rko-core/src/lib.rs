@@ -24,6 +24,7 @@
 
 pub mod bench;
 pub mod config;
+pub mod decoder;
 pub mod engine;
 pub mod local_search;
 pub mod mh;
