@@ -58,6 +58,7 @@ from benchmarks.engines.general_ir_workloads import ContinuousNumericFixture
 from benchmarks.engines.general_ir_workloads import SchedulingGoldenFixture
 from benchmarks.engines.general_ir_workloads import all_golden_fixtures
 from pathlib import Path
+from tools import document_noise_gate
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -320,3 +321,11 @@ def test_general_ir_baseline_cli_help_and_runner_validation() -> None:
     assert "usage:" in completed.stdout.lower()
     with pytest.raises(ValueError, match="at least one"):
         GeneralIRBaselineRunner(fixtures=(), config=BaselineConfig(max_evaluations=10))
+
+
+def test_pr0_spec_doc_is_allowlisted_and_registered_in_mkdocs() -> None:
+    """PR 0 specification doc passes document noise gate and is listed in mkdocs nav."""
+    listing = "docs/declarative-ir-spec.md\ndocs/declarative-ir-scratch.md"
+    assert document_noise_gate._noise_paths(listing) == ["docs/declarative-ir-scratch.md"]
+    mkdocs_text = (ROOT / "mkdocs.yml").read_text(encoding="utf-8")
+    assert "declarative-ir-spec.md" in mkdocs_text

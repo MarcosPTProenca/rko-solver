@@ -67,6 +67,7 @@ nav:
   - Develop:
       - Architecture and repository map: architecture.md
       - Declarative decoder ADR (Slice 0): declarative-decoder-adr.md
+      - General IR specification and ADR (PR 0): declarative-ir-spec.md
       - Extending numerical kernels: extending.md
       - Building and publishing these docs: documentation-site.md
   - Reference:

@@ -3,7 +3,7 @@
 - **Status:** Proposed (Issue #208, Slice 0).
 - **Date:** 2026-12-12
 - **Base revision:** `66c4f920792ca7c376f73b2bc51e69db2ec0c833` (`origin/main`)
-- **Vision alignment status:** Aligns with the current approved [project vision](https://github.com/MarcosPTProenca/rko-solver/blob/main/VISION.md) on `main` (user defines problem, RKO owns search, Python accessibility, technology-independent performance, domain-neutral core, scientific evidence before promotion). Draft [PR #209](https://github.com/MarcosPTProenca/rko-solver/pull/209) (`docs/vision-declarative-decoder-ir-208`) remains **open and unmerged** as of this commit; `VISION.md` is unmodified in Slice 0.
+- **Vision alignment status:** Aligns with the current approved [project vision](https://github.com/MarcosPTProenca/rko-solver/blob/main/VISION.md) on `main` (user defines problem, RKO owns search, Python accessibility, technology-independent performance, domain-neutral core, scientific evidence before promotion). [PR #209](https://github.com/MarcosPTProenca/rko-solver/pull/209) (`docs/vision-declarative-decoder-ir-208`) and Slice 1 [PR #211](https://github.com/MarcosPTProenca/rko-solver/pull/211) have since merged into `main`; see [the PR 0 general IR specification and ADR](declarative-ir-spec.md) for the dual-layer Mathematical Model IR / Decoder Program IR contract.
 
 ## Context and Issue Boundaries
 
