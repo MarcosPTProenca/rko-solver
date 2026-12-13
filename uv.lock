@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.14' and sys_platform == 'win32'",
@@ -1120,15 +1120,15 @@ wheels = [
 
 [[package]]
 name = "lizard"
-version = "1.26.1"
+version = "1.25.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pathspec" },
     { name = "pygments" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/72/b1/47a2a3ca5aa0d57e8affeafaef79827e971dc448fb2b40b55708c81ebf62/lizard-1.26.1.tar.gz", hash = "sha256:9a4d7372faa12dbe725cfb6dcadf9bed4916f9176a154b285917713012ac35c3", size = 178050, upload-time = "2026-11-16T11:22:09.333Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ea/3f/3c0d1f57babf296a2833596fc2f6a82c0b85d4980d4bdc2e46148b5e2fe9/lizard-1.25.1.tar.gz", hash = "sha256:3513ce263d17ed580f8efa202658b02c684d5da2b39ef40c7663971be822a9d6", size = 169084, upload-time = "2026-11-07T06:16:30.26Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/6f/c8/c4af1e2aeb2fa71495684c64d491a8b9713344f0eeb3884ccfefc7569d2f/lizard-1.26.1-py2.py3-none-any.whl", hash = "sha256:344e2bfb1b41d31207223ba844fac1f84da80053edf901b3df4ee051b152d0f5", size = 188521, upload-time = "2026-11-16T11:22:07.7Z" },
+    { url = "https://files.pythonhosted.org/packages/03/6b/b1919da1510e98b5002c63bdf1e36e5c37d9e8383b42665ccc054546fa64/lizard-1.25.1-py2.py3-none-any.whl", hash = "sha256:789e7103875cb15aac273e1701cd72d4b9d5fa521790e258fe071dbf79dbc4ee", size = 182684, upload-time = "2026-11-07T06:16:28.624Z" },
 ]
 
 [[package]]
@@ -2531,7 +2531,7 @@ provides-extras = ["pyomo", "pulp", "mathopt", "reports", "compiled", "service"]
 dev = [
     { name = "hypothesis", specifier = ">=6.170.2" },
     { name = "import-linter", specifier = "==2.15" },
-    { name = "lizard", specifier = ">=1.21,<2" },
+    { name = "lizard", specifier = ">=1.21,<1.26" },
     { name = "mutmut", specifier = ">=3.8.0" },
     { name = "mypy", specifier = "==1.19.1" },
     { name = "numba", specifier = ">=0.68" },
