@@ -37,7 +37,6 @@ from benchmarks.engines.declarative_decoder_fixture import COST_FIXED_ACTIVATION
 from benchmarks.engines.declarative_decoder_fixture import COST_PER_ASSIGNMENT
 from benchmarks.engines.declarative_decoder_fixture import ReferenceAssignmentFixture
 from dataclasses import dataclass
-from rko_solver import CompiledProgram
 from rko_solver import Decoder
 from rko_solver import DecoderData
 
@@ -141,14 +140,6 @@ class QualificationInstance:
             )
         )
         return decoder
-
-    def compile_program(self) -> CompiledProgram:
-        """Compile this instance into a native Rust `CompiledProgram`.
-
-        Returns:
-            CompiledProgram: Frozen compiled native decoder program.
-        """
-        return self.build_decoder().compile(self.build_decoder_data(), target="rust")
 
 
 class InstanceCatalog:

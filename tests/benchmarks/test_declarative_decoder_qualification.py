@@ -32,11 +32,25 @@ import math
 import numpy as np
 import pytest
 from benchmarks.engines.declarative_decoder_instances import InstanceCatalog
+from benchmarks.engines.declarative_decoder_instances import QualificationInstance
 from benchmarks.engines.declarative_decoder_qual_arms import QualificationArm
 from benchmarks.engines.declarative_decoder_qual_arms import QualificationArmFactory
 from benchmarks.engines.declarative_decoder_study import DeclarativeDecoderStudy
 from benchmarks.engines.declarative_decoder_study import StudyConfig
 from rko_solver import RKO
+from rko_solver import CompiledProgram
+
+
+def _compile_program(inst: QualificationInstance) -> CompiledProgram:
+    """Compile a qualification instance into a native Rust `CompiledProgram`.
+
+    Args:
+        inst (QualificationInstance): Instance fixture to compile.
+
+    Returns:
+        CompiledProgram: Compiled native declarative decoder program.
+    """
+    return inst.build_decoder().compile(inst.build_decoder_data(), target="rust")
 
 
 def test_instance_catalog_planted_witnesses_are_feasible_and_deterministic() -> None:
@@ -52,14 +66,14 @@ def test_instance_catalog_planted_witnesses_are_feasible_and_deterministic() -> 
         assert inst.planted_objective > 0.0
         zeros = np.zeros(inst.fixture.entity_count, dtype=np.float64)
         oracle = inst.fixture.evaluate(zeros, cost_mode=inst.cost_mode)
-        program = inst.compile_program()
+        program = _compile_program(inst)
         assert math.isclose(program.evaluate(zeros), oracle.score, rel_tol=0.0, abs_tol=1e-9)
 
 
 def test_zero_copy_evaluate_fast_path_matches_list_and_rejects_invalid_inputs() -> None:
     """Verify contiguous float64 arrays match list inputs and reject NaN, Inf, and bad lengths."""
     inst = InstanceCatalog.select(("small_fixed_24x8",))[0]
-    program = inst.compile_program()
+    program = _compile_program(inst)
     rng = np.random.default_rng(77)
     keys = np.ascontiguousarray(rng.uniform(-5.0, 5.0, inst.fixture.entity_count), dtype=np.float64)
     keys[0] = -0.0
@@ -87,7 +101,7 @@ def test_zero_copy_evaluate_fast_path_matches_list_and_rejects_invalid_inputs() 
 def test_multi_worker_declarative_search_matches_oracle(workers: int) -> None:
     """Verify 1, 2, and 4 native workers preserve exact oracle parity on compiled decoders."""
     inst = InstanceCatalog.select(("small_fixed_24x8",))[0]
-    program = inst.compile_program()
+    program = _compile_program(inst)
     algorithms = ["SA", "ILS", "VNS", "BRKGA"][:workers]
     result = RKO(
         program,
@@ -105,7 +119,7 @@ def test_multi_worker_declarative_search_matches_oracle(workers: int) -> None:
 def test_single_worker_declarative_search_is_reproducible() -> None:
     """Verify repeated single-worker solves with identical seeds yield identical scores."""
     inst = InstanceCatalog.select(("medium_linear_80x20",))[0]
-    program = inst.compile_program()
+    program = _compile_program(inst)
     first = RKO(
         program,
         engine="rust",
@@ -181,5 +195,5 @@ def test_qualification_study_smoke_and_default_backend_unchanged() -> None:
     markdown = study.format_markdown(report)
     assert "tiny_canonical_3x2" in markdown
     inst = InstanceCatalog.select(("tiny_canonical_3x2",))[0]
-    default_solver = RKO(inst.compile_program())
+    default_solver = RKO(_compile_program(inst))
     assert default_solver.engine == "python"

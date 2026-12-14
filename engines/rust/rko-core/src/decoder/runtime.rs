@@ -1,98 +1,74 @@
-//! Zero-allocation native execution runtime for compiled declarative decoders.
+//! Native `CompiledDecoder` runtime and `DecodedAssignment` witness assembly.
 //!
 //! Objective:
-//! - Execute validated `DecoderPlan` instances inside `rko_core::problem::Problem` with
-//!   deterministic tie-breaking, zero Python/GIL callbacks, and zero per-evaluation allocations.
+//! - Implement `rko_core::problem::Problem` and `CompiledDecoder::decode` over precompiled
+//!   `DecoderPlan`s and thread-local `DecoderScratch` buffers.
 //!
 //! Technical approach:
-//! - Share immutable `DecoderPlan` and `InstanceData` across threads via `Arc`.
+//! - Share validated `DecoderPlan` and precomputed `TimelinePlan` mappings across worker
+//!   threads via `Arc`.
 //! - Keep mutable evaluation scratch buffers inside `thread_local!` `RefCell<DecoderScratch>`,
 //!   optionally pre-reserved once per worker in `Problem::with_thread_context`.
-//! - Pack `(sortable_key(key), entity_id)` into a contiguous `Vec<(u64, u32)>` so `sort_unstable`
-//!   compares pure integers with no indirect float gathers or NaN branches while canonicalizing
-//!   `-0.0` to `+0.0` for exact Python `(float(key), id)` tie-breaking parity.
+//! - Dispatch each IR step in `DecoderPlan::operations` to `ops`, `ops_group`, and
+//!   `ops_timeline`, collecting separated objective and feasibility witnesses on `decode`.
 //!
 //! Flow (pseudocode):
-//! 1. Validate key slice length and coordinate finiteness.
-//! 2. Reuse thread-local `sort_pairs`, `remaining`, `assignments`, and `activated` buffers in place.
-//! 3. Execute IR operations (`SortEntities`, `AssignFirstFeasible`, `ReduceCost`) in sequence.
-//! 4. Return finite `score` to `Search::eval` / `evaluate_checked`, or `DecodedAssignment` in `decode`.
+//! 1. Compile and validate `DecoderPlan` plus timeline owner maps once in `compile()`.
+//! 2. Validate key slice length and finiteness on evaluation.
+//! 3. Execute IR operations into `DECODER_SCRATCH` with zero heap reallocations.
+//! 4. Return scalar `score` (`Problem::evaluate` / `evaluate_checked`) or `DecodedAssignment` (`decode`).
 //!
 //! Important criteria:
-//! - Canonicalizing `key + 0.0` before IEEE-754 order-preserving bit mapping guarantees `-0.0`
-//!   and `+0.0` share the exact same sortable `u64` key and tie-break by ascending `entity_id`.
-//! - Unassigned entities retain `UNASSIGNED` internally and `-1` in `DecodedAssignment`.
+//! - Zero `unsafe` code, zero Python callbacks, and zero per-evaluation heap allocations.
 //!
 //! Inputs/Outputs:
-//! - Input: validated `DecoderPlan` and candidate `&[f64]` key vector.
-//! - Output: finite scalar score (`Problem::evaluate` / `evaluate_checked`) or `DecodedAssignment`.
+//! - Input: Validated `DecoderPlan` and candidate `&[f64]` key vector.
+//! - Output: Scalar score (`Problem::evaluate` / `evaluate_checked`) or `DecodedAssignment`.
 
-use super::ir::{CostMode, DecoderError, DecoderOp, DecoderPlan, UNASSIGNED};
+use super::ir::{DecoderError, DecoderOp, DecoderPlan, UNASSIGNED};
+use super::ops::{AssignCfg, ExecState, run_assign, run_filter_candidates, run_reduce, run_sort};
+use super::ops_group::{GroupCfg, run_group_compatible, run_split_by_capacity};
+use super::ops_timeline::TimelineView;
+#[cfg(test)]
+use super::scratch::collect_scratch_ptrs;
+use super::scratch::{DecoderScratch, TimelinePlan, build_timeline_plans};
 use crate::problem::Problem;
 use std::cell::RefCell;
 use std::sync::Arc;
 
-/// Complete deterministic phenotype, feasibility witness, and objective breakdown.
+/// Complete deterministic phenotype, feasibility witness, and separated objective breakdown.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DecodedAssignment {
     /// Entity IDs ordered by ascending `(key, entity_id)`.
     pub order: Vec<u32>,
     /// Assigned resource ID per entity, or `-1` when unassigned.
     pub assignments: Vec<i64>,
-    /// Remaining integer capacity per resource after greedy assignment.
+    /// Remaining integer capacity per resource after assignment or grouping.
     pub remaining_capacity: Vec<i64>,
     /// Number of entities left unassigned.
     pub unassigned_count: usize,
-    /// Whether every entity received a feasible eligible resource.
+    /// Total integer capacity overflow across resources, groups, and splits.
+    pub capacity_violation: i64,
+    /// Whether every entity is assigned with zero capacity violation.
     pub feasible: bool,
-    /// Unpenalized objective value under the compiled `CostMode`.
+    /// Unpenalized per-assignment cost term.
+    pub per_assignment_cost: f64,
+    /// Unpenalized shared resource, group, and split activation cost term.
+    pub activation_cost: f64,
+    /// Unpenalized total objective (`per_assignment_cost + activation_cost`).
     pub objective: f64,
-    /// Penalized minimization score (`objective + penalty * unassigned_count`).
+    /// Penalized minimization score (`objective + penalty * unassigned + cap_penalty * violation`).
     pub score: f64,
-}
-
-pub(super) struct DecoderScratch {
-    pub(super) sort_pairs: Vec<(u64, u32)>,
-    pub(super) remaining: Vec<i64>,
-    pub(super) assignments: Vec<u32>,
-    pub(super) activated: Vec<u8>,
-}
-
-impl DecoderScratch {
-    const fn new() -> Self {
-        Self {
-            sort_pairs: Vec::new(),
-            remaining: Vec::new(),
-            assignments: Vec::new(),
-            activated: Vec::new(),
-        }
-    }
-
-    pub(super) fn reserve_for(&mut self, entity_count: usize, resource_count: usize) {
-        if self.sort_pairs.capacity() < entity_count {
-            self.sort_pairs
-                .reserve(entity_count - self.sort_pairs.capacity());
-        }
-        if self.assignments.capacity() < entity_count {
-            self.assignments
-                .reserve(entity_count - self.assignments.capacity());
-        }
-        if self.remaining.capacity() < resource_count {
-            self.remaining
-                .reserve(resource_count - self.remaining.capacity());
-        }
-        if self.activated.capacity() < resource_count {
-            self.activated
-                .reserve(resource_count - self.activated.capacity());
-        }
-    }
-}
-
-#[inline]
-fn sortable_key(key: f64) -> u64 {
-    let bits = (key + 0.0).to_bits();
-    let mask = (((bits as i64) >> 63) as u64) | (1_u64 << 63);
-    bits ^ mask
+    /// Assigned parent group ID per entity, or `-1` when unused or unassigned.
+    pub group_assignments: Vec<i64>,
+    /// Resource ID bound to each active parent group (`0..active_group_count`).
+    pub group_resources: Vec<u32>,
+    /// Assigned split sub-group ID per entity, or `-1` when unused or unassigned.
+    pub split_assignments: Vec<i64>,
+    /// Total number of opened parent groups.
+    pub active_group_count: usize,
+    /// Total number of opened capacity-split sub-groups.
+    pub active_split_count: usize,
 }
 
 thread_local! {
@@ -103,14 +79,19 @@ thread_local! {
 #[derive(Clone, Debug)]
 pub struct CompiledDecoder {
     plan: Arc<DecoderPlan>,
+    timelines: Arc<Vec<TimelinePlan>>,
+    op_timelines: Arc<Vec<Vec<usize>>>,
 }
 
 impl CompiledDecoder {
     /// Validate and compile a `DecoderPlan` into an immutable native problem evaluator.
     pub fn compile(plan: DecoderPlan) -> Result<Self, DecoderError> {
         plan.validate()?;
+        let (timelines, op_timelines) = build_timeline_plans(&plan);
         Ok(Self {
             plan: Arc::new(plan),
+            timelines: Arc::new(timelines),
+            op_timelines: Arc::new(op_timelines),
         })
     }
 
@@ -123,53 +104,25 @@ impl CompiledDecoder {
     /// Evaluate `keys` and return the finite penalized scalar score with zero allocations.
     pub fn evaluate_checked(&self, keys: &[f64]) -> Result<f64, DecoderError> {
         DECODER_SCRATCH.with_borrow_mut(|scratch| {
-            let (_, _, score) = self.execute_into_scratch(keys, scratch)?;
-            Ok(score)
+            let state = self.execute_into_scratch(keys, scratch)?;
+            Ok(state.score)
         })
     }
 
-    /// Decode and evaluate `keys`, returning the full assignment and feasibility witness.
+    /// Decode and evaluate `keys`, returning the full phenotype, feasibility, and score witness.
     pub fn decode(&self, keys: &[f64]) -> Result<DecodedAssignment, DecoderError> {
         DECODER_SCRATCH.with_borrow_mut(|scratch| {
-            let (objective, unassigned_count, score) = self.execute_into_scratch(keys, scratch)?;
-            let order = scratch
-                .sort_pairs
-                .iter()
-                .map(|&(_, entity)| entity)
-                .collect();
-            let assignments = scratch
-                .assignments
-                .iter()
-                .map(|&res| {
-                    if res == UNASSIGNED {
-                        -1
-                    } else {
-                        i64::from(res)
-                    }
-                })
-                .collect();
-            Ok(DecodedAssignment {
-                order,
-                assignments,
-                remaining_capacity: scratch.remaining.clone(),
-                unassigned_count,
-                feasible: unassigned_count == 0,
-                objective,
-                score,
-            })
+            let state = self.execute_into_scratch(keys, scratch)?;
+            Ok(build_decoded_assignment(&state, scratch))
         })
     }
 
-    /// Pre-size the calling thread's scratch buffers and invoke `probe` with capacity info.
     #[cfg(test)]
     pub(super) fn measure_scratch_after<F>(&self, body: F) -> (usize, usize, usize, usize)
     where
         F: FnOnce(),
     {
-        let data = &self.plan.data;
-        DECODER_SCRATCH.with_borrow_mut(|scratch| {
-            scratch.reserve_for(data.entity_count, data.resource_count);
-        });
+        self.reserve_thread_scratch();
         body();
         DECODER_SCRATCH.with_borrow(|scratch| {
             (
@@ -181,30 +134,116 @@ impl CompiledDecoder {
         })
     }
 
+    #[cfg(test)]
+    pub(super) fn measure_all_scratch_ptrs<F>(&self, body: F) -> Vec<usize>
+    where
+        F: FnOnce(),
+    {
+        self.reserve_thread_scratch();
+        body();
+        DECODER_SCRATCH.with_borrow(collect_scratch_ptrs)
+    }
+
+    fn reserve_thread_scratch(&self) {
+        let data = &self.plan.data;
+        DECODER_SCRATCH.with_borrow_mut(|scratch| {
+            scratch.reserve_for(
+                data.entity_count,
+                data.resource_count,
+                data.eligibility_targets.len(),
+                &self.timelines,
+            );
+        });
+    }
+
     fn execute_into_scratch(
         &self,
         keys: &[f64],
         scratch: &mut DecoderScratch,
-    ) -> Result<(f64, usize, f64), DecoderError> {
+    ) -> Result<ExecState, DecoderError> {
         self.validate_keys(keys)?;
         let data = &self.plan.data;
-        scratch.reserve_for(data.entity_count, data.resource_count);
-        let mut unassigned = 0usize;
-        let mut result = (0.0_f64, 0usize, 0.0_f64);
-        for op in &self.plan.operations {
-            match *op {
-                DecoderOp::SortEntities { key_slice, .. } => {
-                    self.run_sort(keys, key_slice, scratch);
-                }
-                DecoderOp::AssignFirstFeasible { .. } => {
-                    unassigned = self.run_assign(scratch);
-                }
-                DecoderOp::ReduceCost { cost_mode, .. } => {
-                    result = self.run_reduce(cost_mode, unassigned, scratch)?;
-                }
-            }
+        scratch.reserve_for(
+            data.entity_count,
+            data.resource_count,
+            data.eligibility_targets.len(),
+            &self.timelines,
+        );
+        let mut state = ExecState::default();
+        for (op_index, op) in self.plan.operations.iter().enumerate() {
+            self.step_op(op_index, op, keys, &mut state, scratch)?;
         }
-        Ok(result)
+        Ok(state)
+    }
+
+    fn step_op(
+        &self,
+        op_index: usize,
+        op: &DecoderOp,
+        keys: &[f64],
+        state: &mut ExecState,
+        scratch: &mut DecoderScratch,
+    ) -> Result<(), DecoderError> {
+        let data = &self.plan.data;
+        let view = TimelineView::new(&self.timelines, &self.op_timelines[op_index]);
+        match op {
+            DecoderOp::SortEntities { key_slice, .. } => {
+                run_sort(
+                    keys,
+                    &self.plan.key_slices[*key_slice],
+                    data.entity_count,
+                    scratch,
+                );
+                Ok(())
+            }
+            DecoderOp::FilterCandidates {
+                source, predicates, ..
+            } => {
+                run_filter_candidates(data, source.is_some(), predicates, scratch);
+                Ok(())
+            }
+            DecoderOp::AssignFirstFeasible {
+                candidates,
+                capacity_slot,
+                policy,
+                ..
+            } => {
+                let cfg = AssignCfg {
+                    use_filtered: candidates.is_some(),
+                    capacity_slot: *capacity_slot,
+                    policy: *policy,
+                };
+                run_assign(data, cfg, view, state, scratch);
+                Ok(())
+            }
+            DecoderOp::GroupCompatible {
+                candidates,
+                capacity_slot,
+                max_groups_slot,
+                allow_capacity_overflow,
+                predicates,
+                ..
+            } => {
+                let cfg = GroupCfg {
+                    use_filtered: candidates.is_some(),
+                    capacity_slot: *capacity_slot,
+                    max_groups_slot: *max_groups_slot,
+                    allow_overflow: *allow_capacity_overflow,
+                    predicates,
+                };
+                run_group_compatible(data, &cfg, view, state, scratch);
+                Ok(())
+            }
+            DecoderOp::SplitByCapacity {
+                sub_capacity_slot,
+                max_splits_slot,
+                ..
+            } => {
+                run_split_by_capacity(data, *sub_capacity_slot, *max_splits_slot, state, scratch);
+                Ok(())
+            }
+            DecoderOp::ReduceCost { cost_mode, .. } => run_reduce(data, *cost_mode, state, scratch),
+        }
     }
 
     fn validate_keys(&self, keys: &[f64]) -> Result<(), DecoderError> {
@@ -223,112 +262,6 @@ impl CompiledDecoder {
         }
         Ok(())
     }
-
-    fn run_sort(&self, keys: &[f64], slice_idx: usize, scratch: &mut DecoderScratch) {
-        let slice_spec = &self.plan.key_slices[slice_idx];
-        let slice = &keys[slice_spec.offset..slice_spec.offset + slice_spec.length];
-        scratch.sort_pairs.clear();
-        scratch.sort_pairs.extend(
-            slice
-                .iter()
-                .enumerate()
-                .map(|(entity, &key)| (sortable_key(key), entity as u32)),
-        );
-        scratch.sort_pairs.sort_unstable();
-    }
-
-    fn run_assign(&self, scratch: &mut DecoderScratch) -> usize {
-        let data = &self.plan.data;
-        if scratch.remaining.len() == data.capacities.len() {
-            scratch.remaining.copy_from_slice(&data.capacities);
-        } else {
-            scratch.remaining.clear();
-            scratch.remaining.extend_from_slice(&data.capacities);
-        }
-        if scratch.assignments.len() == data.entity_count {
-            scratch.assignments.fill(UNASSIGNED);
-        } else {
-            scratch.assignments.clear();
-            scratch.assignments.resize(data.entity_count, UNASSIGNED);
-        }
-        let mut unassigned = 0usize;
-        for &(_, entity) in &scratch.sort_pairs {
-            let e_idx = entity as usize;
-            let chosen = Self::first_feasible(data, e_idx, &mut scratch.remaining);
-            scratch.assignments[e_idx] = chosen;
-            if chosen == UNASSIGNED {
-                unassigned += 1;
-            }
-        }
-        unassigned
-    }
-
-    fn first_feasible(data: &super::ir::InstanceData, entity: usize, remaining: &mut [i64]) -> u32 {
-        let demand = data.demands[entity];
-        let start = data.eligibility_offsets[entity] as usize;
-        let stop = data.eligibility_offsets[entity + 1] as usize;
-        for &target in &data.eligibility_targets[start..stop] {
-            let r_idx = target as usize;
-            if remaining[r_idx] >= demand {
-                remaining[r_idx] -= demand;
-                return target;
-            }
-        }
-        UNASSIGNED
-    }
-
-    fn run_reduce(
-        &self,
-        cost_mode: CostMode,
-        unassigned: usize,
-        scratch: &mut DecoderScratch,
-    ) -> Result<(f64, usize, f64), DecoderError> {
-        let objective = match cost_mode {
-            CostMode::PerAssignment => self.reduce_per_assignment(scratch),
-            CostMode::FixedActivation => self.reduce_fixed_activation(scratch),
-        };
-        let score = objective + self.plan.data.infeasibility_penalty * (unassigned as f64);
-        if !objective.is_finite() || !score.is_finite() {
-            return Err(DecoderError::NonFiniteValue {
-                field: "score",
-                index: 0,
-            });
-        }
-        Ok((objective, unassigned, score))
-    }
-
-    fn reduce_per_assignment(&self, scratch: &DecoderScratch) -> f64 {
-        let costs = &self.plan.data.resource_costs;
-        let mut total = 0.0_f64;
-        for &res in &scratch.assignments {
-            if res != UNASSIGNED {
-                total += costs[res as usize];
-            }
-        }
-        total
-    }
-
-    fn reduce_fixed_activation(&self, scratch: &mut DecoderScratch) -> f64 {
-        let data = &self.plan.data;
-        if scratch.activated.len() == data.resource_count {
-            scratch.activated.fill(0);
-        } else {
-            scratch.activated.clear();
-            scratch.activated.resize(data.resource_count, 0);
-        }
-        for &res in &scratch.assignments {
-            if res != UNASSIGNED {
-                scratch.activated[res as usize] = 1;
-            }
-        }
-        let mut total = 0.0_f64;
-        for (r_idx, &flag) in scratch.activated.iter().enumerate() {
-            if flag != 0 {
-                total += data.resource_costs[r_idx];
-            }
-        }
-        total
-    }
 }
 
 impl Problem for CompiledDecoder {
@@ -338,16 +271,62 @@ impl Problem for CompiledDecoder {
 
     fn evaluate(&self, keys: &[f64]) -> f64 {
         DECODER_SCRATCH.with_borrow_mut(|scratch| match self.execute_into_scratch(keys, scratch) {
-            Ok((_, _, score)) => score,
+            Ok(state) => state.score,
             Err(_) => f64::NAN,
         })
     }
 
     fn with_thread_context(&self, body: &mut dyn FnMut()) {
-        let data = &self.plan.data;
-        DECODER_SCRATCH.with_borrow_mut(|scratch| {
-            scratch.reserve_for(data.entity_count, data.resource_count);
-        });
+        self.reserve_thread_scratch();
         body();
     }
+}
+
+fn build_decoded_assignment(state: &ExecState, scratch: &DecoderScratch) -> DecodedAssignment {
+    let assignments = map_sentinel_slice(&scratch.assignments);
+    let group_assignments = if state.has_groups {
+        map_sentinel_slice(&scratch.group_assignments)
+    } else {
+        Vec::new()
+    };
+    let group_resources = if state.has_groups {
+        scratch.group_resource[..state.active_group_count].to_vec()
+    } else {
+        Vec::new()
+    };
+    let split_assignments = if state.has_splits {
+        map_sentinel_slice(&scratch.split_assignments)
+    } else {
+        Vec::new()
+    };
+    DecodedAssignment {
+        order: scratch.order.clone(),
+        assignments,
+        remaining_capacity: scratch.remaining.clone(),
+        unassigned_count: state.unassigned,
+        capacity_violation: state.capacity_violation,
+        feasible: state.feasible,
+        per_assignment_cost: state.per_assignment_cost,
+        activation_cost: state.activation_cost,
+        objective: state.objective,
+        score: state.score,
+        group_assignments,
+        group_resources,
+        split_assignments,
+        active_group_count: state.active_group_count,
+        active_split_count: state.active_split_count,
+    }
+}
+
+fn map_sentinel_slice(values: &[u32]) -> Vec<i64> {
+    values
+        .iter()
+        .map(|&entry| {
+            if entry == UNASSIGNED {
+                -1
+            } else {
+                i64::from(entry)
+            }
+        })
+        .collect()
 }

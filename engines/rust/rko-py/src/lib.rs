@@ -29,6 +29,9 @@
 
 mod compiled;
 mod decoder;
+mod decoder_parse;
+mod decoder_parse_data;
+mod decoder_parse_predicates;
 
 use compiled::{CompiledAdapter, CompiledProblem};
 use decoder::CompiledDecoderProblem;

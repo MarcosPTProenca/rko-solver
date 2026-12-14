@@ -257,12 +257,12 @@ def test_ir_and_pyo3_boundary_reject_invalid_schemas_and_plans() -> None:
         bad_dag_ir.validate(data)
 
     plan = ir.to_native_plan(data)
-    bad_plan = {**plan, "schema_version": 2}
+    bad_plan = {**plan, "schema_version": 99}
     with pytest.raises(ValueError, match="schema version"):
         native.CompiledDecoderProblem(bad_plan)
     unknown_op_plan = {
         **plan,
-        "operations": [{"op": "group_compatible", "output": 0}],
+        "operations": [{"op": "unknown_op", "output": 0}],
     }
     with pytest.raises(ValueError, match="unsupported decoder operation"):
         native.CompiledDecoderProblem(unknown_op_plan)
@@ -567,8 +567,13 @@ def test_ir_builder_and_program_validation_edge_cases() -> None:
     with pytest.raises(ValueError, match="Unsupported entity_set"):
         explicit.sort("resources", by=explicit.keys("priority"))
     order = explicit.sort("entities", by=explicit.keys("priority"))
-    with pytest.raises(ValueError, match="capacity='capacities'"):
-        explicit.assign(order, capacity="caps")
+    with pytest.raises(ValueError, match="demand='demands'"):
+        explicit.assign(order, demand="bad")
+    cap_dec = Decoder.define(key_layout={"priority": 3})
+    cap_order = cap_dec.sort("entities", by=cap_dec.keys("priority"))
+    cap_dec.minimize(cap_dec.assignment_cost(cap_dec.assign(cap_order, capacity="caps")))
+    with pytest.raises(ValueError, match="Unknown capacity buffer"):
+        cap_dec.build_ir(data)
     assignments = explicit.assign(order)
     with pytest.raises(ValueError, match="Unknown costs"):
         explicit.assignment_cost(assignments, costs="weights")
