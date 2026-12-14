@@ -39,6 +39,7 @@ from .declarative import IntervalTable
 from .declarative import RelationCsr
 from .modeling import CompiledDecoderProgram
 from .modeling import CompiledMathModel
+from .modeling import CompiledSolveOutcome
 from .modeling import DecodedProgramResult
 from .modeling import DecoderProgramBuilder
 from .modeling import DecoderProgramIR
@@ -50,6 +51,8 @@ from .modeling import MathModelIR
 from .modeling import MathModelOracle
 from .modeling import MathOracleReport
 from .modeling import ProgramIRValidationError
+from .modeling import compile_problem
+from .modeling import solve_compiled
 from .modeling.linear import RepairDiagnostic
 from .modeling.results import ModelAssignment
 from .modeling.results import ModelResult
@@ -76,6 +79,7 @@ __all__ = [
     "CompiledDecoderProgram",
     "CompiledMathModel",
     "CompiledProgram",
+    "CompiledSolveOutcome",
     "CostSpec",
     "DecodedAssignment",
     "DecodedProgramResult",
@@ -110,5 +114,7 @@ __all__ = [
     "ValidationReport",
     "SolutionAssessment",
     "assess_result",
+    "compile_problem",
+    "solve_compiled",
     "worker_thread_limit",
 ]

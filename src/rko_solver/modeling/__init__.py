@@ -22,6 +22,9 @@ Inputs/Outputs:
 - Output: immutable generic model evidence and native `Problem` handles.
 """
 
+from .integration import CompiledSolveOutcome
+from .integration import compile_problem
+from .integration import solve_compiled
 from .math_ir import MATH_MODEL_IR_SCHEMA_VERSION
 from .math_ir import ConstraintSpec
 from .math_ir import LinearExpr
@@ -55,6 +58,7 @@ __all__ = [
     "BoolExpr",
     "CompiledDecoderProgram",
     "CompiledMathModel",
+    "CompiledSolveOutcome",
     "ConstraintSpec",
     "DecodedProgramResult",
     "DecoderProgramBuilder",
@@ -78,4 +82,6 @@ __all__ = [
     "ScalarSlot",
     "VarRef",
     "VarSpec",
+    "compile_problem",
+    "solve_compiled",
 ]

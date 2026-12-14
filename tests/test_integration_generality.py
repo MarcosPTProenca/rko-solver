@@ -1,0 +1,240 @@
+"""Integration and generality test suite (PR 6) across diverse optimization families.
+
+Objective:
+- Prove that `compile_problem` and `solve_compiled` unify `MathModel`, `MathModelIR`,
+  `CompiledLinearModel`, `DecoderProgramBuilder`, `DecoderProgramIR`, and declarative
+  `Decoder` into lock-free native Rust solves without custom Python callbacks.
+
+Technical approach:
+- Exercise four distinct problem families not built into `rko-core`:
+  1. Generalized Assignment Problem (GAP) via `MathModel`.
+  2. Multi-Period Lot-Sizing with binary setup and continuous production via `MathModel`.
+  3. Two-Machine Permutation Flow-Shop Makespan via `DecoderProgramBuilder`.
+  4. Weighted Set Cover with explicit feasibility violation tracking via `DecoderProgramBuilder`.
+- Verify `CompiledLinearModel` bridging into `CompiledMathModel` and strict rejection of
+  raw Python callables (no silent fallback).
+
+Flow (pseudocode):
+1. Build each problem family using only the general IRs.
+2. Solve natively via `solve_compiled(..., verify_oracle=True)` with `n_jobs=2`.
+3. Assert native Rust execution, feasibility, and exact independent-oracle parity.
+
+Important criteria:
+- Zero domain-specific Rust kernels or Python callbacks are used.
+
+Inputs/Outputs:
+- Input: four diverse combinatorial/MILP problem instances and invalid callback inputs.
+- Output: pytest pass/fail assertions.
+"""
+
+from __future__ import annotations
+
+import math
+import pytest
+from rko_solver import CompiledSolveOutcome
+from rko_solver import DecoderProgramBuilder
+from rko_solver import MathModel
+from rko_solver import compile_problem
+from rko_solver import solve_compiled
+
+
+def _build_gap_model() -> MathModel:
+    """Build a Generalized Assignment Problem (3 agents, 5 jobs) in `MathModel`.
+
+    Returns:
+        MathModel: Binary GAP formulation with assignment equalities and agent capacities.
+    """
+    m = MathModel("gap_3x5")
+    agents = range(3)
+    jobs = range(5)
+    costs = [
+        [10.0, 14.0, 12.0, 9.0, 11.0],
+        [12.0, 8.0, 15.0, 11.0, 10.0],
+        [9.0, 13.0, 7.0, 14.0, 8.0],
+    ]
+    weights = [
+        [4.0, 5.0, 3.0, 4.0, 3.0],
+        [5.0, 3.0, 4.0, 3.0, 4.0],
+        [3.0, 4.0, 5.0, 4.0, 3.0],
+    ]
+    caps = [9.0, 9.0, 9.0]
+    x = m.add_vars("x", [(a, j) for a in agents for j in jobs], domain="binary")
+    for j in jobs:
+        m.add_constraint(f"assign_job_{j}", sum(x[a, j] for a in agents), lower=1.0, upper=1.0)
+    for a in agents:
+        m.add_constraint(
+            f"cap_agent_{a}",
+            sum(weights[a][j] * x[a, j] for j in jobs),
+            upper=caps[a],
+        )
+    m.minimize(sum(costs[a][j] * x[a, j] for a in agents for j in jobs))
+    return m
+
+
+def _build_lot_sizing_model() -> MathModel:
+    """Build a 3-period mixed-integer lot-sizing model in `MathModel`.
+
+    Returns:
+        MathModel: MILP with binary setups, continuous production/inventory, and balance rows.
+    """
+    m = MathModel("lot_sizing_3p")
+    periods = range(3)
+    demands = [4.0, 6.0, 5.0]
+    setup_cost = [20.0, 18.0, 22.0]
+    prod_cost = [2.0, 2.5, 2.0]
+    hold_cost = [0.5, 0.5, 0.5]
+    cap = 10.0
+
+    y = m.add_vars("setup", periods, domain="binary")
+    p = m.add_vars("prod", periods, domain="continuous", lower=0.0, upper=cap)
+
+    for t in periods:
+        m.add_constraint(f"cap_{t}", p[t] - cap * y[t], upper=0.0)
+        cum_demand = sum(demands[: t + 1])
+        m.add_constraint(
+            f"cum_demand_{t}",
+            sum(p[k] for k in range(t + 1)),
+            lower=cum_demand,
+        )
+
+    m.minimize(
+        sum(setup_cost[t] * y[t] + prod_cost[t] * p[t] + hold_cost[t] * p[t] for t in periods)
+    )
+    return m
+
+
+def _build_flowshop_program() -> DecoderProgramBuilder:
+    """Build a 2-machine permutation flow-shop decoder in `DecoderProgramBuilder`.
+
+    Returns:
+        DecoderProgramBuilder: General permutation flow-shop makespan decoder.
+    """
+    p1 = [3.0, 6.0, 2.0, 7.0, 4.0]
+    p2 = [5.0, 2.0, 6.0, 3.0, 5.0]
+    n = len(p1)
+
+    b = DecoderProgramBuilder(key_dimension=n, max_fuel=10_000, infeasibility_penalty=1_000.0)
+    d1 = b.data_f64("p1", p1)
+    d2 = b.data_f64("p2", p2)
+    order = b.scratch_i64("order", n)
+    b.set_output_i64(order)
+
+    idx = b.var_i64("idx")
+    job = b.var_i64("job")
+    c1 = b.var_f64("c1")
+    c2 = b.var_f64("c2")
+
+    b.sort_key_indices(0, n, order)
+    b.set_f64(c1, 0.0)
+    b.set_f64(c2, 0.0)
+    with b.for_range(idx, 0, n, max_steps=n):
+        b.set_i64(job, order.at_i64(idx.expr_i64()))
+        b.set_f64(c1, c1.expr_f64() + d1.at_f64(job.expr_i64()))
+        b.set_f64(c2, c1.expr_f64().max(c2.expr_f64()) + d2.at_f64(job.expr_i64()))
+    b.set_objective(c2.expr_f64())
+    return b
+
+
+def _build_set_cover_program() -> DecoderProgramBuilder:
+    """Build a weighted Set Cover decoder with explicit coverage violation recording.
+
+    Returns:
+        DecoderProgramBuilder: General set-cover decoder over 4 subsets and 4 elements.
+    """
+    n_sets = 4
+    n_elems = 4
+    costs = [5.0, 6.0, 4.0, 7.0]
+    covers = [
+        1,
+        1,
+        0,
+        0,
+        0,
+        1,
+        1,
+        0,
+        0,
+        0,
+        1,
+        1,
+        1,
+        0,
+        0,
+        1,
+    ]
+    b = DecoderProgramBuilder(key_dimension=n_sets, max_fuel=10_000, infeasibility_penalty=100.0)
+    set_cost = b.data_f64("costs", costs)
+    cov_mat = b.data_i64("covers", covers)
+    chosen = b.scratch_i64("chosen", n_sets)
+    covered = b.scratch_i64("covered", n_elems)
+    b.set_output_i64(chosen)
+
+    s_var = b.var_i64("s")
+    e_var = b.var_i64("e")
+    total_cost = b.var_f64("total_cost")
+
+    b.set_f64(total_cost, 0.0)
+    with b.for_range(s_var, 0, n_sets, max_steps=n_sets):
+        with b.if_then(b.key_at(s_var.expr_i64()) >= 0.5):
+            b.scratch_set_i64(chosen, s_var.expr_i64(), 1)
+            b.set_f64(total_cost, total_cost.expr_f64() + set_cost.at_f64(s_var.expr_i64()))
+            with b.for_range(e_var, 0, n_elems, max_steps=n_elems):
+                entry = cov_mat.at_i64(s_var.expr_i64() * n_elems + e_var.expr_i64())
+                with b.if_then(entry > 0):
+                    b.scratch_set_i64(covered, e_var.expr_i64(), 1)
+
+    with b.for_range(e_var, 0, n_elems, max_steps=n_elems):
+        with b.if_then(covered.at_i64(e_var.expr_i64()).eq(0)):
+            b.record_violation(1.0)
+
+    b.set_objective(total_cost.expr_f64())
+    return b
+
+
+def test_generality_across_four_unrelated_problem_families() -> None:
+    """Verify GAP, Lot-Sizing, Flow-Shop, and Set Cover all solve natively with oracle parity."""
+    cases = [
+        ("math_model", _build_gap_model(), 1200),
+        ("math_model", _build_lot_sizing_model(), 1500),
+        ("decoder_program", _build_flowshop_program(), 600),
+        ("decoder_program", _build_set_cover_program(), 600),
+    ]
+    for expected_kind, spec, budget in cases:
+        outcome: CompiledSolveOutcome = solve_compiled(
+            spec,
+            time_limit=5.0,
+            algorithms=("SA", "ILS"),
+            n_jobs=2,
+            random_state=17,
+            max_evaluations=budget,
+            verify_oracle=True,
+        )
+        assert outcome.spec_kind == expected_kind
+        assert outcome.result.engine == "rust"
+        assert outcome.result.n_workers == 2
+        assert outcome.oracle_verified is True
+        assert len(outcome.digest) == 64
+        assert outcome.feasible is True
+        assert math.isfinite(outcome.objective)
+
+
+def test_compiled_linear_model_bridge_and_no_silent_callback_fallback() -> None:
+    """Verify `CompiledLinearModel` lowers to Rust and raw Python callbacks fail explicitly."""
+    gap = _build_gap_model()
+    linear = gap.to_ir().to_compiled_linear_model()
+    bridged = compile_problem(linear)
+    outcome = solve_compiled(
+        bridged,
+        time_limit=5.0,
+        algorithms=("SA",),
+        n_jobs=1,
+        random_state=5,
+        max_evaluations=600,
+        verify_oracle=True,
+    )
+    assert outcome.spec_kind == "math_model"
+    assert outcome.result.engine == "rust"
+    assert outcome.oracle_verified is True
+
+    with pytest.raises(TypeError, match="arbitrary Python callbacks are not silently wrapped"):
+        compile_problem(lambda keys: sum(keys))  # type: ignore[arg-type]
