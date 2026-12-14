@@ -412,7 +412,12 @@ class RKO:
         problem = self._native_problem
         if problem is None:
             raise RuntimeError("The solver has no compiled problem object.")
-        native = problem.native() if isinstance(problem, (Numba, CompiledProgram)) else problem
+        native = (
+            problem.native()
+            if isinstance(problem, (Numba, CompiledProgram))
+            or callable(getattr(problem, "native", None))
+            else problem
+        )
         return cast(NativeProblem, native)
 
     def _kind(self) -> str:

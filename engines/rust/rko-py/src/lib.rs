@@ -32,9 +32,11 @@ mod decoder;
 mod decoder_parse;
 mod decoder_parse_data;
 mod decoder_parse_predicates;
+mod math_model;
 
 use compiled::{CompiledAdapter, CompiledProblem};
 use decoder::CompiledDecoderProblem;
+use math_model::CompiledMathModelProblem;
 use numpy::{PyArray1, PyArrayMethods, PyReadonlyArray1};
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
@@ -416,6 +418,9 @@ fn dispatch_problem<'py>(
     if let Ok(compiled_decoder) = problem.cast::<CompiledDecoderProblem>() {
         return run_stateless(py, engine, compiled_decoder.get().inner(), specs, config);
     }
+    if let Ok(compiled_math) = problem.cast::<CompiledMathModelProblem>() {
+        return run_stateless(py, engine, compiled_math.get().inner(), specs, config);
+    }
     if let Ok(callback) = problem.cast::<CallbackProblem>() {
         return run_callback(py, callback.get(), engine, specs, config);
     }
@@ -423,7 +428,7 @@ fn dispatch_problem<'py>(
         return run_batch(py, batch.get(), engine, specs, config);
     }
     Err(PyValueError::new_err(
-        "problem must be a KnapsackProblem, CallbackProblem, BatchProblem, CompiledProblem or CompiledDecoderProblem",
+        "problem must be a KnapsackProblem, CallbackProblem, BatchProblem, CompiledProblem, CompiledDecoderProblem or CompiledMathModelProblem",
     ))
 }
 
@@ -472,6 +477,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<BatchProblem>()?;
     module.add_class::<CompiledProblem>()?;
     module.add_class::<CompiledDecoderProblem>()?;
+    module.add_class::<CompiledMathModelProblem>()?;
     module.add_function(wrap_pyfunction!(run, module)?)?;
     module.add_function(wrap_pyfunction!(cpp_available, module)?)?;
     Ok(())

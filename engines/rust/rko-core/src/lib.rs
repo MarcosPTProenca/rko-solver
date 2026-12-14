@@ -27,6 +27,7 @@ pub mod config;
 pub mod decoder;
 pub mod engine;
 pub mod local_search;
+pub mod math_model;
 pub mod mh;
 pub mod operators;
 pub mod pool;
