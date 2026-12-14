@@ -8,26 +8,28 @@
 //! - Share immutable `DecoderPlan` and `InstanceData` across threads via `Arc`.
 //! - Keep mutable evaluation scratch buffers inside `thread_local!` `RefCell<DecoderScratch>`,
 //!   optionally pre-reserved once per worker in `Problem::with_thread_context`.
+//! - Pack `(sortable_key(key), entity_id)` into a contiguous `Vec<(u64, u32)>` so `sort_unstable`
+//!   compares pure integers with no indirect float gathers or NaN branches while canonicalizing
+//!   `-0.0` to `+0.0` for exact Python `(float(key), id)` tie-breaking parity.
 //!
 //! Flow (pseudocode):
 //! 1. Validate key slice length and coordinate finiteness.
-//! 2. Reset thread-local `order`, `remaining`, `assignments`, and `activated` buffers without freeing.
+//! 2. Reuse thread-local `sort_pairs`, `remaining`, `assignments`, and `activated` buffers in place.
 //! 3. Execute IR operations (`SortEntities`, `AssignFirstFeasible`, `ReduceCost`) in sequence.
-//! 4. Return finite `score` to `Search::eval`, or `f64::NAN` on invalid keys.
+//! 4. Return finite `score` to `Search::eval` / `evaluate_checked`, or `DecodedAssignment` in `decode`.
 //!
 //! Important criteria:
-//! - Tie-breaking sorts by `(partial_cmp(key_l, key_r).unwrap_or(Equal), left.cmp(&right))` so
-//!   `-0.0` and `+0.0` match Python's `(float(key), id)` deterministic ordering.
+//! - Canonicalizing `key + 0.0` before IEEE-754 order-preserving bit mapping guarantees `-0.0`
+//!   and `+0.0` share the exact same sortable `u64` key and tie-break by ascending `entity_id`.
 //! - Unassigned entities retain `UNASSIGNED` internally and `-1` in `DecodedAssignment`.
 //!
 //! Inputs/Outputs:
 //! - Input: validated `DecoderPlan` and candidate `&[f64]` key vector.
-//! - Output: finite scalar score (`Problem::evaluate`) or full `DecodedAssignment` witness.
+//! - Output: finite scalar score (`Problem::evaluate` / `evaluate_checked`) or `DecodedAssignment`.
 
 use super::ir::{CostMode, DecoderError, DecoderOp, DecoderPlan, UNASSIGNED};
 use crate::problem::Problem;
 use std::cell::RefCell;
-use std::cmp::Ordering;
 use std::sync::Arc;
 
 /// Complete deterministic phenotype, feasibility witness, and objective breakdown.
@@ -50,7 +52,7 @@ pub struct DecodedAssignment {
 }
 
 pub(super) struct DecoderScratch {
-    pub(super) order: Vec<u32>,
+    pub(super) sort_pairs: Vec<(u64, u32)>,
     pub(super) remaining: Vec<i64>,
     pub(super) assignments: Vec<u32>,
     pub(super) activated: Vec<u8>,
@@ -59,7 +61,7 @@ pub(super) struct DecoderScratch {
 impl DecoderScratch {
     const fn new() -> Self {
         Self {
-            order: Vec::new(),
+            sort_pairs: Vec::new(),
             remaining: Vec::new(),
             assignments: Vec::new(),
             activated: Vec::new(),
@@ -67,8 +69,9 @@ impl DecoderScratch {
     }
 
     pub(super) fn reserve_for(&mut self, entity_count: usize, resource_count: usize) {
-        if self.order.capacity() < entity_count {
-            self.order.reserve(entity_count - self.order.capacity());
+        if self.sort_pairs.capacity() < entity_count {
+            self.sort_pairs
+                .reserve(entity_count - self.sort_pairs.capacity());
         }
         if self.assignments.capacity() < entity_count {
             self.assignments
@@ -83,6 +86,13 @@ impl DecoderScratch {
                 .reserve(resource_count - self.activated.capacity());
         }
     }
+}
+
+#[inline]
+fn sortable_key(key: f64) -> u64 {
+    let bits = (key + 0.0).to_bits();
+    let mask = (((bits as i64) >> 63) as u64) | (1_u64 << 63);
+    bits ^ mask
 }
 
 thread_local! {
@@ -110,10 +120,23 @@ impl CompiledDecoder {
         &self.plan
     }
 
+    /// Evaluate `keys` and return the finite penalized scalar score with zero allocations.
+    pub fn evaluate_checked(&self, keys: &[f64]) -> Result<f64, DecoderError> {
+        DECODER_SCRATCH.with_borrow_mut(|scratch| {
+            let (_, _, score) = self.execute_into_scratch(keys, scratch)?;
+            Ok(score)
+        })
+    }
+
     /// Decode and evaluate `keys`, returning the full assignment and feasibility witness.
     pub fn decode(&self, keys: &[f64]) -> Result<DecodedAssignment, DecoderError> {
         DECODER_SCRATCH.with_borrow_mut(|scratch| {
             let (objective, unassigned_count, score) = self.execute_into_scratch(keys, scratch)?;
+            let order = scratch
+                .sort_pairs
+                .iter()
+                .map(|&(_, entity)| entity)
+                .collect();
             let assignments = scratch
                 .assignments
                 .iter()
@@ -126,7 +149,7 @@ impl CompiledDecoder {
                 })
                 .collect();
             Ok(DecodedAssignment {
-                order: scratch.order.clone(),
+                order,
                 assignments,
                 remaining_capacity: scratch.remaining.clone(),
                 unassigned_count,
@@ -150,7 +173,7 @@ impl CompiledDecoder {
         body();
         DECODER_SCRATCH.with_borrow(|scratch| {
             (
-                scratch.order.as_ptr() as usize,
+                scratch.sort_pairs.as_ptr() as usize,
                 scratch.assignments.as_ptr() as usize,
                 scratch.remaining.as_ptr() as usize,
                 scratch.activated.as_ptr() as usize,
@@ -204,24 +227,32 @@ impl CompiledDecoder {
     fn run_sort(&self, keys: &[f64], slice_idx: usize, scratch: &mut DecoderScratch) {
         let slice_spec = &self.plan.key_slices[slice_idx];
         let slice = &keys[slice_spec.offset..slice_spec.offset + slice_spec.length];
-        scratch.order.clear();
-        scratch.order.extend(0..self.plan.data.entity_count as u32);
-        scratch.order.sort_unstable_by(|&left, &right| {
-            slice[left as usize]
-                .partial_cmp(&slice[right as usize])
-                .unwrap_or(Ordering::Equal)
-                .then_with(|| left.cmp(&right))
-        });
+        scratch.sort_pairs.clear();
+        scratch.sort_pairs.extend(
+            slice
+                .iter()
+                .enumerate()
+                .map(|(entity, &key)| (sortable_key(key), entity as u32)),
+        );
+        scratch.sort_pairs.sort_unstable();
     }
 
     fn run_assign(&self, scratch: &mut DecoderScratch) -> usize {
         let data = &self.plan.data;
-        scratch.remaining.clear();
-        scratch.remaining.extend_from_slice(&data.capacities);
-        scratch.assignments.clear();
-        scratch.assignments.resize(data.entity_count, UNASSIGNED);
+        if scratch.remaining.len() == data.capacities.len() {
+            scratch.remaining.copy_from_slice(&data.capacities);
+        } else {
+            scratch.remaining.clear();
+            scratch.remaining.extend_from_slice(&data.capacities);
+        }
+        if scratch.assignments.len() == data.entity_count {
+            scratch.assignments.fill(UNASSIGNED);
+        } else {
+            scratch.assignments.clear();
+            scratch.assignments.resize(data.entity_count, UNASSIGNED);
+        }
         let mut unassigned = 0usize;
-        for &entity in &scratch.order {
+        for &(_, entity) in &scratch.sort_pairs {
             let e_idx = entity as usize;
             let chosen = Self::first_feasible(data, e_idx, &mut scratch.remaining);
             scratch.assignments[e_idx] = chosen;
@@ -279,8 +310,12 @@ impl CompiledDecoder {
 
     fn reduce_fixed_activation(&self, scratch: &mut DecoderScratch) -> f64 {
         let data = &self.plan.data;
-        scratch.activated.clear();
-        scratch.activated.resize(data.resource_count, 0);
+        if scratch.activated.len() == data.resource_count {
+            scratch.activated.fill(0);
+        } else {
+            scratch.activated.clear();
+            scratch.activated.resize(data.resource_count, 0);
+        }
         for &res in &scratch.assignments {
             if res != UNASSIGNED {
                 scratch.activated[res as usize] = 1;
