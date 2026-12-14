@@ -29,6 +29,7 @@ Inputs/Outputs:
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 import math
@@ -608,14 +609,21 @@ class ObjectiveSpec:
 
     sense: ObjectiveSense
     expr: LinearExpr
+    quad: tuple[tuple[str, str, float], ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize this objective to a JSON-compatible dictionary.
 
+        The `quad` key is emitted only when quadratic terms exist, so purely affine
+        models keep their previously published digests.
+
         Returns:
-            dict[str, Any]: Dictionary with `sense` and `expr`.
+            dict[str, Any]: Dictionary with `sense`, `expr`, and optional `quad` triples.
         """
-        return {"sense": self.sense, "expr": self.expr.to_dict()}
+        payload: dict[str, Any] = {"sense": self.sense, "expr": self.expr.to_dict()}
+        if self.quad:
+            payload["quad"] = [[i, j, c] for i, j, c in self.quad]
+        return payload
 
     @classmethod
     def from_dict(cls, payload: Mapping[str, Any]) -> ObjectiveSpec:
@@ -633,7 +641,68 @@ class ObjectiveSpec:
         sense = payload["sense"]
         if sense not in ("min", "max"):
             raise MathModelError("INVALID_SENSE", f"Unsupported objective sense {sense!r}.")
-        return cls(sense=sense, expr=LinearExpr.from_dict(payload["expr"]))
+        quad = _canonical_quad((str(i), str(j), float(c)) for i, j, c in payload.get("quad", []))
+        return cls(sense=sense, expr=LinearExpr.from_dict(payload["expr"]), quad=quad)
+
+
+def _canonical_quad(
+    terms: Iterable[tuple[str, str, float]],
+) -> tuple[tuple[str, str, float], ...]:
+    """Canonicalize quadratic objective terms into sorted, merged `(i, j, coeff)` triples.
+
+    Args:
+        terms (Iterable[tuple[str, str, float]]): Variable-name pairs and finite coefficients.
+
+    Returns:
+        tuple[tuple[str, str, float], ...]: Pairs with `i <= j`, duplicates summed, zeros removed,
+        sorted lexicographically.
+
+    Raises:
+        MathModelError: If a coefficient is non-finite or not a real number.
+    """
+    merged: dict[tuple[str, str], float] = {}
+    for left, right, raw in terms:
+        coeff = _validate_finite_real(raw, f"quadratic term {left}*{right}")
+        pair = (left, right) if left <= right else (right, left)
+        merged[pair] = merged.get(pair, 0.0) + coeff
+    return tuple((i, j, c) for (i, j), c in sorted(merged.items()) if c != 0.0)
+
+
+def quad_endpoints(
+    quad: tuple[tuple[str, str, float], ...],
+    bounds: Mapping[str, tuple[float, float]],
+) -> tuple[float, float]:
+    """Compute exact endpoints of a quadratic form over a box of variable bounds.
+
+    Bilinear terms take their extrema at box corners. Squares take 0 as the minimum when the
+    interval contains zero, otherwise the nearer endpoint squared.
+
+    Args:
+        quad (tuple[tuple[str, str, float], ...]): Canonical quadratic triples.
+        bounds (Mapping[str, tuple[float, float]]): Inclusive `(lower, upper)` per variable name.
+
+    Returns:
+        tuple[float, float]: Conservative `(minimum, maximum)` of the quadratic part.
+    """
+    lows: list[float] = []
+    highs: list[float] = []
+    for left, right, coeff in quad:
+        li, ui = bounds[left]
+        lj, uj = bounds[right]
+        if left == right:
+            squares = (li * li, ui * ui)
+            lo_term = 0.0 if li <= 0.0 <= ui else min(squares)
+            hi_term = max(squares)
+        else:
+            corners = (li * lj, li * uj, ui * lj, ui * uj)
+            lo_term, hi_term = min(corners), max(corners)
+        if coeff >= 0.0:
+            lows.append(coeff * lo_term)
+            highs.append(coeff * hi_term)
+        else:
+            lows.append(coeff * hi_term)
+            highs.append(coeff * lo_term)
+    return math.fsum(lows), math.fsum(highs)
 
 
 @dataclass(frozen=True, slots=True)
@@ -789,6 +858,13 @@ class MathModelIR:
                     "UNKNOWN_VARIABLE",
                     f"Objective references undeclared variable {name!r}.",
                 )
+        for left, right, _ in self.objective.quad:
+            for name in (left, right):
+                if name not in var_names:
+                    raise MathModelError(
+                        "UNKNOWN_VARIABLE",
+                        f"Quadratic objective references undeclared variable {name!r}.",
+                    )
         self._validate_constraints(var_names)
 
     def _validate_variables(self) -> set[str]:
@@ -854,15 +930,37 @@ class MathModelIR:
                     )
             row_names.add(row.name)
 
+    def without_quadratic_objective(self) -> MathModelIR:
+        """Return a copy whose objective keeps only the affine part.
+
+        Native lowering compiles the affine part through `LinearCompiler` and adds the quadratic
+        terms separately, so the linear model never silently drops them.
+
+        Returns:
+            MathModelIR: Same variables, constraints and affine objective with no quadratic terms.
+        """
+        affine = ObjectiveSpec(sense=self.objective.sense, expr=self.objective.expr)
+        return dataclasses.replace(self, objective=affine)
+
     def to_compiled_linear_model(self, **options: Unpack[LinearOptions]) -> CompiledLinearModel:
-        """Lower this IR into the canonical `CompiledLinearModel` via `LinearCompiler`.
+        """Lower this affine IR into the canonical `CompiledLinearModel` via `LinearCompiler`.
 
         Args:
             options (LinearOptions): Numerical scoring, tolerance, and repair options.
 
         Returns:
             CompiledLinearModel: Immutable compiled sparse linear model.
+
+        Raises:
+            MathModelError: If the objective contains quadratic terms, which the linear
+                compiler cannot represent.
         """
+        if self.objective.quad:
+            raise MathModelError(
+                "UNSUPPORTED_QUADRATIC_OBJECTIVE",
+                "The linear compiler cannot represent quadratic objective terms; compile with "
+                "RKO.from_model/MathModel.compile to use the native quadratic path.",
+            )
         self.validate()
         var_index = {var.name: idx for idx, var in enumerate(self.variables)}
         linear_vars = tuple(
@@ -1140,6 +1238,73 @@ class MathModel:
             expr (VarRef | LinearExpr | int | float): Affine objective expression.
         """
         self._objective = ObjectiveSpec(sense="max", expr=LinearExpr.coerce(expr))
+
+    def minimize_quadratic(
+        self,
+        expr: VarRef | LinearExpr | int | float,
+        quad: Iterable[tuple[VarRef, VarRef, float]],
+    ) -> None:
+        """Set a minimization objective `expr + sum(c * x_i * x_j)` with bounded quadratic terms.
+
+        Args:
+            expr (VarRef | LinearExpr | int | float): Affine part of the objective.
+            quad (Iterable[tuple[VarRef, VarRef, float]]): Triples of variable handles and a
+                finite coefficient. Use `(x, x, c)` for `c * x**2`.
+
+        Raises:
+            MathModelError: If a coefficient is non-finite or a variable is undeclared.
+        """
+        self._objective = ObjectiveSpec(
+            sense="min",
+            expr=LinearExpr.coerce(expr),
+            quad=self._quad_terms(quad),
+        )
+
+    def maximize_quadratic(
+        self,
+        expr: VarRef | LinearExpr | int | float,
+        quad: Iterable[tuple[VarRef, VarRef, float]],
+    ) -> None:
+        """Set a maximization objective `expr + sum(c * x_i * x_j)` with bounded quadratic terms.
+
+        Args:
+            expr (VarRef | LinearExpr | int | float): Affine part of the objective.
+            quad (Iterable[tuple[VarRef, VarRef, float]]): Triples of variable handles and a
+                finite coefficient. Use `(x, x, c)` for `c * x**2`.
+
+        Raises:
+            MathModelError: If a coefficient is non-finite or a variable is undeclared.
+        """
+        self._objective = ObjectiveSpec(
+            sense="max",
+            expr=LinearExpr.coerce(expr),
+            quad=self._quad_terms(quad),
+        )
+
+    def _quad_terms(
+        self, quad: Iterable[tuple[VarRef, VarRef, float]]
+    ) -> tuple[tuple[str, str, float], ...]:
+        """Convert variable-handle triples into canonical quadratic objective terms.
+
+        Args:
+            quad (Iterable[tuple[VarRef, VarRef, float]]): Handle pairs and coefficients.
+
+        Returns:
+            tuple[tuple[str, str, float], ...]: Canonical merged triples by variable name.
+
+        Raises:
+            MathModelError: If a handle does not belong to a declared variable.
+        """
+        named: list[tuple[str, str, float]] = []
+        for left, right, coeff in quad:
+            for handle in (left, right):
+                if handle.name not in self._var_names:
+                    raise MathModelError(
+                        "UNKNOWN_VARIABLE",
+                        f"Quadratic term references undeclared variable {handle.name!r}.",
+                    )
+            named.append((left.name, right.name, coeff))
+        return _canonical_quad(named)
 
     def add_constraint(
         self,

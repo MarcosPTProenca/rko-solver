@@ -159,10 +159,18 @@ class MathModelOracle:
         """
         values = self._normalize_assignment(assignment)
         domain_violations = self._check_domains(values)
-        objective = self._eval_expr(
-            self.ir.objective.expr.terms,
-            self.ir.objective.expr.constant,
-            values,
+        objective = math.fsum(
+            [
+                self._eval_expr(
+                    self.ir.objective.expr.terms,
+                    self.ir.objective.expr.constant,
+                    values,
+                ),
+                *(
+                    coeff * values[left] * values[right]
+                    for left, right, coeff in self.ir.objective.quad
+                ),
+            ]
         )
         constraint_violations, max_viol, total_viol = self._check_constraints(values)
         feasible = not domain_violations and not constraint_violations

@@ -199,6 +199,9 @@ fn parse_math_plan(plan: &Bound<'_, PyDict>) -> PyResult<MathModelPlan> {
     let maximize: bool = get_required(plan, "maximize")?.extract()?;
     let obj_coeffs = extract_f64_vec(&get_required(plan, "obj_coeffs")?, "obj_coeffs")?;
     let obj_constant: f64 = get_required(plan, "obj_constant")?.extract()?;
+    let quad_i = extract_usize_vec(&get_required(plan, "quad_i")?, "quad_i")?;
+    let quad_j = extract_usize_vec(&get_required(plan, "quad_j")?, "quad_j")?;
+    let quad_coeffs = extract_f64_vec(&get_required(plan, "quad_coeffs")?, "quad_coeffs")?;
     let obj_lower: f64 = get_required(plan, "obj_lower")?.extract()?;
     let obj_upper: f64 = get_required(plan, "obj_upper")?.extract()?;
     let row_offsets = extract_usize_vec(&get_required(plan, "row_offsets")?, "row_offsets")?;
@@ -233,6 +236,9 @@ fn parse_math_plan(plan: &Bound<'_, PyDict>) -> PyResult<MathModelPlan> {
         maximize,
         obj_coeffs,
         obj_constant,
+        quad_i,
+        quad_j,
+        quad_coeffs,
         obj_lower,
         obj_upper,
         row_offsets,

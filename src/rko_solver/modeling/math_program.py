@@ -34,6 +34,7 @@ from .linear import CompiledLinearModel
 from .math_ir import MATH_MODEL_IR_SCHEMA_VERSION
 from .math_ir import MathModelError
 from .math_ir import MathModelIR
+from .math_ir import quad_endpoints
 from .math_oracle import MathModelOracle
 from .math_oracle import MathOracleReport
 from .options import LinearOptions
@@ -293,7 +294,7 @@ class CompiledMathModel:
                 "UNSUPPORTED_TARGET",
                 f"Unsupported compile target {target!r}; only target='rust' is supported.",
             )
-        linear_model = ir.to_compiled_linear_model(**options)
+        linear_model = ir.without_quadratic_objective().to_compiled_linear_model(**options)
         return cls._from_linear_and_ir(ir, linear_model)
 
     @classmethod
@@ -398,11 +399,17 @@ def _build_native_payload(ir: MathModelIR, linear_model: CompiledLinearModel) ->
         dict[str, Any]: Plain numeric dictionary matching `rko_py::math_model`.
     """
     n_vars = len(linear_model.variables)
+    name_index = {var.name: idx for idx, var in enumerate(ir.variables)}
     free_indices = [int(i) for i in np.frombuffer(linear_model._free, dtype=np.intp).tolist()]
     obj_coeffs = [0.0] * n_vars
     for var_idx, coeff in zip(free_indices, _float_buffer(linear_model._objective), strict=True):
         obj_coeffs[var_idx] = coeff
     row_offsets, row_cols, row_coeffs = _build_csr_rows(linear_model)
+    bounds = {var.name: (var.lower, var.upper) for var in ir.variables}
+    quad = ir.objective.quad
+    quad_lo, quad_hi = quad_endpoints(quad, bounds)
+    obj_lower = float(linear_model._objective_lower) + quad_lo
+    obj_upper = float(linear_model._objective_upper) + quad_hi
     row_lower = [
         v if math.isfinite(v) else float("-inf") for v in _float_buffer(linear_model._row_lower)
     ]
@@ -421,8 +428,11 @@ def _build_native_payload(ir: MathModelIR, linear_model: CompiledLinearModel) ->
         "maximize": bool(linear_model.maximize),
         "obj_coeffs": obj_coeffs,
         "obj_constant": float(linear_model._objective_constant),
-        "obj_lower": float(linear_model._objective_lower),
-        "obj_upper": float(linear_model._objective_upper),
+        "quad_i": [int(name_index[left]) for left, _, _ in quad],
+        "quad_j": [int(name_index[right]) for _, right, _ in quad],
+        "quad_coeffs": [float(coeff) for _, _, coeff in quad],
+        "obj_lower": obj_lower,
+        "obj_upper": obj_upper,
         "row_offsets": row_offsets,
         "row_cols": row_cols,
         "row_coeffs": row_coeffs,

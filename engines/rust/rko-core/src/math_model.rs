@@ -91,6 +91,12 @@ pub struct MathModelPlan {
     pub obj_coeffs: Vec<f64>,
     /// Original objective constant term (unfolded).
     pub obj_constant: f64,
+    /// First variable index of each quadratic objective term, length `quad_coeffs.len()`.
+    pub quad_i: Vec<usize>,
+    /// Second variable index of each quadratic objective term (`i <= j` is not required).
+    pub quad_j: Vec<usize>,
+    /// Coefficient of each quadratic term `c * x[i] * x[j]` in original units.
+    pub quad_coeffs: Vec<f64>,
     /// Conservative lower endpoint of the original objective over variable bounds.
     pub obj_lower: f64,
     /// Conservative upper endpoint of the original objective over variable bounds.
@@ -272,6 +278,9 @@ fn evaluate_slice(plan: &MathModelPlan, values: &[f64]) -> (f64, bool, f64, f64,
             objective += coeff * val;
         }
     }
+    for ((&i, &j), &coeff) in plan.quad_i.iter().zip(&plan.quad_j).zip(&plan.quad_coeffs) {
+        objective += coeff * values[i] * values[j];
+    }
 
     let n_rows = plan.row_constants.len();
     let mut feasible = true;
@@ -414,6 +423,16 @@ fn validate_objective(plan: &MathModelPlan) -> Result<(), MathModelError> {
             "objective coefficients, constant, and bounds must be finite",
         ));
     }
+    if plan.quad_i.len() != plan.quad_coeffs.len() || plan.quad_j.len() != plan.quad_coeffs.len()
+    {
+        return Err(MathModelError::new("quadratic term arrays must have equal length"));
+    }
+    if plan.quad_i.iter().chain(&plan.quad_j).any(|&idx| idx >= plan.n_vars) {
+        return Err(MathModelError::new("quadratic term index must be below n_vars"));
+    }
+    if !plan.quad_coeffs.iter().all(|c| c.is_finite()) {
+        return Err(MathModelError::new("quadratic coefficients must be finite"));
+    }
     Ok(())
 }
 
@@ -498,6 +517,9 @@ mod tests {
             maximize: false,
             obj_coeffs: vec![10.0, 20.0, 2.0, 3.0],
             obj_constant: 0.0,
+            quad_i: Vec::new(),
+            quad_j: Vec::new(),
+            quad_coeffs: Vec::new(),
             obj_lower: 0.0,
             obj_upper: 35.0,
             row_offsets: vec![0, 2, 4, 6],

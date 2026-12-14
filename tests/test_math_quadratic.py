@@ -1,0 +1,143 @@
+"""Tests for bounded quadratic objective terms in the general Mathematical Model IR.
+
+Objective:
+- Verify canonicalization, digest stability, the independent oracle, conservative endpoint
+  bounds, and native Rust parity for `minimize_quadratic` and `maximize_quadratic`.
+
+Technical approach:
+- Build a small mixed model with a box-bounded quadratic objective and one affine constraint.
+- Compare the native `CompiledMathModel` witness against `MathModelOracle` on random keys.
+- Assert that the affine-only linear lowering refuses quadratic terms instead of dropping them.
+
+Flow (pseudocode):
+1. Canonicalize duplicate, reversed and zero-coefficient quadratic terms.
+2. Check the oracle objective against a hand-computed value.
+3. Check endpoint bounds with corner and square cases.
+4. Compare native and oracle objectives on random keys and solve natively with verification.
+5. Reject undeclared variables and quadratic lowering to the linear compiler.
+
+Important criteria:
+- Native and oracle objectives agree to 1e-9 on every sampled key.
+- Quadratic terms are never silently dropped by the linear lowering.
+
+Inputs/Outputs:
+- Input: synthetic `MathModel` instances and seeded random-key vectors.
+- Output: pytest pass/fail assertions.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+from rko_solver import MathModel
+from rko_solver import solve_compiled
+from rko_solver.modeling import MathModelError
+from rko_solver.modeling import MathModelIR
+from rko_solver.modeling import MathModelOracle
+from rko_solver.modeling.math_ir import quad_endpoints
+
+
+def _build_quadratic_model(*, maximize: bool = False) -> MathModel:
+    """Build a bounded mixed model with a quadratic objective and one affine constraint.
+
+    Args:
+        maximize (bool): Whether to declare a maximization objective instead of minimization.
+
+    Returns:
+        MathModel: Declarative model with three variables and one row.
+    """
+    m = MathModel("quadratic_box")
+    x = m.add_var("x", lower=-1.0, upper=2.0)
+    y = m.add_var("y", lower=-1.0, upper=2.0)
+    z = m.add_var("z", domain="integer", lower=0.0, upper=3.0)
+    m.add_constraint("cap", x + y, upper=2.5)
+    terms = [(x, x, 1.0), (x, y, 0.5), (y, y, 2.0), (z, z, 0.25)]
+    if maximize:
+        m.maximize_quadratic(-2.0 * y + z, [(a, b, -c) for a, b, c in terms])
+    else:
+        m.minimize_quadratic(-2.0 * x + z, terms)
+    return m
+
+
+def test_quadratic_terms_are_canonical_merged_and_digest_stable() -> None:
+    """Verify reversed pairs merge, zeros drop, and affine digests stay unchanged."""
+    m = MathModel("canon")
+    x = m.add_var("x", lower=0.0, upper=1.0)
+    y = m.add_var("y", lower=0.0, upper=1.0)
+    m.minimize_quadratic(x, [(x, y, 1.0), (y, x, 2.0), (y, y, 0.0)])
+    ir = m.to_ir()
+    assert ir.objective.quad == (("x", "y", 3.0),)
+    assert ir.to_dict()["objective"]["quad"] == [["x", "y", 3.0]]
+
+    affine = MathModel("affine")
+    a = affine.add_var("x", lower=0.0, upper=1.0)
+    affine.minimize(a)
+    assert "quad" not in affine.to_ir().to_dict()["objective"]
+    restored = MathModelIR.from_dict(ir.to_dict())
+    assert restored.to_dict() == ir.to_dict()
+    assert restored.digest() == ir.digest()
+
+
+def test_oracle_objective_matches_hand_computed_value() -> None:
+    """Verify the oracle evaluates affine plus quadratic terms exactly."""
+    ir = _build_quadratic_model().to_ir()
+    report = MathModelOracle(ir).verify({"x": 0.5, "y": -1.0, "z": 2.0})
+    expected = -2.0 * 0.5 + 2.0 + (0.5**2) + 0.5 * 0.5 * (-1.0) + 2.0 * (1.0) + 0.25 * 4.0
+    assert report.objective == pytest.approx(expected, rel=1e-12, abs=1e-12)
+
+
+def test_quadratic_endpoints_are_exact_for_corners_and_squares() -> None:
+    """Verify endpoint bounds for bilinear terms and squares over boxes."""
+    bounds = {"x": (-1.0, 2.0), "y": (-1.0, 2.0)}
+    assert quad_endpoints((("x", "y", 1.0),), bounds) == pytest.approx((-2.0, 4.0))
+    assert quad_endpoints((("x", "x", 1.0),), bounds) == pytest.approx((0.0, 4.0))
+    assert quad_endpoints((("x", "x", -1.0),), {"x": (1.0, 2.0)}) == pytest.approx((-4.0, -1.0))
+
+
+def test_quadratic_lowering_to_linear_compiler_is_refused() -> None:
+    """Verify the affine linear compiler rejects quadratic terms instead of dropping them."""
+    with pytest.raises(MathModelError) as exc:
+        _build_quadratic_model().to_ir().to_compiled_linear_model()
+    assert exc.value.code == "UNSUPPORTED_QUADRATIC_OBJECTIVE"
+
+
+def test_undeclared_quadratic_variable_is_rejected() -> None:
+    """Verify quadratic terms referencing undeclared handles fail explicitly."""
+    m = MathModel("bad")
+    x = m.add_var("x", lower=0.0, upper=1.0)
+    other = MathModel("other").add_var("ghost", lower=0.0, upper=1.0)
+    with pytest.raises(MathModelError) as exc:
+        m.minimize_quadratic(x, [(x, other, 1.0)])
+    assert exc.value.code == "UNKNOWN_VARIABLE"
+
+
+@pytest.mark.parametrize("maximize", [False, True])
+def test_native_matches_oracle_on_random_keys(maximize: bool) -> None:
+    """Verify native Rust objectives and feasibility match the oracle on random keys."""
+    model = _build_quadratic_model(maximize=maximize)
+    compiled = model.compile()
+    oracle = MathModelOracle(model.to_ir())
+    rng = np.random.default_rng(208)
+    for _ in range(40):
+        keys = rng.random(compiled.dimension).tolist()
+        witness = compiled.decode(keys)
+        report = oracle.verify(witness.values)
+        assert report.feasible == witness.feasible
+        assert report.objective == pytest.approx(witness.objective, rel=1e-9, abs=1e-9)
+
+
+@pytest.mark.parametrize("maximize", [False, True])
+def test_native_solve_is_oracle_verified(maximize: bool) -> None:
+    """Verify a native multi-worker solve passes independent oracle verification."""
+    outcome = solve_compiled(
+        _build_quadratic_model(maximize=maximize),
+        time_limit=5.0,
+        algorithms=("SA", "ILS"),
+        n_jobs=2,
+        random_state=17,
+        max_evaluations=800,
+        verify_oracle=True,
+    )
+    assert outcome.spec_kind == "math_model"
+    assert outcome.result.engine == "rust"
+    assert outcome.oracle_verified is True
