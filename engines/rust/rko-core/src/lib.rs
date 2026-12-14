@@ -32,6 +32,7 @@ pub mod mh;
 pub mod operators;
 pub mod pool;
 pub mod problem;
+pub mod program_ir;
 pub mod qlearning;
 pub mod rng;
 pub mod search;

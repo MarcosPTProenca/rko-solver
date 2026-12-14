@@ -36,10 +36,32 @@ from .math_oracle import MathModelOracle
 from .math_oracle import MathOracleReport
 from .math_program import CompiledMathModel
 from .math_program import MathModelEvaluation
+from .program_ir import PROGRAM_IR_SCHEMA_VERSION
+from .program_ir import ArrayHandle
+from .program_ir import BoolExpr
+from .program_ir import CompiledDecoderProgram
+from .program_ir import DecodedProgramResult
+from .program_ir import DecoderProgramBuilder
+from .program_ir import DecoderProgramIR
+from .program_ir import F64Expr
+from .program_ir import I64Expr
+from .program_ir import ProgramIRValidationError
+from .program_ir import PureFunctionHandle
+from .program_ir import ScalarSlot
+from .program_oracle import DecoderProgramOracle
 
 __all__ = [
+    "ArrayHandle",
+    "BoolExpr",
+    "CompiledDecoderProgram",
     "CompiledMathModel",
     "ConstraintSpec",
+    "DecodedProgramResult",
+    "DecoderProgramBuilder",
+    "DecoderProgramIR",
+    "DecoderProgramOracle",
+    "F64Expr",
+    "I64Expr",
     "LinearExpr",
     "MATH_MODEL_IR_SCHEMA_VERSION",
     "MathModel",
@@ -49,7 +71,11 @@ __all__ = [
     "MathModelOracle",
     "MathOracleReport",
     "ObjectiveSpec",
+    "PROGRAM_IR_SCHEMA_VERSION",
     "ParameterSpec",
+    "ProgramIRValidationError",
+    "PureFunctionHandle",
+    "ScalarSlot",
     "VarRef",
     "VarSpec",
 ]

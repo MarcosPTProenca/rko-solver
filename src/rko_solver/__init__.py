@@ -37,13 +37,19 @@ from .declarative import DecoderIR
 from .declarative import GroupConfig
 from .declarative import IntervalTable
 from .declarative import RelationCsr
+from .modeling import CompiledDecoderProgram
 from .modeling import CompiledMathModel
+from .modeling import DecodedProgramResult
+from .modeling import DecoderProgramBuilder
+from .modeling import DecoderProgramIR
+from .modeling import DecoderProgramOracle
 from .modeling import MathModel
 from .modeling import MathModelError
 from .modeling import MathModelEvaluation
 from .modeling import MathModelIR
 from .modeling import MathModelOracle
 from .modeling import MathOracleReport
+from .modeling import ProgramIRValidationError
 from .modeling.linear import RepairDiagnostic
 from .modeling.results import ModelAssignment
 from .modeling.results import ModelResult
@@ -67,13 +73,18 @@ __all__ = [
     "NativeObjective",
     "Numba",
     "Blocks",
+    "CompiledDecoderProgram",
     "CompiledMathModel",
     "CompiledProgram",
     "CostSpec",
     "DecodedAssignment",
+    "DecodedProgramResult",
     "Decoder",
     "DecoderData",
     "DecoderIR",
+    "DecoderProgramBuilder",
+    "DecoderProgramIR",
+    "DecoderProgramOracle",
     "GroupConfig",
     "IntervalTable",
     "MathModel",
@@ -82,6 +93,7 @@ __all__ = [
     "MathModelIR",
     "MathModelOracle",
     "MathOracleReport",
+    "ProgramIRValidationError",
     "RelationCsr",
     "problems",
     "RKOResult",
