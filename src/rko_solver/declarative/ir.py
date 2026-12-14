@@ -1,38 +1,45 @@
-"""Typed intermediate representation and DAG validator for declarative decoders.
+"""Typed intermediate representation nodes and versioned IR container.
 
 Objective:
-- Represent versioned decoder plans (`IR_SCHEMA_VERSION = 1`), key-slice layouts, and typed
-  operations before one-time lowering to Rust.
+- Define immutable schema v1 and v2 IR operation nodes (`KeySliceSpec`, `SortEntitiesOp`,
+  `FilterCandidatesOp`, `AssignFirstFeasibleOp`, `GroupCompatibleOp`, `SplitByCapacityOp`,
+  `ReduceCostOp`) and `DecoderIR`.
 
 Technical approach:
-- Validate schema version, entity-set cardinalities, contiguous non-overlapping key slices,
-  topological operation typing, and bound instance digests inside `DecoderIR`.
+- Keep schema v1 positional dataclass constructors completely compatible with Slice 1 callers
+  while extending IR with typed v2 predicate/group/split/composite-cost nodes.
+- Delegate strict DAG validation and dense PyO3 lowering to `.ir_validate` to keep this file
+  concise and focused on data model definitions.
 
 Flow (pseudocode):
-1. Construct `KeySliceSpec` and typed operation nodes (`SortEntitiesOp`,
-   `AssignFirstFeasibleOp`, `ReduceCostOp`).
-2. Validate `DecoderIR` against an immutable `DecoderData` instance.
-3. Lower validated nodes into dense integer slots via `to_native_plan()`.
+1. Construct `KeySliceSpec` and typed `DecoderOperation` nodes.
+2. Bundle into `DecoderIR` with `schema_version` (`1` or `2`) and `instance_digest`.
+3. Call `.validate(data)`, `.to_dict()`, or `.to_native_plan(data)`.
 
 Important criteria:
-- Unsupported schema versions, operations, policies, or cost modes fail explicitly with
-  `ValueError`.
-- No silent Python fallback or unvalidated slot references are permitted.
+- Unsupported versions, operations, policies, or invalid slot bindings fail via `.validate`.
+- `ReduceCostOp.to_dict()` preserves exact Slice 1 JSON schema when `cost_mode != "composite"`.
 
 Inputs/Outputs:
-- Input: `DecoderData` and typed IR v1 node descriptors.
-- Output: Validated `DecoderIR`, inspectable JSON dict, and native slot plan dict.
+- Input: Typed operation dataclasses and bound `DecoderData`.
+- Output: Validated `DecoderIR`, inspectable dicts, and native PyO3 plan dicts.
 """
 
 from __future__ import annotations
 
+from .data import COST_COMPOSITE
 from .data import VALID_COST_MODES
 from .data import DecoderData
-from .data import validate_infeasibility_penalty
+from .predicates import AtomicPredicate
 from dataclasses import dataclass
 
 IR_SCHEMA_VERSION = 1
-VALID_ASSIGN_POLICIES = ("first_feasible",)
+IR_SCHEMA_VERSION_V2 = 2
+SUPPORTED_SCHEMA_VERSIONS = (IR_SCHEMA_VERSION, IR_SCHEMA_VERSION_V2)
+POLICY_FIRST_FEASIBLE = "first_feasible"
+POLICY_FIRST_FEASIBLE_SOFT_CAPACITY = "first_feasible_soft_capacity"
+VALID_ASSIGN_POLICIES = (POLICY_FIRST_FEASIBLE, POLICY_FIRST_FEASIBLE_SOFT_CAPACITY)
+VALID_REDUCE_COST_MODES = (*VALID_COST_MODES, COST_COMPOSITE)
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,7 +89,7 @@ class SortEntitiesOp:
         """Return a JSON-serializable IR representation of this operation.
 
         Returns:
-            dict[str, object]: Operation dictionary for schema version 1.
+            dict[str, object]: Inspectable operation dictionary.
         """
         return {
             "id": self.id,
@@ -93,17 +100,51 @@ class SortEntitiesOp:
 
 
 @dataclass(frozen=True, slots=True)
+class FilterCandidatesOp:
+    """IR v2 node filtering candidate CSR edges with typed native predicates.
+
+    Responsibilities:
+    - Compose zero or more atomic predicates over static eligibility or an upstream filter.
+
+    Attributes:
+        id (str): Unique symbolic output identifier produced by this operation.
+        entity_set (str): Target entity set name (`entities`).
+        predicates (tuple[AtomicPredicate, ...]): Flat atomic conjunction predicates.
+        source_id (str | None): Optional upstream `FilterCandidatesOp` identifier.
+    """
+
+    id: str
+    entity_set: str
+    predicates: tuple[AtomicPredicate, ...]
+    source_id: str | None = None
+
+    def to_dict(self) -> dict[str, object]:
+        """Return a JSON-serializable IR representation of this filter operation.
+
+        Returns:
+            dict[str, object]: Inspectable `filter_candidates` dictionary.
+        """
+        return {
+            "id": self.id,
+            "op": "filter_candidates",
+            "entity_set": self.entity_set,
+            "source": self.source_id,
+            "predicates": [atom.to_dict() for atom in self.predicates],
+        }
+
+
+@dataclass(frozen=True, slots=True)
 class AssignFirstFeasibleOp:
     """IR node greedily assigning ordered entities to first-feasible CSR candidates.
 
     Responsibilities:
-    - Connect an entity-order input with CSR eligibility, demand, and capacity buffers.
+    - Connect an entity-order input with eligibility or filtered CSR, demand, and capacity buffers.
 
     Attributes:
         id (str): Unique symbolic output identifier produced by this operation.
         order_id (str): Upstream `SortEntitiesOp` identifier.
-        candidates (str): CSR candidate eligibility buffer name.
-        policy (str): Assignment policy (`first_feasible`).
+        candidates (str): CSR eligibility name (`eligibility`, `eligibility_csr`) or filter ID.
+        policy (str): Assignment policy (`first_feasible` or `first_feasible_soft_capacity`).
         capacity (str): Resource capacity buffer name.
         demand (str): Entity demand buffer name.
     """
@@ -116,10 +157,10 @@ class AssignFirstFeasibleOp:
     demand: str
 
     def to_dict(self) -> dict[str, object]:
-        """Return a JSON-serializable IR representation of this operation.
+        """Return a JSON-serializable IR representation of this assignment operation.
 
         Returns:
-            dict[str, object]: Operation dictionary for schema version 1.
+            dict[str, object]: Inspectable `assign_first_feasible` dictionary.
         """
         return {
             "id": self.id,
@@ -133,18 +174,104 @@ class AssignFirstFeasibleOp:
 
 
 @dataclass(frozen=True, slots=True)
-class ReduceCostOp:
-    """IR node reducing assignments to objective value and penalized search score.
+class GroupCompatibleOp:
+    """IR v2 node grouping ordered entities onto resources under predicates and capacity limits.
 
     Responsibilities:
-    - Specify cost buffer, cost semantics, and infeasibility penalty for final scoring.
+    - Partition entities into compatible groups enforcing group capacity, optional active group
+      caps, compatibility relations, attribute uniformity, and time-interval conflicts.
 
     Attributes:
         id (str): Unique symbolic output identifier produced by this operation.
-        assignments_id (str): Upstream `AssignFirstFeasibleOp` identifier.
-        costs (str): Resource cost buffer name.
-        cost_mode (str): Cost accumulation semantics (`per_assignment` or `fixed_activation`).
+        order_id (str): Upstream `SortEntitiesOp` identifier.
+        candidates (str): CSR eligibility name or upstream `FilterCandidatesOp` identifier.
+        capacity (str): Primary resource capacity buffer name.
+        demand (str): Entity demand buffer name.
+        predicates (tuple[AtomicPredicate, ...]): Dynamic group/conflict predicates.
+        max_groups (str | None): Optional resource buffer capping opened groups per resource.
+        allow_capacity_overflow (bool): Enable deterministic soft-capacity fallback pass.
+    """
+
+    id: str
+    order_id: str
+    candidates: str
+    capacity: str
+    demand: str
+    predicates: tuple[AtomicPredicate, ...] = ()
+    max_groups: str | None = None
+    allow_capacity_overflow: bool = False
+
+    def to_dict(self) -> dict[str, object]:
+        """Return a JSON-serializable IR representation of this grouping operation.
+
+        Returns:
+            dict[str, object]: Inspectable `group_compatible` dictionary.
+        """
+        return {
+            "id": self.id,
+            "op": "group_compatible",
+            "order": self.order_id,
+            "candidates": self.candidates,
+            "capacity": self.capacity,
+            "demand": self.demand,
+            "max_groups": self.max_groups,
+            "allow_capacity_overflow": self.allow_capacity_overflow,
+            "predicates": [atom.to_dict() for atom in self.predicates],
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class SplitByCapacityOp:
+    """IR v2 node partitioning active groups into capacity-bounded sub-groups.
+
+    Responsibilities:
+    - Split entities already assigned to parent groups into sub-groups bounded by `sub_capacity`
+      and optional `max_splits`.
+
+    Attributes:
+        id (str): Unique symbolic output identifier produced by this operation.
+        groups_id (str): Upstream `GroupCompatibleOp` identifier.
+        sub_capacity (str): Resource buffer supplying sub-group capacity limits.
+        max_splits (str | None): Optional resource buffer capping sub-groups per parent group.
+    """
+
+    id: str
+    groups_id: str
+    sub_capacity: str
+    max_splits: str | None = None
+
+    def to_dict(self) -> dict[str, object]:
+        """Return a JSON-serializable IR representation of this capacity-split operation.
+
+        Returns:
+            dict[str, object]: Inspectable `split_by_capacity` dictionary.
+        """
+        return {
+            "id": self.id,
+            "op": "split_by_capacity",
+            "groups": self.groups_id,
+            "sub_capacity": self.sub_capacity,
+            "max_splits": self.max_splits,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class ReduceCostOp:
+    """IR node reducing assignments, groups, or splits to separated objective and score.
+
+    Responsibilities:
+    - Specify cost buffers, accumulation semantics, and infeasibility/overflow penalties.
+
+    Attributes:
+        id (str): Unique symbolic output identifier produced by this operation.
+        assignments_id (str): Upstream assignment, group, or split identifier.
+        costs (str): Primary resource cost buffer name.
+        cost_mode (str): Cost mode (`per_assignment`, `fixed_activation`, or `composite`).
         infeasibility_penalty (float): Non-negative finite penalty per unassigned entity.
+        per_assignment_costs (str | None): Optional per-assignment buffer in `composite` mode.
+        activation_costs (str | None): Optional group/resource activation buffer in `composite`.
+        split_activation_costs (str | None): Optional split activation buffer in `composite`.
+        capacity_violation_penalty (float): Non-negative finite penalty per overflow unit.
     """
 
     id: str
@@ -152,14 +279,18 @@ class ReduceCostOp:
     costs: str
     cost_mode: str
     infeasibility_penalty: float
+    per_assignment_costs: str | None = None
+    activation_costs: str | None = None
+    split_activation_costs: str | None = None
+    capacity_violation_penalty: float = 0.0
 
     def to_dict(self) -> dict[str, object]:
-        """Return a JSON-serializable IR representation of this operation.
+        """Return a JSON-serializable IR representation of this reduction operation.
 
         Returns:
-            dict[str, object]: Operation dictionary for schema version 1.
+            dict[str, object]: Inspectable `reduce_cost` dictionary.
         """
-        return {
+        payload: dict[str, object] = {
             "id": self.id,
             "op": "reduce_cost",
             "assignments": self.assignments_id,
@@ -167,43 +298,39 @@ class ReduceCostOp:
             "cost_mode": self.cost_mode,
             "infeasibility_penalty": self.infeasibility_penalty,
         }
+        if self.cost_mode == COST_COMPOSITE or self.capacity_violation_penalty != 0.0:
+            payload.update(
+                {
+                    "per_assignment_costs": self.per_assignment_costs,
+                    "activation_costs": self.activation_costs,
+                    "split_activation_costs": self.split_activation_costs,
+                    "capacity_violation_penalty": self.capacity_violation_penalty,
+                }
+            )
+        return payload
 
 
-DecoderOperation = SortEntitiesOp | AssignFirstFeasibleOp | ReduceCostOp
-
-
-@dataclass(slots=True)
-class _DagTrace:
-    """Mutable state used while validating a `DecoderIR` operation sequence.
-
-    Responsibilities:
-    - Track produced symbol kinds and active upstream order/assignment/reduction nodes.
-
-    Attributes:
-        produced (dict[str, str]): Symbol table mapping operation IDs to value kinds.
-        last_order (str | None): Most recently validated `SortEntitiesOp` ID.
-        last_assign (str | None): Most recently validated `AssignFirstFeasibleOp` ID.
-        final_reduce (ReduceCostOp | None): Most recently validated `ReduceCostOp` node.
-    """
-
-    produced: dict[str, str]
-    last_order: str | None = None
-    last_assign: str | None = None
-    final_reduce: ReduceCostOp | None = None
+DecoderOperation = (
+    SortEntitiesOp
+    | FilterCandidatesOp
+    | AssignFirstFeasibleOp
+    | GroupCompatibleOp
+    | SplitByCapacityOp
+    | ReduceCostOp
+)
 
 
 @dataclass(frozen=True, slots=True)
 class DecoderIR:
-    """Validated versioned intermediate representation of a declarative decoder.
+    """Versioned intermediate representation of a declarative decoder DAG.
 
     Responsibilities:
     - Hold immutable schema version, instance digest, key slices, operations, and result ID.
-    - Enforce schema, domain, key-layout, and topological DAG invariants before execution.
-    - Lower into dense slot-indexed dictionaries consumed once by Rust.
+    - Expose validation, JSON serialization, and dense PyO3 lowering entrypoints.
 
     Attributes:
-        schema_version (int): IR schema version (pinned to `1`).
-        instance_digest (str): SHA-256 hex digest of bound instance buffers.
+        schema_version (int): IR schema version (`1` or `2`).
+        instance_digest (str): SHA-256 hex digest of bound instance buffers and penalties.
         entity_sets (tuple[tuple[str, int], ...]): Declared entity/resource set sizes.
         key_slices (tuple[KeySliceSpec, ...]): Non-overlapping partition of `0..key_dimension`.
         operations (tuple[DecoderOperation, ...]): Deterministic topological IR DAG nodes.
@@ -229,263 +356,17 @@ class DecoderIR:
             ReduceCostOp: Final reduction node referenced by `result_id`.
 
         Raises:
-            ValueError: If any IR field, version, operation, or buffer reference is invalid.
+            ValueError: If any IR field, version, operation, predicate, or buffer fails checks.
         """
-        if self.schema_version != IR_SCHEMA_VERSION:
-            raise ValueError(
-                f"Unsupported IR schema_version {self.schema_version}; "
-                f"expected {IR_SCHEMA_VERSION}."
-            )
-        if not isinstance(data, DecoderData):
-            raise ValueError("'data' must be a DecoderData instance.")
-        data.validate()
-        self._validate_entity_sets(data)
-        slice_map = self._validate_key_slices()
-        return self._validate_operations(data, slice_map)
+        from .ir_validate import validate_ir
 
-    def _validate_entity_sets(self, data: DecoderData) -> None:
-        """Verify declared entity and resource counts match `data`.
-
-        Args:
-            data (DecoderData): Bound instance data.
-
-        Raises:
-            ValueError: If `entity_sets` omits `entities`, duplicates keys, or mismatches `data`.
-        """
-        seen: dict[str, int] = {}
-        for name, size in self.entity_sets:
-            if name in seen:
-                raise ValueError(f"Duplicate entity set {name!r}.")
-            seen[name] = size
-        if seen.get("entities") != data.entity_count:
-            raise ValueError(
-                f"Entity set 'entities' count {seen.get('entities')} does not match "
-                f"len(demands) ({data.entity_count})."
-            )
-        if "resources" in seen and seen["resources"] != data.resource_count:
-            raise ValueError(
-                f"Entity set 'resources' count {seen['resources']} does not match "
-                f"len(capacities) ({data.resource_count})."
-            )
-        unknown = set(seen) - {"entities", "resources"}
-        if unknown:
-            raise ValueError(f"Unsupported entity sets {sorted(unknown)!r} in IR v1.")
-
-    def _validate_key_slices(self) -> dict[str, KeySliceSpec]:
-        """Validate contiguous non-overlapping key slices summing to `key_dimension`.
-
-        Returns:
-            dict[str, KeySliceSpec]: Lookup from key slice name to specification.
-
-        Raises:
-            ValueError: If key slices are empty, duplicated, gapped, or wrong length.
-        """
-        if type(self.key_dimension) is not int or self.key_dimension <= 0:
-            raise ValueError("'key_dimension' must be a positive integer.")
-        if not self.key_slices:
-            raise ValueError("'key_slices' must not be empty.")
-        mapping: dict[str, KeySliceSpec] = {}
-        expected_offset = 0
-        for item in self.key_slices:
-            expected_offset = self._check_slice_spec(item, expected_offset, mapping)
-        if expected_offset != self.key_dimension:
-            raise ValueError(
-                f"Key slices sum to {expected_offset}, expected key_dimension {self.key_dimension}."
-            )
-        return mapping
-
-    @staticmethod
-    def _check_slice_spec(
-        item: KeySliceSpec,
-        expected_offset: int,
-        mapping: dict[str, KeySliceSpec],
-    ) -> int:
-        """Validate one key slice specification and return the next expected offset.
-
-        Args:
-            item (KeySliceSpec): Candidate chromosome key slice.
-            expected_offset (int): Expected starting offset for this slice.
-            mapping (dict[str, KeySliceSpec]): Lookup updated with `item.name`.
-
-        Returns:
-            int: Next contiguous offset (`expected_offset + item.length`).
-
-        Raises:
-            ValueError: If name is empty/duplicate or offset/length are invalid.
-        """
-        if not item.name or item.name in mapping:
-            raise ValueError(f"Invalid or duplicate key slice name {item.name!r}.")
-        if item.length <= 0 or item.offset != expected_offset:
-            raise ValueError(
-                f"Key slice {item.name!r} has invalid offset/length ({item.offset}, {item.length})."
-            )
-        mapping[item.name] = item
-        return expected_offset + item.length
-
-    def _validate_operations(
-        self, data: DecoderData, slice_map: dict[str, KeySliceSpec]
-    ) -> ReduceCostOp:
-        """Type-check topological DAG nodes and verify final `result_id`.
-
-        Args:
-            data (DecoderData): Bound instance data.
-            slice_map (dict[str, KeySliceSpec]): Validated chromosome slice map.
-
-        Returns:
-            ReduceCostOp: Final reduction operation referenced by `result_id`.
-
-        Raises:
-            ValueError: If operations are empty, cyclic, mistyped, or unsupported.
-        """
-        if not self.operations:
-            raise ValueError("'operations' must not be empty.")
-        trace = _DagTrace(produced={})
-        for op in self.operations:
-            self._step_operation(op, data, slice_map, trace)
-        if trace.final_reduce is None or self.result_id != trace.final_reduce.id:
-            raise ValueError(
-                f"IR result_id {self.result_id!r} must reference the final ReduceCostOp."
-            )
-        expected_digest = data.digest(trace.final_reduce.infeasibility_penalty)
-        if self.instance_digest != expected_digest:
-            raise ValueError("IR instance_digest does not match bound DecoderData.")
-        return trace.final_reduce
-
-    def _step_operation(
-        self,
-        op: DecoderOperation,
-        data: DecoderData,
-        slice_map: dict[str, KeySliceSpec],
-        trace: _DagTrace,
-    ) -> None:
-        """Validate one operation node and update topological trace state.
-
-        Args:
-            op (DecoderOperation): Current IR operation node.
-            data (DecoderData): Bound instance data.
-            slice_map (dict[str, KeySliceSpec]): Validated chromosome slice map.
-            trace (_DagTrace): Mutable symbol and producer tracking state.
-
-        Raises:
-            ValueError: If the operation ID, operands, or type are invalid.
-        """
-        if not op.id or op.id in trace.produced:
-            raise ValueError(f"Operation id {op.id!r} must be nonempty and unique.")
-        if isinstance(op, SortEntitiesOp):
-            trace.last_order = self._check_sort(op, data, slice_map, trace.produced)
-            return
-        if isinstance(op, AssignFirstFeasibleOp):
-            trace.last_assign = self._check_assign(op, trace.last_order, trace.produced)
-            return
-        if isinstance(op, ReduceCostOp):
-            trace.final_reduce = self._check_reduce(op, trace.last_assign, trace.produced)
-            return
-        raise ValueError(f"Unsupported IR operation {op!r}.")
-
-    @staticmethod
-    def _check_sort(
-        op: SortEntitiesOp,
-        data: DecoderData,
-        slice_map: dict[str, KeySliceSpec],
-        produced: dict[str, str],
-    ) -> str:
-        """Validate one `SortEntitiesOp` node and record its produced slot type.
-
-        Args:
-            op (SortEntitiesOp): Sort operation node.
-            data (DecoderData): Bound instance data.
-            slice_map (dict[str, KeySliceSpec]): Validated key slice definitions.
-            produced (dict[str, str]): Symbol table mapping operation IDs to kinds.
-
-        Returns:
-            str: Output identifier of the validated sort operation.
-
-        Raises:
-            ValueError: If entity set or key slice fails validation.
-        """
-        if op.entity_set != "entities":
-            raise ValueError(f"Unsupported entity_set {op.entity_set!r}; expected 'entities'.")
-        if op.key_slice not in slice_map:
-            raise ValueError(f"Unknown key_slice {op.key_slice!r}.")
-        if slice_map[op.key_slice].length != data.entity_count:
-            raise ValueError(
-                f"Key slice {op.key_slice!r} length {slice_map[op.key_slice].length} "
-                f"must equal entity count {data.entity_count}."
-            )
-        produced[op.id] = "entity_order"
-        return op.id
-
-    @staticmethod
-    def _check_assign(
-        op: AssignFirstFeasibleOp,
-        last_order: str | None,
-        produced: dict[str, str],
-    ) -> str:
-        """Validate one `AssignFirstFeasibleOp` node and record its output type.
-
-        Args:
-            op (AssignFirstFeasibleOp): Assignment operation node.
-            last_order (str | None): Most recently produced entity order ID.
-            produced (dict[str, str]): Symbol table mapping operation IDs to kinds.
-
-        Returns:
-            str: Output identifier of the validated assignment operation.
-
-        Raises:
-            ValueError: If upstream order, policy, or buffer names are invalid.
-        """
-        if produced.get(op.order_id) != "entity_order" or op.order_id != last_order:
-            raise ValueError(
-                f"AssignFirstFeasibleOp requires active entity order, got {op.order_id!r}."
-            )
-        if op.policy not in VALID_ASSIGN_POLICIES:
-            raise ValueError(f"Unsupported assignment policy {op.policy!r}.")
-        if op.candidates not in ("eligibility", "eligibility_csr"):
-            raise ValueError(f"Unknown candidates buffer {op.candidates!r}.")
-        if op.capacity != "capacities" or op.demand != "demands":
-            raise ValueError(
-                f"Expected capacity='capacities' and demand='demands', got "
-                f"({op.capacity!r}, {op.demand!r})."
-            )
-        produced[op.id] = "assignments"
-        return op.id
-
-    @staticmethod
-    def _check_reduce(
-        op: ReduceCostOp,
-        last_assign: str | None,
-        produced: dict[str, str],
-    ) -> ReduceCostOp:
-        """Validate one `ReduceCostOp` node and record its output type.
-
-        Args:
-            op (ReduceCostOp): Cost-reduction operation node.
-            last_assign (str | None): Most recently produced assignments ID.
-            produced (dict[str, str]): Symbol table mapping operation IDs to kinds.
-
-        Returns:
-            ReduceCostOp: Validated reduction operation node.
-
-        Raises:
-            ValueError: If upstream assignments, cost mode, or penalty fails validation.
-        """
-        if produced.get(op.assignments_id) != "assignments" or op.assignments_id != last_assign:
-            raise ValueError(
-                f"ReduceCostOp requires active assignments, got {op.assignments_id!r}."
-            )
-        if op.costs not in ("costs", "resource_costs"):
-            raise ValueError(f"Unknown costs buffer {op.costs!r}.")
-        if op.cost_mode not in VALID_COST_MODES:
-            raise ValueError(f"Unsupported cost_mode {op.cost_mode!r}.")
-        validate_infeasibility_penalty(op.infeasibility_penalty)
-        produced[op.id] = "score"
-        return op
+        return validate_ir(self, data)
 
     def to_dict(self) -> dict[str, object]:
-        """Serialize the validated IR into a JSON-compatible dictionary.
+        """Serialize the IR into an inspectable JSON-compatible dictionary.
 
         Returns:
-            dict[str, object]: Inspectable IR v1 document.
+            dict[str, object]: Inspectable IR dictionary.
         """
         return {
             "schema_version": self.schema_version,
@@ -498,7 +379,7 @@ class DecoderIR:
         }
 
     def to_native_plan(self, data: DecoderData) -> dict[str, object]:
-        """Lower validated IR and `data` into dense integer slots for Rust compilation.
+        """Validate and lower IR plus `data` into dense integer slots for Rust compilation.
 
         Args:
             data (DecoderData): Bound immutable instance arrays.
@@ -509,38 +390,6 @@ class DecoderIR:
         Raises:
             ValueError: If IR validation against `data` fails.
         """
-        final_reduce = self.validate(data)
-        slice_indices = {spec.name: index for index, spec in enumerate(self.key_slices)}
-        op_slots = {op.id: index for index, op in enumerate(self.operations)}
-        native_ops: list[dict[str, object]] = []
-        for index, op in enumerate(self.operations):
-            if isinstance(op, SortEntitiesOp):
-                native_ops.append(
-                    {
-                        "op": "sort_entities",
-                        "output": index,
-                        "key_slice": slice_indices[op.key_slice],
-                    }
-                )
-            elif isinstance(op, AssignFirstFeasibleOp):
-                native_ops.append(
-                    {"op": "assign_first_feasible", "output": index, "order": op_slots[op.order_id]}
-                )
-            else:
-                native_ops.append(
-                    {
-                        "op": "reduce_cost",
-                        "output": index,
-                        "assignments": op_slots[op.assignments_id],
-                        "cost_mode": op.cost_mode,
-                    }
-                )
-        return {
-            "schema_version": self.schema_version,
-            "instance_digest": self.instance_digest,
-            "key_dimension": self.key_dimension,
-            "key_slices": [spec.to_dict() for spec in self.key_slices],
-            "operations": native_ops,
-            "result_slot": op_slots[final_reduce.id],
-            "data": data.to_native_dict(final_reduce.infeasibility_penalty),
-        }
+        from .ir_lower import lower_ir_to_native
+
+        return lower_ir_to_native(self, data)

@@ -1,35 +1,36 @@
-//! Typed intermediate representation and compile-time validator for declarative decoders.
+//! Typed intermediate representation structures for declarative decoders.
 //!
 //! Objective:
-//! - Define the versioned, domain-neutral IR v1 structures, immutable instance buffers, and
-//!   validation invariants shared between Python compilation and native Rust execution.
+//! - Define versioned IR v1 and v2 structures, immutable numeric instance buffers,
+//!   assignment/cost modes, and explicit error types shared with Python compilation.
 //!
 //! Technical approach:
-//! - Represent entity sets, random-key slices, CSR eligibility graphs, demands, capacities, and
-//!   resource costs as dense validated buffers inside `InstanceData` and `DecoderPlan`.
-//! - Model the decoder as a deterministic topological DAG over dense operation slots with
-//!   explicit typed references and strict `CostMode` semantics.
+//! - Keep `SCHEMA_VERSION = 1` strictly backward compatible for Slice 1 plans while introducing
+//!   `SCHEMA_VERSION_V2 = 2` for typed attribute/relation tables, predicates, grouping, and
+//!   capacity-bounded splitting.
+//! - Separate validation logic into `validate` so IR definitions remain compact and cohesive.
 //!
 //! Flow (pseudocode):
-//! 1. Check `schema_version == SCHEMA_VERSION`.
-//! 2. Validate positive dimensions, non-negative integer domains, finite costs, and CSR bounds.
-//! 3. Validate contiguous non-overlapping `key_slices` partitioning `0..key_dimension`.
-//! 4. Type-check and topologically verify each `DecoderOp` and final `result_slot`.
+//! 1. Construct `InstanceData` with demands, capacities, CSR eligibility, and optional v2 tables.
+//! 2. Build a topological `Vec<DecoderOp>` over `KeySlice` and `PredicateAtom` descriptors.
+//! 3. Validate via `DecoderPlan::validate` before building `CompiledDecoder`.
 //!
 //! Important criteria:
-//! - Unsupported schema versions, ops, malformed CSR structures, or domain violations fail
-//!   explicitly with `DecoderError` before search starts.
 //! - Zero `unsafe` code and zero external crate dependencies.
+//! - Explicit rejection of unsupported schema versions, ops, domains, or double-counted modes.
 //!
 //! Inputs/Outputs:
-//! - Input: `DecoderPlan` containing `KeySlice`, `DecoderOp`, and `InstanceData`.
-//! - Output: `Ok(())` when every invariant holds, or `Err(DecoderError)`.
+//! - Input: `DecoderPlan` constructed natively or across the PyO3 compilation boundary.
+//! - Output: Validated immutable `DecoderPlan` or `DecoderError`.
 
-use std::collections::HashSet;
+use super::predicates::{IntervalTable, PredicateAtom, RelationCsr};
 use std::fmt;
 
 /// Supported IR schema version for Slice 1 declarative decoders.
 pub const SCHEMA_VERSION: u32 = 1;
+
+/// Extended IR schema version supporting predicates, grouping, splitting, and soft capacity.
+pub const SCHEMA_VERSION_V2: u32 = 2;
 
 /// Compact sentinel representing an unassigned entity in internal buffers.
 pub const UNASSIGNED: u32 = u32::MAX;
@@ -68,9 +69,9 @@ pub enum DecoderError {
     InvalidCsr(String),
     /// Key-slice partition is empty, duplicated, overlapping, or mis-sized.
     InvalidKeyLayout(String),
-    /// Requested operator or semantic mode is not supported in IR v1.
+    /// Requested operator or semantic mode is not supported in the active schema version.
     UnsupportedOperation(String),
-    /// Operation DAG, slot typing, or result reference is malformed.
+    /// Operation DAG, slot typing, predicate, or result reference is malformed.
     InvalidPlan(String),
 }
 
@@ -79,7 +80,7 @@ impl DecoderError {
         match self {
             Self::UnsupportedSchemaVersion(version) => Some(write!(
                 f,
-                "unsupported decoder IR schema version {version}; expected {SCHEMA_VERSION}"
+                "unsupported decoder IR schema version {version}; expected {SCHEMA_VERSION} or {SCHEMA_VERSION_V2}"
             )),
             Self::InvalidDimension(message) => Some(write!(f, "invalid dimension: {message}")),
             Self::InvalidBufferLength {
@@ -120,13 +121,31 @@ impl fmt::Display for DecoderError {
 
 impl std::error::Error for DecoderError {}
 
+/// Assignment policy supported by `AssignFirstFeasible`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AssignPolicy {
+    /// Assign only when remaining resource capacity satisfies entity demand.
+    FirstFeasible,
+    /// Prefer feasible capacity first, falling back to soft overflow when none fits.
+    FirstFeasibleSoftCapacity,
+}
+
 /// Objective accumulation mode supported by `ReduceCost`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CostMode {
     /// Accumulate `resource_costs[r]` once per assigned entity.
     PerAssignment,
-    /// Accumulate `resource_costs[r]` once per distinct resource with at least one assignment.
+    /// Accumulate `resource_costs[r]` once per active resource or parent group.
     FixedActivation,
+    /// Accumulate separated per-assignment, parent activation, and split activation cost slots.
+    Composite {
+        /// Optional cost slot index summed per assigned entity.
+        per_assignment: Option<usize>,
+        /// Optional cost slot index summed once per active resource or parent group.
+        activation: Option<usize>,
+        /// Optional cost slot index summed once per active capacity-split sub-group.
+        split_activation: Option<usize>,
+    },
 }
 
 /// Contiguous slice of the random-key chromosome bound to a named semantic field.
@@ -140,7 +159,7 @@ pub struct KeySlice {
     pub length: usize,
 }
 
-/// Immutable numeric instance arrays and CSR eligibility graph.
+/// Immutable numeric instance arrays, CSR eligibility graph, and typed v2 attribute tables.
 #[derive(Clone, Debug, PartialEq)]
 pub struct InstanceData {
     /// Number of entities in `0..entity_count`.
@@ -149,154 +168,63 @@ pub struct InstanceData {
     pub resource_count: usize,
     /// Non-negative integer demand per entity.
     pub demands: Vec<i64>,
-    /// Non-negative integer capacity per resource.
+    /// Non-negative integer primary capacity per resource (`slot 0`).
     pub capacities: Vec<i64>,
     /// CSR row offsets of length `entity_count + 1`.
     pub eligibility_offsets: Vec<u32>,
     /// CSR eligible resource indices in `0..resource_count`.
     pub eligibility_targets: Vec<u32>,
-    /// Non-negative finite cost per resource.
+    /// Non-negative finite primary cost per resource (`slot 0`).
     pub resource_costs: Vec<f64>,
     /// Non-negative finite penalty multiplied by unassigned entity count.
     pub infeasibility_penalty: f64,
+    /// Optional signed entity attribute columns (`slot 0..`).
+    pub entity_attributes: Vec<Vec<i64>>,
+    /// Optional signed resource attribute columns (`slot 0..`).
+    pub resource_attributes: Vec<Vec<i64>>,
+    /// Optional additional non-negative integer capacity buffers (`slot 1..`).
+    pub extra_capacities: Vec<Vec<i64>>,
+    /// Optional additional non-negative finite resource cost buffers (`slot 1..`).
+    pub extra_costs: Vec<Vec<f64>>,
+    /// Optional sparse compatibility/exclusion CSR relations (`slot 0..`).
+    pub relations: Vec<RelationCsr>,
+    /// Optional interval tables per resource (`slot 0..`).
+    pub intervals: Vec<IntervalTable>,
+    /// Non-negative finite penalty multiplied by total integer capacity violation.
+    pub capacity_violation_penalty: f64,
 }
 
 impl InstanceData {
-    /// Validate dimensions, numeric domains, and CSR structural invariants.
-    pub fn validate(&self) -> Result<(), DecoderError> {
-        self.validate_counts()?;
-        self.validate_lengths()?;
-        self.validate_non_negative_ints()?;
-        self.validate_finite_costs()?;
-        self.validate_csr_offsets()?;
-        self.validate_csr_targets()
+    /// Resolve capacity slice `slot` (`0` = primary `capacities`, `k >= 1` = `extra_capacities[k - 1]`).
+    #[must_use]
+    pub fn capacity_slice(&self, slot: usize) -> Option<&[i64]> {
+        if slot == 0 {
+            Some(&self.capacities)
+        } else {
+            self.extra_capacities.get(slot - 1).map(Vec::as_slice)
+        }
     }
 
-    fn validate_counts(&self) -> Result<(), DecoderError> {
-        if self.entity_count == 0 || self.resource_count == 0 {
-            return Err(DecoderError::InvalidDimension(
-                "entity_count and resource_count must be positive",
-            ));
+    /// Resolve cost slice `slot` (`0` = primary `resource_costs`, `k >= 1` = `extra_costs[k - 1]`).
+    #[must_use]
+    pub fn cost_slice(&self, slot: usize) -> Option<&[f64]> {
+        if slot == 0 {
+            Some(&self.resource_costs)
+        } else {
+            self.extra_costs.get(slot - 1).map(Vec::as_slice)
         }
-        if self.entity_count >= UNASSIGNED as usize || self.resource_count >= UNASSIGNED as usize {
-            return Err(DecoderError::InvalidDimension(
-                "entity_count and resource_count must fit below u32::MAX",
-            ));
-        }
-        Ok(())
     }
 
-    fn validate_lengths(&self) -> Result<(), DecoderError> {
-        if self.demands.len() != self.entity_count {
-            return Err(DecoderError::InvalidBufferLength {
-                field: "demands",
-                expected: self.entity_count,
-                actual: self.demands.len(),
-            });
-        }
-        if self.capacities.len() != self.resource_count {
-            return Err(DecoderError::InvalidBufferLength {
-                field: "capacities",
-                expected: self.resource_count,
-                actual: self.capacities.len(),
-            });
-        }
-        if self.resource_costs.len() != self.resource_count {
-            return Err(DecoderError::InvalidBufferLength {
-                field: "resource_costs",
-                expected: self.resource_count,
-                actual: self.resource_costs.len(),
-            });
-        }
-        Ok(())
-    }
-
-    fn validate_non_negative_ints(&self) -> Result<(), DecoderError> {
-        if let Some(index) = self.demands.iter().position(|&value| value < 0) {
-            return Err(DecoderError::NegativeValue {
-                field: "demands",
-                index,
-            });
-        }
-        if let Some(index) = self.capacities.iter().position(|&value| value < 0) {
-            return Err(DecoderError::NegativeValue {
-                field: "capacities",
-                index,
-            });
-        }
-        Ok(())
-    }
-
-    fn validate_finite_costs(&self) -> Result<(), DecoderError> {
-        for (index, &cost) in self.resource_costs.iter().enumerate() {
-            if !cost.is_finite() {
-                return Err(DecoderError::NonFiniteValue {
-                    field: "resource_costs",
-                    index,
-                });
-            }
-            if cost < 0.0 {
-                return Err(DecoderError::NegativeValue {
-                    field: "resource_costs",
-                    index,
-                });
-            }
-        }
-        if !self.infeasibility_penalty.is_finite() {
-            return Err(DecoderError::NonFiniteValue {
-                field: "infeasibility_penalty",
-                index: 0,
-            });
-        }
-        if self.infeasibility_penalty < 0.0 {
-            return Err(DecoderError::NegativeValue {
-                field: "infeasibility_penalty",
-                index: 0,
-            });
-        }
-        Ok(())
-    }
-
-    fn validate_csr_offsets(&self) -> Result<(), DecoderError> {
-        let expected_len = self.entity_count + 1;
-        if self.eligibility_offsets.len() != expected_len {
-            return Err(DecoderError::InvalidBufferLength {
-                field: "eligibility_offsets",
-                expected: expected_len,
-                actual: self.eligibility_offsets.len(),
-            });
-        }
-        if self.eligibility_offsets[0] != 0 {
-            return Err(DecoderError::InvalidCsr(
-                "eligibility_offsets[0] must be 0".to_owned(),
-            ));
-        }
-        if self.eligibility_offsets[self.entity_count] as usize != self.eligibility_targets.len() {
-            return Err(DecoderError::InvalidCsr(
-                "eligibility_offsets[entity_count] must equal eligibility_targets length"
-                    .to_owned(),
-            ));
-        }
-        for pair in self.eligibility_offsets.windows(2) {
-            if pair[0] > pair[1] {
-                return Err(DecoderError::InvalidCsr(
-                    "eligibility_offsets must be non-decreasing".to_owned(),
-                ));
-            }
-        }
-        Ok(())
-    }
-
-    fn validate_csr_targets(&self) -> Result<(), DecoderError> {
-        for (index, &target) in self.eligibility_targets.iter().enumerate() {
-            if (target as usize) >= self.resource_count {
-                return Err(DecoderError::InvalidCsr(format!(
-                    "eligibility_targets[{index}] = {target} exceeds resource_count {}",
-                    self.resource_count
-                )));
-            }
-        }
-        Ok(())
+    /// Return true when any Slice 2 extension buffer or capacity penalty is populated.
+    #[must_use]
+    pub fn has_extensions(&self) -> bool {
+        !self.entity_attributes.is_empty()
+            || !self.resource_attributes.is_empty()
+            || !self.extra_capacities.is_empty()
+            || !self.extra_costs.is_empty()
+            || !self.relations.is_empty()
+            || !self.intervals.is_empty()
+            || self.capacity_violation_penalty != 0.0
     }
 }
 
@@ -310,18 +238,61 @@ pub enum DecoderOp {
         /// Index into `DecoderPlan::key_slices` supplying entity priority keys.
         key_slice: usize,
     },
-    /// Assign each entity in order to its first eligible resource with remaining capacity.
+    /// Filter each entity's eligible CSR candidate resources with native static/dynamic predicates.
+    FilterCandidates {
+        /// Destination slot index receiving the `CandidateSet` value.
+        output: usize,
+        /// Optional upstream `CandidateSet` slot; `None` reads `eligibility_*` directly.
+        source: Option<usize>,
+        /// Conjunction of static candidate predicates and propagated dynamic constraints.
+        predicates: Vec<PredicateAtom>,
+    },
+    /// Assign each entity in order to its first feasible candidate resource.
     AssignFirstFeasible {
         /// Destination slot index receiving the `Assignments` value.
         output: usize,
         /// Producer slot index supplying the `EntityOrder`.
         order: usize,
+        /// Optional upstream `CandidateSet` slot; `None` reads `eligibility_*` directly.
+        candidates: Option<usize>,
+        /// Capacity buffer slot index (`0` = primary `capacities`).
+        capacity_slot: usize,
+        /// Hard or soft capacity acceptance policy.
+        policy: AssignPolicy,
     },
-    /// Reduce assignments to an unpenalized objective and penalized search score.
+    /// Pack ordered entities into compatible groups sharing a resource up to capacity and group limits.
+    GroupCompatible {
+        /// Destination slot index receiving the `Groups` value.
+        output: usize,
+        /// Producer slot index supplying the `EntityOrder`.
+        order: usize,
+        /// Optional upstream `CandidateSet` slot; `None` reads `eligibility_*` directly.
+        candidates: Option<usize>,
+        /// Capacity buffer slot index for parent groups.
+        capacity_slot: usize,
+        /// Optional capacity buffer slot index bounding opened groups per resource.
+        max_groups_slot: Option<usize>,
+        /// Allow soft capacity overflow fallback when no hard-feasible group or resource fits.
+        allow_capacity_overflow: bool,
+        /// Group compatibility, attribute equality, and time-conflict predicate atoms.
+        predicates: Vec<PredicateAtom>,
+    },
+    /// Partition each formed parent group into sub-groups bounded by a secondary capacity buffer.
+    SplitByCapacity {
+        /// Destination slot index receiving the `Splits` value.
+        output: usize,
+        /// Producer slot index supplying the `Groups` value.
+        groups: usize,
+        /// Capacity buffer slot index bounding each split sub-group.
+        sub_capacity_slot: usize,
+        /// Optional capacity buffer slot index bounding sub-groups per parent group.
+        max_splits_slot: Option<usize>,
+    },
+    /// Reduce assignments, groups, or splits to separated objective terms and penalized search score.
     ReduceCost {
         /// Destination slot index receiving the `Score` value.
         output: usize,
-        /// Producer slot index supplying the `Assignments`.
+        /// Producer slot index supplying `Assignments`, `Groups`, or `Splits`.
         assignments: usize,
         /// Resource cost accumulation semantics.
         cost_mode: CostMode,
@@ -331,7 +302,7 @@ pub enum DecoderOp {
 /// Validated self-contained decoder compilation artifact.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DecoderPlan {
-    /// IR format version; must equal `SCHEMA_VERSION`.
+    /// IR format version (`1` or `2`).
     pub schema_version: u32,
     /// Total expected random-key vector length.
     pub key_dimension: usize,
@@ -343,204 +314,4 @@ pub struct DecoderPlan {
     pub result_slot: usize,
     /// Immutable numeric instance arrays and CSR graph.
     pub data: InstanceData,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum SlotKind {
-    EntityOrder,
-    Assignments,
-    Score,
-}
-
-#[derive(Default)]
-struct DagState {
-    slots: Vec<Option<SlotKind>>,
-    live_order: Option<usize>,
-    live_assignments: Option<usize>,
-    live_score: Option<usize>,
-}
-
-impl DagState {
-    fn new(slot_count: usize) -> Self {
-        Self {
-            slots: vec![None; slot_count],
-            live_order: None,
-            live_assignments: None,
-            live_score: None,
-        }
-    }
-
-    fn bind_slot(&mut self, output: usize, kind: SlotKind) -> Result<(), DecoderError> {
-        if output >= self.slots.len() {
-            return Err(DecoderError::InvalidPlan(format!(
-                "output slot {output} exceeds operation count {}",
-                self.slots.len()
-            )));
-        }
-        if self.slots[output].is_some() {
-            return Err(DecoderError::InvalidPlan(format!(
-                "duplicate assignment to output slot {output}"
-            )));
-        }
-        self.slots[output] = Some(kind);
-        Ok(())
-    }
-}
-
-impl DecoderPlan {
-    /// Validate schema version, instance data, key layout, and typed operation DAG.
-    pub fn validate(&self) -> Result<(), DecoderError> {
-        if self.schema_version != SCHEMA_VERSION {
-            return Err(DecoderError::UnsupportedSchemaVersion(self.schema_version));
-        }
-        self.data.validate()?;
-        self.validate_key_layout()?;
-        self.validate_operations()
-    }
-
-    fn validate_key_layout(&self) -> Result<(), DecoderError> {
-        if self.key_dimension == 0 {
-            return Err(DecoderError::InvalidKeyLayout(
-                "key_dimension must be positive".to_owned(),
-            ));
-        }
-        if self.key_slices.is_empty() {
-            return Err(DecoderError::InvalidKeyLayout(
-                "key_slices must not be empty".to_owned(),
-            ));
-        }
-        let mut names = HashSet::with_capacity(self.key_slices.len());
-        let mut expected_offset = 0usize;
-        for slice in &self.key_slices {
-            Self::validate_slice(slice, &mut names, &mut expected_offset)?;
-        }
-        if expected_offset != self.key_dimension {
-            return Err(DecoderError::InvalidKeyLayout(format!(
-                "key slices cover {expected_offset} keys, expected {}",
-                self.key_dimension
-            )));
-        }
-        Ok(())
-    }
-
-    fn validate_slice<'a>(
-        slice: &'a KeySlice,
-        names: &mut HashSet<&'a str>,
-        expected_offset: &mut usize,
-    ) -> Result<(), DecoderError> {
-        if slice.name.trim().is_empty() {
-            return Err(DecoderError::InvalidKeyLayout(
-                "key slice name must be nonempty".to_owned(),
-            ));
-        }
-        if !names.insert(slice.name.as_str()) {
-            return Err(DecoderError::InvalidKeyLayout(format!(
-                "duplicate key slice name '{}'",
-                slice.name
-            )));
-        }
-        if slice.length == 0 {
-            return Err(DecoderError::InvalidKeyLayout(format!(
-                "key slice '{}' length must be positive",
-                slice.name
-            )));
-        }
-        if slice.offset != *expected_offset {
-            return Err(DecoderError::InvalidKeyLayout(format!(
-                "key slice '{}' must start at offset {}, got {}",
-                slice.name, *expected_offset, slice.offset
-            )));
-        }
-        *expected_offset = expected_offset.checked_add(slice.length).ok_or_else(|| {
-            DecoderError::InvalidKeyLayout("key layout offset overflow".to_owned())
-        })?;
-        Ok(())
-    }
-
-    fn validate_operations(&self) -> Result<(), DecoderError> {
-        if self.operations.is_empty() {
-            return Err(DecoderError::InvalidPlan(
-                "operations must not be empty".to_owned(),
-            ));
-        }
-        let mut state = DagState::new(self.operations.len());
-        for op in &self.operations {
-            self.step_dag(op, &mut state)?;
-        }
-        if state.live_score != Some(self.result_slot) {
-            return Err(DecoderError::InvalidPlan(format!(
-                "result_slot {} must reference the final Score operation",
-                self.result_slot
-            )));
-        }
-        Ok(())
-    }
-
-    fn step_dag(&self, op: &DecoderOp, state: &mut DagState) -> Result<(), DecoderError> {
-        match op {
-            DecoderOp::SortEntities { output, key_slice } => {
-                self.validate_sort(*output, *key_slice, state)
-            }
-            DecoderOp::AssignFirstFeasible { output, order } => {
-                self.validate_assign(*output, *order, state)
-            }
-            DecoderOp::ReduceCost {
-                output,
-                assignments,
-                ..
-            } => self.validate_reduce(*output, *assignments, state),
-        }
-    }
-
-    fn validate_sort(
-        &self,
-        output: usize,
-        key_slice: usize,
-        state: &mut DagState,
-    ) -> Result<(), DecoderError> {
-        let slice = self.key_slices.get(key_slice).ok_or_else(|| {
-            DecoderError::InvalidPlan(format!("unknown key slice index {key_slice}"))
-        })?;
-        if slice.length != self.data.entity_count {
-            return Err(DecoderError::InvalidKeyLayout(format!(
-                "key slice '{}' length {} must equal entity_count {}",
-                slice.name, slice.length, self.data.entity_count
-            )));
-        }
-        state.bind_slot(output, SlotKind::EntityOrder)?;
-        state.live_order = Some(output);
-        Ok(())
-    }
-
-    fn validate_assign(
-        &self,
-        output: usize,
-        order: usize,
-        state: &mut DagState,
-    ) -> Result<(), DecoderError> {
-        if state.live_order != Some(order) {
-            return Err(DecoderError::InvalidPlan(format!(
-                "assign_first_feasible order slot {order} must reference the active entity order"
-            )));
-        }
-        state.bind_slot(output, SlotKind::Assignments)?;
-        state.live_assignments = Some(output);
-        Ok(())
-    }
-
-    fn validate_reduce(
-        &self,
-        output: usize,
-        assignments: usize,
-        state: &mut DagState,
-    ) -> Result<(), DecoderError> {
-        if state.live_assignments != Some(assignments) {
-            return Err(DecoderError::InvalidPlan(format!(
-                "reduce_cost assignments slot {assignments} must reference active assignments"
-            )));
-        }
-        state.bind_slot(output, SlotKind::Score)?;
-        state.live_score = Some(output);
-        Ok(())
-    }
 }
