@@ -36,6 +36,13 @@ fn canonical_data() -> InstanceData {
         eligibility_targets: vec![1, 0, 1, 0],
         resource_costs: vec![10.0, 25.0],
         infeasibility_penalty: 1000.0,
+        entity_attributes: vec![],
+        resource_attributes: vec![],
+        extra_capacities: vec![],
+        extra_costs: vec![],
+        relations: vec![],
+        intervals: vec![],
+        capacity_violation_penalty: 0.0,
     }
 }
 
@@ -56,6 +63,9 @@ fn canonical_plan(cost_mode: CostMode) -> DecoderPlan {
             DecoderOp::AssignFirstFeasible {
                 output: 1,
                 order: 0,
+                candidates: None,
+                capacity_slot: 0,
+                policy: AssignPolicy::FirstFeasible,
             },
             DecoderOp::ReduceCost {
                 output: 2,
@@ -196,10 +206,10 @@ fn multi_slice_layout_uses_declared_offset() {
 #[test]
 fn rejects_invalid_plans_and_formats_errors() {
     let mut bad_version = canonical_plan(CostMode::PerAssignment);
-    bad_version.schema_version = 2;
+    bad_version.schema_version = 99;
     let err = CompiledDecoder::compile(bad_version).unwrap_err();
-    assert!(matches!(err, DecoderError::UnsupportedSchemaVersion(2)));
-    assert!(err.to_string().contains("schema version 2"));
+    assert!(matches!(err, DecoderError::UnsupportedSchemaVersion(99)));
+    assert!(err.to_string().contains("schema version 99"));
 
     let mut zero_entities = canonical_plan(CostMode::PerAssignment);
     zero_entities.data.entity_count = 0;
@@ -359,10 +369,8 @@ fn concurrent_threads_evaluate_deterministically() {
     });
 }
 
-#[test]
-fn portfolio_solves_canonical_fixture_with_compiled_decoder() {
-    let decoder = CompiledDecoder::compile(canonical_plan(CostMode::PerAssignment)).unwrap();
-    let specs = vec![
+pub(super) fn test_portfolio_specs() -> Vec<Spec> {
+    vec![
         Spec {
             algorithm: Algorithm::Ils,
             offline: vec![0.1, 0.2],
@@ -375,12 +383,15 @@ fn portfolio_solves_canonical_fixture_with_compiled_decoder() {
             states: vec![],
             adaptive: false,
         },
-    ];
-    let config = Config {
+    ]
+}
+
+pub(super) fn test_portfolio_config(seed: u64, threads: Option<usize>) -> Config {
+    Config {
         time_limit: 2.0,
-        seed: 42,
+        seed,
         pool_size: 20,
-        threads: Some(2),
+        threads,
         history_limit: 0,
         ls_strategy: 1,
         prefill: false,
@@ -388,7 +399,14 @@ fn portfolio_solves_canonical_fixture_with_compiled_decoder() {
         progress_schedule: false,
         sa_t0_auto: false,
         initial_keys: vec![],
-    };
+    }
+}
+
+#[test]
+fn portfolio_solves_canonical_fixture_with_compiled_decoder() {
+    let decoder = CompiledDecoder::compile(canonical_plan(CostMode::PerAssignment)).unwrap();
+    let specs = test_portfolio_specs();
+    let config = test_portfolio_config(42, Some(2));
     let result = run_portfolio(&decoder, &specs, &config).unwrap();
     let witness = decoder.decode(&result.best_keys).unwrap();
     assert!(witness.feasible);
@@ -517,6 +535,9 @@ fn rejects_key_layout_slot_dag_and_nonfinite_score_overflow() {
     dup_out_slot.operations[1] = DecoderOp::AssignFirstFeasible {
         output: 0,
         order: 0,
+        candidates: None,
+        capacity_slot: 0,
+        policy: AssignPolicy::FirstFeasible,
     };
     plans.push(dup_out_slot);
 

@@ -123,21 +123,29 @@ def _prepare_keys(keys: Sequence[float] | np.ndarray, dimension: int) -> np.ndar
 
 @dataclass(frozen=True, slots=True)
 class DecodedAssignment:
-    """Deterministic decoded assignment, feasibility witness, and score breakdown.
+    """Deterministic decoded assignment, group/split witness, and separated score breakdown.
 
     Responsibilities:
-    - Expose native decoded order, resource assignments, remaining capacity, feasibility,
-      unpenalized objective, and penalized search score to Python callers.
+    - Expose native decoded order, assignments, capacities, feasibility, group/split witnesses,
+      and separated cost components to Python callers.
 
     Attributes:
         order (tuple[int, ...]): Entity IDs ordered by ascending `(key, entity_id)`.
         assignments (tuple[int, ...]): Assigned resource ID per entity, or `UNASSIGNED` (`-1`).
         remaining_capacity (tuple[int, ...]): Remaining capacity per resource.
         unassigned_count (int): Count of entities left unassigned.
-        feasible (bool): Whether every entity received an eligible resource.
-        objective (float): Unpenalized objective under `cost_mode`.
-        score (float): Penalized minimization score (`objective + penalty * unassigned`).
-        cost_mode (str): Cost semantics (`per_assignment` or `fixed_activation`).
+        feasible (bool): Whether zero entities are unassigned and zero capacity overflows occur.
+        objective (float): Unpenalized objective (`per_assignment_cost + activation_cost`).
+        score (float): Penalized minimization score used by RKO search.
+        cost_mode (str): Cost semantics (`per_assignment`, `fixed_activation`, or `composite`).
+        per_assignment_cost (float): Sum of per-entity assignment costs.
+        activation_cost (float): Sum of unique group/resource/split activation costs.
+        capacity_violation (int): Total positive overflow units across capacities and splits.
+        group_assignments (tuple[int, ...]): Assigned group ID per entity, or `-1`.
+        group_resources (tuple[int, ...]): Backing resource ID per active group.
+        split_assignments (tuple[int, ...]): Assigned split sub-group ID per entity, or `-1`.
+        active_group_count (int): Number of opened compatible groups.
+        active_split_count (int): Number of opened capacity sub-group splits.
     """
 
     order: tuple[int, ...]
@@ -148,6 +156,14 @@ class DecodedAssignment:
     objective: float
     score: float
     cost_mode: str = COST_PER_ASSIGNMENT
+    per_assignment_cost: float = 0.0
+    activation_cost: float = 0.0
+    capacity_violation: int = 0
+    group_assignments: tuple[int, ...] = ()
+    group_resources: tuple[int, ...] = ()
+    split_assignments: tuple[int, ...] = ()
+    active_group_count: int = 0
+    active_split_count: int = 0
 
     @classmethod
     def from_native_dict(
@@ -173,6 +189,14 @@ class DecodedAssignment:
             objective=float(payload["objective"]),
             score=float(payload["score"]),
             cost_mode=cost_mode,
+            per_assignment_cost=float(payload.get("per_assignment_cost", 0.0)),
+            activation_cost=float(payload.get("activation_cost", 0.0)),
+            capacity_violation=int(payload.get("capacity_violation", 0)),
+            group_assignments=tuple(int(item) for item in payload.get("group_assignments", ())),
+            group_resources=tuple(int(item) for item in payload.get("group_resources", ())),
+            split_assignments=tuple(int(item) for item in payload.get("split_assignments", ())),
+            active_group_count=int(payload.get("active_group_count", 0)),
+            active_split_count=int(payload.get("active_split_count", 0)),
         )
 
     def to_dict(self) -> dict[str, object]:
@@ -186,10 +210,18 @@ class DecodedAssignment:
             "assignments": list(self.assignments),
             "remaining_capacity": list(self.remaining_capacity),
             "unassigned_count": self.unassigned_count,
+            "capacity_violation": self.capacity_violation,
             "feasible": self.feasible,
+            "per_assignment_cost": self.per_assignment_cost,
+            "activation_cost": self.activation_cost,
             "objective": self.objective,
             "score": self.score,
             "cost_mode": self.cost_mode,
+            "group_assignments": list(self.group_assignments),
+            "group_resources": list(self.group_resources),
+            "split_assignments": list(self.split_assignments),
+            "active_group_count": self.active_group_count,
+            "active_split_count": self.active_split_count,
         }
 
 
@@ -207,7 +239,8 @@ class CompiledProgram:
         data (DecoderData): Immutable instance buffers bound at compile time.
         target (str): Selected compilation backend (`rust`).
         _native_problem (Any): Frozen `rko_solver._native.CompiledDecoderProblem` instance.
-        _cost_mode (str): Compiled cost semantics (`per_assignment` or `fixed_activation`).
+        _cost_mode (str): Compiled cost semantics (`per_assignment`, `fixed_activation`,
+            or `composite`).
     """
 
     ir: DecoderIR
@@ -230,7 +263,7 @@ class CompiledProgram:
         """Return the IR schema version compiled into this program.
 
         Returns:
-            int: Schema version integer (`1`).
+            int: Schema version integer (`1` or `2`).
         """
         return self.ir.schema_version
 
@@ -248,7 +281,7 @@ class CompiledProgram:
         """Return the objective accumulation mode compiled into this program.
 
         Returns:
-            str: `per_assignment` or `fixed_activation`.
+            str: `per_assignment`, `fixed_activation`, or `composite`.
         """
         return self._cost_mode
 
@@ -290,6 +323,46 @@ class CompiledProgram:
         prepared = _prepare_keys(keys, self.dimension)
         payload = self._native_problem.decode(prepared)
         return DecodedAssignment.from_native_dict(payload, cost_mode=self._cost_mode)
+
+    @classmethod
+    def compile_native(
+        cls,
+        ir: DecoderIR,
+        data: DecoderData,
+        *,
+        target: str,
+        cost_mode: str,
+    ) -> CompiledProgram:
+        """Lower a validated IR into `CompiledDecoderProblem` and wrap in `CompiledProgram`.
+
+        Args:
+            ir (DecoderIR): Validated intermediate representation.
+            data (DecoderData): Immutable instance data bound to `ir`.
+            target (str): Target backend name (`rust`).
+            cost_mode (str): Compiled objective mode string.
+
+        Returns:
+            CompiledProgram: Ready-to-run native problem wrapper.
+
+        Raises:
+            RuntimeError: If `rko_solver._native` extension is unavailable.
+        """
+        plan = ir.to_native_plan(data)
+        try:
+            from .. import _native
+        except ImportError as error:
+            raise RuntimeError(
+                "Compiling a declarative decoder for target='rust' requires the compiled "
+                "rko_solver._native extension; install a native wheel or build with maturin."
+            ) from error
+        native_problem = _native.CompiledDecoderProblem(plan)
+        return cls(
+            ir=ir,
+            data=data,
+            target=target,
+            _native_problem=native_problem,
+            _cost_mode=cost_mode,
+        )
 
     def to_dict(self) -> dict[str, object]:
         """Serialize program metadata and validated IR for inspection or diagnostics.

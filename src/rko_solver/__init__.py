@@ -29,10 +29,14 @@ from .assessment import ValidationCheck
 from .assessment import ValidationReport
 from .assessment import assess_result
 from .declarative import CompiledProgram
+from .declarative import CostSpec
 from .declarative import DecodedAssignment
 from .declarative import Decoder
 from .declarative import DecoderData
 from .declarative import DecoderIR
+from .declarative import GroupConfig
+from .declarative import IntervalTable
+from .declarative import RelationCsr
 from .modeling.linear import RepairDiagnostic
 from .modeling.results import ModelAssignment
 from .modeling.results import ModelResult
@@ -57,10 +61,14 @@ __all__ = [
     "Numba",
     "Blocks",
     "CompiledProgram",
+    "CostSpec",
     "DecodedAssignment",
     "Decoder",
     "DecoderData",
     "DecoderIR",
+    "GroupConfig",
+    "IntervalTable",
+    "RelationCsr",
     "problems",
     "RKOResult",
     "ModelAssignment",
