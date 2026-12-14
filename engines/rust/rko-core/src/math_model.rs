@@ -423,12 +423,20 @@ fn validate_objective(plan: &MathModelPlan) -> Result<(), MathModelError> {
             "objective coefficients, constant, and bounds must be finite",
         ));
     }
-    if plan.quad_i.len() != plan.quad_coeffs.len() || plan.quad_j.len() != plan.quad_coeffs.len()
-    {
-        return Err(MathModelError::new("quadratic term arrays must have equal length"));
+    if plan.quad_i.len() != plan.quad_coeffs.len() || plan.quad_j.len() != plan.quad_coeffs.len() {
+        return Err(MathModelError::new(
+            "quadratic term arrays must have equal length",
+        ));
     }
-    if plan.quad_i.iter().chain(&plan.quad_j).any(|&idx| idx >= plan.n_vars) {
-        return Err(MathModelError::new("quadratic term index must be below n_vars"));
+    if plan
+        .quad_i
+        .iter()
+        .chain(&plan.quad_j)
+        .any(|&idx| idx >= plan.n_vars)
+    {
+        return Err(MathModelError::new(
+            "quadratic term index must be below n_vars",
+        ));
     }
     if !plan.quad_coeffs.iter().all(|c| c.is_finite()) {
         return Err(MathModelError::new("quadratic coefficients must be finite"));
