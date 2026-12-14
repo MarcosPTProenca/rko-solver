@@ -41,6 +41,7 @@ from .ir import KeySliceSpec
 from .ir import ReduceCostOp
 from .ir import SortEntitiesOp
 from .ir import SplitByCapacityOp
+from .periods import PeriodHorizon
 from .predicates import AllOfPredicate
 from .predicates import AttrEqPredicate
 from .predicates import CapacityFitsPredicate
@@ -97,6 +98,7 @@ __all__ = [
     "OrderRef",
     "POLICY_FIRST_FEASIBLE",
     "POLICY_FIRST_FEASIBLE_SOFT_CAPACITY",
+    "PeriodHorizon",
     "RELATION_ENTITY_ENTITY",
     "RELATION_ENTITY_RESOURCE",
     "ReduceCostOp",
