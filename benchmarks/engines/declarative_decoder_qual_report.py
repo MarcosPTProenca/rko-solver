@@ -30,12 +30,12 @@ Inputs/Outputs:
 from __future__ import annotations
 
 import argparse
+import importlib
 import math
 import numpy as np
 import os
 import platform
 import random
-import resource
 import statistics
 import subprocess
 from benchmarks.engines.declarative_decoder_instances import QualificationInstance
@@ -162,15 +162,19 @@ class SystemProbe:
 
     @staticmethod
     def peak_rss_kb() -> int:
-        """Return process peak resident set size in kibibytes.
+        """Return process peak resident set size in kibibytes, or 0 when unsupported.
 
         Returns:
-            int: Peak RSS in KiB from `resource.getrusage`.
+            int: Peak RSS in KiB from `resource.getrusage`, or 0 on platforms without `resource`.
         """
-        usage = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        try:
+            resource_mod = importlib.import_module("resource")
+        except ImportError:
+            return 0
+        usage = int(resource_mod.getrusage(resource_mod.RUSAGE_SELF).ru_maxrss)
         if platform.system() == "Darwin":
-            return int(usage // 1024)
-        return int(usage)
+            return usage // 1024
+        return usage
 
     @staticmethod
     def command_output(command: Sequence[str], cwd: Path | None = None) -> str | None:
