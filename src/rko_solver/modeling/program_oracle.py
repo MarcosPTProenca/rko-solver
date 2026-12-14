@@ -288,6 +288,8 @@ class DecoderProgramOracle:
             raise ProgramIRValidationError(
                 "KEY_DIMENSION_MISMATCH", f"Expected {key_dim} keys, got {len(keys)}."
             )
+        if any(isinstance(k, bool) for k in keys):
+            raise ProgramIRValidationError("BOOL_KEY", "Boolean values are not valid numeric keys.")
         parsed_keys = [float(k) for k in keys]
         if any(not math.isfinite(k) for k in parsed_keys):
             raise ProgramIRValidationError("NON_FINITE_KEY", "All keys must be finite.")

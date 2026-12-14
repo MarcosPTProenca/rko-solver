@@ -172,3 +172,200 @@ def test_end_to_end_native_solve_and_multi_worker_execution() -> None:
     ).solve(5)
     assert math.isclose(res_single.cost, res_repeat.cost, rel_tol=1e-12, abs_tol=1e-12)
     assert res_single.keys == res_repeat.keys
+
+
+def test_all_expressions_control_flow_and_native_ops_parity() -> None:
+    """Exercise all typed expressions, control flow, pure functions, and native ops with parity."""
+    b = DecoderProgramBuilder(key_dimension=4, max_fuel=5000, infeasibility_penalty=50.0)
+    weights = b.data_f64("weights", [2.5, -1.5, 4.0, 0.5])
+    ids = b.data_i64("ids", [10, 20, 30, 40])
+    scores = b.scratch_f64("scores", 4)
+    order = b.scratch_i64("order", 4)
+    out_f = b.scratch_f64("out_f", 4)
+    b.set_output_i64(order)
+    b.set_output_f64(out_f)
+
+    fn_f64 = b.add_pure_function(
+        "mix_f64",
+        n_f64_params=1,
+        n_i64_params=1,
+        body=(
+            (-b.param_f64(0)).abs().min(3.0).max(0.25)
+            + (1.0 + b.param_f64(0))
+            - (2.0 - b.param_f64(0))
+            + (2.0 * b.param_f64(0))
+            + (b.param_f64(0) * 0.5)
+            + (b.param_f64(0) / 2.0)
+            + (1.0 / (b.param_f64(0).abs() + 1.0))
+            + b.param_i64(0).to_f64()
+        ),
+    )
+    fn_i64 = b.add_pure_function(
+        "mix_i64",
+        n_f64_params=0,
+        n_i64_params=1,
+        body=(
+            (-b.param_i64(0)).abs().min(50).max(1)
+            + (1 + b.param_i64(0))
+            - (3 - b.param_i64(0))
+            + (2 * b.param_i64(0))
+            + (b.param_i64(0) * 1)
+            + (b.param_i64(0) // 2)
+            + (b.param_i64(0) % 3)
+        ),
+    )
+
+    idx = b.var_i64("idx")
+    acc = b.var_f64("acc")
+    flag = b.var_bool("flag")
+    b.set_i64(idx, 0)
+    b.set_f64(acc, 0.0)
+    b.set_bool(flag, False)
+
+    with b.while_bounded(idx.expr_i64() < 4, max_steps=10):
+        k = b.key_at(idx.expr_i64())
+        w = weights.at_f64(idx.expr_i64())
+        item_id = ids.at_i64(idx.expr_i64())
+        val_f = fn_f64.call_f64(f64_args=[k + w], i64_args=[item_id])
+        val_i = fn_i64.call_i64(f64_args=[], i64_args=[item_id + k.floor_i64()])
+        b.scratch_set_f64(scores, idx.expr_i64(), val_f)
+        cond_f = k.eq(0.5) | k.ne(0.5) & (k <= 1.0) & (k >= 0.0) & (k > -1.0) & (k < 2.0) & (
+            ~flag.expr_bool()
+        )
+        cond_i = (
+            val_i.eq(val_i)
+            & val_i.ne(-999)
+            & (val_i >= 0)
+            & (val_i <= 10000)
+            & (val_i > -10)
+            & (val_i < 100000)
+        )
+        b.set_bool(flag, cond_f & cond_i)
+        chosen_f = b.select_f64(flag.expr_bool(), val_f, 0.0)
+        chosen_i = b.select_i64(flag.expr_bool(), val_i, 0)
+        b.scratch_set_f64(out_f, idx.expr_i64(), chosen_f + chosen_i.to_f64() * 0.01)
+        else_body = None
+        with b.if_then(k > 0.5) as eb:
+            else_body = eb
+            b.set_f64(acc, acc.expr_f64() + chosen_f)
+        with b.else_block(else_body):
+            b.set_f64(acc, acc.expr_f64() + chosen_f * 0.5)
+            b.record_violation(0.25)
+        b.set_i64(idx, idx.expr_i64() + 1)
+
+    b.sort_by_score(4, scores, order)
+    b.set_objective(acc.expr_f64())
+    b.set_score(acc.expr_f64() + 10.0)
+
+    ir = b.build()
+    compiled = ir.compile()
+    oracle = DecoderProgramOracle(ir)
+    for keys in ([0.1, 0.9, 0.2, 0.8], [0.6, 0.7, 0.8, 0.9], [0.0, -0.0, 0.5, 0.5]):
+        r = compiled.decode(keys)
+        p = oracle.decode(keys)
+        assert r.feasible == p.feasible
+        assert r.output_i64 == p.output_i64
+        assert r.fuel_used == p.fuel_used
+        assert math.isclose(r.objective, p.objective, rel_tol=1e-12, abs_tol=1e-12)
+        assert math.isclose(r.score, p.score, rel_tol=1e-12, abs_tol=1e-12)
+        assert math.isclose(r.total_violation, p.total_violation, rel_tol=1e-12, abs_tol=1e-12)
+        for rv, pv in zip(r.output_f64, p.output_f64, strict=True):
+            assert math.isclose(rv, pv, rel_tol=1e-12, abs_tol=1e-12)
+
+
+def test_program_ir_validation_and_error_branches() -> None:
+    """Exercise type, bounds, schema, arity, and oracle runtime error paths."""
+    with pytest.raises(ProgramIRValidationError):
+        DecoderProgramBuilder(key_dimension=0)
+    with pytest.raises(ProgramIRValidationError):
+        DecoderProgramBuilder(key_dimension=2, max_fuel=0)
+    with pytest.raises(ProgramIRValidationError):
+        DecoderProgramBuilder(key_dimension=2, infeasibility_penalty=-1.0)
+    with pytest.raises(ProgramIRValidationError):
+        DecoderProgramBuilder(key_dimension=True)  # type: ignore[arg-type]
+
+    b = DecoderProgramBuilder(key_dimension=2)
+    sf = b.var_f64("sf")
+    si = b.var_i64("si")
+    sb = b.var_bool("sb")
+    af = b.scratch_f64("af", 2)
+    ai = b.scratch_i64("ai", 2)
+    df = b.data_f64("df", [1.0, 2.0])
+    di = b.data_i64("di", [1, 2])
+    fn = b.add_pure_function("f", n_f64_params=1, n_i64_params=0, body=b.param_f64(0))
+
+    with pytest.raises(ProgramIRValidationError):
+        sf.expr_i64()
+    with pytest.raises(ProgramIRValidationError):
+        si.expr_f64()
+    with pytest.raises(ProgramIRValidationError):
+        si.expr_bool()
+    with pytest.raises(ProgramIRValidationError):
+        ai.at_f64(0)
+    with pytest.raises(ProgramIRValidationError):
+        af.at_i64(0)
+    with pytest.raises(ProgramIRValidationError):
+        b.set_f64(si, 1.0)
+    with pytest.raises(ProgramIRValidationError):
+        b.set_i64(sf, 1)
+    with pytest.raises(ProgramIRValidationError):
+        b.set_bool(sf, True)
+    with pytest.raises(ProgramIRValidationError):
+        b.scratch_f64("bad_len", 0)
+    with pytest.raises(ProgramIRValidationError):
+        b.scratch_i64("bad_len_i", 0)
+    with pytest.raises(ProgramIRValidationError):
+        b.set_output_i64(af)
+    with pytest.raises(ProgramIRValidationError):
+        b.set_output_f64(ai)
+    with pytest.raises(ProgramIRValidationError):
+        b.set_output_i64(di)
+    with pytest.raises(ProgramIRValidationError):
+        b.set_output_f64(df)
+    with pytest.raises(ProgramIRValidationError):
+        b.scratch_set_f64(ai, 0, 1.0)
+    with pytest.raises(ProgramIRValidationError):
+        b.scratch_set_i64(af, 0, 1)
+    with pytest.raises(ProgramIRValidationError):
+        b.sort_key_indices(0, 2, af)
+    with pytest.raises(ProgramIRValidationError):
+        b.sort_by_score(2, ai, ai)
+    with pytest.raises(ProgramIRValidationError):
+        b.sort_by_score(2, af, af)
+    with pytest.raises(ProgramIRValidationError):
+        b.argmin_masked(2, ai, ai, si)
+    with pytest.raises(ProgramIRValidationError):
+        b.argmin_masked(2, af, af, si)
+    with pytest.raises(ProgramIRValidationError):
+        b.argmin_masked(2, af, ai, sf)
+    with pytest.raises(ProgramIRValidationError):
+        fn.call_i64()
+    with pytest.raises(ProgramIRValidationError):
+        fn.call_f64(f64_args=[], i64_args=[])
+    with pytest.raises(ProgramIRValidationError):
+        with b.for_range(sf, 0, 2, max_steps=2):
+            pass
+    with pytest.raises(ProgramIRValidationError):
+        with b.for_range(si, 0, 2, max_steps=0):
+            pass
+    with pytest.raises(ProgramIRValidationError):
+        b.add_pure_function("bad_neg", n_f64_params=-1, body=sf.expr_f64())
+    with pytest.raises(ProgramIRValidationError):
+        b.add_pure_function("bad_type", body=sb.expr_bool())  # type: ignore[arg-type]
+    with pytest.raises(ProgramIRValidationError):
+        DecoderProgramIR.from_dict({"schema_version": 999})
+    with pytest.raises(ProgramIRValidationError):
+        DecoderProgramIR.from_json("[]")
+    with pytest.raises(ProgramIRValidationError):
+        _ = sb.expr_bool() & 1  # type: ignore[operator]
+
+    compiled = b.build().compile()
+    oracle = DecoderProgramOracle(b.build())
+    with pytest.raises(ValueError):
+        oracle.decode([0.1])
+    with pytest.raises(ValueError):
+        oracle.decode([True, 0.2])  # type: ignore[list-item]
+    with pytest.raises(ValueError):
+        oracle.decode([float("nan"), 0.2])
+    assert compiled.ir.to_dict()["schema_version"] == 1
+    assert len(compiled.digest) == 64
