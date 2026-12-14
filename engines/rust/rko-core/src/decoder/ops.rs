@@ -29,7 +29,6 @@ use super::ops_timeline::{
 };
 use super::predicates::{PredicateAtom, eval_static_candidate_atom, is_static_candidate_atom};
 use super::scratch::DecoderScratch;
-use std::cmp::Ordering;
 
 #[derive(Default)]
 pub(super) struct ExecState {
@@ -53,6 +52,13 @@ pub(super) struct AssignCfg {
     pub(super) policy: AssignPolicy,
 }
 
+#[inline]
+fn sortable_key(key: f64) -> u64 {
+    let bits = (key + 0.0).to_bits();
+    let mask = (((bits as i64) >> 63) as u64) | (1_u64 << 63);
+    bits ^ mask
+}
+
 pub(super) fn run_sort(
     keys: &[f64],
     slice_spec: &KeySlice,
@@ -60,14 +66,19 @@ pub(super) fn run_sort(
     scratch: &mut DecoderScratch,
 ) {
     let slice = &keys[slice_spec.offset..slice_spec.offset + slice_spec.length];
+    scratch.sort_pairs.clear();
+    scratch.sort_pairs.extend(
+        slice
+            .iter()
+            .take(entity_count)
+            .enumerate()
+            .map(|(entity, &key)| (sortable_key(key), entity as u32)),
+    );
+    scratch.sort_pairs.sort_unstable();
     scratch.order.clear();
-    scratch.order.extend(0..entity_count as u32);
-    scratch.order.sort_unstable_by(|&left, &right| {
-        slice[left as usize]
-            .partial_cmp(&slice[right as usize])
-            .unwrap_or(Ordering::Equal)
-            .then_with(|| left.cmp(&right))
-    });
+    scratch
+        .order
+        .extend(scratch.sort_pairs.iter().map(|&(_, entity)| entity));
 }
 
 pub(super) fn run_filter_candidates(

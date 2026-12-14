@@ -88,6 +88,7 @@ impl TimelineScratch {
 }
 
 pub(super) struct DecoderScratch {
+    pub(super) sort_pairs: Vec<(u64, u32)>,
     pub(super) order: Vec<u32>,
     pub(super) remaining: Vec<i64>,
     pub(super) assignments: Vec<u32>,
@@ -119,6 +120,7 @@ pub(super) struct DecoderScratch {
 impl DecoderScratch {
     pub(super) const fn new() -> Self {
         Self {
+            sort_pairs: Vec::new(),
             order: Vec::new(),
             remaining: Vec::new(),
             assignments: Vec::new(),
@@ -168,6 +170,7 @@ impl DecoderScratch {
     }
 
     fn reserve_core(&mut self, entity_count: usize, resource_count: usize, target_count: usize) {
+        ensure_capacity(&mut self.sort_pairs, entity_count);
         ensure_capacity(&mut self.order, entity_count);
         ensure_capacity(&mut self.assignments, entity_count);
         ensure_capacity(&mut self.remaining, resource_count);
@@ -341,6 +344,7 @@ fn dense_owner_ids(values: &[i64]) -> (Vec<u32>, usize) {
 #[cfg(test)]
 pub(super) fn collect_scratch_ptrs(scratch: &DecoderScratch) -> Vec<usize> {
     let mut ptrs = vec![
+        scratch.sort_pairs.as_ptr() as usize,
         scratch.order.as_ptr() as usize,
         scratch.assignments.as_ptr() as usize,
         scratch.remaining.as_ptr() as usize,

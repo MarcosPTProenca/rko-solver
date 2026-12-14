@@ -7,6 +7,8 @@
 //! Technical approach:
 //! - Share validated `DecoderPlan` and precomputed `TimelinePlan` mappings across worker
 //!   threads via `Arc`.
+//! - Keep mutable evaluation scratch buffers inside `thread_local!` `RefCell<DecoderScratch>`,
+//!   optionally pre-reserved once per worker in `Problem::with_thread_context`.
 //! - Dispatch each IR step in `DecoderPlan::operations` to `ops`, `ops_group`, and
 //!   `ops_timeline`, collecting separated objective and feasibility witnesses on `decode`.
 //!
@@ -14,14 +16,14 @@
 //! 1. Compile and validate `DecoderPlan` plus timeline owner maps once in `compile()`.
 //! 2. Validate key slice length and finiteness on evaluation.
 //! 3. Execute IR operations into `DECODER_SCRATCH` with zero heap reallocations.
-//! 4. Return scalar `score` (`Problem::evaluate`) or `DecodedAssignment` (`decode`).
+//! 4. Return scalar `score` (`Problem::evaluate` / `evaluate_checked`) or `DecodedAssignment` (`decode`).
 //!
 //! Important criteria:
 //! - Zero `unsafe` code, zero Python callbacks, and zero per-evaluation heap allocations.
 //!
 //! Inputs/Outputs:
 //! - Input: Validated `DecoderPlan` and candidate `&[f64]` key vector.
-//! - Output: Scalar score or `DecodedAssignment`.
+//! - Output: Scalar score (`Problem::evaluate` / `evaluate_checked`) or `DecodedAssignment`.
 
 use super::ir::{DecoderError, DecoderOp, DecoderPlan, UNASSIGNED};
 use super::ops::{AssignCfg, ExecState, run_assign, run_filter_candidates, run_reduce, run_sort};
@@ -99,6 +101,14 @@ impl CompiledDecoder {
         &self.plan
     }
 
+    /// Evaluate `keys` and return the finite penalized scalar score with zero allocations.
+    pub fn evaluate_checked(&self, keys: &[f64]) -> Result<f64, DecoderError> {
+        DECODER_SCRATCH.with_borrow_mut(|scratch| {
+            let state = self.execute_into_scratch(keys, scratch)?;
+            Ok(state.score)
+        })
+    }
+
     /// Decode and evaluate `keys`, returning the full phenotype, feasibility, and score witness.
     pub fn decode(&self, keys: &[f64]) -> Result<DecodedAssignment, DecoderError> {
         DECODER_SCRATCH.with_borrow_mut(|scratch| {
@@ -116,7 +126,7 @@ impl CompiledDecoder {
         body();
         DECODER_SCRATCH.with_borrow(|scratch| {
             (
-                scratch.order.as_ptr() as usize,
+                scratch.sort_pairs.as_ptr() as usize,
                 scratch.assignments.as_ptr() as usize,
                 scratch.remaining.as_ptr() as usize,
                 scratch.activated.as_ptr() as usize,

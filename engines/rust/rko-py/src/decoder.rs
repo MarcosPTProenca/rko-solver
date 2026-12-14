@@ -25,6 +25,7 @@
 //! - Output: Frozen `CompiledDecoderProblem` compatible with `rko_py::run`.
 
 use crate::decoder_parse::{extract_f64_vec, parse_plan};
+use numpy::PyReadonlyArray1;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
@@ -68,9 +69,13 @@ impl CompiledDecoderProblem {
     }
 
     fn evaluate(&self, keys: &Bound<'_, PyAny>) -> PyResult<f64> {
+        if let Ok(array) = keys.extract::<PyReadonlyArray1<f64>>()
+            && let Ok(slice) = array.as_slice()
+        {
+            return self.inner.evaluate_checked(slice).map_err(decoder_error);
+        }
         let vector = extract_f64_vec(keys, "keys")?;
-        let outcome = self.inner.decode(&vector).map_err(decoder_error)?;
-        Ok(outcome.score)
+        self.inner.evaluate_checked(&vector).map_err(decoder_error)
     }
 
     fn decode<'py>(
@@ -78,8 +83,7 @@ impl CompiledDecoderProblem {
         py: Python<'py>,
         keys: &Bound<'py, PyAny>,
     ) -> PyResult<Bound<'py, PyDict>> {
-        let vector = extract_f64_vec(keys, "keys")?;
-        let outcome = self.inner.decode(&vector).map_err(decoder_error)?;
+        let outcome = self.decode_keys(keys)?;
         let out = PyDict::new(py);
         write_outcome_vectors(&out, &outcome)?;
         write_outcome_scalars(&out, &outcome)?;
@@ -91,6 +95,16 @@ impl CompiledDecoderProblem {
     /// Return the underlying lock-free compiled decoder implementing `Problem`.
     pub(crate) fn inner(&self) -> &CompiledDecoder {
         &self.inner
+    }
+
+    fn decode_keys(&self, keys: &Bound<'_, PyAny>) -> PyResult<DecodedAssignment> {
+        if let Ok(array) = keys.extract::<PyReadonlyArray1<f64>>()
+            && let Ok(slice) = array.as_slice()
+        {
+            return self.inner.decode(slice).map_err(decoder_error);
+        }
+        let vector = extract_f64_vec(keys, "keys")?;
+        self.inner.decode(&vector).map_err(decoder_error)
     }
 }
 

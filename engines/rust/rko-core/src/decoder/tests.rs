@@ -564,4 +564,33 @@ fn rejects_key_layout_slot_dag_and_nonfinite_score_overflow() {
         })
     ));
     assert!(overflow.evaluate(&[0.8, 0.2, 0.5]).is_nan());
+    assert!(overflow.evaluate_checked(&[0.8, 0.2, 0.5]).is_err());
+}
+
+#[test]
+fn evaluate_checked_and_signed_float_ordering_match_decode() {
+    let decoder = CompiledDecoder::compile(canonical_plan(CostMode::PerAssignment)).unwrap();
+    let vectors: [[f64; 3]; 5] = [
+        [-2.5, -0.0, 0.0],
+        [0.0, -0.0, -1.0e-310],
+        [f64::MIN, f64::MAX, -1.0],
+        [-0.0, -0.0, -0.0],
+        [1.0e-320, -1.0e-320, 0.0],
+    ];
+    for keys in vectors {
+        let decoded = decoder.decode(&keys).unwrap();
+        let checked = decoder.evaluate_checked(&keys).unwrap();
+        assert_eq!(checked, decoded.score);
+        assert_eq!(decoder.evaluate(&keys), decoded.score);
+        let mut expected_order: Vec<u32> = vec![0, 1, 2];
+        expected_order.sort_by(|&l, &r| {
+            keys[l as usize]
+                .partial_cmp(&keys[r as usize])
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| l.cmp(&r))
+        });
+        assert_eq!(decoded.order, expected_order);
+    }
+    assert!(decoder.evaluate_checked(&[0.1, f64::NAN, 0.2]).is_err());
+    assert!(decoder.evaluate_checked(&[0.1, 0.2]).is_err());
 }

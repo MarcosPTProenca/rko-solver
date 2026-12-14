@@ -34,6 +34,7 @@ from collections.abc import Mapping
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
+from typing import TypeGuard
 
 
 def _check_key_items(items: list[object]) -> list[float]:
@@ -98,8 +99,28 @@ def _materialize_keys(keys: Sequence[float] | np.ndarray) -> list[float]:
     return _check_key_items(items)
 
 
+def _is_fast_key_array(keys: object, dimension: int) -> TypeGuard[np.ndarray]:
+    """Return whether `keys` is already a contiguous 1-D float64 array of length `dimension`.
+
+    Args:
+        keys (object): Candidate random-key input.
+        dimension (int): Required chromosome length.
+
+    Returns:
+        TypeGuard[np.ndarray]: True when zero-copy handoff to Rust is valid.
+    """
+    if not isinstance(keys, np.ndarray):
+        return False
+    return (
+        keys.ndim == 1
+        and keys.dtype == np.float64
+        and bool(keys.flags.c_contiguous)
+        and keys.shape[0] == dimension
+    )
+
+
 def _prepare_keys(keys: Sequence[float] | np.ndarray, dimension: int) -> np.ndarray:
-    """Validate and copy a candidate key vector into a contiguous 1-D float64 array.
+    """Validate and return a contiguous 1-D float64 array without redundant copies.
 
     Args:
         keys (Sequence[float] | np.ndarray): Candidate random-key vector.
@@ -111,6 +132,8 @@ def _prepare_keys(keys: Sequence[float] | np.ndarray, dimension: int) -> np.ndar
     Raises:
         ValueError: If `keys` has booleans, wrong shape/length, or non-finite values.
     """
+    if _is_fast_key_array(keys, dimension):
+        return keys
     if isinstance(keys, (str, bytes, bool, np.bool_)):
         raise ValueError("'keys' must be a 1-D numeric sequence.")
     raw = _materialize_keys(keys)
