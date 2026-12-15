@@ -1,4 +1,4 @@
-//! Programmable Decoder Language IR, static validator, and zero-allocation Rust VM.
+//! Programmable Decoder Language IR, static validator, and Rust VM.
 //!
 //! Objective:
 //! - Provide a general typed, bounded decoder programming language executed natively in

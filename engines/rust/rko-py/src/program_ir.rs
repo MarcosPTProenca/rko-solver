@@ -8,7 +8,7 @@
 //! - Recursively parse typed `ExprF64`, `ExprI64`, `ExprBool`, `PureFunction`, `NativeOp`,
 //!   and `Stmt` trees from plain Python dicts/lists once in `new`.
 //! - Delegate static validation and compilation to `CompiledDecoderProgram::compile`.
-//! - Expose `inner()` to `rko_py::dispatch_problem` for GIL-free multi-worker execution.
+//! - Expose `inner()` to `rko_py::dispatch_problem` for native multi-worker execution.
 //!
 //! Flow (pseudocode):
 //! 1. Extract metadata, numeric tables, scratch dimensions, pure functions, and body.

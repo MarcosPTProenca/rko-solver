@@ -27,7 +27,7 @@
 
 use std::fmt;
 
-/// Current schema version for `DecoderProgramIR`.
+/// Runtime payload version for `DecoderProgramIR`, independent of benchmark fixture versions.
 pub const PROGRAM_IR_SCHEMA_VERSION: u32 = 1;
 
 /// Validation or runtime error produced by the programmable decoder VM.

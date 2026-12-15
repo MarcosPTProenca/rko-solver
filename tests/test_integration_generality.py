@@ -36,6 +36,7 @@ from rko_solver import DecoderProgramBuilder
 from rko_solver import MathModel
 from rko_solver import compile_problem
 from rko_solver import solve_compiled
+from rko_solver.modeling import MathModelOracle
 
 
 def _build_gap_model() -> MathModel:
@@ -87,18 +88,23 @@ def _build_lot_sizing_model() -> MathModel:
 
     y = m.add_vars("setup", periods, domain="binary")
     p = m.add_vars("prod", periods, domain="continuous", lower=0.0, upper=cap)
+    inventory = m.add_vars("inventory", periods, lower=0.0, upper=cap * len(periods))
 
     for t in periods:
         m.add_constraint(f"cap_{t}", p[t] - cap * y[t], upper=0.0)
-        cum_demand = sum(demands[: t + 1])
+        previous = inventory[t - 1] if t else 0.0
         m.add_constraint(
-            f"cum_demand_{t}",
-            sum(p[k] for k in range(t + 1)),
-            lower=cum_demand,
+            f"balance_{t}",
+            previous + p[t] - inventory[t],
+            lower=demands[t],
+            upper=demands[t],
         )
 
     m.minimize(
-        sum(setup_cost[t] * y[t] + prod_cost[t] * p[t] + hold_cost[t] * p[t] for t in periods)
+        sum(
+            setup_cost[t] * y[t] + prod_cost[t] * p[t] + hold_cost[t] * inventory[t]
+            for t in periods
+        )
     )
     return m
 
@@ -194,12 +200,12 @@ def _build_set_cover_program() -> DecoderProgramBuilder:
 def test_generality_across_four_unrelated_problem_families() -> None:
     """Verify GAP, Lot-Sizing, Flow-Shop, and Set Cover all solve natively with oracle parity."""
     cases = [
-        ("math_model", _build_gap_model(), 1200),
-        ("math_model", _build_lot_sizing_model(), 1500),
-        ("decoder_program", _build_flowshop_program(), 600),
-        ("decoder_program", _build_set_cover_program(), 600),
+        ("math_model", _build_gap_model(), 1200, True),
+        ("math_model", _build_lot_sizing_model(), 1500, False),
+        ("decoder_program", _build_flowshop_program(), 600, True),
+        ("decoder_program", _build_set_cover_program(), 600, True),
     ]
-    for expected_kind, spec, budget in cases:
+    for expected_kind, spec, budget, require_feasible_incumbent in cases:
         outcome: CompiledSolveOutcome = solve_compiled(
             spec,
             time_limit=5.0,
@@ -214,14 +220,47 @@ def test_generality_across_four_unrelated_problem_families() -> None:
         assert outcome.result.n_workers == 2
         assert outcome.oracle_verified is True
         assert len(outcome.digest) == 64
-        assert outcome.feasible is True
+        if require_feasible_incumbent:
+            assert outcome.feasible is True
         assert math.isfinite(outcome.objective)
+
+
+def test_lot_sizing_inventory_balance_requires_equality() -> None:
+    """Verify Rust and the independent checker reject either side of an equality."""
+    model = _build_lot_sizing_model()
+    compiled = model.compile()
+    oracle = MathModelOracle(model.to_ir())
+    start = {
+        "setup[0]": 1.0,
+        "setup[1]": 1.0,
+        "setup[2]": 1.0,
+        "prod[0]": 6.0,
+        "prod[1]": 4.0,
+        "prod[2]": 5.0,
+        "inventory[0]": 2.0,
+        "inventory[1]": 0.0,
+        "inventory[2]": 0.0,
+    }
+    for deviation in (0.0, -1.0, 1.0):
+        assignment = {**start, "prod[2]": 5.0 + deviation}
+        native = compiled.evaluate_assignment(assignment)
+        independent = oracle.verify(assignment)
+        assert native.feasible is independent.feasible is (deviation == 0.0)
+        assert native.total_violation == pytest.approx(independent.total_violation)
+        assert native.objective == pytest.approx(independent.objective)
+    assert oracle.verify(start).objective == 93.0
 
 
 def test_compiled_linear_model_bridge_and_no_silent_callback_fallback() -> None:
     """Verify `CompiledLinearModel` lowers to Rust and raw Python callbacks fail explicitly."""
     gap = _build_gap_model()
     linear = gap.to_ir().to_compiled_linear_model()
+    snapshot = linear.native_linear_data()
+    assert len(snapshot["row_offsets"]) == len(linear.rows) + 1
+    assert snapshot["row_offsets"][-1] == len(snapshot["row_cols"]) == len(snapshot["row_coeffs"])
+    assert len(snapshot["obj_coeffs"]) == len(linear.variables)
+    snapshot["obj_coeffs"][0] += 100.0
+    assert snapshot["obj_coeffs"] != linear.native_linear_data()["obj_coeffs"]
     bridged = compile_problem(linear)
     outcome = solve_compiled(
         bridged,

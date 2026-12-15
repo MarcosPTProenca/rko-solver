@@ -22,6 +22,7 @@ Inputs/Outputs:
 
 from __future__ import annotations
 
+import numpy as np
 from .compiler import LinearCompiler
 from .evaluation import LinearEvaluation
 from .options import LinearOptions
@@ -34,6 +35,7 @@ from .records import ModelStatistics
 from .records import RepairDiagnostic
 from .records import RowDiagnostic
 from dataclasses import dataclass
+from typing import Any
 from typing import Unpack
 
 __all__ = [
@@ -81,6 +83,74 @@ class CompiledLinearModel(LinearEvaluation):
         """
         LinearCompiler(self, variables, objective, rows, options).apply()
         self._compile_repair()
+
+    @staticmethod
+    def _float_buffer(raw: bytes) -> list[float]:
+        """Materialize a stored float64 array for native compilation.
+
+        Args:
+            raw (bytes): Packed native-endian float64 values.
+
+        Returns:
+            list[float]: Independent numeric values.
+        """
+        return np.frombuffer(raw, dtype=float).tolist()
+
+    def native_linear_data(self) -> dict[str, Any]:
+        """Export owned numeric buffers for native linear problem construction.
+
+        Returns:
+            dict[str, Any]: Variable bounds, objective data, compressed sparse rows,
+                and scoring settings. Mutating the result cannot change this model.
+        """
+        free_indices = np.frombuffer(self._free, dtype=np.intp).tolist()
+        objective = [0.0] * len(self.variables)
+        for index, coefficient in zip(
+            free_indices, self._float_buffer(self._objective), strict=True
+        ):
+            objective[index] = coefficient
+
+        buckets: list[list[tuple[int, float]]] = [[] for _ in self.rows]
+        for row, column, coefficient in zip(
+            np.frombuffer(self._row_indices, dtype=np.intp).tolist(),
+            np.frombuffer(self._columns, dtype=np.intp).tolist(),
+            self._float_buffer(self._coefficients),
+            strict=True,
+        ):
+            buckets[row].append((column, coefficient))
+        offsets = [0]
+        columns: list[int] = []
+        coefficients: list[float] = []
+        for entries in buckets:
+            for column, coefficient in entries:
+                columns.append(column)
+                coefficients.append(coefficient)
+            offsets.append(len(columns))
+
+        return {
+            "n_vars": len(self.variables),
+            "free_indices": free_indices,
+            "base_values": self._float_buffer(self._base),
+            "lower": self._float_buffer(self._lower),
+            "upper": self._float_buffer(self._upper),
+            "is_integer": np.frombuffer(self._integer, dtype=bool).tolist(),
+            "maximize": self.maximize,
+            "obj_coeffs": objective,
+            "obj_constant": float(self._objective_constant),
+            "obj_lower": float(self._objective_lower),
+            "obj_upper": float(self._objective_upper),
+            "row_offsets": offsets,
+            "row_cols": columns,
+            "row_coeffs": coefficients,
+            "row_constants": self._float_buffer(self._row_constants),
+            "row_lower": self._float_buffer(self._row_lower),
+            "row_upper": self._float_buffer(self._row_upper),
+            "row_lower_tol": self._float_buffer(self._lower_tolerance),
+            "row_upper_tol": self._float_buffer(self._upper_tolerance),
+            "row_scales": self._float_buffer(self._row_scales),
+            "scoring": self.scoring,
+            "penalty_weight": self.penalty_weight,
+        }
 
     def merge_evidence(
         self, evidence: tuple[ModelEvidence, ...], keys: list[float], score: float

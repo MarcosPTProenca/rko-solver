@@ -28,7 +28,6 @@ Inputs/Outputs:
 
 from __future__ import annotations
 
-import math
 import numpy as np
 from .linear import CompiledLinearModel
 from .math_ir import MATH_MODEL_IR_SCHEMA_VERSION
@@ -121,7 +120,7 @@ class CompiledMathModel:
 
     Responsibilities:
     - Own the frozen `MathModelIR`, compiled `CompiledLinearModel`, and native Rust handle.
-    - Implement the `NativeProblem` protocol (`dimension`, `native()`) for GIL-free search.
+    - Implement the `NativeProblem` protocol (`dimension`, `native()`) for native search.
     - Provide independent oracle verification via `verify()`.
 
     Attributes:
@@ -347,101 +346,28 @@ class CompiledMathModel:
         return cls(ir=ir, linear_model=linear_model, native_problem=native_problem)
 
 
-def _build_csr_rows(
-    linear_model: CompiledLinearModel,
-) -> tuple[list[int], list[int], list[float]]:
-    """Convert COO sparse rows of `CompiledLinearModel` into CSR index arrays.
-
-    Args:
-        linear_model (CompiledLinearModel): Validated sparse linear model.
-
-    Returns:
-        tuple[list[int], list[int], list[float]]: `(row_offsets, row_cols, row_coeffs)`.
-    """
-    n_rows = len(linear_model.rows)
-    row_indices = np.frombuffer(linear_model._row_indices, dtype=np.intp).tolist()
-    columns = np.frombuffer(linear_model._columns, dtype=np.intp).tolist()
-    coefficients = np.frombuffer(linear_model._coefficients, dtype=float).tolist()
-    buckets: list[list[tuple[int, float]]] = [[] for _ in range(n_rows)]
-    for r_idx, col_idx, coeff_val in zip(row_indices, columns, coefficients, strict=True):
-        buckets[r_idx].append((col_idx, coeff_val))
-    row_offsets = [0]
-    row_cols: list[int] = []
-    row_coeffs: list[float] = []
-    for entries in buckets:
-        for col_val, coeff_item in entries:
-            row_cols.append(col_val)
-            row_coeffs.append(coeff_item)
-        row_offsets.append(len(row_cols))
-    return row_offsets, row_cols, row_coeffs
-
-
-def _float_buffer(raw: bytes) -> list[float]:
-    """Decode a float64 byte buffer into a plain Python list of floats.
-
-    Args:
-        raw (bytes): Raw float64 buffer.
-
-    Returns:
-        list[float]: Materialized float values.
-    """
-    return [float(v) for v in np.frombuffer(raw, dtype=float).tolist()]
-
-
 def _build_native_payload(ir: MathModelIR, linear_model: CompiledLinearModel) -> dict[str, Any]:
-    """Build the immutable CSR dictionary consumed once by Rust `CompiledMathModelProblem`.
+    """Build the numeric dictionary consumed once by Rust.
 
     Args:
-        ir (MathModelIR): Frozen mathematical model IR.
+        ir (MathModelIR): Validated, immutable mathematical model.
         linear_model (CompiledLinearModel): Validated sparse linear model.
 
     Returns:
-        dict[str, Any]: Plain numeric dictionary matching `rko_py::math_model`.
+        dict[str, Any]: Linear snapshot extended with model metadata and quadratic terms.
     """
-    n_vars = len(linear_model.variables)
-    name_index = {var.name: idx for idx, var in enumerate(ir.variables)}
-    free_indices = [int(i) for i in np.frombuffer(linear_model._free, dtype=np.intp).tolist()]
-    obj_coeffs = [0.0] * n_vars
-    for var_idx, coeff in zip(free_indices, _float_buffer(linear_model._objective), strict=True):
-        obj_coeffs[var_idx] = coeff
-    row_offsets, row_cols, row_coeffs = _build_csr_rows(linear_model)
+    payload = linear_model.native_linear_data()
+    name_index = {var.name: index for index, var in enumerate(ir.variables)}
     bounds = {var.name: (var.lower, var.upper) for var in ir.variables}
     quad = ir.objective.quad
     quad_lo, quad_hi = quad_endpoints(quad, bounds)
-    obj_lower = float(linear_model._objective_lower) + quad_lo
-    obj_upper = float(linear_model._objective_upper) + quad_hi
-    row_lower = [
-        v if math.isfinite(v) else float("-inf") for v in _float_buffer(linear_model._row_lower)
-    ]
-    row_upper = [
-        v if math.isfinite(v) else float("inf") for v in _float_buffer(linear_model._row_upper)
-    ]
-    return {
-        "schema_version": MATH_MODEL_IR_SCHEMA_VERSION,
-        "model_digest": ir.digest(),
-        "n_vars": n_vars,
-        "free_indices": free_indices,
-        "base_values": _float_buffer(linear_model._base),
-        "lower": _float_buffer(linear_model._lower),
-        "upper": _float_buffer(linear_model._upper),
-        "is_integer": [bool(v) for v in np.frombuffer(linear_model._integer, dtype=bool).tolist()],
-        "maximize": bool(linear_model.maximize),
-        "obj_coeffs": obj_coeffs,
-        "obj_constant": float(linear_model._objective_constant),
-        "quad_i": [int(name_index[left]) for left, _, _ in quad],
-        "quad_j": [int(name_index[right]) for _, right, _ in quad],
-        "quad_coeffs": [float(coeff) for _, _, coeff in quad],
-        "obj_lower": obj_lower,
-        "obj_upper": obj_upper,
-        "row_offsets": row_offsets,
-        "row_cols": row_cols,
-        "row_coeffs": row_coeffs,
-        "row_constants": _float_buffer(linear_model._row_constants),
-        "row_lower": row_lower,
-        "row_upper": row_upper,
-        "row_lower_tol": _float_buffer(linear_model._lower_tolerance),
-        "row_upper_tol": _float_buffer(linear_model._upper_tolerance),
-        "row_scales": _float_buffer(linear_model._row_scales),
-        "scoring": linear_model.scoring,
-        "penalty_weight": linear_model.penalty_weight,
-    }
+    payload.update(
+        schema_version=MATH_MODEL_IR_SCHEMA_VERSION,
+        model_digest=ir.digest(),
+        quad_i=[name_index[left] for left, _, _ in quad],
+        quad_j=[name_index[right] for _, right, _ in quad],
+        quad_coeffs=[coefficient for _, _, coefficient in quad],
+        obj_lower=payload["obj_lower"] + quad_lo,
+        obj_upper=payload["obj_upper"] + quad_hi,
+    )
+    return payload

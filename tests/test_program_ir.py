@@ -36,6 +36,7 @@ from examples.programmable_decoder import build_capacitated_scheduling_program
 from examples.programmable_decoder import build_tsp_local_swap_program
 from examples.programmable_decoder import solve_and_verify
 from rko_solver import RKO
+from rko_solver.modeling import PROGRAM_IR_SCHEMA_VERSION
 from rko_solver.modeling import DecoderProgramBuilder
 from rko_solver.modeling import DecoderProgramIR
 from rko_solver.modeling import DecoderProgramOracle
@@ -50,6 +51,21 @@ def test_program_ir_roundtrip_and_digest_stability() -> None:
     assert restored.to_dict() == ir.to_dict()
     assert restored.digest() == ir.digest()
     assert len(ir.digest()) == 64
+
+
+def test_counted_loop_fuel_matches_hand_calculation() -> None:
+    """Verify three outer statements plus two iterations of two fuel units each."""
+    builder = DecoderProgramBuilder(key_dimension=1, max_fuel=7)
+    index = builder.var_i64("index")
+    total = builder.var_f64("total")
+    builder.set_f64(total, 0.0)
+    with builder.for_range(index, 0, 2, max_steps=3):
+        builder.set_f64(total, total.expr_f64() + 1.0)
+    builder.set_objective(total.expr_f64())
+    ir = builder.build()
+    for result in (ir.compile().decode([0.0]), DecoderProgramOracle(ir).decode([0.0])):
+        assert result.fuel_used == 7
+        assert result.objective == 2.0
 
 
 def test_explicit_compile_time_diagnostics() -> None:
@@ -70,7 +86,7 @@ def test_explicit_compile_time_diagnostics() -> None:
 
     bad_rec = DecoderProgramIR.from_dict(
         {
-            "schema_version": 1,
+            "schema_version": PROGRAM_IR_SCHEMA_VERSION,
             "key_dimension": 2,
             "max_fuel": 100,
             "infeasibility_penalty": 100.0,

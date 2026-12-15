@@ -1,13 +1,13 @@
-//! Zero-allocation thread-local VM executing validated `ProgramPlan` instances in Rust.
+//! Thread-local VM executing validated `ProgramPlan` instances in Rust.
 //!
 //! Objective:
 //! - Execute typed `DecoderProgramIR` programs natively under `rko_core::problem::Problem`
-//!   with deterministic tie-breaking, bounded fuel, and zero per-evaluation heap allocations.
+//!   with deterministic tie-breaking and bounded fuel.
 //!
 //! Technical approach:
 //! - Maintain a thread-local `VmScratch` holding local scalar slots, mutable scratch arrays,
 //!   a reusable sort buffer, and flat argument stacks for pure-function calls.
-//! - On every evaluation, reset scratch buffers in place without reallocating, execute the
+//! - Reset reusable scratch buffers, execute the
 //!   validated AST while decrementing the fuel budget, and return the scalar score or full
 //!   `DecodedProgramOutcome` witness.
 //!

@@ -770,7 +770,8 @@ class MathModelIR:
       from an existing `CompiledLinearModel`.
 
     Attributes:
-        schema_version (int): IR schema version (currently `1`).
+        schema_version (int): Runtime `MATH_MODEL_IR_SCHEMA_VERSION`, independent of
+            the benchmark fixture format.
         name (str): Human-readable model identifier.
         parameters (tuple[ParameterSpec, ...]): Declared immutable parameter tables.
         variables (tuple[VarSpec, ...]): Ordered typed variable declarations.

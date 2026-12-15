@@ -2,8 +2,7 @@
 //!
 //! Objective:
 //! - Evaluate compiled bounded linear and mixed-integer mathematical models directly in
-//!   Rust as a lock-free `Problem`, with zero Python callbacks and zero per-evaluation
-//!   heap allocations on the hot path.
+//!   Rust through `Problem`, without invoking Python callbacks.
 //!
 //! Technical approach:
 //! - Receive validated variable domains, folded objective coefficients, and CSR sparse

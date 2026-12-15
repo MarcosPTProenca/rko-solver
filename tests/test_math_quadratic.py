@@ -94,6 +94,35 @@ def test_quadratic_endpoints_are_exact_for_corners_and_squares() -> None:
     assert quad_endpoints((("x", "x", -1.0),), {"x": (1.0, 2.0)}) == pytest.approx((-4.0, -1.0))
 
 
+@pytest.mark.parametrize("lower,upper", [(None, None), (None, 1.0), (0.0, None)])
+def test_quadratic_rejects_missing_bounds(lower: float | None, upper: float | None) -> None:
+    """Verify unbounded continuous variables fail before native name indexing.
+
+    Args:
+        lower (float | None): Proposed lower endpoint.
+        upper (float | None): Proposed upper endpoint.
+    """
+    model = MathModel("unbounded")
+    with pytest.raises(MathModelError) as exc:
+        model.add_var("x", lower=lower, upper=upper)
+    assert exc.value.code == "UNSUPPORTED_UNBOUNDED_VARIABLE"
+
+
+def test_quadratic_native_indexes_fixed_and_free_variables() -> None:
+    """Verify quadratic and affine terms preserve canonical fixed and free names."""
+    model = MathModel("mixed_bounds")
+    z = model.add_var("z", lower=0.0, upper=4.0, fixed=3.0)
+    a = model.add_var("a", lower=-2.0, upper=2.0)
+    b = model.add_var("b", domain="binary")
+    model.minimize_quadratic(2.0 * a + z, [(a, z, 4.0), (b, z, 5.0), (z, z, 1.0)])
+    compiled = model.compile()
+    assert compiled.dimension == 2
+    decoded = compiled.decode([0.25, 0.75])
+    assert decoded.values == {"a": -1.0, "b": 1.0, "z": 3.0}
+    assert decoded.objective == pytest.approx(13.0)
+    assert MathModelOracle(model.to_ir()).verify(decoded.values).objective == pytest.approx(13.0)
+
+
 def test_quadratic_lowering_to_linear_compiler_is_refused() -> None:
     """Verify the affine linear compiler rejects quadratic terms instead of dropping them."""
     with pytest.raises(MathModelError) as exc:
