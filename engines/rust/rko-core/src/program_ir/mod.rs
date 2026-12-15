@@ -14,7 +14,7 @@
 //! 3. Execute deterministically in `Problem::evaluate` or `decode`.
 //!
 //! Important criteria:
-//! - Pure Rust, `unsafe` forbidden, zero per-evaluation heap allocations in `evaluate`.
+//! - Pure Rust with `unsafe` forbidden and scratch buffers reused within each thread.
 //!
 //! Inputs/Outputs:
 //! - Input: `ProgramPlan` and finite random-key slices.
@@ -35,8 +35,8 @@ mod tests {
     use super::*;
     use crate::problem::Problem;
 
-    #[test]
-    fn executes_tsp_with_pure_function_and_bounded_loop() {
+    /// Construct the tour decoder used by execution and worker-isolation tests.
+    fn tour_decoder() -> CompiledDecoderProgram {
         let dist = vec![
             0.0, 2.0, 9.0, 10.0, 1.0, 0.0, 6.0, 4.0, 15.0, 7.0, 0.0, 8.0, 6.0, 3.0, 12.0, 0.0,
         ];
@@ -129,12 +129,37 @@ mod tests {
                 },
             ],
         };
-        let prog = CompiledDecoderProgram::compile(plan).unwrap();
+        CompiledDecoderProgram::compile(plan).unwrap()
+    }
+
+    /// Verify tie ordering and tour cost against a hand-computed result.
+    #[test]
+    fn executes_tsp_with_pure_function_and_bounded_loop() {
+        let prog = tour_decoder();
         let out = prog.decode(&[0.0, 0.9, -0.0, 0.5]).unwrap();
         assert!(out.feasible);
         assert_eq!(out.output_i64, vec![0, 2, 3, 1]);
         assert!((out.objective - 21.0).abs() < 1e-12);
         assert!((prog.evaluate(&[0.0, 0.9, -0.0, 0.5]) - 21.0).abs() < 1e-12);
+    }
+
+    /// Check that different tours can run concurrently on the same decoder.
+    #[test]
+    fn shared_decoder_keeps_worker_scratch_isolated() {
+        let prog = tour_decoder();
+        let cases = [([0.0, 0.9, -0.0, 0.5], 21.0), ([0.0, 0.2, 0.4, 0.6], 22.0)];
+        let barrier = std::sync::Barrier::new(cases.len());
+        std::thread::scope(|scope| {
+            for (keys, expected) in cases {
+                let (prog, barrier) = (&prog, &barrier);
+                scope.spawn(move || {
+                    barrier.wait();
+                    for _ in 0..64 {
+                        assert_eq!(prog.evaluate(&keys), expected);
+                    }
+                });
+            }
+        });
     }
 
     #[test]

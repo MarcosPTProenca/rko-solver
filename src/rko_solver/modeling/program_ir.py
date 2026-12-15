@@ -2,7 +2,7 @@
 
 Objective:
 - Provide a general, statically typed, bounded decoder programming language that compiles
-  once to `rko_solver._native.CompiledDecoderProgramProblem` and executes lock-free in Rust.
+  once to `rko_solver._native.CompiledDecoderProgramProblem` and executes in Rust.
 
 Technical approach:
 - Represent expressions (`F64Expr`, `I64Expr`, `BoolExpr`), pure helper functions, reusable
@@ -26,7 +26,7 @@ Important criteria:
 
 Inputs/Outputs:
 - Input: typed builder statements or JSON-compatible `DecoderProgramIR` dictionary.
-- Output: validated `DecoderProgramIR` and lock-free `CompiledDecoderProgram`.
+- Output: validated `DecoderProgramIR` and native `CompiledDecoderProgram`.
 """
 
 from __future__ import annotations
@@ -1056,7 +1056,7 @@ class DecoderProgramIR:
         return cls.from_dict(loaded)
 
     def compile(self) -> CompiledDecoderProgram:
-        """Compile this IR into a lock-free Rust `CompiledDecoderProgram`.
+        """Compile this IR into a Rust `CompiledDecoderProgram`.
 
         Returns:
             CompiledDecoderProgram: Compiled native problem ready for `RKO(..., engine='rust')`.
@@ -1783,13 +1783,13 @@ class DecoderProgramBuilder:
         """Build the IR and compile it immediately to a native Rust `CompiledDecoderProgram`.
 
         Returns:
-            CompiledDecoderProgram: Lock-free native decoder program.
+            CompiledDecoderProgram: Native decoder program.
         """
         return self.build().compile()
 
 
 class CompiledDecoderProgram:
-    """Lock-free native Rust wrapper for a compiled `DecoderProgramIR`.
+    """Native Rust wrapper for a compiled `DecoderProgramIR`.
 
     Responsibilities:
     - Expose `dimension`, `evaluate`, `decode`, `native()`, and `to_ir()` for `RKO`.
@@ -1843,7 +1843,7 @@ class CompiledDecoderProgram:
         return cls(ir=ir, native_problem=native_problem)
 
     def native(self) -> object:
-        """Return the frozen PyO3 `CompiledDecoderProgramProblem` for lock-free RKO search.
+        """Return the frozen PyO3 `CompiledDecoderProgramProblem` for native RKO search.
 
         Returns:
             object: Native `CompiledDecoderProgramProblem`.

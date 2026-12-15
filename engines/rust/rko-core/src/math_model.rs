@@ -24,7 +24,7 @@
 //!    `MathModelEvaluation` witness for inspection and oracle verification.
 //!
 //! Important criteria:
-//! - `unsafe` code is forbidden; zero per-evaluation heap allocations in `evaluate`.
+//! - `unsafe` is forbidden; threads reuse their own evaluation buffers.
 //! - Deterministic across concurrent worker threads because scratch is thread-local.
 //! - Non-finite keys or malformed dimensions fail explicitly on checked entrypoints.
 //!
@@ -155,7 +155,7 @@ pub struct CompiledMathModel {
 }
 
 impl CompiledMathModel {
-    /// Validate and freeze a `MathModelPlan` for lock-free native evaluation.
+    /// Validate and freeze a `MathModelPlan` for native evaluation.
     pub fn new(plan: MathModelPlan) -> Result<Self, MathModelError> {
         validate_plan(&plan)?;
         Ok(Self { plan })
@@ -512,6 +512,8 @@ fn validate_scoring(plan: &MathModelPlan) -> Result<(), MathModelError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    mod worker_tests;
 
     fn sample_facility_plan() -> MathModelPlan {
         MathModelPlan {
