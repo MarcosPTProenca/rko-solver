@@ -1,7 +1,7 @@
 """End-to-end qualification gate tests (PR 7) for MathModelIR and DecoderProgramIR.
 
 Objective:
-- Verify that the reproducible qualification benchmark (`benchmarks/ir_qualification.py`)
+- Verify that the reproducible qualification benchmark (`benchmarks/engines/ir_qualification.py`)
   succeeds across all workloads, passes independent oracle verification, and achieves
   material native Rust speedup over equivalent Python callback execution.
 
@@ -25,7 +25,7 @@ Inputs/Outputs:
 
 from __future__ import annotations
 
-from benchmarks.ir_qualification import run_qualification
+from benchmarks.engines.ir_qualification import run_qualification
 
 
 def test_ir_qualification_speedup_and_oracle_parity() -> None:
