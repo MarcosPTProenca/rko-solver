@@ -36,6 +36,7 @@ from rko_solver import DecoderProgramBuilder
 from rko_solver import MathModel
 from rko_solver import compile_problem
 from rko_solver import solve_compiled
+from rko_solver.modeling import DecoderProgramOracle
 from rko_solver.modeling import MathModelOracle
 
 
@@ -109,8 +110,11 @@ def _build_lot_sizing_model() -> MathModel:
     return m
 
 
-def _build_flowshop_program() -> DecoderProgramBuilder:
-    """Build a 2-machine permutation flow-shop decoder in `DecoderProgramBuilder`.
+def _build_flowshop_program(deadline: float | None = None) -> DecoderProgramBuilder:
+    """Build a two-machine permutation flow-shop decoder.
+
+    Args:
+        deadline (float | None): Optional upper bound on makespan.
 
     Returns:
         DecoderProgramBuilder: General permutation flow-shop makespan decoder.
@@ -137,6 +141,9 @@ def _build_flowshop_program() -> DecoderProgramBuilder:
         b.set_i64(job, order.at_i64(idx.expr_i64()))
         b.set_f64(c1, c1.expr_f64() + d1.at_f64(job.expr_i64()))
         b.set_f64(c2, c1.expr_f64().max(c2.expr_f64()) + d2.at_f64(job.expr_i64()))
+    if deadline is not None:
+        with b.if_then(c2.expr_f64() > deadline):
+            b.record_violation(c2.expr_f64() - deadline)
     b.set_objective(c2.expr_f64())
     return b
 
@@ -225,6 +232,40 @@ def test_generality_across_four_unrelated_problem_families() -> None:
         assert math.isfinite(outcome.objective)
 
 
+def test_generalized_assignment_ties_and_missing_jobs() -> None:
+    """Check two distinct equal-cost assignments and a missing-job witness."""
+    model = _build_gap_model()
+    compiled = model.compile()
+    oracle = MathModelOracle(model.to_ir())
+    for agents in ((0, 0, 2, 1, 1), (0, 1, 0, 2, 2), (-1, 0, 2, 1, 1)):
+        values = {f"x[{a},{j}]": float(a == agents[j]) for a in range(3) for j in range(5)}
+        native = compiled.evaluate_assignment(values)
+        independent = oracle.verify(values)
+        missing = agents[0] == -1
+        assert native.feasible is independent.feasible is (not missing)
+        assert native.objective == independent.objective == (42.0 if missing else 52.0)
+        assert native.total_violation == pytest.approx(independent.total_violation)
+        expected_violation = 1.0 - 1e-6 if missing else 0.0
+        assert native.total_violation == pytest.approx(expected_violation)
+
+
+def test_decoder_family_ties_and_infeasible_witnesses() -> None:
+    """Check stable flow-shop ties, a missed deadline, and uncovered elements."""
+    cases = (
+        (_build_flowshop_program(26.0), [0.5] * 5, (0, 1, 2, 3, 4), 27.0, 1.0),
+        (_build_set_cover_program(), [0.5] * 4, (1, 1, 1, 1), 22.0, 0.0),
+        (_build_set_cover_program(), [0.0] * 4, (0, 0, 0, 0), 0.0, 4.0),
+    )
+    for builder, keys, output, objective, violation in cases:
+        program = builder.build()
+        native = program.compile().decode(keys)
+        independent = DecoderProgramOracle(program).decode(keys)
+        assert tuple(native.output_i64) == tuple(independent.output_i64) == output
+        assert native.objective == independent.objective == objective
+        assert native.total_violation == independent.total_violation == violation
+        assert native.feasible is independent.feasible is (violation == 0.0)
+
+
 def test_lot_sizing_inventory_balance_requires_equality() -> None:
     """Verify Rust and the independent checker reject either side of an equality."""
     model = _build_lot_sizing_model()
@@ -248,7 +289,12 @@ def test_lot_sizing_inventory_balance_requires_equality() -> None:
         assert native.feasible is independent.feasible is (deviation == 0.0)
         assert native.total_violation == pytest.approx(independent.total_violation)
         assert native.objective == pytest.approx(independent.objective)
-    assert oracle.verify(start).objective == 93.0
+    tied = {**start, "prod[0]": 5.0, "prod[1]": 5.0, "inventory[0]": 1.0}
+    for assignment in (start, tied):
+        native = compiled.evaluate_assignment(assignment)
+        independent = oracle.verify(assignment)
+        assert native.feasible is independent.feasible is True
+        assert native.objective == independent.objective == 93.0
 
 
 def test_compiled_linear_model_bridge_and_no_silent_callback_fallback() -> None:

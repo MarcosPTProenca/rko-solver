@@ -513,6 +513,7 @@ fn validate_scoring(plan: &MathModelPlan) -> Result<(), MathModelError> {
 mod tests {
     use super::*;
 
+    mod validation_tests;
     mod worker_tests;
 
     fn sample_facility_plan() -> MathModelPlan {
