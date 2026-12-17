@@ -32,13 +32,15 @@ import os
 import platform
 import re
 import subprocess
-import tarfile
+import sys
 import tempfile
 import time
 import tomllib
+from collections.abc import Iterable
 from email import policy
 from email.parser import BytesParser
 from packaging.requirements import Requirement
+from packaging.tags import Tag
 from packaging.utils import parse_wheel_filename
 from packaging.version import Version
 from pathlib import Path
@@ -47,6 +49,13 @@ from urllib.error import HTTPError
 from urllib.request import Request
 from urllib.request import urlopen
 from zipfile import ZipFile
+
+if __name__ == "__main__" and not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from tools._release_payload import ReleaseArtifact
+from tools._release_payload import ReleaseManifest
+from tools._release_payload import SourceArchive
 
 
 class ReleaseManager:
@@ -230,9 +239,13 @@ class ReleaseManager:
         environment = self._json(
             f"https://api.github.com/repos/{self.repository}/environments/{index}"
         )
-        rules = environment.get("protection_rules", [])
-        if not any(
-            rule.get("type") == "required_reviewers" and rule.get("reviewers") for rule in rules
+        rules = environment.get("protection_rules") if environment is not None else None
+        if not isinstance(rules, list) or not any(
+            isinstance(rule, dict)
+            and rule.get("type") == "required_reviewers"
+            and isinstance(rule.get("reviewers"), list)
+            and rule["reviewers"]
+            for rule in rules
         ):
             raise ValueError("Configure required reviewers on the publishing environment first.")
         if self._json(endpoint, missing=True) is not None:
@@ -241,11 +254,11 @@ class ReleaseManager:
             )
 
     @classmethod
-    def _platform(cls, tags: object) -> str:
+    def _platform(cls, tags: Iterable[Tag]) -> str:
         """Classify the compatibility tags of one wheel into a supported platform.
 
         Args:
-            tags (object): Tags parsed from the wheel filename.
+            tags (Iterable[Tag]): Tags parsed from the wheel filename.
 
         Returns:
             str: One of the supported platform names.
@@ -266,11 +279,11 @@ class ReleaseManager:
         return found.pop()
 
     @classmethod
-    def _inventory(cls, items: list[dict[str, object]]) -> None:
+    def _inventory(cls, items: list[ReleaseArtifact]) -> None:
         """Require one wheel per supported platform and one source distribution.
 
         Args:
-            items (list[dict[str, object]]): Validated artifact descriptions.
+            items (list[ReleaseArtifact]): Validated artifact descriptions.
 
         Raises:
             ValueError: If a platform is missing, duplicated or unexpected.
@@ -278,7 +291,7 @@ class ReleaseManager:
         if sorted(str(item["platform"]) for item in items) != sorted([*cls.platforms, "sdist"]):
             raise ValueError("Payload must contain one wheel per platform and one sdist.")
 
-    def _artifact(self, path: Path, version: str, compare_source: bool) -> dict[str, object]:
+    def _artifact(self, path: Path, version: str, compare_source: bool) -> ReleaseArtifact:
         """Inspect one release archive without extracting or importing its contents.
 
         Args:
@@ -287,7 +300,7 @@ class ReleaseManager:
             compare_source (bool): Compare bundled license bytes to this build checkout.
 
         Returns:
-            dict[str, object]: Filename, platform, size and SHA256 of the validated artifact.
+            ReleaseArtifact: File name, platform, size, and digest of the artifact.
 
         Raises:
             ValueError: If archive paths, metadata, resources or artifact kind are invalid.
@@ -297,8 +310,8 @@ class ReleaseManager:
             raise ValueError("Release artifact exceeds the 100MB first-pipeline bound.")
         licenses = self.licenses
         if path.suffix == ".whl":
-            name, wheel_version, _, tags = parse_wheel_filename(path.name)
-            if name != "rko-solver" or str(wheel_version) != version:
+            wheel_name, wheel_version, _, tags = parse_wheel_filename(path.name)
+            if wheel_name != "rko-solver" or str(wheel_version) != version:
                 raise ValueError("Wheel name or version differs from the release.")
             target = self._platform(tags)
             prefix = f"rko_solver-{version}.dist-info/"
@@ -334,22 +347,9 @@ class ReleaseManager:
             target = "sdist"
             allowed = set()
             prefix = f"rko_solver-{version}/"
-            with tarfile.open(path) as archive:
-                members = []
-                expanded = 0
-                for member in archive:
-                    expanded += member.size
-                    if len(members) >= 5000 or member.size > 5_000_000 or expanded > 100_000_000:
-                        raise ValueError("Source archive exceeds its expanded-size/count bound.")
-                    members.append(member)
-                names = [member.name for member in members]
-                if any(member.issym() or member.islnk() for member in members):
-                    raise ValueError("Release source archives cannot contain links.")
-                metadata = archive.extractfile(prefix + "PKG-INFO").read()
-                for name in licenses:
-                    content = archive.extractfile(prefix + name).read()
-                    if compare_source and content != (self.root / name).read_bytes():
-                        raise ValueError("Source license/notice differs from approved source.")
+            names, metadata = SourceArchive.inspect(
+                path, prefix, licenses, self.root if compare_source else None
+            )
             resource_prefix = prefix + "src/rko_solver/"
             for required in (
                 "Cargo.lock",
@@ -425,7 +425,7 @@ class ReleaseManager:
             "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
         }
 
-    def create(self, payload: Path, tag: str | None = None) -> dict[str, object]:
+    def create(self, payload: Path, tag: str | None = None) -> ReleaseManifest:
         """Create a payload manifest for one build, before cross-platform tests/transfer.
 
         Args:
@@ -433,7 +433,7 @@ class ReleaseManager:
             tag (str | None): Expected tag, or infer the current candidate for PR checks.
 
         Returns:
-            dict[str, object]: Artifact hashes, tag/version and exact source commit.
+            ReleaseManifest: Artifact hashes, tag/version, and exact source commit.
 
         Raises:
             ValueError: If source, changelog or distribution inventory is inconsistent.
@@ -464,7 +464,7 @@ class ReleaseManager:
         paths = sorted((payload / "dist").iterdir())
         files = [self._artifact(path, version, True) for path in paths]
         self._inventory(files)
-        manifest = {
+        manifest: ReleaseManifest = {
             "schema_version": 1,
             "distribution": "rko-solver",
             "version": version,
@@ -485,7 +485,7 @@ class ReleaseManager:
 
     def verify(
         self, payload: Path, tag: str | None = None, source_sha: str | None = None
-    ) -> dict[str, object]:
+    ) -> ReleaseManifest:
         """Verify every transferred byte before testing or publishing, without rebuilding.
 
         Args:
@@ -494,7 +494,7 @@ class ReleaseManager:
             source_sha (str | None): Expected immutable tag commit when publishing.
 
         Returns:
-            dict[str, object]: Validated manifest.
+            ReleaseManifest: Validated manifest.
 
         Raises:
             ValueError: If manifest fields, hashes or artifact inventory changed.
@@ -503,7 +503,7 @@ class ReleaseManager:
         manifest_path = payload / "manifest.json"
         if manifest_path.stat().st_size > 64_000:
             raise ValueError("Release manifest exceeds its bound.")
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest: ReleaseManifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         version = self.version(manifest["tag"])
         if (
             manifest["schema_version"] != 1
@@ -563,12 +563,12 @@ class ReleaseManager:
                         check=True,
                     )
 
-    def index_matches(self, index: str, manifest: dict[str, object]) -> None:
+    def index_matches(self, index: str, manifest: ReleaseManifest) -> None:
         """Require published index hashes to equal every tested artifact, without uploading.
 
         Args:
             index (str): Exact testpypi/pypi service.
-            manifest (dict[str, object]): Verified artifact/source manifest.
+            manifest (ReleaseManifest): Verified artifact/source manifest.
 
         Raises:
             ValueError: If published files are absent or differ from the tested payload.
@@ -577,17 +577,20 @@ class ReleaseManager:
         data = self._json(self._index(index, manifest["version"]), missing=True)
         if data is None:
             raise ValueError("Index has not published the expected version yet.")
-        published = {item["filename"]: item["digests"]["sha256"] for item in data["urls"]}
+        urls = data.get("urls")
+        if not isinstance(urls, list):
+            raise ValueError("Index distribution metadata must contain an artifact list.")
+        published = {item["filename"]: item["digests"]["sha256"] for item in urls}
         expected = {item["filename"]: item["sha256"] for item in manifest["files"]}
         if published != expected:
             raise ValueError("Index distributions differ from the exact tested payload.")
 
-    def promotion(self, run_id: str, manifest: dict[str, object]) -> None:
+    def promotion(self, run_id: str, manifest: ReleaseManifest) -> None:
         """Admit promotion only from a successful main manual release run and TestPyPI bytes.
 
         Args:
             run_id (str): Previous successful TestPyPI workflow run ID.
-            manifest (dict[str, object]): Payload downloaded from that run.
+            manifest (ReleaseManifest): Payload downloaded from that run.
 
         Raises:
             ValueError: If run provenance or TestPyPI hashes are not qualified.
@@ -609,12 +612,15 @@ class ReleaseManager:
         if not re.fullmatch(r"[0-9]{1,20}", run_id):
             raise ValueError("Promotion requires a numeric successful TestPyPI run ID.")
         run = self._json(f"https://api.github.com/repos/{self.repository}/actions/runs/{run_id}")
+        head_repository = run.get("head_repository") if run is not None else None
         if (
-            run.get("conclusion") != "success"
+            run is None
+            or run.get("conclusion") != "success"
             or run.get("event") != "workflow_dispatch"
             or run.get("head_branch") != "main"
             or run.get("path") != ".github/workflows/release.yml"
-            or run.get("head_repository", {}).get("full_name") != self.repository
+            or not isinstance(head_repository, dict)
+            or head_repository.get("full_name") != self.repository
         ):
             raise ValueError(
                 "Promotion origin must be this repository's successful main release workflow."
@@ -703,7 +709,7 @@ def main() -> None:
     parser.add_argument("--run-id")
     args = parser.parse_args()
     manager = ReleaseManager(Path(__file__).resolve().parents[1])
-    result = None
+    result: ReleaseManifest | dict[str, str] | None = None
     if args.command == "resolve":
         if not args.tag:
             parser.error("resolve requires --tag")

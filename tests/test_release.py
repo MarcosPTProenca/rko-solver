@@ -415,8 +415,13 @@ def test_publication_requires_reviewers_and_an_unused_version(
     """
     manager = ReleaseManager(tmp_path)
     protected = {"protection_rules": [{"type": "required_reviewers", "reviewers": ["owner"]}]}
-    query = Mock(side_effect=[{"protection_rules": []}, protected, {"urls": []}, protected, None])
+    malformed = {"protection_rules": [{"type": "required_reviewers", "reviewers": "owner"}]}
+    query = Mock(
+        side_effect=[{"protection_rules": []}, malformed, protected, {"urls": []}, protected, None]
+    )
     monkeypatch.setattr(manager, "_json", query)
+    with pytest.raises(ValueError, match="reviewers"):
+        manager.publication_gate("pypi", "v0.3.0a1")
     with pytest.raises(ValueError, match="reviewers"):
         manager.publication_gate("pypi", "v0.3.0a1")
     with pytest.raises(ValueError, match="already exists"):
