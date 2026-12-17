@@ -29,50 +29,16 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass
 from rko_solver.modeling._program_oracle_arithmetic import _canonical_f64
 from rko_solver.modeling._program_oracle_arithmetic import _check_i64_range
 from rko_solver.modeling._program_oracle_arithmetic import _cmp_values
 from rko_solver.modeling._program_oracle_arithmetic import _f64_binop
 from rko_solver.modeling._program_oracle_arithmetic import _i64_binop
+from rko_solver.modeling._program_oracle_state import _EvalState
 from rko_solver.modeling.program_ir import DecodedProgramResult
 from rko_solver.modeling.program_ir import DecoderProgramIR
 from rko_solver.modeling.program_ir import ProgramIRValidationError
 from typing import Any
-
-
-@dataclass
-class _EvalState:
-    """Mutable per-evaluation interpreter state owned by `DecoderProgramOracle`.
-
-    Responsibilities:
-    - Track random keys, local scalar slots, scratch arrays, fuel counter, and outcome fields.
-
-    Attributes:
-        keys (list[float]): Validated finite random-key vector.
-        vars_f64 (list[float]): Local `f64` scalar slots.
-        vars_i64 (list[int]): Local `i64` scalar slots.
-        vars_bool (list[bool]): Local `bool` scalar slots.
-        scratch_f64 (list[list[float]]): Mutable scratch `f64` arrays.
-        scratch_i64 (list[list[int]]): Mutable scratch `i64` arrays.
-        fuel_used (int): Consumed runtime fuel steps.
-        objective (float): Current unpenalized objective value.
-        score_override (float | None): Optional explicit score override.
-        max_violation (float): Maximum positive violation recorded.
-        total_violation (float): Sum of positive violations recorded.
-    """
-
-    keys: list[float]
-    vars_f64: list[float]
-    vars_i64: list[int]
-    vars_bool: list[bool]
-    scratch_f64: list[list[float]]
-    scratch_i64: list[list[int]]
-    fuel_used: int = 0
-    objective: float = 0.0
-    score_override: float | None = None
-    max_violation: float = 0.0
-    total_violation: float = 0.0
 
 
 class DecoderProgramOracle:
@@ -128,7 +94,7 @@ class DecoderProgramOracle:
             scratch_i64=[[0] * int(n) for n in self.plan["scratch_i64_lens"]],
         )
         self._exec_block(state, self.plan["body"])
-        return self._result(state)
+        return state.result(self.plan)
 
     def _parse_keys(self, keys: Sequence[float]) -> list[float]:
         """Check candidate dimension and convert finite numeric keys.
@@ -153,38 +119,6 @@ class DecoderProgramOracle:
         if any(not math.isfinite(k) for k in parsed_keys):
             raise ProgramIRValidationError("NON_FINITE_KEY", "All keys must be finite.")
         return parsed_keys
-
-    def _result(self, state: _EvalState) -> DecodedProgramResult:
-        """Build the score and outputs from completed interpreter state.
-
-        Args:
-            state (_EvalState): Final state for the candidate.
-
-        Returns:
-            DecodedProgramResult: Objective, feasibility, and outputs.
-
-        Raises:
-            ProgramIRValidationError: If the final score is not finite.
-        """
-        score = (
-            state.score_override
-            if state.score_override is not None
-            else state.objective + float(self.plan["infeasibility_penalty"]) * state.total_violation
-        )
-        if not math.isfinite(score):
-            raise ProgramIRValidationError("NON_FINITE_SCORE", "Final score must be finite.")
-        out_i64_slot = self.plan["output_i64_array"]
-        out_f64_slot = self.plan["output_f64_array"]
-        return DecodedProgramResult(
-            objective=state.objective,
-            score=score,
-            feasible=state.total_violation == 0.0,
-            max_violation=state.max_violation,
-            total_violation=state.total_violation,
-            fuel_used=state.fuel_used,
-            output_i64=tuple(state.scratch_i64[out_i64_slot]) if out_i64_slot is not None else (),
-            output_f64=tuple(state.scratch_f64[out_f64_slot]) if out_f64_slot is not None else (),
-        )
 
     def _consume_fuel(self, state: _EvalState, cost: int = 1) -> None:
         """Charge runtime fuel and abort if `max_fuel` is exceeded.

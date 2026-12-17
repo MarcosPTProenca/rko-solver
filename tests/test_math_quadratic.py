@@ -86,6 +86,74 @@ def test_oracle_objective_matches_hand_computed_value() -> None:
     assert report.objective == pytest.approx(expected, rel=1e-12, abs=1e-12)
 
 
+@pytest.mark.parametrize(
+    ("keys", "message"),
+    [
+        ([], "Expected 3 keys"),
+        ([-0.1, 0.0, 0.0], "index 0"),
+        ([0.0, 1.1, 0.0], "index 1"),
+        ([0.0, 0.0, float("nan")], "index 2"),
+        ([0.0, float("inf"), 0.0], "index 1"),
+    ],
+)
+def test_quadratic_oracle_rejects_invalid_candidate_keys(keys: list[float], message: str) -> None:
+    """Reject malformed key vectors before evaluating the objective.
+
+    Args:
+        keys (list[float]): Invalid key count or coordinate.
+        message (str): Expected indication of the dimension or offending index.
+    """
+    oracle = MathModelOracle(_build_quadratic_model().to_ir())
+    with pytest.raises(ValueError, match=message):
+        oracle.evaluate_keys(keys)
+
+
+@pytest.mark.parametrize(
+    ("assignment", "message"),
+    [
+        ({"x": 0.0, "z": 1.0}, "Missing variable 'y'"),
+        ({"x": False, "y": 0.0, "z": 1.0}, "value for variable 'x'"),
+        ({"x": 0.0, "y": float("inf"), "z": 1.0}, "value for variable 'y'"),
+        ([0.0, 0.0], "Expected 3 variable values"),
+        ([0.0, 0.0, True], "value for variable 'z'"),
+        ([0.0, float("nan"), 1.0], "value for variable 'y'"),
+    ],
+)
+def test_quadratic_oracle_rejects_malformed_assignments(
+    assignment: dict[str, float] | list[float], message: str
+) -> None:
+    """Require named diagnostics for malformed mapping and positional witnesses.
+
+    Args:
+        assignment (dict[str, float] | list[float]): Incomplete or invalid witness values.
+        message (str): Expected variable name or dimension diagnostic.
+    """
+    oracle = MathModelOracle(_build_quadratic_model().to_ir())
+    with pytest.raises(ValueError, match=message):
+        oracle.verify(assignment)
+
+
+def test_quadratic_oracle_reports_independent_domain_and_row_violations() -> None:
+    """Verify objective and violations from explicit values without native-engine parity.
+
+    At (2, 3, 1.5), the objective is -4 + 1.5 + 4 + 3 + 18 + 0.5625.
+    The row exceeds its cap by 2.5 before tolerance. The domain failures are
+    an upper-bound violation for y and an integrality violation for z.
+    """
+    oracle = MathModelOracle(
+        _build_quadratic_model().to_ir(), absolute_tolerance=0.125, relative_tolerance=0.0
+    )
+    report = oracle.verify([2.0, 3.0, 1.5])
+    assert not report.feasible
+    assert report.objective == 23.0625
+    assert report.domain_violations == (
+        "y=3.0 outside [-1.0, 2.0]",
+        "z=1.5 violates integer integrality",
+    )
+    assert report.constraint_violations == (("cap", 2.375),)
+    assert report.max_violation == report.total_violation == 2.375
+
+
 def test_quadratic_endpoints_are_exact_for_corners_and_squares() -> None:
     """Verify endpoint bounds for bilinear terms and squares over boxes."""
     bounds = {"x": (-1.0, 2.0), "y": (-1.0, 2.0)}
