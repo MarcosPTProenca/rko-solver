@@ -156,7 +156,7 @@ def _build_set_cover_program() -> DecoderProgramBuilder:
     """
     n_sets = 4
     n_elems = 4
-    costs = [5.0, 6.0, 4.0, 7.0]
+    costs = [5.0, 6.0, 4.0, 3.0]
     covers = [
         1,
         1,
@@ -233,7 +233,12 @@ def test_generality_across_four_unrelated_problem_families() -> None:
 
 
 def test_generalized_assignment_ties_and_missing_jobs() -> None:
-    """Check two distinct equal-cost assignments and a missing-job witness."""
+    """Check equal costs of 10+14+7+11+10 and 10+8+12+14+8.
+
+    The agent loads are (9, 7, 5) and (7, 3, 7), below or at capacity 9.
+    Removing the first job from the first assignment subtracts 10 in cost and
+    leaves one unit of shortage, reduced by the native row tolerance of 1e-6.
+    """
     model = _build_gap_model()
     compiled = model.compile()
     oracle = MathModelOracle(model.to_ir())
@@ -250,10 +255,19 @@ def test_generalized_assignment_ties_and_missing_jobs() -> None:
 
 
 def test_decoder_family_ties_and_infeasible_witnesses() -> None:
-    """Check stable flow-shop ties, a missed deadline, and uncovered elements."""
+    """Verify distinct feasible ties and explicit infeasible outcomes.
+
+    The second machine finishes jobs at (8, 11, 17, 21, 27) in index order,
+    and at (8, 11, 18, 24, 27) in the alternate order. A deadline of 26 is
+    missed by one. Sets (0, 2) and (1, 3) both cover all four elements and cost
+    5+4 and 6+3, respectively. The empty selection leaves all four uncovered.
+    """
     cases = (
+        (_build_flowshop_program(), [0.5] * 5, (0, 1, 2, 3, 4), 27.0, 0.0),
+        (_build_flowshop_program(), [0.0, 0.1, 0.3, 0.4, 0.2], (0, 1, 4, 2, 3), 27.0, 0.0),
         (_build_flowshop_program(26.0), [0.5] * 5, (0, 1, 2, 3, 4), 27.0, 1.0),
-        (_build_set_cover_program(), [0.5] * 4, (1, 1, 1, 1), 22.0, 0.0),
+        (_build_set_cover_program(), [0.5, 0.0, 0.5, 0.0], (1, 0, 1, 0), 9.0, 0.0),
+        (_build_set_cover_program(), [0.0, 0.5, 0.0, 0.5], (0, 1, 0, 1), 9.0, 0.0),
         (_build_set_cover_program(), [0.0] * 4, (0, 0, 0, 0), 0.0, 4.0),
     )
     for builder, keys, output, objective, violation in cases:
@@ -267,7 +281,13 @@ def test_decoder_family_ties_and_infeasible_witnesses() -> None:
 
 
 def test_lot_sizing_inventory_balance_requires_equality() -> None:
-    """Verify Rust and the independent checker reject either side of an equality."""
+    """Check inventory conservation and a tie from shifting one unit of production.
+
+    The base plan has balances (6-2, 2+4, 5) = (4, 6, 5). Both deviations
+    break the final balance by one unit. All setups cost 60; production costs
+    32 and holding costs 1. Moving one unit from period 0 to 1 increases
+    production cost by 0.5 and reduces holding cost by 0.5.
+    """
     model = _build_lot_sizing_model()
     compiled = model.compile()
     oracle = MathModelOracle(model.to_ir())
