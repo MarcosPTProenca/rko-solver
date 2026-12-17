@@ -44,11 +44,18 @@ interchangeable. Production code does not import benchmark modules.
 
 ## Qualification
 
-Run the fixed-evaluation benchmark from the repository root:
+Run both qualification modes from the repository root on an otherwise idle host:
 
 ```bash
-uv run python -m benchmarks.engines.ir_qualification
+uv run python -m benchmarks.engines.ir_qualification --mode equal-work --evaluations 3000
+uv run python -m benchmarks.engines.ir_qualification --mode equal-time --seconds 2
 ```
+
+Compare the Python callback and one-worker Rust arms. The two-worker Rust arm
+uses a different portfolio and is supplementary. Equal-work mode checks that
+both compared arms complete the requested count. Equal-time mode bounds search
+time and reports completed counts and measured end-to-end durations, which
+include startup outside the search budget.
 
 The C++ arm is `not_applicable`: the pinned C++ reference has no loader or
 execution path for either compiled payload. Running Python callbacks through

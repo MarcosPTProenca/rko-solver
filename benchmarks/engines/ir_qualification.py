@@ -6,27 +6,28 @@ Objective:
   `CompiledMathModel` and `CompiledDecoderProgram`.
 
 Technical approach:
-- Compare lock-free Rust IR execution (`RKO(compiled, engine='rust')`) against equivalent
+- Compare native Rust IR execution (`RKO(compiled, engine='rust')`) against equivalent
   Python-callback execution (`RKO(decoder, cost, n_variables, engine='python')`)
-  using identical fixed evaluation budgets (`max_evaluations`) and deterministic seeds.
+  with either a shared evaluation cap or a shared search time limit.
 - Verify every incumbent solution against `MathModelOracle` or `DecoderProgramOracle`.
 
 Flow (pseudocode):
 1. Build benchmark workloads for `MathModel` (Facility Location) and `DecoderProgramBuilder`
    (TSP + adjacent swap, Capacitated Multi-Machine Scheduling).
-2. Run timed fixed-evaluation solves for Python callback, Rust 1-worker, and Rust 2-worker.
+2. Run timed solves for Python callback, Rust 1-worker, and Rust 2-worker.
 3. Compute throughput, speedup, scaling ratio, and oracle verification status.
 
 Important criteria:
 - Report all measurements honestly, including compile overhead and any scaling losses.
 
 Inputs/Outputs:
-- Input: optional evaluation budget and seed arguments.
+- Input: Optional evaluation cap, time limit, and seed.
 - Output: list of `QualificationRow` records and formatted summary table on stdout.
 """
 
 from __future__ import annotations
 
+import argparse
 import math
 import time
 from dataclasses import dataclass
@@ -58,7 +59,14 @@ class QualificationRow:
         speedup_vs_python (float): Ratio `rust_1w_evals_per_sec / python_evals_per_sec`.
         scaling_2w_vs_1w (float): Ratio `rust_2w_evals_per_sec / rust_1w_evals_per_sec`.
         rust_feasible (bool): Whether the 2-worker native incumbent is feasible.
-        oracle_verified (bool): True iff Rust and independent Python oracle agree.
+        oracle_verified (bool): Whether Rust and the independent checker agree.
+        time_limit (float): Search time limit per algorithm, in seconds.
+        python_evaluations (int): Completed evaluations on the Python arm.
+        rust_1w_evaluations (int): Completed evaluations on the one-worker Rust arm.
+        rust_2w_evaluations (int): Completed evaluations on the two-worker Rust arm.
+        python_seconds (float): End-to-end Python solve duration.
+        rust_1w_seconds (float): End-to-end one-worker Rust solve duration.
+        rust_2w_seconds (float): End-to-end two-worker Rust solve duration.
     """
 
     workload: str
@@ -71,6 +79,13 @@ class QualificationRow:
     scaling_2w_vs_1w: float
     rust_feasible: bool
     oracle_verified: bool
+    time_limit: float
+    python_evaluations: int
+    rust_1w_evaluations: int
+    rust_2w_evaluations: int
+    python_seconds: float
+    rust_1w_seconds: float
+    rust_2w_seconds: float
 
 
 def _total_evals(result: object) -> int:
@@ -89,14 +104,16 @@ def _total_evals(result: object) -> int:
 def _measure_math_workload(
     name: str,
     *,
-    max_evaluations: int,
+    max_evaluations: int | None,
+    time_limit: float,
     seed: int,
 ) -> QualificationRow:
     """Measure Python callback vs Rust 1w/2w native execution on a `MathModel` workload.
 
     Args:
         name (str): Workload label.
-        max_evaluations (int): Evaluation cap per search algorithm.
+        max_evaluations (int | None): Evaluation cap per algorithm, or no work cap.
+        time_limit (float): Search time limit per algorithm, in seconds.
         seed (int): Deterministic RNG seed.
 
     Returns:
@@ -119,7 +136,7 @@ def _measure_math_workload(
         algorithms=["SA"],
         random_state=seed,
         max_evaluations=max_evaluations,
-    ).solve(10)
+    ).solve(time_limit)
     t_py = max(time.perf_counter() - t_py0, 1e-9)
     py_rate = _total_evals(py_res) / t_py
 
@@ -131,7 +148,7 @@ def _measure_math_workload(
         n_jobs=1,
         random_state=seed,
         max_evaluations=max_evaluations,
-    ).solve(10)
+    ).solve(time_limit)
     t_r1 = max(time.perf_counter() - t_r1_0, 1e-9)
     r1_rate = _total_evals(r1_res) / t_r1
 
@@ -143,7 +160,7 @@ def _measure_math_workload(
         n_jobs=2,
         random_state=seed,
         max_evaluations=max_evaluations,
-    ).solve(10)
+    ).solve(time_limit)
     t_r2 = max(time.perf_counter() - t_r2_0, 1e-9)
     r2_rate = _total_evals(r2_res) / t_r2
 
@@ -163,6 +180,13 @@ def _measure_math_workload(
         scaling_2w_vs_1w=r2_rate / max(r1_rate, 1e-9),
         rust_feasible=witness.feasible,
         oracle_verified=verified,
+        time_limit=time_limit,
+        python_evaluations=_total_evals(py_res),
+        rust_1w_evaluations=_total_evals(r1_res),
+        rust_2w_evaluations=_total_evals(r2_res),
+        python_seconds=t_py,
+        rust_1w_seconds=t_r1,
+        rust_2w_seconds=t_r2,
     )
 
 
@@ -170,7 +194,8 @@ def _measure_program_workload(
     name: str,
     ir: object,
     *,
-    max_evaluations: int,
+    max_evaluations: int | None,
+    time_limit: float,
     seed: int,
 ) -> QualificationRow:
     """Measure Python oracle callback vs Rust 1w/2w native execution on a `DecoderProgramIR`.
@@ -178,7 +203,8 @@ def _measure_program_workload(
     Args:
         name (str): Workload label.
         ir (object): `DecoderProgramIR` instance.
-        max_evaluations (int): Evaluation cap per search algorithm.
+        max_evaluations (int | None): Evaluation cap per algorithm, or no work cap.
+        time_limit (float): Search time limit per algorithm, in seconds.
         seed (int): Deterministic RNG seed.
 
     Returns:
@@ -200,7 +226,7 @@ def _measure_program_workload(
         algorithms=["SA"],
         random_state=seed,
         max_evaluations=max_evaluations,
-    ).solve(10)
+    ).solve(time_limit)
     t_py = max(time.perf_counter() - t_py0, 1e-9)
     py_rate = _total_evals(py_res) / t_py
 
@@ -212,7 +238,7 @@ def _measure_program_workload(
         n_jobs=1,
         random_state=seed,
         max_evaluations=max_evaluations,
-    ).solve(10)
+    ).solve(time_limit)
     t_r1 = max(time.perf_counter() - t_r1_0, 1e-9)
     r1_rate = _total_evals(r1_res) / t_r1
 
@@ -224,7 +250,7 @@ def _measure_program_workload(
         n_jobs=2,
         random_state=seed,
         max_evaluations=max_evaluations,
-    ).solve(10)
+    ).solve(time_limit)
     t_r2 = max(time.perf_counter() - t_r2_0, 1e-9)
     r2_rate = _total_evals(r2_res) / t_r2
 
@@ -246,18 +272,27 @@ def _measure_program_workload(
         scaling_2w_vs_1w=r2_rate / max(r1_rate, 1e-9),
         rust_feasible=witness.feasible,
         oracle_verified=verified,
+        time_limit=time_limit,
+        python_evaluations=_total_evals(py_res),
+        rust_1w_evaluations=_total_evals(r1_res),
+        rust_2w_evaluations=_total_evals(r2_res),
+        python_seconds=t_py,
+        rust_1w_seconds=t_r1,
+        rust_2w_seconds=t_r2,
     )
 
 
 def run_qualification(
     *,
-    max_evaluations: int = 2000,
+    max_evaluations: int | None = 2000,
+    time_limit: float = 10.0,
     seed: int = 208,
 ) -> list[QualificationRow]:
     """Execute the full PR 7 qualification benchmark suite.
 
     Args:
-        max_evaluations (int): Evaluation cap per search algorithm.
+        max_evaluations (int | None): Evaluation cap per algorithm, or no work cap.
+        time_limit (float): Search time limit per algorithm, in seconds.
         seed (int): Deterministic RNG seed.
 
     Returns:
@@ -267,18 +302,21 @@ def run_qualification(
         _measure_math_workload(
             "Facility Location (MathModelIR)",
             max_evaluations=max_evaluations,
+            time_limit=time_limit,
             seed=seed,
         ),
         _measure_program_workload(
             "TSP + Adjacent Swap (DecoderProgramIR)",
             build_tsp_local_swap_program(),
             max_evaluations=max_evaluations,
+            time_limit=time_limit,
             seed=seed,
         ),
         _measure_program_workload(
             "Capacitated Scheduling (DecoderProgramIR)",
             build_capacitated_scheduling_program(),
             max_evaluations=max_evaluations,
+            time_limit=time_limit,
             seed=seed,
         ),
     ]
@@ -286,19 +324,36 @@ def run_qualification(
 
 def main() -> None:
     """Run the qualification suite and print a Markdown summary table."""
-    rows = run_qualification(max_evaluations=3000, seed=208)
-    print(
-        "| Workload | IR | Compile (ms) | Py (eval/s) | Rust 1w (eval/s) | "
-        "Rust 2w (eval/s) | Speedup (1w/Py) | Scaling (2w/1w) | Feasible | Oracle |"
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--mode", choices=("equal-work", "equal-time"), default="equal-work")
+    parser.add_argument("--evaluations", type=int, default=3000)
+    parser.add_argument("--seconds", type=float, default=10.0)
+    parser.add_argument("--seed", type=int, default=208)
+    args = parser.parse_args()
+    rows = run_qualification(
+        max_evaluations=args.evaluations if args.mode == "equal-work" else None,
+        time_limit=args.seconds,
+        seed=args.seed,
     )
-    print("|---|---|---:|---:|---:|---:|---:|---:|:---:|:---:|")
-    for r in rows:
+    print(f"Mode: {args.mode}; seed: {args.seed}; seconds per arm: {args.seconds:g}")
+    print(
+        "| Workload | Compile ms | Python evaluations / s | Rust 1w evaluations / s | "
+        "Rust 2w evaluations / s | Feasible | Checker agrees |"
+    )
+    print("|---|---:|---:|---:|---:|:---:|:---:|")
+    for row in rows:
         print(
-            f"| {r.workload} | {r.ir_kind} | {r.compile_ms:.2f} | "
-            f"{r.python_evals_per_sec:,.0f} | {r.rust_1w_evals_per_sec:,.0f} | "
-            f"{r.rust_2w_evals_per_sec:,.0f} | {r.speedup_vs_python:.1f}x | "
-            f"{r.scaling_2w_vs_1w:.2f}x | {r.rust_feasible} | {r.oracle_verified} |"
+            f"| {row.workload} | {row.compile_ms:.2f} | "
+            f"{row.python_evaluations} / {row.python_seconds:.3f} | "
+            f"{row.rust_1w_evaluations} / {row.rust_1w_seconds:.3f} | "
+            f"{row.rust_2w_evaluations} / {row.rust_2w_seconds:.3f} | "
+            f"{row.rust_feasible} | {row.oracle_verified} |"
         )
+    if args.mode == "equal-work" and any(
+        row.python_evaluations != args.evaluations or row.rust_1w_evaluations != args.evaluations
+        for row in rows
+    ):
+        parser.exit(1, "The time guard prevented at least one arm from completing equal work.\n")
 
 
 if __name__ == "__main__":
