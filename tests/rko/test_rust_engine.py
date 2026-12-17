@@ -83,7 +83,8 @@ def test_every_algorithm_runs_through_the_public_api(name: str, adaptation: str)
         adaptation=adaptation,
         random_state=5,
         history_limit=8,
-    ).solve(0.2)
+        max_evaluations=128,
+    ).solve(5.0)
     assert python_cost(result.keys) == result.cost
     report = result.searches[0]
     assert report.algorithm == name

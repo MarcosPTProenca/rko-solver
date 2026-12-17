@@ -103,7 +103,8 @@ def test_solver_progress_on_each_execution(
         control=0,
         execution=execution,
         verbose=verbose,
-    ).solve(0.02)
+        max_evaluations=16,
+    ).solve(5.0)
     output = capfd.readouterr().out
     assert np.isfinite(result.cost)
     if verbose:
