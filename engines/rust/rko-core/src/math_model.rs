@@ -36,6 +36,10 @@ use crate::problem::Problem;
 use std::cell::RefCell;
 use std::fmt;
 
+mod validation;
+
+use validation::{validate_keys, validate_plan};
+
 /// Scoring mode used to convert objective and constraint violations into a search score.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum MathScoring {
@@ -270,7 +274,7 @@ fn map_keys_into(plan: &MathModelPlan, keys: &[f64], values: &mut [f64]) {
     }
 }
 
-fn evaluate_slice(plan: &MathModelPlan, values: &[f64]) -> (f64, bool, f64, f64, f64) {
+fn evaluate_objective(plan: &MathModelPlan, values: &[f64]) -> f64 {
     let mut objective = plan.obj_constant;
     for (&coeff, &val) in plan.obj_coeffs.iter().zip(values.iter()) {
         if coeff != 0.0 {
@@ -281,6 +285,33 @@ fn evaluate_slice(plan: &MathModelPlan, values: &[f64]) -> (f64, bool, f64, f64,
         objective += coeff * values[i] * values[j];
     }
 
+    objective
+}
+
+fn row_residuals(plan: &MathModelPlan, values: &[f64], row: usize) -> (f64, f64) {
+    let start = plan.row_offsets[row];
+    let end = plan.row_offsets[row + 1];
+    let mut activity = plan.row_constants[row];
+    for idx in start..end {
+        activity += plan.row_coeffs[idx] * values[plan.row_cols[idx]];
+    }
+    let lower = plan.row_lower[row];
+    let upper = plan.row_upper[row];
+    let lower_residual = if lower.is_finite() {
+        (lower - activity).max(0.0)
+    } else {
+        0.0
+    };
+    let upper_residual = if upper.is_finite() {
+        (activity - upper).max(0.0)
+    } else {
+        0.0
+    };
+    (lower_residual, upper_residual)
+}
+
+fn evaluate_slice(plan: &MathModelPlan, values: &[f64]) -> (f64, bool, f64, f64, f64) {
+    let objective = evaluate_objective(plan, values);
     let n_rows = plan.row_constants.len();
     let mut feasible = true;
     let mut max_violation = 0.0_f64;
@@ -289,32 +320,12 @@ fn evaluate_slice(plan: &MathModelPlan, values: &[f64]) -> (f64, bool, f64, f64,
     let mut sq_penalty = 0.0_f64;
 
     for r in 0..n_rows {
-        let start = plan.row_offsets[r];
-        let end = plan.row_offsets[r + 1];
-        let mut activity = plan.row_constants[r];
-        for idx in start..end {
-            activity += plan.row_coeffs[idx] * values[plan.row_cols[idx]];
-        }
-        let lower = plan.row_lower[r];
-        let upper = plan.row_upper[r];
-        let lr = if lower.is_finite() {
-            (lower - activity).max(0.0)
-        } else {
-            0.0
-        };
-        let ur = if upper.is_finite() {
-            (activity - upper).max(0.0)
-        } else {
-            0.0
-        };
+        let (lr, ur) = row_residuals(plan, values, r);
         let lv = (lr - plan.row_lower_tol[r]).max(0.0);
         let uv = (ur - plan.row_upper_tol[r]).max(0.0);
         if lv > 0.0 || uv > 0.0 {
             feasible = false;
-            let row_v = lv.max(uv);
-            if row_v > max_violation {
-                max_violation = row_v;
-            }
+            max_violation = max_violation.max(lv.max(uv));
             total_violation += lv + uv;
             let scale = plan.row_scales[r];
             guidance += (lv + uv) / scale;
@@ -327,8 +338,19 @@ fn evaluate_slice(plan: &MathModelPlan, values: &[f64]) -> (f64, bool, f64, f64,
         }
     }
 
+    let score = score_evaluation(plan, objective, feasible, sq_penalty, guidance);
+    (objective, feasible, max_violation, total_violation, score)
+}
+
+fn score_evaluation(
+    plan: &MathModelPlan,
+    objective: f64,
+    feasible: bool,
+    sq_penalty: f64,
+    guidance: f64,
+) -> f64 {
     let oriented = if plan.maximize { -objective } else { objective };
-    let score = match plan.scoring {
+    match plan.scoring {
         MathScoring::WeightedPenalty(weight) => oriented + weight * sq_penalty,
         MathScoring::FeasibilityFirst => {
             if feasible {
@@ -343,170 +365,10 @@ fn evaluate_slice(plan: &MathModelPlan, values: &[f64]) -> (f64, bool, f64, f64,
                 }
                 0.5 * fraction.clamp(0.0, 1.0)
             } else {
-                1.0 + guidance / (n_rows.max(1) as f64)
+                1.0 + guidance / (plan.row_constants.len().max(1) as f64)
             }
         }
-    };
-
-    (objective, feasible, max_violation, total_violation, score)
-}
-
-fn validate_keys(keys: &[f64], expected: usize) -> Result<(), MathModelError> {
-    if keys.len() != expected {
-        return Err(MathModelError::new(format!(
-            "expected {expected} keys, got {}",
-            keys.len()
-        )));
     }
-    for &key in keys {
-        if !key.is_finite() || !(0.0..=1.0).contains(&key) {
-            return Err(MathModelError::new(
-                "all keys must be finite floats in [0, 1]",
-            ));
-        }
-    }
-    Ok(())
-}
-
-fn validate_plan(plan: &MathModelPlan) -> Result<(), MathModelError> {
-    validate_variables(plan)?;
-    validate_objective(plan)?;
-    validate_rows(plan)?;
-    validate_scoring(plan)?;
-    Ok(())
-}
-
-fn validate_variables(plan: &MathModelPlan) -> Result<(), MathModelError> {
-    if plan.base_values.len() != plan.n_vars {
-        return Err(MathModelError::new("base_values length must match n_vars"));
-    }
-    if !plan.base_values.iter().all(|v| v.is_finite()) {
-        return Err(MathModelError::new("base_values must be finite"));
-    }
-    let n_free = plan.free_indices.len();
-    if plan.lower.len() != n_free || plan.upper.len() != n_free || plan.is_integer.len() != n_free {
-        return Err(MathModelError::new(
-            "free variable bound arrays must match free_indices length",
-        ));
-    }
-    let mut seen = vec![false; plan.n_vars];
-    for (idx, &var_idx) in plan.free_indices.iter().enumerate() {
-        if var_idx >= plan.n_vars || seen[var_idx] {
-            return Err(MathModelError::new(
-                "free_indices contains out-of-range or duplicate variable index",
-            ));
-        }
-        seen[var_idx] = true;
-        let lo = plan.lower[idx];
-        let hi = plan.upper[idx];
-        if !lo.is_finite() || !hi.is_finite() || lo > hi {
-            return Err(MathModelError::new(
-                "free variable bounds must be finite with lower <= upper",
-            ));
-        }
-    }
-    Ok(())
-}
-
-fn validate_objective(plan: &MathModelPlan) -> Result<(), MathModelError> {
-    if plan.obj_coeffs.len() != plan.n_vars {
-        return Err(MathModelError::new("obj_coeffs length must match n_vars"));
-    }
-    if !plan.obj_constant.is_finite()
-        || !plan.obj_lower.is_finite()
-        || !plan.obj_upper.is_finite()
-        || plan.obj_lower > plan.obj_upper
-        || !plan.obj_coeffs.iter().all(|c| c.is_finite())
-    {
-        return Err(MathModelError::new(
-            "objective coefficients, constant, and bounds must be finite",
-        ));
-    }
-    if plan.quad_i.len() != plan.quad_coeffs.len() || plan.quad_j.len() != plan.quad_coeffs.len() {
-        return Err(MathModelError::new(
-            "quadratic term arrays must have equal length",
-        ));
-    }
-    if plan
-        .quad_i
-        .iter()
-        .chain(&plan.quad_j)
-        .any(|&idx| idx >= plan.n_vars)
-    {
-        return Err(MathModelError::new(
-            "quadratic term index must be below n_vars",
-        ));
-    }
-    if !plan.quad_coeffs.iter().all(|c| c.is_finite()) {
-        return Err(MathModelError::new("quadratic coefficients must be finite"));
-    }
-    Ok(())
-}
-
-fn validate_rows(plan: &MathModelPlan) -> Result<(), MathModelError> {
-    let n_rows = plan.row_constants.len();
-    if plan.row_offsets.len() != n_rows + 1 {
-        return Err(MathModelError::new(
-            "row_offsets length must equal n_rows + 1",
-        ));
-    }
-    if plan.row_lower.len() != n_rows
-        || plan.row_upper.len() != n_rows
-        || plan.row_lower_tol.len() != n_rows
-        || plan.row_upper_tol.len() != n_rows
-        || plan.row_scales.len() != n_rows
-    {
-        return Err(MathModelError::new("row metadata arrays must match n_rows"));
-    }
-    if plan.row_cols.len() != plan.row_coeffs.len() {
-        return Err(MathModelError::new(
-            "row_cols and row_coeffs must have equal length",
-        ));
-    }
-    if plan.row_offsets[0] != 0 || plan.row_offsets[n_rows] != plan.row_cols.len() {
-        return Err(MathModelError::new(
-            "row_offsets must start at 0 and end at nnz",
-        ));
-    }
-    for r in 0..n_rows {
-        if plan.row_offsets[r] > plan.row_offsets[r + 1] {
-            return Err(MathModelError::new("row_offsets must be non-decreasing"));
-        }
-        if !plan.row_constants[r].is_finite()
-            || !plan.row_lower_tol[r].is_finite()
-            || plan.row_lower_tol[r] < 0.0
-            || !plan.row_upper_tol[r].is_finite()
-            || plan.row_upper_tol[r] < 0.0
-            || !plan.row_scales[r].is_finite()
-            || plan.row_scales[r] <= 0.0
-            || plan.row_lower[r].is_nan()
-            || plan.row_upper[r].is_nan()
-            || plan.row_lower[r] > plan.row_upper[r]
-        {
-            return Err(MathModelError::new(
-                "row bounds, constants, tolerances, and scales must be valid",
-            ));
-        }
-    }
-    for (&col, &coeff) in plan.row_cols.iter().zip(plan.row_coeffs.iter()) {
-        if col >= plan.n_vars || !coeff.is_finite() {
-            return Err(MathModelError::new(
-                "row column index out of range or non-finite coefficient",
-            ));
-        }
-    }
-    Ok(())
-}
-
-fn validate_scoring(plan: &MathModelPlan) -> Result<(), MathModelError> {
-    if let MathScoring::WeightedPenalty(weight) = plan.scoring
-        && (!weight.is_finite() || weight <= 0.0)
-    {
-        return Err(MathModelError::new(
-            "weighted penalty weight must be finite and positive",
-        ));
-    }
-    Ok(())
 }
 
 #[cfg(test)]

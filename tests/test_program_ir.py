@@ -68,6 +68,68 @@ def test_counted_loop_fuel_matches_hand_calculation() -> None:
         assert result.objective == 2.0
 
 
+@pytest.mark.parametrize(
+    ("operator", "lhs", "rhs"),
+    [
+        ("add", (1 << 63) - 1, 1),
+        ("sub", -(1 << 63), 1),
+        ("mul", (1 << 63) - 1, 2),
+        ("div", -(1 << 63), -1),
+        ("mod", -(1 << 63), -1),
+    ],
+)
+def test_integer_overflow_is_named_in_both_engines(operator: str, lhs: int, rhs: int) -> None:
+    """Require both engines to reject overflow instead of scoring a saturated value.
+
+    Args:
+        operator (str): Binary integer operation.
+        lhs (int): Left operand.
+        rhs (int): Right operand.
+    """
+    builder = DecoderProgramBuilder(key_dimension=1)
+    slot = builder.var_i64("value")
+    builder.set_i64(slot, lhs)
+    left = slot.expr_i64()
+    expression = {
+        "add": left + rhs,
+        "sub": left - rhs,
+        "mul": left * rhs,
+        "div": left // rhs,
+        "mod": left % rhs,
+    }[operator]
+    builder.set_objective(expression.to_f64())
+    ir = builder.build()
+    with pytest.raises(ProgramIRValidationError, match="INTEGER_OVERFLOW"):
+        DecoderProgramOracle(ir).decode([0.0])
+    with pytest.raises(ValueError, match="INTEGER_OVERFLOW"):
+        ir.compile().decode([0.0])
+
+
+@pytest.mark.parametrize("operator", ["neg", "abs", "floor"])
+def test_integer_conversion_overflow_is_named_in_both_engines(operator: str) -> None:
+    """Require unary operations and conversions to reject out-of-range integers.
+
+    Args:
+        operator (str): Unary operation or conversion under test.
+    """
+    builder = DecoderProgramBuilder(key_dimension=1)
+    slot = builder.var_i64("value")
+    builder.set_i64(slot, -(1 << 63))
+    floating = builder.var_f64("floating")
+    builder.set_f64(floating, float(1 << 63))
+    expression = {
+        "neg": -slot.expr_i64(),
+        "abs": slot.expr_i64().abs(),
+        "floor": floating.expr_f64().floor_i64(),
+    }[operator]
+    builder.set_objective(expression.to_f64())
+    ir = builder.build()
+    with pytest.raises(ProgramIRValidationError, match="INTEGER_OVERFLOW"):
+        DecoderProgramOracle(ir).decode([0.0])
+    with pytest.raises(ValueError, match="INTEGER_OVERFLOW"):
+        ir.compile().decode([0.0])
+
+
 def test_explicit_compile_time_diagnostics() -> None:
     """Verify recursion, unbounded loops, callbacks, and non-finite constants fail clearly."""
     b = DecoderProgramBuilder(key_dimension=3)

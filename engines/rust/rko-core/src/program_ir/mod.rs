@@ -35,6 +35,8 @@ mod tests {
     use super::*;
     use crate::problem::Problem;
 
+    mod arithmetic_tests;
+
     /// Construct the tour decoder used by execution and worker-isolation tests.
     fn tour_decoder() -> CompiledDecoderProgram {
         let dist = vec![
