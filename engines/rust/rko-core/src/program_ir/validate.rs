@@ -34,6 +34,13 @@ pub const MAX_CALL_DEPTH: usize = 16;
 
 /// Validate all static invariants of a `ProgramPlan`.
 pub fn validate_plan(plan: &ProgramPlan) -> Result<(), ProgramError> {
+    validate_limits(plan)?;
+    validate_arrays(plan)?;
+    validate_functions(plan)?;
+    validate_stmts(plan, &plan.body)
+}
+
+fn validate_limits(plan: &ProgramPlan) -> Result<(), ProgramError> {
     if plan.schema_version != PROGRAM_IR_SCHEMA_VERSION {
         return Err(ProgramError::new(
             "UNSUPPORTED_SCHEMA_VERSION",
@@ -61,6 +68,10 @@ pub fn validate_plan(plan: &ProgramPlan) -> Result<(), ProgramError> {
             "infeasibility_penalty must be finite and non-negative",
         ));
     }
+    Ok(())
+}
+
+fn validate_arrays(plan: &ProgramPlan) -> Result<(), ProgramError> {
     for (idx, arr) in plan.data_f64.iter().enumerate() {
         if !arr.iter().all(|v| v.is_finite()) {
             return Err(ProgramError::new(
@@ -85,8 +96,6 @@ pub fn validate_plan(plan: &ProgramPlan) -> Result<(), ProgramError> {
             "output_f64_array index out of range",
         ));
     }
-    validate_functions(plan)?;
-    validate_stmts(plan, &plan.body)?;
     Ok(())
 }
 

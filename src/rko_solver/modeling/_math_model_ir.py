@@ -488,12 +488,8 @@ class MathModelIR:
                     ),
                     float(row.constant),
                 ),
-                lower=(
-                    None if row.lower is None or not math.isfinite(row.lower) else float(row.lower)
-                ),
-                upper=(
-                    None if row.upper is None or not math.isfinite(row.upper) else float(row.upper)
-                ),
+                lower=cls._finite_row_bound(row.lower),
+                upper=cls._finite_row_bound(row.upper),
             )
             for row in compiled.rows
         )
@@ -507,3 +503,15 @@ class MathModelIR:
         )
         ir.validate()
         return ir
+
+    @staticmethod
+    def _finite_row_bound(value: float | None) -> float | None:
+        """Translate a missing or nonfinite compiler bound to an omitted model bound.
+
+        Args:
+            value (float | None): Existing row boundary.
+
+        Returns:
+            float | None: Finite bound, or no bound.
+        """
+        return float(value) if value is not None and math.isfinite(value) else None

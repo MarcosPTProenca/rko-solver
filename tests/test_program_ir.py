@@ -130,6 +130,17 @@ def test_integer_conversion_overflow_is_named_in_both_engines(operator: str) -> 
         ir.compile().decode([0.0])
 
 
+def test_negative_violation_is_named_in_both_engines() -> None:
+    """Reject a negative violation instead of reporting the candidate feasible."""
+    builder = DecoderProgramBuilder(key_dimension=1)
+    builder.record_violation(builder.key_at(0) - 1.0)
+    ir = builder.build()
+    with pytest.raises(ProgramIRValidationError, match="NEGATIVE_VIOLATION"):
+        DecoderProgramOracle(ir).decode([0.25])
+    with pytest.raises(ValueError, match="NEGATIVE_VIOLATION"):
+        ir.compile().decode([0.25])
+
+
 def test_explicit_compile_time_diagnostics() -> None:
     """Verify recursion, unbounded loops, callbacks, and non-finite constants fail clearly."""
     b = DecoderProgramBuilder(key_dimension=3)

@@ -124,14 +124,29 @@ class MathModelOracle:
             else:
                 key = float(keys[key_idx])
                 key_idx += 1
-                if not math.isfinite(key) or key < 0.0 or key > 1.0:
+                if not 0.0 <= key <= 1.0:
                     raise ValueError(f"Key at index {key_idx - 1} must be finite in [0, 1].")
-                if var.domain == "continuous":
-                    mapped = lo + key * (hi - lo)
-                else:
-                    mapped = min(hi, lo + math.floor(key * (hi - lo + 1.0)))
-                values[var.name] = min(hi, max(lo, mapped))
+                values[var.name] = self._map_key(key, lo, hi, integer=var.domain != "continuous")
         return values
+
+    @staticmethod
+    def _map_key(key: float, lo: float, hi: float, *, integer: bool) -> float:
+        """Map one validated key into a closed continuous or integer interval.
+
+        Args:
+            key (float): Finite unit-interval key.
+            lo (float): Effective lower bound.
+            hi (float): Effective upper bound.
+            integer (bool): Whether to allocate equal intervals to integer values.
+
+        Returns:
+            float: The mapped value within the effective bounds.
+        """
+        if integer:
+            mapped = lo + math.floor(key * (hi - lo + 1.0))
+        else:
+            mapped = lo + key * (hi - lo)
+        return min(hi, max(lo, mapped))
 
     def evaluate_keys(self, keys: Sequence[float]) -> MathOracleReport:
         """Decode `keys` independently and verify the resulting assignment.

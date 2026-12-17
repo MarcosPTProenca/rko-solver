@@ -135,6 +135,21 @@ impl ExecState {
         Ok(())
     }
 
+    fn record_violation(&mut self, amount: f64) -> Result<(), ProgramError> {
+        if amount < 0.0 {
+            return Err(ProgramError::new(
+                "NEGATIVE_VIOLATION",
+                "violation amount must be non-negative",
+            ));
+        }
+        if amount > 0.0 {
+            self.feasible = false;
+            self.max_violation = self.max_violation.max(amount);
+            self.total_violation += amount;
+        }
+        Ok(())
+    }
+
     fn final_score(&self, penalty: f64) -> Result<f64, ProgramError> {
         let score = self
             .explicit_score
@@ -400,13 +415,7 @@ fn exec_stmt(
         Stmt::Native(op) => exec_native(keys, op, scratch)?,
         Stmt::RecordViolation { amount } => {
             let raw = eval_f64(plan, keys, amount, scratch, EMPTY_FRAME)?;
-            if raw > 0.0 {
-                state.feasible = false;
-                if raw > state.max_violation {
-                    state.max_violation = raw;
-                }
-                state.total_violation += raw;
-            }
+            state.record_violation(raw)?;
         }
         Stmt::SetObjective { value } => {
             state.objective = eval_f64(plan, keys, value, scratch, EMPTY_FRAME)?;

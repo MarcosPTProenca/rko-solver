@@ -61,6 +61,20 @@ fn evaluates_checked_signed_arithmetic() {
 }
 
 #[test]
+fn rejects_negative_violation_without_publishing_a_score() {
+    let mut plan = tour_decoder().plan().clone();
+    plan.body = vec![Stmt::RecordViolation {
+        amount: ExprF64::Const(-1.0),
+    }];
+    let program = CompiledDecoderProgram::compile(plan).unwrap();
+    assert_eq!(
+        program.decode(&[0.0; 4]).unwrap_err().code,
+        "NEGATIVE_VIOLATION"
+    );
+    assert!(program.evaluate(&[0.0; 4]).is_nan());
+}
+
+#[test]
 fn rejects_integer_overflow_and_zero_divisors() {
     for (op, lhs, rhs) in [
         (BinOpI64::Add, i64::MAX, 1),
