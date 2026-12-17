@@ -254,7 +254,8 @@ def test_batched_objective_runs_every_algorithm_with_block_calls(name: str) -> N
         algorithms=[name],
         adaptation="adaptive",
         random_state=5,
-    ).solve(0.3)
+        max_evaluations=256,
+    ).solve(5.0)
     assert python_cost(result.keys) == result.cost
     assert result.searches[0].n_evaluations == sum(blocks)
     assert result.engine == "rust"

@@ -36,6 +36,7 @@ mod tests {
     use crate::problem::Problem;
 
     mod arithmetic_tests;
+    mod runtime_tests;
     mod validation_tests;
 
     /// Construct the tour decoder used by execution and worker-isolation tests.
