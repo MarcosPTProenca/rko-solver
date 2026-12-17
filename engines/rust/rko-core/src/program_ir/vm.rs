@@ -396,8 +396,14 @@ fn exec_stmt(
                 state.consume(plan.max_fuel)?;
                 scratch.vars_i64[*var_slot] = cur;
                 exec_stmts(plan, keys, body, scratch, state)?;
-                cur = cur.saturating_add(1);
+                cur += 1;
                 steps += 1;
+            }
+            if cur < stop {
+                return Err(ProgramError::new(
+                    "LOOP_LIMIT_EXCEEDED",
+                    "for_range requires more than max_steps iterations.",
+                ));
             }
         }
         Stmt::WhileBounded {
@@ -405,11 +411,18 @@ fn exec_stmt(
             max_steps,
             body,
         } => {
-            let mut steps = 0usize;
-            while steps < *max_steps && eval_bool(plan, keys, cond, scratch, EMPTY_FRAME)? {
+            for _ in 0..*max_steps {
+                if !eval_bool(plan, keys, cond, scratch, EMPTY_FRAME)? {
+                    return Ok(());
+                }
                 state.consume(plan.max_fuel)?;
                 exec_stmts(plan, keys, body, scratch, state)?;
-                steps += 1;
+            }
+            if eval_bool(plan, keys, cond, scratch, EMPTY_FRAME)? {
+                return Err(ProgramError::new(
+                    "LOOP_LIMIT_EXCEEDED",
+                    "while_bounded requires more than max_steps iterations.",
+                ));
             }
         }
         Stmt::Native(op) => exec_native(keys, op, scratch)?,

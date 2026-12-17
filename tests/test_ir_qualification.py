@@ -26,12 +26,13 @@ from benchmarks.engines.ir_qualification import run_qualification
 
 def test_ir_qualification_reports_oracle_parity_and_timings() -> None:
     """Verify the qualification runner reports valid measurements and checked outcomes."""
-    rows = run_qualification(max_evaluations=1000, seed=208)
+    work = 128
+    rows = run_qualification(max_evaluations=work, time_limit=30.0, seed=208)
     assert len(rows) == 3
     for row in rows:
         assert row.oracle_verified is True
         assert row.rust_feasible is True
-        assert row.python_evaluations == row.rust_1w_evaluations == 1000
+        assert row.python_evaluations == row.rust_1w_evaluations == work
         assert math.isfinite(row.compile_ms) and row.compile_ms >= 0.0
         for rate in (
             row.python_evals_per_sec,

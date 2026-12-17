@@ -334,7 +334,7 @@ class DecoderProgramBuilder(_ProgramDeclarations):
         *,
         max_steps: int,
     ) -> Iterator[None]:
-        """Open a bounded counted loop `for var_slot in start..end` capped at `max_steps`.
+        """Open a counted loop that fails evaluation if it needs more than `max_steps`.
 
         Args:
             var_slot (ScalarSlot): Induction variable `i64` scalar slot.
@@ -376,7 +376,7 @@ class DecoderProgramBuilder(_ProgramDeclarations):
 
     @contextmanager
     def while_bounded(self, cond: BoolExpr | bool, *, max_steps: int) -> Iterator[None]:
-        """Open a bounded `while cond` loop capped at `max_steps`.
+        """Open a conditional loop that fails evaluation if it needs more than `max_steps`.
 
         Args:
             cond (BoolExpr | bool): Continuation condition expression.

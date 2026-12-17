@@ -42,6 +42,10 @@ separate format: `benchmarks.engines.general_ir_spec` defines math fixture
 version `2` and decoder fixture versions `1` and `2`. These versions are not
 interchangeable. Production code does not import benchmark modules.
 
+A counted or conditional loop may complete on its last allowed iteration. If
+it still needs another iteration after `max_steps`, both evaluators report
+`LOOP_LIMIT_EXCEEDED` instead of returning a partial result.
+
 ## Qualification
 
 Run both qualification modes from the repository root on an otherwise idle host:

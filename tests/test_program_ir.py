@@ -141,6 +141,38 @@ def test_negative_violation_is_named_in_both_engines() -> None:
         ir.compile().decode([0.25])
 
 
+@pytest.mark.parametrize("kind", ["for_range", "while_bounded"])
+@pytest.mark.parametrize("steps", [0, 1, 2, 3])
+def test_loop_limit_distinguishes_completion_from_truncation(kind: str, steps: int) -> None:
+    """Check exact-cap completion and name attempted progress beyond the cap.
+
+    Args:
+        kind (str): Counted or condition-driven loop.
+        steps (int): Number of iterations needed to complete the loop.
+    """
+    builder = DecoderProgramBuilder(key_dimension=1)
+    index = builder.var_i64("index")
+    count = builder.var_i64("count")
+    loop = (
+        builder.for_range(index, 0, steps, max_steps=2)
+        if kind == "for_range"
+        else builder.while_bounded(count.expr_i64() < steps, max_steps=2)
+    )
+    with loop:
+        builder.set_i64(count, count.expr_i64() + 1)
+    builder.set_objective(count.expr_i64().to_f64())
+    ir = builder.build()
+    oracle = DecoderProgramOracle(ir)
+    native = ir.compile()
+    if steps > 2:
+        with pytest.raises(ProgramIRValidationError, match="LOOP_LIMIT_EXCEEDED"):
+            oracle.decode([0.0])
+        with pytest.raises(ValueError, match="LOOP_LIMIT_EXCEEDED"):
+            native.decode([0.0])
+    else:
+        assert oracle.decode([0.0]).objective == native.decode([0.0]).objective == float(steps)
+
+
 def test_explicit_compile_time_diagnostics() -> None:
     """Verify recursion, unbounded loops, callbacks, and non-finite constants fail clearly."""
     b = DecoderProgramBuilder(key_dimension=3)

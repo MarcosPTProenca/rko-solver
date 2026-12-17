@@ -321,7 +321,7 @@ class DecoderProgramOracle:
             stmt (dict[str, Any]): Validated loop statement.
 
         Raises:
-            ProgramIRValidationError: On fuel exhaustion or invalid loop expressions.
+            ProgramIRValidationError: On loop cap, fuel exhaustion, or invalid expressions.
         """
         limit = int(stmt["max_steps"])
         if stmt["kind"] == "for_range":
@@ -331,12 +331,20 @@ class DecoderProgramOracle:
                 self._consume_fuel(state)
                 state.vars_i64[stmt["var_slot"]] = index
                 self._exec_block(state, stmt["body"])
+            if end - start > limit:
+                raise ProgramIRValidationError(
+                    "LOOP_LIMIT_EXCEEDED", "for_range requires more than max_steps iterations."
+                )
             return
         for _ in range(limit):
             if not self._eval_bool(state, stmt["cond"], (), ()):
                 return
             self._consume_fuel(state)
             self._exec_block(state, stmt["body"])
+        if self._eval_bool(state, stmt["cond"], (), ()):
+            raise ProgramIRValidationError(
+                "LOOP_LIMIT_EXCEEDED", "while_bounded requires more than max_steps iterations."
+            )
 
     def _exec_native(self, state: _EvalState, stmt: dict[str, Any]) -> None:
         """Execute a reusable native kernel statement.
