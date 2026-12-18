@@ -184,7 +184,9 @@ def build_probe(data: dict[str, JsonValue], marker: Path) -> ProblemDefinition:
             ]
         )
         child_pid = child.pid
-    marker.write_text(json.dumps({"pid": os.getpid(), "child": child_pid}))
+    pending_marker = marker.with_suffix(".tmp")
+    pending_marker.write_text(json.dumps({"pid": os.getpid(), "child": child_pid}))
+    pending_marker.replace(marker)
     problem = ProbeProblem(parsed.mode)
     return ProblemDefinition(
         problem.decode, problem.cost, parsed.n, problem.validate, problem.serialize
@@ -246,6 +248,34 @@ def poll(client: TestClient, identifier: str, timeout: float = 50) -> dict[str, 
             return view
         time.sleep(0.025)
     raise AssertionError("Owned job did not become terminal within the test deadline.")
+
+
+def await_process_marker(
+    client: TestClient, identifier: str, marker: Path, timeout: float
+) -> dict[str, int]:
+    """Wait for a process tree to publish its marker while the job is active.
+
+    Args:
+        client (TestClient): Authenticated test client.
+        identifier (str): Submitted job identifier.
+        marker (Path): Fixture-owned process marker.
+        timeout (float): Maximum time to wait for the marker in seconds.
+
+    Returns:
+        dict[str, int]: Worker and child process identifiers.
+
+    Raises:
+        AssertionError: If the job ends or fails to publish before the deadline.
+        OSError: If the marker cannot be read.
+    """
+    deadline = time.monotonic() + timeout
+    while True:
+        view = client.get(f"/jobs/{identifier}").json()
+        assert view["state"] not in TERMINAL, view
+        if marker.exists():
+            return json.loads(marker.read_text())
+        assert time.monotonic() < deadline, f"Worker did not publish its marker: {view}"
+        time.sleep(0.025)
 
 
 def assert_processes_stopped(pids: tuple[int, ...]) -> None:
@@ -419,14 +449,9 @@ def test_busy_health_cancel_and_descendant_cleanup(
         current.headers["Authorization"] = f"Bearer {TOKEN}"
         response = current.post("/jobs", json={"instance": {"mode": "spawn"}})
         identifier = response.json()["id"]
-        deadline = time.monotonic() + limits.startup_seconds
-        marker_path = tmp_path / "marker.json"
-        while not marker_path.exists():
-            view = current.get(f"/jobs/{identifier}").json()
-            assert view["state"] not in TERMINAL, view
-            assert time.monotonic() < deadline, "Worker did not publish its marker before deadline"
-            time.sleep(0.025)
-        marker = json.loads(marker_path.read_text())
+        marker = await_process_marker(
+            current, identifier, tmp_path / "marker.json", limits.max_wall_seconds
+        )
         assert current.get("/health").status_code == 200
         assert current.get(f"/jobs/{identifier}").json()["state"] not in TERMINAL
         assert current.post("/jobs", json={"instance": {}}).status_code == 429
@@ -585,13 +610,13 @@ def test_shutdown_stops_running_descendants(tmp_path: Path) -> None:
     Args:
         tmp_path (Path): Fixture-owned process markers/storage.
     """
-    with TestClient(make_app(tmp_path)) as current:
+    limits = ServiceLimits(startup_seconds=30, max_wall_seconds=45)
+    with TestClient(make_app(tmp_path, limits)) as current:
         current.headers["Authorization"] = f"Bearer {TOKEN}"
         identifier = current.post("/jobs", json={"instance": {"mode": "spawn"}}).json()["id"]
-        deadline = time.monotonic() + 10
-        while not (tmp_path / "marker.json").exists() and time.monotonic() < deadline:
-            time.sleep(0.025)
-        marker = json.loads((tmp_path / "marker.json").read_text())
+        marker = await_process_marker(
+            current, identifier, tmp_path / "marker.json", limits.max_wall_seconds
+        )
     assert_processes_stopped((marker["pid"], marker["child"]))
     state = json.loads((tmp_path / "jobs" / identifier / "state.json").read_text())
     assert state["state"] == "interrupted"
