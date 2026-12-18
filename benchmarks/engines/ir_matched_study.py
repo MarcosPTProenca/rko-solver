@@ -25,7 +25,8 @@ Important criteria:
   about the C++ backend, other hosts or larger instances.
 
 Inputs/Outputs:
-- Input: `run CPU SIBLING OUTPUT.jsonl`, `arm NAME MODE ENGINE SEED CPU` or `summary FILE...`.
+- Input: `run CPU SIBLING OUTPUT.jsonl`, `arm NAME MODE ENGINE SEED CPU` or `summary FILE...`
+  (the summary lives in `ir_matched_summary`).
 - Output: JSONL rows with a sidecar `.meta.json`, or one JSON summary line per workload and mode.
 """
 
@@ -40,12 +41,11 @@ import resource
 import subprocess
 import sys
 import time
-from collections import defaultdict
+from benchmarks.engines.ir_matched_summary import summarize
 from collections.abc import Callable
 from collections.abc import Sequence
 from functools import partial
 from pathlib import Path
-from statistics import median
 from typing import TYPE_CHECKING
 from typing import Any
 
@@ -61,9 +61,14 @@ THRESHOLDS = {
     "solve_cpu_ratio_minimum": 0.90,
 }
 if TYPE_CHECKING:
+    from rko_solver import CompiledDecoderProgram
+    from rko_solver import CompiledMathModel
+    from rko_solver import DecodedProgramResult
     from rko_solver import DecoderProgramBuilder
     from rko_solver import MathModel
+    from rko_solver import MathModelEvaluation
     from rko_solver import MathOracleReport
+    from rko_solver import RKOResult
     from rko_solver.modeling import MathModelOracle
     from rko_solver.modeling.linear import CompiledLinearModel
 
@@ -160,6 +165,87 @@ def verify_linear(checker: MathModelOracle, keys: Sequence[float]) -> MathOracle
     return checker.verify(checker.decode_keys(keys))
 
 
+def build_views(
+    name: str, compiled: CompiledMathModel | CompiledDecoderProgram
+) -> tuple[Any, Callable[[Sequence[float]], float], Callable[[Sequence[float]], Any]]:
+    """Build the Python callback arm, its scorer and the independent verifier of a workload.
+
+    Args:
+        name (str): Workload name.
+        compiled (CompiledMathModel | CompiledDecoderProgram): Compiled workload.
+
+    Returns:
+        tuple[Any, Callable[[Sequence[float]], float], Callable[[Sequence[float]], Any]]: Python
+            callbacks, Python-path scorer and independent verification function.
+    """
+    from rko_solver import Callbacks
+    from rko_solver.modeling import DecoderProgramOracle
+    from rko_solver.modeling import MathModelOracle
+
+    if name == "facility":
+        linear = compiled.linear_model
+        callbacks = Callbacks(linear.decode, linear.cost, linear.n_keys)
+        return (
+            callbacks,
+            partial(score_linear, linear),
+            partial(verify_linear, MathModelOracle(compiled.ir)),
+        )
+    checker = DecoderProgramOracle(compiled.ir)
+    return (
+        Callbacks(lambda keys: keys, checker.evaluate, compiled.dimension),
+        checker.evaluate,
+        (checker.decode),
+    )
+
+
+def is_equivalent(
+    name: str,
+    result: RKOResult,
+    native: MathModelEvaluation | DecodedProgramResult,
+    independent: MathOracleReport | DecodedProgramResult,
+    python_score: Callable[[Sequence[float]], float],
+) -> bool:
+    """Check that the search, native, Python and independent views agree on the incumbent.
+
+    Args:
+        name (str): Workload name.
+        result (RKOResult): Solver result.
+        native (MathModelEvaluation | DecodedProgramResult): Native decode of the incumbent.
+        independent (MathOracleReport | DecodedProgramResult): Independent oracle report.
+        python_score (Callable[[Sequence[float]], float]): Python-path scorer.
+
+    Returns:
+        bool: True when scores, objective, violation, feasibility and decoded output agree.
+    """
+    pairs = (
+        (result.cost, native.score),
+        (python_score(result.keys), native.score),
+        (native.objective, independent.objective),
+        (native.total_violation, independent.total_violation),
+    )
+    agree = all(math.isclose(a, b, abs_tol=1e-7, rel_tol=1e-9) for a, b in pairs)
+    agree = agree and native.feasible == independent.feasible
+    if name != "facility":
+        agree = agree and native.output_i64 == independent.output_i64
+    return agree
+
+
+def failure_message(equivalent: bool, cap: int | None, work: int) -> str | None:
+    """Describe why an arm failed, or return None when it is sound.
+
+    Args:
+        equivalent (bool): Whether all scoring views agreed on the incumbent.
+        cap (int | None): Required evaluation count, or None at fixed time.
+        work (int): Evaluations the search completed.
+
+    Returns:
+        str | None: Failure text, or None when the arm passed.
+    """
+    if equivalent and (cap is None or work == cap):
+        return None
+    return "oracle/score mismatch or work cap not reached"
+
+
 def run_arm(name: str, mode: str, engine: str, seed: int, cpu: int) -> dict[str, Any]:
     """Build both problem views and measure one solve, verifying its witness after timing.
 
@@ -176,9 +262,6 @@ def run_arm(name: str, mode: str, engine: str, seed: int, cpu: int) -> dict[str,
     os.sched_setaffinity(0, {cpu})
     t0 = time.perf_counter()
     from rko_solver import RKO
-    from rko_solver import Callbacks
-    from rko_solver.modeling import DecoderProgramOracle
-    from rko_solver.modeling import MathModelOracle
     from rko_solver.modeling import compile_problem
 
     import_seconds = time.perf_counter() - t0
@@ -189,20 +272,7 @@ def run_arm(name: str, mode: str, engine: str, seed: int, cpu: int) -> dict[str,
     compiled = compile_problem(source)
     compile_seconds = time.perf_counter() - t0
     t0 = time.perf_counter()
-    python: Any
-    python_score: Callable[[Sequence[float]], float]
-    verify: Callable[[Sequence[float]], Any]
-    if name == "facility":
-        linear = compiled.linear_model
-        checker = MathModelOracle(compiled.ir)
-        python = Callbacks(linear.decode, linear.cost, linear.n_keys)
-        python_score = partial(score_linear, linear)
-        verify = partial(verify_linear, checker)
-    else:
-        program_checker = DecoderProgramOracle(compiled.ir)
-        python = Callbacks(lambda keys: keys, program_checker.evaluate, compiled.dimension)
-        python_score = program_checker.evaluate
-        verify = program_checker.decode
+    python, python_score, verify = build_views(name, compiled)
     setup_seconds = time.perf_counter() - t0
     count = CAP if mode == "work" else None
     budget = GUARD if mode == "work" else SECONDS
@@ -225,19 +295,8 @@ def run_arm(name: str, mode: str, engine: str, seed: int, cpu: int) -> dict[str,
     wall = time.perf_counter() - t0
     cpu_seconds = time.process_time() - start_cpu
     native = compiled.decode(result.keys)
-    independent = verify(result.keys)
-    pairs = (
-        (result.cost, native.score),
-        (python_score(result.keys), native.score),
-        (native.objective, independent.objective),
-        (native.total_violation, independent.total_violation),
-    )
-    equivalent = all(math.isclose(a, b, abs_tol=1e-7, rel_tol=1e-9) for a, b in pairs)
-    equivalent = equivalent and native.feasible == independent.feasible
-    if name != "facility":
-        equivalent = equivalent and native.output_i64 == independent.output_i64
+    equivalent = is_equivalent(name, result, native, verify(result.keys), python_score)
     work = sum(search.n_evaluations for search in result.searches)
-    failed = not equivalent or (count is not None and work != count)
     return {
         "name": name,
         "mode": mode,
@@ -265,7 +324,7 @@ def run_arm(name: str, mode: str, engine: str, seed: int, cpu: int) -> dict[str,
         "objective": native.objective,
         "total_violation": native.total_violation,
         "verified": equivalent,
-        "failure": "oracle/score mismatch or work cap not reached" if failed else None,
+        "failure": failure_message(equivalent, count, work),
     }
 
 
@@ -310,6 +369,79 @@ def run_child(name: str, mode: str, engine: str, seed: int, cpu: int) -> dict[st
         return {"name": name, "mode": mode, "engine": engine, "seed": seed, "failure": message}
 
 
+def is_contaminated(measured: dict[str, float], cpu_ratio: float) -> bool:
+    """Tell whether host pressure or a low CPU-to-wall ratio taints one arm.
+
+    Args:
+        measured (dict[str, float]): Pressure and sibling busy fractions of the arm interval.
+        cpu_ratio (float): Solve process CPU seconds divided by solve wall seconds.
+
+    Returns:
+        bool: True when any recorded threshold is exceeded.
+    """
+    over = any(measured[key] > THRESHOLDS[key] for key in measured)
+    return over or cpu_ratio < THRESHOLDS["solve_cpu_ratio_minimum"]
+
+
+def study_meta(commit: str, cpu: int, sibling: int, baseline: dict[str, float]) -> dict[str, Any]:
+    """Build the sidecar metadata that records host, thresholds and the quiet-window baseline.
+
+    Args:
+        commit (str): Commit hash under test.
+        cpu (int): Logical CPU pinned for every arm.
+        sibling (int): Hardware-thread sibling observed for contention.
+        baseline (dict[str, float]): Pressure and busy fractions measured before the study.
+
+    Returns:
+        dict[str, Any]: JSON-serializable metadata.
+    """
+    return {
+        "schema": 1,
+        "commit": commit,
+        "system": platform.uname()._asdict(),
+        "python": sys.version,
+        "cpu": cpu,
+        "sibling": sibling,
+        "baseline": baseline,
+        "thresholds": THRESHOLDS,
+        "seed_count": len(SEEDS),
+        "cap": CAP,
+        "time_budget": SECONDS,
+        "started": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+        "note": (
+            "Single logical CPU pinned; the hardware-thread sibling is observed, not reserved. "
+            "Both problem views are built per process, so peak RSS includes verification "
+            "infrastructure. Compilation is not charged to search time."
+        ),
+    }
+
+
+def measure_arm(
+    name: str, mode: str, engine: str, seed: int, cpus: tuple[int, int]
+) -> dict[str, Any]:
+    """Run one arm in a child process and tag it with host conditions and contamination.
+
+    Args:
+        name (str): Workload name.
+        mode (str): `work` or `time`.
+        engine (str): `python` or `rust`.
+        seed (int): Search seed.
+        cpus (tuple[int, int]): Pinned logical CPU and its observed hardware-thread sibling.
+
+    Returns:
+        dict[str, Any]: Arm row with pressure fractions, CPU ratio and `contaminated`.
+    """
+    before = snapshot()
+    row = run_child(name, mode, engine, seed, cpus[0])
+    measured = conditions(before, snapshot(), cpus[1])
+    row["cpu_ratio"] = row.get("solve_process_cpu_seconds", 0.0) / max(
+        1e-12, row.get("solve_wall_seconds", 1.0)
+    )
+    row.update(measured)
+    row["contaminated"] = is_contaminated(measured, row["cpu_ratio"])
+    return row
+
+
 def run_study(cpu: int, sibling: int, destination: Path) -> int:
     """Check a quiet window, alternate arm order, tag contention and keep raw rows.
 
@@ -330,25 +462,7 @@ def run_study(cpu: int, sibling: int, destination: Path) -> int:
     baseline = conditions(start, end, sibling)
     baseline["target_busy_fraction"] = conditions(start, end, cpu)["sibling_busy_fraction"]
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-    meta = {
-        "schema": 1,
-        "commit": commit,
-        "system": platform.uname()._asdict(),
-        "python": sys.version,
-        "cpu": cpu,
-        "sibling": sibling,
-        "baseline": baseline,
-        "thresholds": THRESHOLDS,
-        "seed_count": len(SEEDS),
-        "cap": CAP,
-        "time_budget": SECONDS,
-        "started": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
-        "note": (
-            "Single logical CPU pinned; the hardware-thread sibling is observed, not reserved. "
-            "Both problem views are built per process, so peak RSS includes verification "
-            "infrastructure. Compilation is not charged to search time."
-        ),
-    }
+    meta = study_meta(commit, cpu, sibling, baseline)
     destination.with_suffix(".meta.json").write_text(json.dumps(meta, indent=2) + "\n")
     if any(baseline[key] > THRESHOLDS[key] for key in baseline):
         print("Baseline too busy:", baseline, flush=True)
@@ -358,101 +472,12 @@ def run_study(cpu: int, sibling: int, destination: Path) -> int:
     with destination.open("x") as output:
         for index, (seed, name, mode) in enumerate(plan):
             flip = (seed + WORKLOADS.index(name) + (mode == "time")) % 2 == 0
-            results = []
             for engine in ("python", "rust") if flip else ("rust", "python"):
-                before = snapshot()
-                row = run_child(name, mode, engine, seed, cpu)
-                measured = conditions(before, snapshot(), sibling)
-                ratio = row.get("solve_process_cpu_seconds", 0.0) / max(
-                    1e-12, row.get("solve_wall_seconds", 1.0)
-                )
-                limit = THRESHOLDS["solve_cpu_ratio_minimum"]
-                tainted = any(measured[key] > THRESHOLDS[key] for key in measured)
-                row.update(measured, schema=1, commit=commit, pair=index, cpu_ratio=ratio)
-                row["contaminated"] = tainted or ratio < limit
-                results.append(row)
+                row = measure_arm(name, mode, engine, seed, (cpu, sibling))
+                row.update(schema=1, commit=commit, pair=index)
                 print(json.dumps(row), file=output, flush=True)
             print(f"{index + 1}/{len(plan)} {name}/{mode}/{seed}", flush=True)
     return 0
-
-
-def summarize(paths: list[str]) -> None:
-    """Print one summary per workload and mode without hiding failures or contamination.
-
-    Args:
-        paths (list[str]): JSONL row files written by `run_study`.
-    """
-    cells: dict[tuple[str, str], list[list[dict[str, Any]]]] = defaultdict(list)
-    for path in paths:
-        pairs: dict[int, list[dict[str, Any]]] = defaultdict(list)
-        for line in Path(path).read_text().splitlines():
-            row = json.loads(line)
-            pairs[row["pair"]].append(row)
-        for rows in pairs.values():
-            if len(rows) == 2:
-                cells[(rows[0]["name"], rows[0]["mode"])].append(rows)
-    for (name, mode), pair_rows in sorted(cells.items()):
-        print(json.dumps(summarize_cell(name, mode, pair_rows)))
-
-
-def summarize_cell(name: str, mode: str, pair_rows: list[list[dict[str, Any]]]) -> dict[str, Any]:
-    """Summarize the pairs of one workload and mode.
-
-    Args:
-        name (str): Workload name.
-        mode (str): `work` or `time`.
-        pair_rows (list[list[dict[str, Any]]]): Two arm rows per pair.
-
-    Returns:
-        dict[str, Any]: Counters, feasibility, medians, paired quality and ratio range.
-    """
-    counters: dict[str, int] = defaultdict(int)
-    feasible: dict[str, int] = defaultdict(int)
-    objectives: dict[str, list[float]] = defaultdict(list)
-    memory: dict[str, list[int]] = defaultdict(list)
-    quality: dict[str, int] = defaultdict(int)
-    ratios: list[float] = []
-    seen: set[int] = set()
-    for rows in pair_rows:
-        python, rust = sorted(rows, key=lambda row: row["engine"])
-        if any(row["failure"] for row in rows):
-            counters["failed"] += 1
-        elif any(row["contaminated"] for row in rows):
-            counters["contaminated"] += 1
-        elif mode == "work" and python["total_evaluations"] != rust["total_evaluations"]:
-            counters["unmatched_work"] += 1
-        elif python["seed"] in seen:
-            counters["extra_clean_repeat"] += 1
-        else:
-            seen.add(python["seed"])
-            counters["used"] += 1
-            for row in rows:
-                feasible[row["engine"]] += row["feasible"]
-                memory[row["engine"]].append(row["peak_rss_kib"])
-                if row["feasible"]:
-                    objectives[row["engine"]].append(row["objective"])
-            if mode == "work":
-                ratios.append(python["solve_wall_seconds"] / rust["solve_wall_seconds"])
-            else:
-                ratios.append(rust["search_evaluations"] / python["search_evaluations"])
-            if all(row["feasible"] for row in rows):
-                delta = rust["objective"] - python["objective"]
-                key = (
-                    "rust_better" if delta < -1e-7 else "python_better" if delta > 1e-7 else "tied"
-                )
-                quality[key] += 1
-    return {
-        "workload": name,
-        "mode": mode,
-        "pairs": len(pair_rows),
-        "counters": dict(counters),
-        "feasible": dict(feasible),
-        "objective_median": {key: median(values) for key, values in objectives.items()},
-        "paired_quality": dict(quality),
-        "ratio": median(ratios) if ratios else None,
-        "ratio_range": [min(ratios), max(ratios)] if ratios else [],
-        "rss_kib_median": {key: median(values) for key, values in memory.items()},
-    }
 
 
 def main(argv: list[str]) -> int:

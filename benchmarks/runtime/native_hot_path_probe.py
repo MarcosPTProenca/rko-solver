@@ -185,20 +185,32 @@ class HotPathProbe:
         Returns:
             list[str]: Human-readable violations, empty when the row is as expected.
         """
-        entries, locks, found = row["python_entries"], row["lock_calls"], []
         if row["path"] == "positive_control":
-            if entries.get("control_decode", 0) != row["evaluations"]:
-                found.append("control did not enter the decoder once per evaluation")
-            if self.lock_probe is not None and not (
-                locks["gil_ensure"] > 0 and locks["gil_ensure"] == locks["gil_release"]
-            ):
-                found.append("control did not acquire and release the interpreter lock")
-            return found
+            return self.control_violations(row)
+        entries, locks, found = row["python_entries"], row["lock_calls"], []
         if entries:
             found.append(f"Python functions ran during native search: {entries}")
         expected = {"save_thread": 1, "restore_thread": 1, "gil_ensure": 0, "gil_release": 0}
         if self.lock_probe is not None and locks != expected:
             found.append(f"interpreter-lock calls differ from {expected}: {locks}")
+        return found
+
+    def control_violations(self, row: dict[str, Any]) -> list[str]:
+        """List expectations that the Python positive control violates.
+
+        Args:
+            row (dict[str, Any]): Positive-control row produced by `measure`.
+
+        Returns:
+            list[str]: Human-readable violations, empty when the control was observed.
+        """
+        found, locks = [], row["lock_calls"]
+        if row["python_entries"].get("control_decode", 0) != row["evaluations"]:
+            found.append("control did not enter the decoder once per evaluation")
+        if self.lock_probe is not None and not (
+            locks["gil_ensure"] > 0 and locks["gil_ensure"] == locks["gil_release"]
+        ):
+            found.append("control did not acquire and release the interpreter lock")
         return found
 
 
