@@ -69,8 +69,14 @@ The fixed-evaluation run alone does not establish a speedup. Qualification also
 requires equal-wall-time evidence on a quiet host. No interpreter-lock or
 per-evaluation allocation claim is made here.
 
-The lot-sizing fixture uses exact inventory-balance equalities. Rust and the
-independent checker agree on a known feasible assignment and on deviations in
-both directions. The bounded search run can return an infeasible incumbent:
-verification checks its objective and violations, not that search found a
-feasible point. The fixture's equality rows are not relaxed to make search pass.
+The original lot-sizing model uses exact inventory-balance equalities. Rust
+and the independent checker agree on a known feasible assignment and on
+violations in both directions. Searching with inventory as a separate key
+coordinate can still return an infeasible incumbent.
+
+An equivalent formulation substitutes cumulative production minus cumulative
+demand for each inventory variable, retaining its bounds and holding cost.
+The native search test uses five fixed seeds with no supplied feasible plan,
+reconstructs the inventory of each returned plan, and verifies feasibility and
+objective against the original model. This is explicit reformulation, not an
+automatic equality repair or a relaxation of the original rows.

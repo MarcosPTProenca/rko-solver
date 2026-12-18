@@ -47,9 +47,12 @@ from rko_solver import MathOracleReport
 from rko_solver import compile_problem
 from rko_solver import solve_compiled
 from rko_solver.modeling import DecoderProgramOracle
+from rko_solver.modeling import MathModelEvaluation
 from rko_solver.modeling import MathModelOracle
 from rko_solver.modeling.integration import _decode_and_verify
 from typing import Any
+
+LOT_SIZING_DEMANDS = (4.0, 6.0, 5.0)
 
 
 def _build_gap_model() -> MathModel:
@@ -85,15 +88,18 @@ def _build_gap_model() -> MathModel:
     return m
 
 
-def _build_lot_sizing_model() -> MathModel:
-    """Build a 3-period mixed-integer lot-sizing model in `MathModel`.
+def _build_lot_sizing_model(*, eliminate_inventory: bool = False) -> MathModel:
+    """Build the original or algebraically equivalent three-period lot-sizing model.
+
+    Args:
+        eliminate_inventory (bool): Substitute cumulative production minus cumulative demand
+            for inventory, preserving its bounds and contribution to the objective.
 
     Returns:
-        MathModel: MILP with binary setups, continuous production/inventory, and balance rows.
+        MathModel: Mixed-integer linear model with binary setups and continuous production.
     """
     m = MathModel("lot_sizing_3p")
-    periods = range(3)
-    demands = [4.0, 6.0, 5.0]
+    periods = range(len(LOT_SIZING_DEMANDS))
     setup_cost = [20.0, 18.0, 22.0]
     prod_cost = [2.0, 2.5, 2.0]
     hold_cost = [0.5, 0.5, 0.5]
@@ -101,17 +107,25 @@ def _build_lot_sizing_model() -> MathModel:
 
     y = m.add_vars("setup", periods, domain="binary")
     p = m.add_vars("prod", periods, domain="continuous", lower=0.0, upper=cap)
-    inventory = m.add_vars("inventory", periods, lower=0.0, upper=cap * len(periods))
+    storage = cap * len(periods)
+    if eliminate_inventory:
+        reduced_inventory = [
+            sum(p[j] - LOT_SIZING_DEMANDS[j] for j in range(t + 1)) for t in periods
+        ]
+        for t in periods:
+            m.add_constraint(f"stock_{t}", reduced_inventory[t], lower=0.0, upper=storage)
+        inventory = reduced_inventory
+    else:
+        stock = m.add_vars("inventory", periods, lower=0.0, upper=storage)
+        inventory = [stock[t] for t in periods]
+        for t, demand in enumerate(LOT_SIZING_DEMANDS):
+            previous = inventory[t - 1] if t else 0.0
+            m.add_constraint(
+                f"balance_{t}", previous + p[t] - inventory[t], lower=demand, upper=demand
+            )
 
     for t in periods:
         m.add_constraint(f"cap_{t}", p[t] - cap * y[t], upper=0.0)
-        previous = inventory[t - 1] if t else 0.0
-        m.add_constraint(
-            f"balance_{t}",
-            previous + p[t] - inventory[t],
-            lower=demands[t],
-            upper=demands[t],
-        )
 
     m.minimize(
         sum(
@@ -327,6 +341,34 @@ def test_lot_sizing_inventory_balance_requires_equality() -> None:
         independent = oracle.verify(assignment)
         assert native.feasible is independent.feasible is True
         assert native.objective == independent.objective == 93.0
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_lot_sizing_search_with_inventory_elimination(seed: int) -> None:
+    """Solve an equivalent model and verify the returned plan against the original rows.
+
+    Args:
+        seed (int): Deterministic search seed; no feasible candidate is supplied.
+    """
+    outcome = solve_compiled(
+        _build_lot_sizing_model(eliminate_inventory=True),
+        time_limit=5.0,
+        algorithms=("SA", "ILS"),
+        n_jobs=2,
+        random_state=seed,
+        max_evaluations=1500,
+        verify_oracle=True,
+    )
+    assert outcome.result.engine == "rust"
+    assert outcome.feasible and outcome.oracle_verified is True
+    assert isinstance(outcome.witness, MathModelEvaluation)
+    values = dict(outcome.witness.values)
+    for t, demand in enumerate(LOT_SIZING_DEMANDS):
+        prior_stock = values[f"inventory[{t - 1}]"] if t else 0.0
+        values[f"inventory[{t}]"] = prior_stock + values[f"prod[{t}]"] - demand
+    independent = MathModelOracle(_build_lot_sizing_model().to_ir()).verify(values)
+    assert independent.feasible and independent.total_violation == 0.0
+    assert independent.objective == pytest.approx(outcome.objective)
 
 
 def test_compiled_linear_model_bridge_and_no_silent_callback_fallback() -> None:
