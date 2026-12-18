@@ -153,6 +153,68 @@ class PeriodHorizon:
             decoded.append((period, resource))
         return tuple(decoded)
 
+    @staticmethod
+    def _validate_csr(
+        offsets: list[int], ids: list[int], starts: list[int], ends: list[int]
+    ) -> int:
+        """Validate CSR offsets and window array lengths.
+
+        Args:
+            offsets (list[int]): CSR offsets over physical resources.
+            ids (list[int]): CSR physical resource indices.
+            starts (list[int]): Inclusive first admissible period per entity.
+            ends (list[int]): Inclusive last admissible period per entity.
+
+        Returns:
+            int: Number of entities.
+
+        Raises:
+            ValueError: If offsets are malformed or window arrays do not match the entity count.
+        """
+        entities = len(offsets) - 1
+        if entities < 1 or offsets[0] != 0 or offsets[-1] != len(ids):
+            raise ValueError("'eligibility_offsets' must start at 0 and end at len(ids).")
+        if offsets != sorted(offsets):
+            raise ValueError("'eligibility_offsets' must be non-decreasing.")
+        if len(starts) != entities or len(ends) != entities:
+            raise ValueError("window arrays must have one entry per entity.")
+        return entities
+
+    def _expand_row(
+        self, entity: int, row: list[int], starts: list[int], ends: list[int]
+    ) -> list[int]:
+        """Expand one entity's eligible resources across its admissible periods.
+
+        Args:
+            entity (int): Entity index.
+            row (list[int]): Physical resource indices eligible for the entity.
+            starts (list[int]): Inclusive first admissible period per entity.
+            ends (list[int]): Inclusive last admissible period per entity.
+
+        Returns:
+            list[int]: Ascending virtual resource identifiers.
+
+        Raises:
+            ValueError: If the window is empty or out of range, the row repeats a resource, or a
+                resource index is out of range.
+        """
+        start, end = starts[entity], ends[entity]
+        if not 0 <= start <= end < self.period_count:
+            raise ValueError(
+                f"entity {entity} window [{start}, {end}] must satisfy "
+                f"0 <= start <= end < {self.period_count}."
+            )
+        if len(set(row)) != len(row):
+            raise ValueError(f"entity {entity} repeats a resource in its eligibility row.")
+        for resource in row:
+            if not 0 <= resource < self.resource_count:
+                raise ValueError(f"resource {resource} is outside [0, {self.resource_count}).")
+        return sorted(
+            self.virtual_id(resource, period)
+            for resource in row
+            for period in range(start, end + 1)
+        )
+
     def expand(
         self,
         *,
@@ -186,34 +248,13 @@ class PeriodHorizon:
         ids = coerce_nonneg_int_array(eligibility_ids, "eligibility_ids", np.int64).tolist()
         starts = coerce_nonneg_int_array(window_start, "window_start", np.int64).tolist()
         ends = coerce_nonneg_int_array(window_end, "window_end", np.int64).tolist()
-        entities = len(offsets) - 1
-        if entities < 1 or offsets[0] != 0 or offsets[-1] != len(ids):
-            raise ValueError("'eligibility_offsets' must start at 0 and end at len(ids).")
-        if any(offsets[i] > offsets[i + 1] for i in range(entities)):
-            raise ValueError("'eligibility_offsets' must be non-decreasing.")
-        if len(starts) != entities or len(ends) != entities:
-            raise ValueError("window arrays must have one entry per entity.")
+        entities = self._validate_csr(offsets, ids, starts, ends)
         expanded_offsets = [0]
         expanded_ids: list[int] = []
         for entity in range(entities):
-            start, end = starts[entity], ends[entity]
-            if not 0 <= start <= end < self.period_count:
-                raise ValueError(
-                    f"entity {entity} window [{start}, {end}] must satisfy "
-                    f"0 <= start <= end < {self.period_count}."
-                )
-            row = ids[offsets[entity] : offsets[entity + 1]]
-            if len(set(row)) != len(row):
-                raise ValueError(f"entity {entity} repeats a resource in its eligibility row.")
-            for resource in row:
-                if not 0 <= resource < self.resource_count:
-                    raise ValueError(f"resource {resource} is outside [0, {self.resource_count}).")
-            pairs = sorted(
-                self.virtual_id(resource, period)
-                for resource in row
-                for period in range(start, end + 1)
+            expanded_ids.extend(
+                self._expand_row(entity, ids[offsets[entity] : offsets[entity + 1]], starts, ends)
             )
-            expanded_ids.extend(pairs)
             expanded_offsets.append(len(expanded_ids))
         capacity_flat = np.ascontiguousarray(self.capacities.T).reshape(-1)
         cost_flat = np.ascontiguousarray(self.costs.T).reshape(-1)
