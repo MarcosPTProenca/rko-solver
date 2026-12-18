@@ -556,3 +556,18 @@ def test_digest_primary_sensitivity_entity_allow_and_numeric_rejections() -> Non
                 bg, CostSpec(mode="fixed_activation", capacity_violation_penalty=math.nan)
             )
         )
+
+
+def test_academic_support_matrix_agrees_with_period_horizon_scope() -> None:
+    """Check the matrix reports the supported horizon and the still unsupported precedence."""
+    from examples.academic_planning_decoder import NOTEBOOK_SUPPORT_MATRIX
+
+    assert NOTEBOOK_SUPPORT_MATRIX["multi_period_horizon_and_windows"].startswith("supported")
+    assert NOTEBOOK_SUPPORT_MATRIX["cross_period_content_precedence"].startswith("unsupported")
+    unsupported = {key for key, note in NOTEBOOK_SUPPORT_MATRIX.items() if note.startswith("uns")}
+    assert unsupported == {
+        "cross_period_content_precedence",
+        "dynamic_multipass_priority_resorting",
+        "in_person_modality_ratio_rho",
+        "minimum_cohort_hours_H",
+    }
