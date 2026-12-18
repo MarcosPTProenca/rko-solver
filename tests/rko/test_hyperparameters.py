@@ -282,7 +282,8 @@ def test_overrides_reach_workers_without_writing_toml(execution: str, tmp_path: 
         execution=execution,
         n_jobs=1 if execution == "process" else None,
         hyperparameters=overrides,
-    ).solve(0.1)
+        max_evaluations=12,
+    ).solve(5.0)
     assert result.algorithms == ("PSO", "GA")
     assert result.cost == pytest.approx(objective(np.asarray(result.keys)))
     assert np.all((np.asarray(result.keys) >= 0) & (np.asarray(result.keys) < 1))

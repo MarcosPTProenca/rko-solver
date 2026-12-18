@@ -65,7 +65,7 @@ Implemented and validated in `benchmarks/engines/general_ir_spec.py` (`COVERAGE_
 | Layer | Construct | Status (PR 0) | Owner | Diagnostic code | Scope / Notes |
 | --- | --- | --- | --- | --- | --- |
 | `math_ir` | `bounded_linear_vars_and_rows` | `supported_python_and_planned_pr1` | `#102/#158` | `NONE` | Reuses `RKO.from_model` + `LinearCompiler`; native handoff in `#158`. |
-| `math_ir` | `bounded_quadratic_terms` | `spec_only_pr0` | `#208` | `NOT_YET_LOWERED_PR1` | Validated in `MathModelSpec` and `continuous_numeric` oracle. |
+| `math_ir` | `bounded_quadratic_terms` | `supported_objective_pr8` | `#208` | `LOWERED_PR8_OBJECTIVE` | Quadratic objective terms `c·x_i·x_j` (including squares) over bounded variables are lowered natively and verified by `MathModelOracle`. Quadratic constraints are not expressible: products of variables in constraints raise `UNSUPPORTED_NONLINEAR_EXPR`. |
 | `math_ir` | `unbounded_vars_or_general_minlp` | `unsupported` | `#208` | `UNSUPPORTED_GENERAL_MINLP` | Open bounds, trig/transcendental ops, and CP-SAT globals fail explicitly. |
 | `decoder_ir` | `sort_assign_reduce_v1` | `supported_rust_v1` | `#208` | `NONE` | Slice 1 `CompiledDecoder`: `sort_entities`, `assign_first_feasible`, `reduce_cost`. |
 | `decoder_ir` | `bounded_loops_if_scratch_pure_fn_v2` | `spec_only_pr0_planned_pr2` | `#208` | `NOT_YET_LOWERED_PR2` | Validated in PR 0; Rust lowering belongs to PR 2 / Slice 2. |

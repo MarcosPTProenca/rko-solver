@@ -42,6 +42,40 @@ and [artifact workflow](https://github.com/MarcosPTProenca/rko-solver/blob/main/
 define executable checks. Their latest results must be read for the exact source
 revision being reviewed; this page is not an assertion that every future run passes.
 
+## Declarative and IR layers (experimental, issue #208)
+
+- **Mathematical Model IR:** bounded linear models (binary, integer and continuous
+  variables, affine constraints, affine objective) compile to a native Rust evaluator through
+  `MathModel.compile()` and `solve_compiled`. This path is separate from `RKO.from_model`,
+  which remains Python-engine only (see the optional-feature limits below).
+  Bounded quadratic terms are supported in the objective only; quadratic constraints raise
+  `UNSUPPORTED_NONLINEAR_EXPR`. The Python oracle verifies native witnesses independently.
+- **Decoder Program IR:** a restricted typed language with bounded loops, bounded `if`,
+  scratch arrays and explicit fuel compiles to a Rust VM. Unbounded loops, recursion and
+  arbitrary Python are rejected with named diagnostics.
+- **Declarative decoder (Slices 1 to 3):** see [the declarative decoder guide](declarative-decoder.md).
+  Opt-in only; the default backend remains `engine="python"`.
+
+General gaps, not yet implemented. Each item is a capability limit, not a claim about any
+particular application:
+
+- **Multi-period horizons with windows and precedence** (`K > 1`, per-period availability,
+  cross-period ordering). The declarative path rejects them; the Math IR has no time index.
+- **Lower bounds on group or entity quantity** (minimum load per group or per entity). Only
+  static cost and overflow penalties exist.
+- **Hierarchical penalty ladders.** Nested grouping levels are expressed as independent
+  `same_attribute` rules, not as one ordered penalty scale.
+- **Entity-level flexible capacity.** Soft capacity is a single global overflow pass.
+- **Infeasibility diagnostics.** A failed decode reports `feasible=False` without naming the
+  violated rule.
+- **Dynamic multi-pass ordering.** `sort` runs once per evaluation; re-sorting between passes
+  is not available.
+- **Quadratic constraints** and quadratic terms in the Decoder Program IR.
+- **Incremental evaluation** of the declarative and IR evaluators (issue #116).
+- **Performance promotion.** Equal-work results against `numba_rust` are inconclusive
+  (0.96x to 1.05x on small and medium linear instances) on a loaded host. No quiet-host
+  evidence yet supports changing the default backend.
+
 ## Core limits
 
 | Area | Boundary |

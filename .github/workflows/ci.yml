@@ -248,6 +248,11 @@ jobs:
         env:
           BASE_REF: ${{ github.event.pull_request.base.sha }}
         run: uv run --locked python tools/document_noise_gate.py --require-base
+      - name: Explanatory comment gate
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.sha }}
+        run: uv run --locked python tools/comment_gate.py --require-base
       - name: Structure, comment and type-error ratchet
         run: uv run --locked python tools/quality_gate.py
       - name: Import boundary contracts

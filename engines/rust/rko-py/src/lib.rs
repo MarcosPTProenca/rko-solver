@@ -32,16 +32,21 @@ mod decoder;
 mod decoder_parse;
 mod decoder_parse_data;
 mod decoder_parse_predicates;
+mod math_model;
+mod program_ir;
 
 use compiled::{CompiledAdapter, CompiledProblem};
 use decoder::CompiledDecoderProblem;
+use math_model::CompiledMathModelProblem;
 use numpy::{PyArray1, PyArrayMethods, PyReadonlyArray1};
+use program_ir::CompiledDecoderProgramProblem;
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
 use rko_core::engine::{Config, EngineError, PortfolioResult};
 use rko_core::mh::{Algorithm, Spec};
 use rko_core::problem::{Knapsack, Problem};
+use rko_core::program_ir::{CompiledDecoderProgram, ProgramError};
 use std::sync::Mutex;
 
 /// Built-in 0/1 Knapsack evaluated without touching Python.
@@ -357,6 +362,44 @@ fn run_stateless<'py>(
     }
 }
 
+struct ProgramAdapter<'a> {
+    inner: &'a CompiledDecoderProgram,
+    failure: Mutex<Option<ProgramError>>,
+}
+
+impl Problem for ProgramAdapter<'_> {
+    fn dimension(&self) -> usize {
+        self.inner.dimension()
+    }
+
+    fn evaluate(&self, keys: &[f64]) -> f64 {
+        match self.inner.evaluate_checked(keys) {
+            Ok(score) => score,
+            Err(error) => {
+                self.failure
+                    .lock()
+                    .expect("failure lock poisoned")
+                    .get_or_insert(error);
+                f64::NAN
+            }
+        }
+    }
+}
+
+fn finish_adapted_run<'py>(
+    py: Python<'py>,
+    outcome: Result<PortfolioResult, EngineError>,
+    failure: Option<PyErr>,
+) -> PyResult<Bound<'py, PyDict>> {
+    if let Some(error) = failure {
+        return Err(error);
+    }
+    match outcome {
+        Ok(result) => result_to_dict(py, &result),
+        Err(error) => Err(engine_error(&error)),
+    }
+}
+
 fn run_callback<'py>(
     py: Python<'py>,
     callback: &CallbackProblem,
@@ -371,13 +414,7 @@ fn run_callback<'py>(
         .lock()
         .expect("failure lock poisoned")
         .take();
-    if let Some(error) = stored {
-        return Err(error);
-    }
-    match outcome {
-        Ok(result) => result_to_dict(py, &result),
-        Err(error) => Err(engine_error(&error)),
-    }
+    finish_adapted_run(py, outcome, stored)
 }
 
 fn run_batch<'py>(
@@ -390,13 +427,68 @@ fn run_batch<'py>(
     let adapter = BatchAdapter(batch);
     let outcome = py.detach(|| execute(engine, &adapter, specs, config));
     let stored = batch.failure.lock().expect("failure lock poisoned").take();
-    if let Some(error) = stored {
-        return Err(error);
+    finish_adapted_run(py, outcome, stored)
+}
+
+fn run_program<'py>(
+    py: Python<'py>,
+    program: &CompiledDecoderProgram,
+    engine: &str,
+    specs: &[Spec],
+    config: &Config,
+) -> PyResult<Bound<'py, PyDict>> {
+    let adapter = ProgramAdapter {
+        inner: program,
+        failure: Mutex::new(None),
+    };
+    let outcome = py.detach(|| execute(engine, &adapter, specs, config));
+    let stored = adapter
+        .failure
+        .into_inner()
+        .expect("failure lock poisoned")
+        .map(program_ir::program_error);
+    finish_adapted_run(py, outcome, stored)
+}
+
+fn dispatch_stateless_problem<'py>(
+    py: Python<'py>,
+    problem: &Bound<'py, PyAny>,
+    engine: &str,
+    specs: &[Spec],
+    config: &Config,
+) -> Option<PyResult<Bound<'py, PyDict>>> {
+    if let Ok(knapsack) = problem.cast::<KnapsackProblem>() {
+        return Some(run_stateless(
+            py,
+            engine,
+            &knapsack.get().inner,
+            specs,
+            config,
+        ));
     }
-    match outcome {
-        Ok(result) => result_to_dict(py, &result),
-        Err(error) => Err(engine_error(&error)),
+    if let Ok(compiled) = problem.cast::<CompiledProblem>() {
+        let adapter = CompiledAdapter(compiled.get());
+        return Some(run_stateless(py, engine, &adapter, specs, config));
     }
+    if let Ok(compiled_decoder) = problem.cast::<CompiledDecoderProblem>() {
+        return Some(run_stateless(
+            py,
+            engine,
+            compiled_decoder.get().inner(),
+            specs,
+            config,
+        ));
+    }
+    if let Ok(compiled_math) = problem.cast::<CompiledMathModelProblem>() {
+        return Some(run_stateless(
+            py,
+            engine,
+            compiled_math.get().inner(),
+            specs,
+            config,
+        ));
+    }
+    None
 }
 
 fn dispatch_problem<'py>(
@@ -406,15 +498,11 @@ fn dispatch_problem<'py>(
     specs: &[Spec],
     config: &Config,
 ) -> PyResult<Bound<'py, PyDict>> {
-    if let Ok(knapsack) = problem.cast::<KnapsackProblem>() {
-        return run_stateless(py, engine, &knapsack.get().inner, specs, config);
+    if let Some(result) = dispatch_stateless_problem(py, problem, engine, specs, config) {
+        return result;
     }
-    if let Ok(compiled) = problem.cast::<CompiledProblem>() {
-        let adapter = CompiledAdapter(compiled.get());
-        return run_stateless(py, engine, &adapter, specs, config);
-    }
-    if let Ok(compiled_decoder) = problem.cast::<CompiledDecoderProblem>() {
-        return run_stateless(py, engine, compiled_decoder.get().inner(), specs, config);
+    if let Ok(compiled_program) = problem.cast::<CompiledDecoderProgramProblem>() {
+        return run_program(py, compiled_program.get().inner(), engine, specs, config);
     }
     if let Ok(callback) = problem.cast::<CallbackProblem>() {
         return run_callback(py, callback.get(), engine, specs, config);
@@ -423,7 +511,7 @@ fn dispatch_problem<'py>(
         return run_batch(py, batch.get(), engine, specs, config);
     }
     Err(PyValueError::new_err(
-        "problem must be a KnapsackProblem, CallbackProblem, BatchProblem, CompiledProblem or CompiledDecoderProblem",
+        "problem must be a KnapsackProblem, CallbackProblem, BatchProblem, CompiledProblem, CompiledDecoderProblem, CompiledMathModelProblem or CompiledDecoderProgramProblem",
     ))
 }
 
@@ -464,14 +552,26 @@ fn run<'py>(
     dispatch_problem(py, problem, engine, &specs, &config)
 }
 
-/// Native engine module.
-#[pymodule]
-fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
+fn register_base_problems(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<KnapsackProblem>()?;
     module.add_class::<CallbackProblem>()?;
     module.add_class::<BatchProblem>()?;
+    Ok(())
+}
+
+fn register_compiled_problems(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<CompiledProblem>()?;
     module.add_class::<CompiledDecoderProblem>()?;
+    module.add_class::<CompiledMathModelProblem>()?;
+    module.add_class::<CompiledDecoderProgramProblem>()?;
+    Ok(())
+}
+
+/// Native engine module.
+#[pymodule]
+fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    register_base_problems(module)?;
+    register_compiled_problems(module)?;
     module.add_function(wrap_pyfunction!(run, module)?)?;
     module.add_function(wrap_pyfunction!(cpp_available, module)?)?;
     Ok(())

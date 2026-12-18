@@ -26,6 +26,8 @@ Inputs/Outputs:
 
 import numpy as np
 import pytest
+import time
+from itertools import count
 from rko_solver import RKO
 from rko_solver import Blocks
 from rko_solver import problems
@@ -165,8 +167,13 @@ def test_invalid_limits_are_rejected(value: object) -> None:
         RKO(decode, cost, 60, max_evaluations=value).solve(0.1)
 
 
-def test_prefill_is_not_counted_against_the_limit() -> None:
-    """Startup evaluations are accounted separately from the per-algorithm limit."""
+def test_prefill_is_not_counted_against_the_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Count startup work separately without letting host pauses expire the search budget.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Replace the clock during the sequential solve.
+    """
+    monkeypatch.setattr(time, "perf_counter", count(1.0, 0.001).__next__)
     result = RKO(
         decode,
         cost,
@@ -179,6 +186,7 @@ def test_prefill_is_not_counted_against_the_limit() -> None:
         random_state=1,
     ).solve(30.0)
     assert result.initialization is not None and result.initialization.n_evaluations == 20
+    assert result.searches[0].stop_reason == "max_evaluations"
     assert result.searches[0].n_evaluations == 30
     assert result.n_evaluations == 50
 
