@@ -68,7 +68,7 @@ fn validate_limits(plan: &ProgramPlan) -> Result<(), ProgramError> {
     }
     if !plan.infeasibility_penalty.is_finite() || plan.infeasibility_penalty < 0.0 {
         return Err(ProgramError::new(
-            "UNSUPPORTED_NON_FINITE",
+            "INVALID_PENALTY",
             "infeasibility_penalty must be finite and non-negative",
         ));
     }

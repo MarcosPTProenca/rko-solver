@@ -253,3 +253,38 @@ fn native_kernels_and_checked_float_diagnostics_work_end_to_end() {
         .unwrap_err();
     assert_eq!(overflow_err.code, "UNSUPPORTED_NON_FINITE");
 }
+
+/// Check that scratch written before a runtime error is cleared before reuse.
+#[test]
+fn clears_decoder_scratch_after_runtime_error() {
+    let mut plan = tour_decoder().plan().clone();
+    plan.n_vars_f64 = 1;
+    plan.scratch_f64_lens = vec![1];
+    plan.body = vec![
+        Stmt::SetObjective {
+            value: ExprF64::ScratchAt {
+                array: 0,
+                index: Box::new(ExprI64::Const(0)),
+            },
+        },
+        Stmt::ScratchSetF64 {
+            array: 0,
+            index: ExprI64::Const(0),
+            value: ExprF64::Const(42.0),
+        },
+        Stmt::SetF64 {
+            slot: 0,
+            value: ExprF64::Binary {
+                op: BinOpF64::Div,
+                lhs: Box::new(ExprF64::Const(1.0)),
+                rhs: Box::new(ExprF64::KeyAt(Box::new(ExprI64::Const(0)))),
+            },
+        },
+    ];
+    let program = CompiledDecoderProgram::compile(plan).unwrap();
+    assert_eq!(
+        program.evaluate_checked(&[0.0; 4]).unwrap_err().code,
+        "DIV_BY_ZERO"
+    );
+    assert_eq!(program.evaluate_checked(&[0.5; 4]).unwrap(), 0.0);
+}

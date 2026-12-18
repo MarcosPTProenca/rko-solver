@@ -156,18 +156,21 @@ mod tests {
     fn shared_decoder_keeps_worker_scratch_isolated() {
         let prog = tour_decoder();
         let cases = [([0.0, 0.9, -0.0, 0.5], 21.0), ([0.0, 0.2, 0.4, 0.6], 22.0)];
-        let barrier = std::sync::Barrier::new(cases.len());
-        std::thread::scope(|scope| {
-            for (keys, expected) in cases {
-                let (prog, barrier) = (&prog, &barrier);
-                scope.spawn(move || {
-                    barrier.wait();
-                    for _ in 0..64 {
-                        assert_eq!(prog.evaluate(&keys), expected);
-                    }
-                });
-            }
-        });
+        for workers in [1, 2, 4] {
+            let barrier = std::sync::Barrier::new(workers);
+            std::thread::scope(|scope| {
+                for worker in 0..workers {
+                    let (prog, barrier) = (&prog, &barrier);
+                    scope.spawn(move || {
+                        barrier.wait();
+                        for iteration in 0..64 {
+                            let (keys, expected) = cases[(worker + iteration) % cases.len()];
+                            assert_eq!(prog.evaluate(&keys), expected);
+                        }
+                    });
+                }
+            });
+        }
     }
 
     #[test]

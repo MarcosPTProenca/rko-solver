@@ -30,16 +30,19 @@ use super::*;
 fn shared_model_keeps_worker_scratch_isolated() {
     let model = CompiledMathModel::new(sample_facility_plan()).unwrap();
     let cases = [([1.0, 0.0, 1.0, 0.0], 12.0), ([0.0, 1.0, 0.0, 1.0], 23.0)];
-    let barrier = std::sync::Barrier::new(cases.len());
-    std::thread::scope(|scope| {
-        for (keys, expected) in cases {
-            let (model, barrier) = (&model, &barrier);
-            scope.spawn(move || {
-                barrier.wait();
-                for _ in 0..64 {
-                    assert_eq!(model.evaluate(&keys), expected);
-                }
-            });
-        }
-    });
+    for workers in [1, 2, 4] {
+        let barrier = std::sync::Barrier::new(workers);
+        std::thread::scope(|scope| {
+            for worker in 0..workers {
+                let (model, barrier) = (&model, &barrier);
+                scope.spawn(move || {
+                    barrier.wait();
+                    for iteration in 0..64 {
+                        let (keys, expected) = cases[(worker + iteration) % cases.len()];
+                        assert_eq!(model.evaluate(&keys), expected);
+                    }
+                });
+            }
+        });
+    }
 }
