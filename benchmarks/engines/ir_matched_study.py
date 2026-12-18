@@ -194,7 +194,7 @@ def build_views(
     return (
         Callbacks(lambda keys: keys, checker.evaluate, compiled.dimension),
         checker.evaluate,
-        (checker.decode),
+        checker.decode,
     )
 
 
