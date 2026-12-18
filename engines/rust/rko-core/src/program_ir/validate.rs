@@ -8,7 +8,7 @@
 //! Technical approach:
 //! - Run 3-color DFS on the pure-function call graph to reject direct or mutual cycles
 //!   with `UNSUPPORTED_RECURSION`.
-//! - Walk every expression and statement to validate slot indices, parameter arity,
+//! - Walk every statement and expression to validate slot indices, parameter arity,
 //!   finite numeric constants, positive loop bounds, and valid native op layouts.
 //!
 //! Flow (pseudocode):
@@ -26,8 +26,12 @@
 
 use crate::program_ir::ir::{
     ExprBool, ExprF64, ExprI64, NativeOp, PROGRAM_IR_SCHEMA_VERSION, ProgramError, ProgramPlan,
-    PureBody, Stmt,
+    PureBody, PureFunction, Stmt,
 };
+
+mod expressions;
+
+use expressions::Validator;
 
 /// Maximum permitted pure-function call depth to guarantee bounded stack usage.
 pub const MAX_CALL_DEPTH: usize = 16;
@@ -80,6 +84,10 @@ fn validate_arrays(plan: &ProgramPlan) -> Result<(), ProgramError> {
             ));
         }
     }
+    validate_output_slots(plan)
+}
+
+fn validate_output_slots(plan: &ProgramPlan) -> Result<(), ProgramError> {
     if let Some(arr) = plan.output_i64_array
         && arr >= plan.scratch_i64_lens.len()
     {
@@ -103,19 +111,7 @@ fn validate_functions(plan: &ProgramPlan) -> Result<(), ProgramError> {
     let n_funcs = plan.functions.len();
     let mut adj: Vec<Vec<usize>> = vec![Vec::new(); n_funcs];
     for (fid, func) in plan.functions.iter().enumerate() {
-        let ctx = FnContext {
-            in_func: true,
-            n_f64_params: func.n_f64_params,
-            n_i64_params: func.n_i64_params,
-        };
-        match &func.body {
-            PureBody::F64(expr) => {
-                validate_f64(plan, expr, ctx, Some(&mut adj[fid]))?;
-            }
-            PureBody::I64(expr) => {
-                validate_i64(plan, expr, ctx, Some(&mut adj[fid]))?;
-            }
-        }
+        validate_function_decl(plan, func, &mut adj[fid])?;
     }
     let mut color = vec![0u8; n_funcs];
     for start in 0..n_funcs {
@@ -124,6 +120,27 @@ fn validate_functions(plan: &ProgramPlan) -> Result<(), ProgramError> {
         }
     }
     Ok(())
+}
+
+fn validate_function_decl(
+    plan: &ProgramPlan,
+    func: &PureFunction,
+    edges: &mut Vec<usize>,
+) -> Result<(), ProgramError> {
+    let ctx = FnContext {
+        in_func: true,
+        n_f64_params: func.n_f64_params,
+        n_i64_params: func.n_i64_params,
+    };
+    let mut validator = Validator {
+        plan,
+        ctx,
+        edges: Some(edges),
+    };
+    match &func.body {
+        PureBody::F64(expr) => validator.validate_f64(expr),
+        PureBody::I64(expr) => validator.validate_i64(expr),
+    }
 }
 
 fn dfs_cycle(
@@ -161,12 +178,6 @@ struct FnContext {
     n_i64_params: usize,
 }
 
-const TOP_LEVEL_CTX: FnContext = FnContext {
-    in_func: false,
-    n_f64_params: 0,
-    n_i64_params: 0,
-};
-
 fn validate_stmts(plan: &ProgramPlan, stmts: &[Stmt]) -> Result<(), ProgramError> {
     for stmt in stmts {
         validate_stmt(plan, stmt)?;
@@ -176,83 +187,162 @@ fn validate_stmts(plan: &ProgramPlan, stmts: &[Stmt]) -> Result<(), ProgramError
 
 fn validate_stmt(plan: &ProgramPlan, stmt: &Stmt) -> Result<(), ProgramError> {
     match stmt {
+        Stmt::SetF64 { .. }
+        | Stmt::SetI64 { .. }
+        | Stmt::SetBool { .. }
+        | Stmt::ScratchSetF64 { .. }
+        | Stmt::ScratchSetI64 { .. } => validate_assign_stmt(plan, stmt),
+        Stmt::If { .. } | Stmt::ForRange { .. } | Stmt::WhileBounded { .. } => {
+            validate_control_stmt(plan, stmt)
+        }
+        Stmt::Native(op) => validate_native_op(plan, op),
+        Stmt::RecordViolation { amount }
+        | Stmt::SetObjective { value: amount }
+        | Stmt::SetScore { value: amount } => Validator::top_level(plan).validate_f64(amount),
+    }
+}
+
+fn validate_assign_stmt(plan: &ProgramPlan, stmt: &Stmt) -> Result<(), ProgramError> {
+    match stmt {
+        Stmt::SetF64 { .. } | Stmt::SetI64 { .. } | Stmt::SetBool { .. } => {
+            validate_scalar_assign(plan, stmt)
+        }
+        Stmt::ScratchSetF64 { .. } | Stmt::ScratchSetI64 { .. } => {
+            validate_scratch_assign(plan, stmt)
+        }
+        _ => Ok(()),
+    }
+}
+
+fn validate_scalar_assign(plan: &ProgramPlan, stmt: &Stmt) -> Result<(), ProgramError> {
+    let mut v = Validator::top_level(plan);
+    match stmt {
         Stmt::SetF64 { slot, value } => {
             check_slot(*slot, plan.n_vars_f64, "f64 variable")?;
-            validate_f64(plan, value, TOP_LEVEL_CTX, None)
+            v.validate_f64(value)
         }
         Stmt::SetI64 { slot, value } => {
             check_slot(*slot, plan.n_vars_i64, "i64 variable")?;
-            validate_i64(plan, value, TOP_LEVEL_CTX, None)
+            v.validate_i64(value)
         }
         Stmt::SetBool { slot, value } => {
             check_slot(*slot, plan.n_vars_bool, "bool variable")?;
-            validate_bool(plan, value, TOP_LEVEL_CTX, None)
+            v.validate_bool(value)
         }
+        _ => Ok(()),
+    }
+}
+
+fn validate_scratch_assign(plan: &ProgramPlan, stmt: &Stmt) -> Result<(), ProgramError> {
+    let mut v = Validator::top_level(plan);
+    match stmt {
         Stmt::ScratchSetF64 {
             array,
             index,
             value,
-        } => {
-            check_slot(*array, plan.scratch_f64_lens.len(), "scratch f64 array")?;
-            validate_i64(plan, index, TOP_LEVEL_CTX, None)?;
-            validate_f64(plan, value, TOP_LEVEL_CTX, None)
-        }
+        } => validate_scratch_set_f64(plan, &mut v, *array, index, value),
         Stmt::ScratchSetI64 {
             array,
             index,
             value,
-        } => {
-            check_slot(*array, plan.scratch_i64_lens.len(), "scratch i64 array")?;
-            validate_i64(plan, index, TOP_LEVEL_CTX, None)?;
-            validate_i64(plan, value, TOP_LEVEL_CTX, None)
-        }
+        } => validate_scratch_set_i64(plan, &mut v, *array, index, value),
+        _ => Ok(()),
+    }
+}
+
+fn validate_scratch_set_f64(
+    plan: &ProgramPlan,
+    v: &mut Validator<'_>,
+    array: usize,
+    index: &ExprI64,
+    value: &ExprF64,
+) -> Result<(), ProgramError> {
+    check_slot(array, plan.scratch_f64_lens.len(), "scratch f64 array")?;
+    v.validate_i64(index)?;
+    v.validate_f64(value)
+}
+
+fn validate_scratch_set_i64(
+    plan: &ProgramPlan,
+    v: &mut Validator<'_>,
+    array: usize,
+    index: &ExprI64,
+    value: &ExprI64,
+) -> Result<(), ProgramError> {
+    check_slot(array, plan.scratch_i64_lens.len(), "scratch i64 array")?;
+    v.validate_i64(index)?;
+    v.validate_i64(value)
+}
+
+fn validate_control_stmt(plan: &ProgramPlan, stmt: &Stmt) -> Result<(), ProgramError> {
+    match stmt {
         Stmt::If {
             cond,
             then_body,
             else_body,
-        } => {
-            validate_bool(plan, cond, TOP_LEVEL_CTX, None)?;
-            validate_stmts(plan, then_body)?;
-            validate_stmts(plan, else_body)
-        }
+        } => validate_if_stmt(plan, cond, then_body, else_body),
         Stmt::ForRange {
             var_slot,
             start,
             end,
             max_steps,
             body,
-        } => {
-            check_slot(*var_slot, plan.n_vars_i64, "loop i64 variable")?;
-            if *max_steps == 0 {
-                return Err(ProgramError::new(
-                    "UNSUPPORTED_UNBOUNDED_LOOP",
-                    "for_range max_steps must be positive",
-                ));
-            }
-            validate_i64(plan, start, TOP_LEVEL_CTX, None)?;
-            validate_i64(plan, end, TOP_LEVEL_CTX, None)?;
-            validate_stmts(plan, body)
-        }
+        } => validate_for_stmt(plan, *var_slot, start, end, *max_steps, body),
         Stmt::WhileBounded {
             cond,
             max_steps,
             body,
-        } => {
-            if *max_steps == 0 {
-                return Err(ProgramError::new(
-                    "UNSUPPORTED_UNBOUNDED_LOOP",
-                    "while_bounded max_steps must be positive",
-                ));
-            }
-            validate_bool(plan, cond, TOP_LEVEL_CTX, None)?;
-            validate_stmts(plan, body)
-        }
-        Stmt::Native(op) => validate_native_op(plan, op),
-        Stmt::RecordViolation { amount } => validate_f64(plan, amount, TOP_LEVEL_CTX, None),
-        Stmt::SetObjective { value } | Stmt::SetScore { value } => {
-            validate_f64(plan, value, TOP_LEVEL_CTX, None)
-        }
+        } => validate_while_stmt(plan, cond, *max_steps, body),
+        _ => Ok(()),
     }
+}
+
+fn validate_if_stmt(
+    plan: &ProgramPlan,
+    cond: &ExprBool,
+    then_body: &[Stmt],
+    else_body: &[Stmt],
+) -> Result<(), ProgramError> {
+    Validator::top_level(plan).validate_bool(cond)?;
+    validate_stmts(plan, then_body)?;
+    validate_stmts(plan, else_body)
+}
+
+fn validate_for_stmt(
+    plan: &ProgramPlan,
+    var_slot: usize,
+    start: &ExprI64,
+    end: &ExprI64,
+    max_steps: usize,
+    body: &[Stmt],
+) -> Result<(), ProgramError> {
+    check_slot(var_slot, plan.n_vars_i64, "loop i64 variable")?;
+    check_positive_steps(max_steps, "for_range")?;
+    let mut v = Validator::top_level(plan);
+    v.validate_i64(start)?;
+    v.validate_i64(end)?;
+    validate_stmts(plan, body)
+}
+
+fn validate_while_stmt(
+    plan: &ProgramPlan,
+    cond: &ExprBool,
+    max_steps: usize,
+    body: &[Stmt],
+) -> Result<(), ProgramError> {
+    check_positive_steps(max_steps, "while_bounded")?;
+    Validator::top_level(plan).validate_bool(cond)?;
+    validate_stmts(plan, body)
+}
+
+fn check_positive_steps(max_steps: usize, kind: &str) -> Result<(), ProgramError> {
+    if max_steps == 0 {
+        return Err(ProgramError::new(
+            "UNSUPPORTED_UNBOUNDED_LOOP",
+            format!("{kind} max_steps must be positive"),
+        ));
+    }
+    Ok(())
 }
 
 fn validate_native_op(plan: &ProgramPlan, op: &NativeOp) -> Result<(), ProgramError> {
@@ -261,285 +351,107 @@ fn validate_native_op(plan: &ProgramPlan, op: &NativeOp) -> Result<(), ProgramEr
             key_offset,
             len,
             out_scratch_i64,
-        } => {
-            if *len == 0 || key_offset.saturating_add(*len) > plan.key_dimension {
-                return Err(ProgramError::new(
-                    "INVALID_KEY_SLICE",
-                    "SortKeyIndices slice exceeds key_dimension",
-                ));
-            }
-            check_slot(
-                *out_scratch_i64,
-                plan.scratch_i64_lens.len(),
-                "scratch i64 array",
-            )?;
-            if plan.scratch_i64_lens[*out_scratch_i64] < *len {
-                return Err(ProgramError::new(
-                    "INVALID_SCRATCH_LEN",
-                    "SortKeyIndices target scratch array is shorter than len",
-                ));
-            }
-            Ok(())
-        }
+        } => validate_sort_key_indices(plan, *key_offset, *len, *out_scratch_i64),
         NativeOp::SortByScore {
             len,
             score_scratch_f64,
             out_scratch_i64,
-        } => {
-            check_slot(
-                *score_scratch_f64,
-                plan.scratch_f64_lens.len(),
-                "scratch f64 array",
-            )?;
-            check_slot(
-                *out_scratch_i64,
-                plan.scratch_i64_lens.len(),
-                "scratch i64 array",
-            )?;
-            if *len == 0
-                || plan.scratch_f64_lens[*score_scratch_f64] < *len
-                || plan.scratch_i64_lens[*out_scratch_i64] < *len
-            {
-                return Err(ProgramError::new(
-                    "INVALID_SCRATCH_LEN",
-                    "SortByScore scratch arrays are shorter than len",
-                ));
-            }
-            Ok(())
-        }
+        } => validate_sort_by_score(plan, *len, *score_scratch_f64, *out_scratch_i64),
         NativeOp::ArgMinMasked {
             len,
             score_scratch_f64,
             mask_scratch_i64,
             out_var_i64,
-        } => {
-            check_slot(
-                *score_scratch_f64,
-                plan.scratch_f64_lens.len(),
-                "scratch f64 array",
-            )?;
-            check_slot(
-                *mask_scratch_i64,
-                plan.scratch_i64_lens.len(),
-                "scratch i64 array",
-            )?;
-            check_slot(*out_var_i64, plan.n_vars_i64, "i64 variable")?;
-            if *len == 0
-                || plan.scratch_f64_lens[*score_scratch_f64] < *len
-                || plan.scratch_i64_lens[*mask_scratch_i64] < *len
-            {
-                return Err(ProgramError::new(
-                    "INVALID_SCRATCH_LEN",
-                    "ArgMinMasked scratch arrays are shorter than len",
-                ));
-            }
-            Ok(())
-        }
+        } => validate_argmin_masked(
+            plan,
+            *len,
+            *score_scratch_f64,
+            *mask_scratch_i64,
+            *out_var_i64,
+        ),
     }
 }
 
-fn validate_f64(
+fn validate_sort_key_indices(
     plan: &ProgramPlan,
-    expr: &ExprF64,
-    ctx: FnContext,
-    mut edges: Option<&mut Vec<usize>>,
+    key_offset: usize,
+    len: usize,
+    out_scratch_i64: usize,
 ) -> Result<(), ProgramError> {
-    match expr {
-        ExprF64::Const(v) => {
-            if !v.is_finite() {
-                return Err(ProgramError::new(
-                    "UNSUPPORTED_NON_FINITE",
-                    "non-finite f64 constant in expression",
-                ));
-            }
-            Ok(())
-        }
-        ExprF64::Var(slot) => {
-            if ctx.in_func {
-                return Err(ProgramError::new(
-                    "IMPURE_FUNCTION",
-                    "pure functions cannot read top-level mutable variables",
-                ));
-            }
-            check_slot(*slot, plan.n_vars_f64, "f64 variable")
-        }
-        ExprF64::Param(slot) => {
-            if !ctx.in_func {
-                return Err(ProgramError::new(
-                    "INVALID_PARAM",
-                    "Param expression used outside a pure function",
-                ));
-            }
-            check_slot(*slot, ctx.n_f64_params, "f64 parameter")
-        }
-        ExprF64::KeyAt(idx) => validate_i64(plan, idx, ctx, edges),
-        ExprF64::DataAt { array, index } => {
-            check_slot(*array, plan.data_f64.len(), "data f64 array")?;
-            validate_i64(plan, index, ctx, edges)
-        }
-        ExprF64::ScratchAt { array, index } => {
-            if ctx.in_func {
-                return Err(ProgramError::new(
-                    "IMPURE_FUNCTION",
-                    "pure functions cannot read mutable scratch arrays",
-                ));
-            }
-            check_slot(*array, plan.scratch_f64_lens.len(), "scratch f64 array")?;
-            validate_i64(plan, index, ctx, edges)
-        }
-        ExprF64::Neg(inner) | ExprF64::Abs(inner) => validate_f64(plan, inner, ctx, edges),
-        ExprF64::FromI64(inner) => validate_i64(plan, inner, ctx, edges),
-        ExprF64::Binary { lhs, rhs, .. } => {
-            validate_f64(plan, lhs, ctx, edges.as_deref_mut())?;
-            validate_f64(plan, rhs, ctx, edges)
-        }
-        ExprF64::Select {
-            cond,
-            then_val,
-            else_val,
-        } => {
-            validate_bool(plan, cond, ctx, edges.as_deref_mut())?;
-            validate_f64(plan, then_val, ctx, edges.as_deref_mut())?;
-            validate_f64(plan, else_val, ctx, edges)
-        }
-        ExprF64::CallPure {
-            func_id,
-            f64_args,
-            i64_args,
-        } => validate_call(plan, *func_id, true, f64_args, i64_args, ctx, edges),
-    }
-}
-
-fn validate_i64(
-    plan: &ProgramPlan,
-    expr: &ExprI64,
-    ctx: FnContext,
-    mut edges: Option<&mut Vec<usize>>,
-) -> Result<(), ProgramError> {
-    match expr {
-        ExprI64::Const(_) => Ok(()),
-        ExprI64::Var(slot) => {
-            if ctx.in_func {
-                return Err(ProgramError::new(
-                    "IMPURE_FUNCTION",
-                    "pure functions cannot read top-level mutable variables",
-                ));
-            }
-            check_slot(*slot, plan.n_vars_i64, "i64 variable")
-        }
-        ExprI64::Param(slot) => {
-            if !ctx.in_func {
-                return Err(ProgramError::new(
-                    "INVALID_PARAM",
-                    "Param expression used outside a pure function",
-                ));
-            }
-            check_slot(*slot, ctx.n_i64_params, "i64 parameter")
-        }
-        ExprI64::DataAt { array, index } => {
-            check_slot(*array, plan.data_i64.len(), "data i64 array")?;
-            validate_i64(plan, index, ctx, edges)
-        }
-        ExprI64::ScratchAt { array, index } => {
-            if ctx.in_func {
-                return Err(ProgramError::new(
-                    "IMPURE_FUNCTION",
-                    "pure functions cannot read mutable scratch arrays",
-                ));
-            }
-            check_slot(*array, plan.scratch_i64_lens.len(), "scratch i64 array")?;
-            validate_i64(plan, index, ctx, edges)
-        }
-        ExprI64::Neg(inner) | ExprI64::Abs(inner) => validate_i64(plan, inner, ctx, edges),
-        ExprI64::FloorF64(inner) => validate_f64(plan, inner, ctx, edges),
-        ExprI64::Binary { lhs, rhs, .. } => {
-            validate_i64(plan, lhs, ctx, edges.as_deref_mut())?;
-            validate_i64(plan, rhs, ctx, edges)
-        }
-        ExprI64::Select {
-            cond,
-            then_val,
-            else_val,
-        } => {
-            validate_bool(plan, cond, ctx, edges.as_deref_mut())?;
-            validate_i64(plan, then_val, ctx, edges.as_deref_mut())?;
-            validate_i64(plan, else_val, ctx, edges)
-        }
-        ExprI64::CallPure {
-            func_id,
-            f64_args,
-            i64_args,
-        } => validate_call(plan, *func_id, false, f64_args, i64_args, ctx, edges),
-    }
-}
-
-fn validate_bool(
-    plan: &ProgramPlan,
-    expr: &ExprBool,
-    ctx: FnContext,
-    mut edges: Option<&mut Vec<usize>>,
-) -> Result<(), ProgramError> {
-    match expr {
-        ExprBool::Const(_) => Ok(()),
-        ExprBool::Var(slot) => {
-            if ctx.in_func {
-                return Err(ProgramError::new(
-                    "IMPURE_FUNCTION",
-                    "pure functions cannot read top-level mutable variables",
-                ));
-            }
-            check_slot(*slot, plan.n_vars_bool, "bool variable")
-        }
-        ExprBool::Not(inner) => validate_bool(plan, inner, ctx, edges),
-        ExprBool::Logic { lhs, rhs, .. } => {
-            validate_bool(plan, lhs, ctx, edges.as_deref_mut())?;
-            validate_bool(plan, rhs, ctx, edges)
-        }
-        ExprBool::CmpF64 { lhs, rhs, .. } => {
-            validate_f64(plan, lhs, ctx, edges.as_deref_mut())?;
-            validate_f64(plan, rhs, ctx, edges)
-        }
-        ExprBool::CmpI64 { lhs, rhs, .. } => {
-            validate_i64(plan, lhs, ctx, edges.as_deref_mut())?;
-            validate_i64(plan, rhs, ctx, edges)
-        }
-    }
-}
-
-fn validate_call(
-    plan: &ProgramPlan,
-    func_id: usize,
-    expect_f64: bool,
-    f64_args: &[ExprF64],
-    i64_args: &[ExprI64],
-    ctx: FnContext,
-    mut edges: Option<&mut Vec<usize>>,
-) -> Result<(), ProgramError> {
-    let func = plan
-        .functions
-        .get(func_id)
-        .ok_or_else(|| ProgramError::new("INVALID_FUNCTION", "pure function index out of range"))?;
-    let returns_f64 = matches!(func.body, PureBody::F64(_));
-    if returns_f64 != expect_f64 {
+    if len == 0 || key_offset.saturating_add(len) > plan.key_dimension {
         return Err(ProgramError::new(
-            "TYPE_MISMATCH",
-            format!("pure function '{}' return type mismatch", func.name),
+            "INVALID_KEY_SLICE",
+            "SortKeyIndices slice exceeds key_dimension",
         ));
     }
-    if f64_args.len() != func.n_f64_params || i64_args.len() != func.n_i64_params {
+    check_slot(
+        out_scratch_i64,
+        plan.scratch_i64_lens.len(),
+        "scratch i64 array",
+    )?;
+    if plan.scratch_i64_lens[out_scratch_i64] < len {
         return Err(ProgramError::new(
-            "ARITY_MISMATCH",
-            format!("pure function '{}' argument count mismatch", func.name),
+            "INVALID_SCRATCH_LEN",
+            "SortKeyIndices target scratch array is shorter than len",
         ));
     }
-    if let Some(list) = edges.as_deref_mut() {
-        list.push(func_id);
+    Ok(())
+}
+
+fn validate_sort_by_score(
+    plan: &ProgramPlan,
+    len: usize,
+    score_scratch_f64: usize,
+    out_scratch_i64: usize,
+) -> Result<(), ProgramError> {
+    check_slot(
+        score_scratch_f64,
+        plan.scratch_f64_lens.len(),
+        "scratch f64 array",
+    )?;
+    check_slot(
+        out_scratch_i64,
+        plan.scratch_i64_lens.len(),
+        "scratch i64 array",
+    )?;
+    if len == 0
+        || plan.scratch_f64_lens[score_scratch_f64] < len
+        || plan.scratch_i64_lens[out_scratch_i64] < len
+    {
+        return Err(ProgramError::new(
+            "INVALID_SCRATCH_LEN",
+            "SortByScore scratch arrays are shorter than len",
+        ));
     }
-    for arg in f64_args {
-        validate_f64(plan, arg, ctx, edges.as_deref_mut())?;
-    }
-    for arg in i64_args {
-        validate_i64(plan, arg, ctx, edges.as_deref_mut())?;
+    Ok(())
+}
+
+fn validate_argmin_masked(
+    plan: &ProgramPlan,
+    len: usize,
+    score_scratch_f64: usize,
+    mask_scratch_i64: usize,
+    out_var_i64: usize,
+) -> Result<(), ProgramError> {
+    check_slot(
+        score_scratch_f64,
+        plan.scratch_f64_lens.len(),
+        "scratch f64 array",
+    )?;
+    check_slot(
+        mask_scratch_i64,
+        plan.scratch_i64_lens.len(),
+        "scratch i64 array",
+    )?;
+    check_slot(out_var_i64, plan.n_vars_i64, "i64 variable")?;
+    if len == 0
+        || plan.scratch_f64_lens[score_scratch_f64] < len
+        || plan.scratch_i64_lens[mask_scratch_i64] < len
+    {
+        return Err(ProgramError::new(
+            "INVALID_SCRATCH_LEN",
+            "ArgMinMasked scratch arrays are shorter than len",
+        ));
     }
     Ok(())
 }

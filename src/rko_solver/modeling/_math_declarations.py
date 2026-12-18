@@ -87,6 +87,37 @@ def _validate_finite_real(value: object, context: str) -> float:
     return numeric
 
 
+def optional_finite_real(value: float | None, context: str) -> float | None:
+    """Validate an optional scalar bound, preserving `None`.
+
+    Args:
+        value (float | None): Optional finite scalar bound.
+        context (str): Field context for diagnostics.
+
+    Returns:
+        float | None: Validated finite float or `None`.
+    """
+    return None if value is None else _validate_finite_real(value, context)
+
+
+def validate_bounds_order(name: str, lower: float | None, upper: float | None) -> None:
+    """Reject constraint bounds whose lower limit exceeds the upper limit.
+
+    Args:
+        name (str): Constraint identifier.
+        lower (float | None): Optional finite lower bound.
+        upper (float | None): Optional finite upper bound.
+
+    Raises:
+        MathModelError: If both bounds are set and `lower > upper`.
+    """
+    if lower is not None and upper is not None and lower > upper:
+        raise MathModelError(
+            "INFEASIBLE_CONSTRAINT_BOUNDS",
+            f"Constraint {name!r} has lower={lower} > upper={upper}.",
+        )
+
+
 def _format_index_key(key: IndexKey) -> str:
     """Format a scalar or tuple index key into a canonical string label.
 

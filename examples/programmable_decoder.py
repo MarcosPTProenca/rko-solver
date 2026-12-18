@@ -199,6 +199,75 @@ def build_capacitated_scheduling_program() -> DecoderProgramIR:
     return b.build()
 
 
+def build_scored_selection_program() -> DecoderProgramIR:
+    """Build a scored two-item selection decoder covering float/int IR operations.
+
+    Returns:
+        DecoderProgramIR: Round-tripped JSON decoder IR exercising `data_i64`,
+            `param_f64`, `select_f64`, `floor_i64`, inequality comparisons,
+            pure integer calls, `sort_by_score`, `set_score`, `else_block`,
+            and `output_f64`.
+    """
+    n = 4
+    b = DecoderProgramBuilder(
+        key_dimension=n,
+        max_fuel=512,
+        infeasibility_penalty=100.0,
+    )
+    weights = b.data_f64("weights", [3.0, 1.5, 4.0, 2.0])
+    groups = b.data_i64("groups", [0, 1, 0, 1])
+    scores = b.scratch_f64("scores", n)
+    order = b.scratch_i64("order", n)
+    chosen = b.scratch_f64("chosen", n)
+    b.set_output_i64(order)
+    b.set_output_f64(chosen)
+
+    eff_score = b.add_pure_function(
+        "eff_score",
+        n_f64_params=2,
+        body=b.select_f64(
+            b.param_f64(0).ne(0.0),
+            b.param_f64(0) + b.param_f64(1),
+            b.param_f64(1),
+        ),
+    )
+    tag_penalty = b.add_pure_function(
+        "tag_penalty",
+        n_i64_params=2,
+        body=b.select_i64(b.param_i64(0).ne(b.param_i64(1)), 1, 0),
+    )
+
+    idx = b.var_i64("idx")
+    first = b.var_i64("first")
+    second = b.var_i64("second")
+    total = b.var_f64("total")
+
+    with b.for_range(idx, 0, n, max_steps=n):
+        raw = b.key_at(idx.expr_i64())
+        bonus_code = tag_penalty.call_i64(i64_args=[groups.at_i64(idx.expr_i64()), 1])
+        bucket = (raw * 4.0).floor_i64()
+        score_val = eff_score.call_f64(
+            f64_args=[raw, weights.at_f64(idx.expr_i64()) + (bonus_code + bucket).to_f64()]
+        )
+        b.scratch_set_f64(scores, idx.expr_i64(), score_val)
+
+    b.sort_by_score(n, scores, order)
+    b.set_i64(first, order.at_i64(0))
+    b.set_i64(second, order.at_i64(1))
+    b.scratch_set_f64(chosen, first.expr_i64(), weights.at_f64(first.expr_i64()))
+    b.scratch_set_f64(chosen, second.expr_i64(), weights.at_f64(second.expr_i64()))
+    b.set_f64(total, weights.at_f64(first.expr_i64()) + weights.at_f64(second.expr_i64()))
+
+    with b.if_then(groups.at_i64(first.expr_i64()) == groups.at_i64(second.expr_i64())) as else_b:
+        b.record_violation(1.0)
+        b.set_score(total.expr_f64() + 100.0)
+    with b.else_block(else_b):
+        b.set_score(total.expr_f64())
+
+    b.set_objective(total.expr_f64())
+    return DecoderProgramIR.from_json(b.build().to_json())
+
+
 def solve_and_verify(
     ir: DecoderProgramIR,
     *,
@@ -231,16 +300,18 @@ def solve_and_verify(
 
 
 def main() -> None:
-    """Run both PR 5 programmable decoder examples and print verified summaries."""
+    """Run all PR 5 programmable decoder examples and print verified summaries."""
     for name, ir in (
         ("TSP + bounded adjacent-swap", build_tsp_local_swap_program()),
         ("Capacitated Multi-Machine Scheduling", build_capacitated_scheduling_program()),
+        ("Scored Item Selection", build_scored_selection_program()),
     ):
         result, rust_out, oracle_out = solve_and_verify(ir)
         print(
             f"{name}: engine={result.engine} workers={result.n_workers} "
             f"feasible={rust_out.feasible} objective={rust_out.objective:.4f} "
-            f"oracle_objective={oracle_out.objective:.4f} output_i64={rust_out.output_i64}"
+            f"oracle_objective={oracle_out.objective:.4f} output_i64={rust_out.output_i64} "
+            f"output_f64={rust_out.output_f64}"
         )
 
 

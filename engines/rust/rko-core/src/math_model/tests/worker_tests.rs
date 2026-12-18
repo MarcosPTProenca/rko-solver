@@ -21,6 +21,11 @@
 use super::*;
 
 /// Check that two workers get distinct scores from the same model.
+///
+/// For `sample_facility_plan` (`obj = 10*x0 + 20*x1 + 2*x2 + 3*x3`, rows `x2 + x3 = 1`,
+/// `x2 - x0 <= 0`, `x3 - x1 <= 0`, integer `[0, 1]` bounds):
+/// - `[1.0, 0.0, 1.0, 0.0]` maps to `[1, 0, 1, 0]`, satisfying all rows with score `10 + 2 = 12.0`.
+/// - `[0.0, 1.0, 0.0, 1.0]` maps to `[0, 1, 0, 1]`, satisfying all rows with score `20 + 3 = 23.0`.
 #[test]
 fn shared_model_keeps_worker_scratch_isolated() {
     let model = CompiledMathModel::new(sample_facility_plan()).unwrap();

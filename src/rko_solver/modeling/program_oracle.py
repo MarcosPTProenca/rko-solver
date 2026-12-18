@@ -29,12 +29,13 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from rko_solver.modeling._program_oracle_arithmetic import _canonical_f64
 from rko_solver.modeling._program_oracle_arithmetic import _check_i64_range
 from rko_solver.modeling._program_oracle_arithmetic import _cmp_values
 from rko_solver.modeling._program_oracle_arithmetic import _f64_binop
 from rko_solver.modeling._program_oracle_arithmetic import _i64_binop
 from rko_solver.modeling._program_oracle_state import _EvalState
+from rko_solver.modeling._program_oracle_state import checked_index
+from rko_solver.modeling._program_oracle_state import exec_native
 from rko_solver.modeling.program_ir import DecodedProgramResult
 from rko_solver.modeling.program_ir import DecoderProgramIR
 from rko_solver.modeling.program_ir import ProgramIRValidationError
@@ -120,43 +121,6 @@ class DecoderProgramOracle:
             raise ProgramIRValidationError("NON_FINITE_KEY", "All keys must be finite.")
         return parsed_keys
 
-    def _consume_fuel(self, state: _EvalState, cost: int = 1) -> None:
-        """Charge runtime fuel and abort if `max_fuel` is exceeded.
-
-        Args:
-            state (_EvalState): Current evaluation state.
-            cost (int): Fuel units to charge.
-
-        Raises:
-            ProgramIRValidationError: If fuel exceeds `max_fuel`.
-        """
-        state.fuel_used += cost
-        if state.fuel_used > int(self.plan["max_fuel"]):
-            raise ProgramIRValidationError(
-                "FUEL_EXCEEDED", f"Program exceeded max_fuel ({self.plan['max_fuel']})."
-            )
-
-    def _checked_index(self, index: int, length: int, label: str) -> int:
-        """Validate a dynamic array index against `[0, length)`.
-
-        Args:
-            index (int): Evaluated index.
-            length (int): Array length.
-            label (str): Array context for diagnostics.
-
-        Returns:
-            int: Validated non-negative index.
-
-        Raises:
-            ProgramIRValidationError: If index is out of bounds.
-        """
-        if index < 0 or index >= length:
-            raise ProgramIRValidationError(
-                "INDEX_OUT_OF_BOUNDS",
-                f"Index {index} out of bounds for {label} of length {length}.",
-            )
-        return index
-
     def _exec_block(self, state: _EvalState, stmts: list[dict[str, Any]]) -> None:
         """Execute a sequence of statements in order.
 
@@ -177,7 +141,7 @@ class DecoderProgramOracle:
         Raises:
             ProgramIRValidationError: On unknown statement kind or runtime violation.
         """
-        self._consume_fuel(state, 1)
+        state.consume_fuel(int(self.plan["max_fuel"]), 1)
         kind = stmt["kind"]
         if kind == "set_f64":
             state.vars_f64[stmt["slot"]] = self._eval_f64(state, stmt["value"], (), ())
@@ -190,14 +154,14 @@ class DecoderProgramOracle:
             return
         if kind == "scratch_set_f64":
             arr = state.scratch_f64[stmt["array"]]
-            idx = self._checked_index(
+            idx = checked_index(
                 self._eval_i64(state, stmt["index"], (), ()), len(arr), "scratch_f64"
             )
             arr[idx] = self._eval_f64(state, stmt["value"], (), ())
             return
         if kind == "scratch_set_i64":
             arr = state.scratch_i64[stmt["array"]]
-            idx = self._checked_index(
+            idx = checked_index(
                 self._eval_i64(state, stmt["index"], (), ()), len(arr), "scratch_i64"
             )
             arr[idx] = self._eval_i64(state, stmt["value"], (), ())
@@ -205,7 +169,7 @@ class DecoderProgramOracle:
         self._exec_control_or_special(state, stmt)
 
     def _exec_control_or_special(self, state: _EvalState, stmt: dict[str, Any]) -> None:
-        """Execute control-flow, native-op, violation, and objective/score statements.
+        """Execute control-flow, native-op, or outcome statements.
 
         Args:
             state (_EvalState): Current evaluation state.
@@ -227,17 +191,23 @@ class DecoderProgramOracle:
             self._exec_loop(state, stmt)
             return
         if kind == "native":
-            self._exec_native(state, stmt)
+            exec_native(state, stmt)
             return
+        self._exec_outcome(state, stmt)
+
+    def _exec_outcome(self, state: _EvalState, stmt: dict[str, Any]) -> None:
+        """Execute violation, objective, or score assignment statements.
+
+        Args:
+            state (_EvalState): Current evaluation state.
+            stmt (dict[str, Any]): Outcome statement dictionary.
+
+        Raises:
+            ProgramIRValidationError: On unsupported statement kind or invalid violation.
+        """
+        kind = stmt["kind"]
         if kind == "record_violation":
-            amount = self._eval_f64(state, stmt["amount"], (), ())
-            if amount < 0.0:
-                raise ProgramIRValidationError(
-                    "NEGATIVE_VIOLATION", "Violation amount must be non-negative."
-                )
-            if amount > 0.0:
-                state.total_violation += amount
-                state.max_violation = max(state.max_violation, amount)
+            state.record_violation(self._eval_f64(state, stmt["amount"], (), ()))
             return
         if kind == "set_objective":
             state.objective = self._eval_f64(state, stmt["value"], (), ())
@@ -258,11 +228,12 @@ class DecoderProgramOracle:
             ProgramIRValidationError: On loop cap, fuel exhaustion, or invalid expressions.
         """
         limit = int(stmt["max_steps"])
+        max_fuel = int(self.plan["max_fuel"])
         if stmt["kind"] == "for_range":
             start = self._eval_i64(state, stmt["start"], (), ())
             end = self._eval_i64(state, stmt["end"], (), ())
             for index in range(start, min(end, start + limit)):
-                self._consume_fuel(state)
+                state.consume_fuel(max_fuel, 1)
                 state.vars_i64[stmt["var_slot"]] = index
                 self._exec_block(state, stmt["body"])
             if end - start > limit:
@@ -273,55 +244,12 @@ class DecoderProgramOracle:
         for _ in range(limit):
             if not self._eval_bool(state, stmt["cond"], (), ()):
                 return
-            self._consume_fuel(state)
+            state.consume_fuel(max_fuel, 1)
             self._exec_block(state, stmt["body"])
         if self._eval_bool(state, stmt["cond"], (), ()):
             raise ProgramIRValidationError(
                 "LOOP_LIMIT_EXCEEDED", "while_bounded requires more than max_steps iterations."
             )
-
-    def _exec_native(self, state: _EvalState, stmt: dict[str, Any]) -> None:
-        """Execute a reusable native kernel statement.
-
-        Args:
-            state (_EvalState): Current evaluation state.
-            stmt (dict[str, Any]): Native statement dictionary.
-
-        Raises:
-            ProgramIRValidationError: On unknown native op.
-        """
-        op = stmt["op"]
-        if op == "sort_key_indices":
-            offset = int(stmt["key_offset"])
-            length = int(stmt["len"])
-            order = sorted(range(length), key=lambda i: (_canonical_f64(state.keys[offset + i]), i))
-            out = state.scratch_i64[stmt["out_scratch_i64"]]
-            for pos, idx in enumerate(order):
-                out[pos] = idx
-            return
-        if op == "sort_by_score":
-            length = int(stmt["len"])
-            scores = state.scratch_f64[stmt["score_scratch_f64"]]
-            order = sorted(range(length), key=lambda i: (_canonical_f64(scores[i]), i))
-            out = state.scratch_i64[stmt["out_scratch_i64"]]
-            for pos, idx in enumerate(order):
-                out[pos] = idx
-            return
-        if op == "argmin_masked":
-            length = int(stmt["len"])
-            scores = state.scratch_f64[stmt["score_scratch_f64"]]
-            mask = state.scratch_i64[stmt["mask_scratch_i64"]]
-            best_idx = -1
-            best_val = math.inf
-            for i in range(length):
-                if mask[i] != 0:
-                    val = _canonical_f64(scores[i])
-                    if best_idx == -1 or val < best_val:
-                        best_idx = i
-                        best_val = val
-            state.vars_i64[stmt["out_var_i64"]] = best_idx
-            return
-        raise ProgramIRValidationError("UNSUPPORTED_NATIVE_OP", f"Unsupported native op '{op}'.")
 
     def _eval_f64(
         self,
@@ -349,23 +277,47 @@ class DecoderProgramOracle:
         if kind == "param":
             return p_f64[expr["slot"]]
         if kind == "key_at":
-            idx = self._checked_index(
+            idx = checked_index(
                 self._eval_i64(state, expr["index"], p_f64, p_i64), len(state.keys), "keys"
             )
             return state.keys[idx]
         if kind == "data_at":
             arr = self.plan["data_f64"][expr["array"]]
-            idx = self._checked_index(
+            idx = checked_index(
                 self._eval_i64(state, expr["index"], p_f64, p_i64), len(arr), "data_f64"
             )
             return float(arr[idx])
         if kind == "scratch_at":
             arr = state.scratch_f64[expr["array"]]
-            idx = self._checked_index(
+            idx = checked_index(
                 self._eval_i64(state, expr["index"], p_f64, p_i64), len(arr), "scratch_f64"
             )
             return arr[idx]
         return self._eval_f64_compound(state, expr, p_f64, p_i64)
+
+    def _eval_call_args(
+        self,
+        state: _EvalState,
+        expr: dict[str, Any],
+        p_f64: tuple[float, ...],
+        p_i64: tuple[int, ...],
+    ) -> tuple[dict[str, Any], tuple[float, ...], tuple[int, ...]]:
+        """Evaluate typed arguments for a pure function invocation.
+
+        Args:
+            state (_EvalState): Current evaluation state.
+            expr (dict[str, Any]): `call_pure` expression dictionary.
+            p_f64 (tuple[float, ...]): Caller `f64` parameters.
+            p_i64 (tuple[int, ...]): Caller `i64` parameters.
+
+        Returns:
+            tuple[dict[str, Any], tuple[float, ...], tuple[int, ...]]: Target function record,
+                evaluated `f64` args, and evaluated `i64` args.
+        """
+        fn = self.plan["functions"][expr["func_id"]]
+        args_f = tuple(self._eval_f64(state, a, p_f64, p_i64) for a in expr["f64_args"])
+        args_i = tuple(self._eval_i64(state, a, p_f64, p_i64) for a in expr["i64_args"])
+        return fn, args_f, args_i
 
     def _eval_f64_compound(
         self,
@@ -395,19 +347,40 @@ class DecoderProgramOracle:
             return abs(self._eval_f64(state, expr["arg"], p_f64, p_i64))
         if kind == "from_i64":
             return float(self._eval_i64(state, expr["arg"], p_f64, p_i64))
+        return self._eval_f64_branch_or_call(state, expr, p_f64, p_i64)
+
+    def _eval_f64_branch_or_call(
+        self,
+        state: _EvalState,
+        expr: dict[str, Any],
+        p_f64: tuple[float, ...],
+        p_i64: tuple[int, ...],
+    ) -> float:
+        """Evaluate binary, conditional, and pure-call `f64` nodes.
+
+        Args:
+            state (_EvalState): Current evaluation state.
+            expr (dict[str, Any]): Compound `f64` expression dictionary.
+            p_f64 (tuple[float, ...]): Active pure-function `f64` parameters.
+            p_i64 (tuple[int, ...]): Active pure-function `i64` parameters.
+
+        Returns:
+            float: Evaluated finite `f64` value.
+
+        Raises:
+            ProgramIRValidationError: If the expression kind is unsupported.
+        """
+        kind = expr["kind"]
         if kind == "binary":
             lhs = self._eval_f64(state, expr["lhs"], p_f64, p_i64)
             rhs = self._eval_f64(state, expr["rhs"], p_f64, p_i64)
             return _f64_binop(expr["op"], lhs, rhs)
         if kind == "select":
             cond = self._eval_bool(state, expr["cond"], p_f64, p_i64)
-            return self._eval_f64(
-                state, expr["then_val"] if cond else expr["else_val"], p_f64, p_i64
-            )
+            branch = expr["then_val"] if cond else expr["else_val"]
+            return self._eval_f64(state, branch, p_f64, p_i64)
         if kind == "call_pure":
-            fn = self.plan["functions"][expr["func_id"]]
-            args_f = tuple(self._eval_f64(state, a, p_f64, p_i64) for a in expr["f64_args"])
-            args_i = tuple(self._eval_i64(state, a, p_f64, p_i64) for a in expr["i64_args"])
+            fn, args_f, args_i = self._eval_call_args(state, expr, p_f64, p_i64)
             return self._eval_f64(state, fn["body"], args_f, args_i)
         raise ProgramIRValidationError("UNSUPPORTED_EXPR", f"Unsupported f64 expr '{kind}'.")
 
@@ -438,13 +411,13 @@ class DecoderProgramOracle:
             return p_i64[expr["slot"]]
         if kind == "data_at":
             arr = self.plan["data_i64"][expr["array"]]
-            idx = self._checked_index(
+            idx = checked_index(
                 self._eval_i64(state, expr["index"], p_f64, p_i64), len(arr), "data_i64"
             )
             return int(arr[idx])
         if kind == "scratch_at":
             arr = state.scratch_i64[expr["array"]]
-            idx = self._checked_index(
+            idx = checked_index(
                 self._eval_i64(state, expr["index"], p_f64, p_i64), len(arr), "scratch_i64"
             )
             return arr[idx]
@@ -480,19 +453,40 @@ class DecoderProgramOracle:
             return _check_i64_range(
                 math.floor(self._eval_f64(state, expr["arg"], p_f64, p_i64)), "floor_f64"
             )
+        return self._eval_i64_branch_or_call(state, expr, p_f64, p_i64)
+
+    def _eval_i64_branch_or_call(
+        self,
+        state: _EvalState,
+        expr: dict[str, Any],
+        p_f64: tuple[float, ...],
+        p_i64: tuple[int, ...],
+    ) -> int:
+        """Evaluate binary, conditional, and pure-call `i64` nodes.
+
+        Args:
+            state (_EvalState): Current evaluation state.
+            expr (dict[str, Any]): Compound integer expression dictionary.
+            p_f64 (tuple[float, ...]): Active floating-point parameters.
+            p_i64 (tuple[int, ...]): Active integer parameters.
+
+        Returns:
+            int: Evaluated signed 64-bit integer.
+
+        Raises:
+            ProgramIRValidationError: On invalid arithmetic or unsupported expressions.
+        """
+        kind = expr["kind"]
         if kind == "binary":
             lhs = self._eval_i64(state, expr["lhs"], p_f64, p_i64)
             rhs = self._eval_i64(state, expr["rhs"], p_f64, p_i64)
             return _i64_binop(expr["op"], lhs, rhs)
         if kind == "select":
             cond = self._eval_bool(state, expr["cond"], p_f64, p_i64)
-            return self._eval_i64(
-                state, expr["then_val"] if cond else expr["else_val"], p_f64, p_i64
-            )
+            branch = expr["then_val"] if cond else expr["else_val"]
+            return self._eval_i64(state, branch, p_f64, p_i64)
         if kind == "call_pure":
-            fn = self.plan["functions"][expr["func_id"]]
-            args_f = tuple(self._eval_f64(state, a, p_f64, p_i64) for a in expr["f64_args"])
-            args_i = tuple(self._eval_i64(state, a, p_f64, p_i64) for a in expr["i64_args"])
+            fn, args_f, args_i = self._eval_call_args(state, expr, p_f64, p_i64)
             return self._eval_i64(state, fn["body"], args_f, args_i)
         raise ProgramIRValidationError("UNSUPPORTED_EXPR", f"Unsupported i64 expr '{kind}'.")
 
@@ -522,10 +516,54 @@ class DecoderProgramOracle:
         if kind == "not":
             return not self._eval_bool(state, expr["arg"], p_f64, p_i64)
         if kind == "logic":
-            lhs = self._eval_bool(state, expr["lhs"], p_f64, p_i64)
-            if expr["op"] == "and":
-                return lhs and self._eval_bool(state, expr["rhs"], p_f64, p_i64)
-            return lhs or self._eval_bool(state, expr["rhs"], p_f64, p_i64)
+            return self._eval_logic(state, expr, p_f64, p_i64)
+        return self._eval_cmp(state, expr, p_f64, p_i64)
+
+    def _eval_logic(
+        self,
+        state: _EvalState,
+        expr: dict[str, Any],
+        p_f64: tuple[float, ...],
+        p_i64: tuple[int, ...],
+    ) -> bool:
+        """Evaluate short-circuiting boolean conjunction or disjunction.
+
+        Args:
+            state (_EvalState): Current evaluation state.
+            expr (dict[str, Any]): `logic` expression dictionary.
+            p_f64 (tuple[float, ...]): Active pure-function `f64` parameters.
+            p_i64 (tuple[int, ...]): Active pure-function `i64` parameters.
+
+        Returns:
+            bool: Evaluated boolean value.
+        """
+        lhs = self._eval_bool(state, expr["lhs"], p_f64, p_i64)
+        if expr["op"] == "and":
+            return lhs and self._eval_bool(state, expr["rhs"], p_f64, p_i64)
+        return lhs or self._eval_bool(state, expr["rhs"], p_f64, p_i64)
+
+    def _eval_cmp(
+        self,
+        state: _EvalState,
+        expr: dict[str, Any],
+        p_f64: tuple[float, ...],
+        p_i64: tuple[int, ...],
+    ) -> bool:
+        """Evaluate a typed relational comparison expression.
+
+        Args:
+            state (_EvalState): Current evaluation state.
+            expr (dict[str, Any]): Comparison expression dictionary.
+            p_f64 (tuple[float, ...]): Active pure-function `f64` parameters.
+            p_i64 (tuple[int, ...]): Active pure-function `i64` parameters.
+
+        Returns:
+            bool: Evaluated comparison value.
+
+        Raises:
+            ProgramIRValidationError: If the expression kind is unsupported.
+        """
+        kind = expr["kind"]
         if kind == "cmp_f64":
             return _cmp_values(
                 expr["op"],

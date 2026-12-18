@@ -24,8 +24,7 @@
 //! - Input: Validated plan dictionary from `rko_solver.declarative`.
 //! - Output: Frozen `CompiledDecoderProblem` compatible with `rko_py::run`.
 
-use crate::decoder_parse::{extract_f64_vec, parse_plan};
-use numpy::PyReadonlyArray1;
+use crate::decoder_parse::{parse_plan, with_f64_slice};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
@@ -69,13 +68,9 @@ impl CompiledDecoderProblem {
     }
 
     fn evaluate(&self, keys: &Bound<'_, PyAny>) -> PyResult<f64> {
-        if let Ok(array) = keys.extract::<PyReadonlyArray1<f64>>()
-            && let Ok(slice) = array.as_slice()
-        {
-            return self.inner.evaluate_checked(slice).map_err(decoder_error);
-        }
-        let vector = extract_f64_vec(keys, "keys")?;
-        self.inner.evaluate_checked(&vector).map_err(decoder_error)
+        with_f64_slice(keys, "keys", |slice| {
+            self.inner.evaluate_checked(slice).map_err(decoder_error)
+        })
     }
 
     fn decode<'py>(
@@ -98,13 +93,9 @@ impl CompiledDecoderProblem {
     }
 
     fn decode_keys(&self, keys: &Bound<'_, PyAny>) -> PyResult<DecodedAssignment> {
-        if let Ok(array) = keys.extract::<PyReadonlyArray1<f64>>()
-            && let Ok(slice) = array.as_slice()
-        {
-            return self.inner.decode(slice).map_err(decoder_error);
-        }
-        let vector = extract_f64_vec(keys, "keys")?;
-        self.inner.decode(&vector).map_err(decoder_error)
+        with_f64_slice(keys, "keys", |slice| {
+            self.inner.decode(slice).map_err(decoder_error)
+        })
     }
 }
 

@@ -107,7 +107,13 @@ pub(super) fn optional_usize(mapping: &Bound<'_, PyDict>, key: &str) -> PyResult
     Ok(Some(item.extract()?))
 }
 
-fn require_u32(mapping: &Bound<'_, PyDict>, key: &str) -> PyResult<u32> {
+pub(super) fn require_u32(mapping: &Bound<'_, PyDict>, key: &str) -> PyResult<u32> {
+    let item = require_item(mapping, key)?;
+    reject_bool(&item, key)?;
+    item.extract()
+}
+
+pub(super) fn require_u64(mapping: &Bound<'_, PyDict>, key: &str) -> PyResult<u64> {
     let item = require_item(mapping, key)?;
     reject_bool(&item, key)?;
     item.extract()
@@ -155,7 +161,10 @@ pub(super) fn require_list<'py>(
     Ok(require_item(mapping, key)?.cast::<PyList>()?.clone())
 }
 
-fn require_dict<'py>(mapping: &Bound<'py, PyDict>, key: &str) -> PyResult<Bound<'py, PyDict>> {
+pub(super) fn require_dict<'py>(
+    mapping: &Bound<'py, PyDict>,
+    key: &str,
+) -> PyResult<Bound<'py, PyDict>> {
     Ok(require_item(mapping, key)?.cast::<PyDict>()?.clone())
 }
 
@@ -307,18 +316,27 @@ fn parse_reduce_op(entry: &Bound<'_, PyDict>, output: usize) -> PyResult<Decoder
     })
 }
 
-fn extract_seq<'py, T>(obj: &Bound<'py, PyAny>, field: &str, kind: &str) -> PyResult<Vec<T>>
-where
-    T: for<'a> pyo3::FromPyObject<'a, 'py>,
-{
+fn extract_seq_with<'py, T>(
+    obj: &Bound<'py, PyAny>,
+    field: &str,
+    kind: &str,
+    convert: impl Fn(&Bound<'py, PyAny>, &str) -> PyResult<T>,
+) -> PyResult<Vec<T>> {
     let iter = obj
         .try_iter()
         .map_err(|_| PyValueError::new_err(format!("'{field}' must be a 1-D {kind} sequence")))?;
     let mut values = Vec::new();
     for item in iter {
-        values.push(extract_seq_item(&item?, field)?);
+        values.push(convert(&item?, field)?);
     }
     Ok(values)
+}
+
+fn extract_seq<'py, T>(obj: &Bound<'py, PyAny>, field: &str, kind: &str) -> PyResult<Vec<T>>
+where
+    T: for<'a> pyo3::FromPyObject<'a, 'py>,
+{
+    extract_seq_with(obj, field, kind, extract_seq_item)
 }
 
 fn extract_seq_item<'py, T>(entry: &Bound<'py, PyAny>, field: &str) -> PyResult<T>
@@ -331,6 +349,56 @@ where
         )));
     }
     entry.extract::<T>().map_err(Into::into)
+}
+
+fn extract_usize_item(entry: &Bound<'_, PyAny>, field: &str) -> PyResult<usize> {
+    let parsed: i64 = extract_seq_item(entry, field)?;
+    usize::try_from(parsed).map_err(|_| {
+        PyValueError::new_err(format!("'{field}' entries must be non-negative integers"))
+    })
+}
+
+fn extract_bool_item(entry: &Bound<'_, PyAny>, field: &str) -> PyResult<bool> {
+    if !entry.is_instance_of::<PyBool>() {
+        return Err(PyValueError::new_err(format!(
+            "'{field}' must contain booleans"
+        )));
+    }
+    entry.extract::<bool>()
+}
+
+pub(super) fn extract_usize_vec(obj: &Bound<'_, PyAny>, field: &str) -> PyResult<Vec<usize>> {
+    extract_seq_with(obj, field, "integer", extract_usize_item)
+}
+
+pub(super) fn extract_bool_vec(obj: &Bound<'_, PyAny>, field: &str) -> PyResult<Vec<bool>> {
+    extract_seq_with(obj, field, "boolean", extract_bool_item)
+}
+
+pub(super) fn field_f64_vec(dict: &Bound<'_, PyDict>, key: &str) -> PyResult<Vec<f64>> {
+    extract_f64_vec(&require_item(dict, key)?, key)
+}
+
+pub(super) fn field_usize_vec(dict: &Bound<'_, PyDict>, key: &str) -> PyResult<Vec<usize>> {
+    extract_usize_vec(&require_item(dict, key)?, key)
+}
+
+pub(super) fn field_bool_vec(dict: &Bound<'_, PyDict>, key: &str) -> PyResult<Vec<bool>> {
+    extract_bool_vec(&require_item(dict, key)?, key)
+}
+
+pub(super) fn with_f64_slice<R>(
+    obj: &Bound<'_, PyAny>,
+    field: &str,
+    call: impl FnOnce(&[f64]) -> PyResult<R>,
+) -> PyResult<R> {
+    if let Ok(array) = obj.extract::<PyReadonlyArray1<f64>>()
+        && let Ok(slice) = array.as_slice()
+    {
+        return call(slice);
+    }
+    let vector = extract_f64_vec(obj, field)?;
+    call(&vector)
 }
 
 pub(super) fn extract_i64_vec(obj: &Bound<'_, PyAny>, field: &str) -> PyResult<Vec<i64>> {

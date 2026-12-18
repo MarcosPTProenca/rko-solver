@@ -25,12 +25,12 @@ import dataclasses
 import hashlib
 import json
 import math
-import numpy as np
 from ._math_declarations import MathModelError
 from ._math_declarations import ObjectiveSense
 from ._math_declarations import ParameterSpec
 from ._math_declarations import VarSpec
 from ._math_declarations import _validate_finite_real
+from ._math_declarations import validate_bounds_order
 from ._math_expressions import LinearExpr
 from .linear import CompiledLinearModel
 from .options import LinearOptions
@@ -118,9 +118,51 @@ def _canonical_quad(
     return tuple((i, j, c) for (i, j), c in sorted(merged.items()) if c != 0.0)
 
 
+def _variable_bounds(
+    bounds: Mapping[str, tuple[float | None, float | None]], name: str
+) -> tuple[float, float]:
+    """Resolve and validate finite closed bounds for a quadratic variable.
+
+    Args:
+        bounds (Mapping[str, tuple[float | None, float | None]]): Variable bound mapping.
+        name (str): Canonical variable name.
+
+    Returns:
+        tuple[float, float]: Finite `(lower, upper)` endpoints with `lower <= upper`.
+
+    Raises:
+        MathModelError: If the variable is absent, unbounded, or has `lower > upper`.
+    """
+    pair = bounds.get(name)
+    if pair is None:
+        raise MathModelError(
+            "UNKNOWN_VARIABLE",
+            f"Quadratic objective references undeclared variable {name!r}.",
+        )
+    raw_lo, raw_hi = pair
+    if raw_lo is None or raw_hi is None:
+        raise MathModelError(
+            "UNSUPPORTED_UNBOUNDED_VARIABLE",
+            f"Variable {name!r} in quadratic objective must have finite bounds.",
+        )
+    lo = float(raw_lo)
+    hi = float(raw_hi)
+    if not math.isfinite(lo) or not math.isfinite(hi):
+        raise MathModelError(
+            "UNSUPPORTED_UNBOUNDED_VARIABLE",
+            f"Variable {name!r} in quadratic objective must have finite bounds.",
+        )
+    if lo > hi:
+        raise MathModelError(
+            "EMPTY_DOMAIN",
+            f"Variable {name!r} has lower={lo} > upper={hi}.",
+        )
+    return lo, hi
+
+
 def quad_endpoints(
     quad: tuple[tuple[str, str, float], ...],
-    bounds: Mapping[str, tuple[float, float]],
+    bounds: Mapping[str, tuple[float | None, float | None]],
 ) -> tuple[float, float]:
     """Compute exact endpoints of a quadratic form over a box of variable bounds.
 
@@ -129,16 +171,20 @@ def quad_endpoints(
 
     Args:
         quad (tuple[tuple[str, str, float], ...]): Canonical quadratic triples.
-        bounds (Mapping[str, tuple[float, float]]): Inclusive `(lower, upper)` per variable name.
+        bounds (Mapping[str, tuple[float | None, float | None]]): Inclusive `(lower, upper)` per
+            variable name.
 
     Returns:
         tuple[float, float]: Conservative `(minimum, maximum)` of the quadratic part.
+
+    Raises:
+        MathModelError: If a variable is missing, unbounded, or has `lower > upper`.
     """
     lows: list[float] = []
     highs: list[float] = []
     for left, right, coeff in quad:
-        li, ui = bounds[left]
-        lj, uj = bounds[right]
+        li, ui = _variable_bounds(bounds, left)
+        lj, uj = _variable_bounds(bounds, right)
         if left == right:
             squares = (li * li, ui * ui)
             lo_term = 0.0 if li <= 0.0 <= ui else min(squares)
@@ -363,23 +409,32 @@ class MathModelIR:
                     "DUPLICATE_CONSTRAINT",
                     f"Duplicate constraint {row.name!r}.",
                 )
-            if row.lower is None and row.upper is None:
-                raise MathModelError(
-                    "UNBOUNDED_CONSTRAINT",
-                    f"Constraint {row.name!r} must specify at least one finite bound.",
-                )
-            if row.lower is not None and row.upper is not None and row.lower > row.upper:
-                raise MathModelError(
-                    "INFEASIBLE_CONSTRAINT_BOUNDS",
-                    f"Constraint {row.name!r} has lower={row.lower} > upper={row.upper}.",
-                )
-            for name, _ in row.expr.terms:
-                if name not in var_names:
-                    raise MathModelError(
-                        "UNKNOWN_VARIABLE",
-                        f"Constraint {row.name!r} references undeclared variable {name!r}.",
-                    )
+            self._validate_constraint_row(row, var_names)
             row_names.add(row.name)
+
+    @staticmethod
+    def _validate_constraint_row(row: ConstraintSpec, var_names: set[str]) -> None:
+        """Validate one constraint row against bounds and declared variables.
+
+        Args:
+            row (ConstraintSpec): Constraint specification to validate.
+            var_names (set[str]): Validated declared variable names.
+
+        Raises:
+            MathModelError: If unbounded, inverted, or referencing unknown variables.
+        """
+        if row.lower is None and row.upper is None:
+            raise MathModelError(
+                "UNBOUNDED_CONSTRAINT",
+                f"Constraint {row.name!r} must specify at least one finite bound.",
+            )
+        validate_bounds_order(row.name, row.lower, row.upper)
+        for name, _ in row.expr.terms:
+            if name not in var_names:
+                raise MathModelError(
+                    "UNKNOWN_VARIABLE",
+                    f"Constraint {row.name!r} references undeclared variable {name!r}.",
+                )
 
     def without_quadratic_objective(self) -> MathModelIR:
         """Return a copy whose objective keeps only the affine part.
@@ -428,7 +483,22 @@ class MathModelIR:
         obj_coeffs = [0.0] * len(self.variables)
         for name, coeff in self.objective.expr.terms:
             obj_coeffs[var_index[name]] = coeff
-        linear_rows = tuple(
+        linear_rows = self._build_linear_rows(var_index)
+        merged: dict[str, Any] = dict(options)
+        merged.setdefault("maximize", self.objective.sense == "max")
+        merged.setdefault("objective_constant", self.objective.expr.constant)
+        return CompiledLinearModel(linear_vars, tuple(obj_coeffs), linear_rows, **merged)
+
+    def _build_linear_rows(self, var_index: Mapping[str, int]) -> tuple[LinearRow, ...]:
+        """Lower IR constraints into canonical `LinearRow` records.
+
+        Args:
+            var_index (Mapping[str, int]): Mapping from variable name to column index.
+
+        Returns:
+            tuple[LinearRow, ...]: Ordered linear rows for `CompiledLinearModel`.
+        """
+        return tuple(
             LinearRow(
                 identifier=row.name,
                 coefficients=tuple((var_index[name], coeff) for name, coeff in row.expr.terms),
@@ -438,10 +508,6 @@ class MathModelIR:
             )
             for row in self.constraints
         )
-        merged: dict[str, Any] = dict(options)
-        merged.setdefault("maximize", self.objective.sense == "max")
-        merged.setdefault("objective_constant", self.objective.expr.constant)
-        return CompiledLinearModel(linear_vars, tuple(obj_coeffs), linear_rows, **merged)
 
     @classmethod
     def from_compiled_linear_model(
@@ -466,19 +532,39 @@ class MathModelIR:
             )
             for var, domain in zip(compiled.variables, compiled.domains, strict=True)
         )
-        free_indices = compiled._free
-        free_arr = np.frombuffer(free_indices, dtype=np.intp)
-        obj_arr = np.frombuffer(compiled._objective, dtype=float)
+        data = compiled.native_linear_data()
         obj_terms = [
-            (compiled.variables[int(v_idx)].identifier, float(coeff))
-            for v_idx, coeff in zip(free_arr, obj_arr, strict=True)
+            (var.identifier, float(coeff))
+            for var, coeff in zip(compiled.variables, data["obj_coeffs"], strict=True)
             if float(coeff) != 0.0
         ]
         objective = ObjectiveSpec(
             sense="max" if compiled.maximize else "min",
-            expr=LinearExpr.from_terms(obj_terms, compiled._objective_constant),
+            expr=LinearExpr.from_terms(obj_terms, float(data["obj_constant"])),
         )
-        constraints = tuple(
+        constraints = cls._constraints_from_linear(compiled)
+        ir = cls(
+            schema_version=MATH_MODEL_IR_SCHEMA_VERSION,
+            name=name,
+            parameters=(),
+            variables=variables,
+            objective=objective,
+            constraints=constraints,
+        )
+        ir.validate()
+        return ir
+
+    @classmethod
+    def _constraints_from_linear(cls, compiled: CompiledLinearModel) -> tuple[ConstraintSpec, ...]:
+        """Reconstruct IR constraints from a `CompiledLinearModel`.
+
+        Args:
+            compiled (CompiledLinearModel): Compiled sparse linear model.
+
+        Returns:
+            tuple[ConstraintSpec, ...]: Immutable constraint specifications.
+        """
+        return tuple(
             ConstraintSpec(
                 name=row.identifier,
                 expr=LinearExpr.from_terms(
@@ -493,16 +579,6 @@ class MathModelIR:
             )
             for row in compiled.rows
         )
-        ir = cls(
-            schema_version=MATH_MODEL_IR_SCHEMA_VERSION,
-            name=name,
-            parameters=(),
-            variables=variables,
-            objective=objective,
-            constraints=constraints,
-        )
-        ir.validate()
-        return ir
 
     @staticmethod
     def _finite_row_bound(value: float | None) -> float | None:

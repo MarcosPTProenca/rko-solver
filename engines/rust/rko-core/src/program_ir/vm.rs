@@ -27,13 +27,33 @@
 //! - Output: finite scalar score or `DecodedProgramOutcome`.
 
 use crate::problem::Problem;
-use crate::program_ir::ir::{DecodedProgramOutcome, NativeOp, ProgramError, ProgramPlan, Stmt};
+use crate::program_ir::ir::{
+    DecodedProgramOutcome, ExprBool, ExprF64, ExprI64, ProgramError, ProgramPlan, Stmt,
+};
 use crate::program_ir::validate::validate_plan;
 use std::cell::RefCell;
 
 mod expressions;
+mod native;
 
-use expressions::{eval_bool, eval_f64, eval_i64};
+use expressions::{EvalEnv, eval_bool, eval_f64, eval_i64};
+use native::exec_native;
+
+fn reset_slice<T: Copy>(buf: &mut Vec<T>, len: usize, zero: T) {
+    if buf.len() < len {
+        buf.resize(len, zero);
+    }
+    buf[..len].fill(zero);
+}
+
+fn reset_matrix<T: Copy>(rows: &mut Vec<Vec<T>>, lens: &[usize], zero: T) {
+    if rows.len() < lens.len() {
+        rows.resize_with(lens.len(), Vec::new);
+    }
+    for (buf, &len) in rows.iter_mut().zip(lens.iter()) {
+        reset_slice(buf, len, zero);
+    }
+}
 
 #[derive(Default)]
 struct VmScratch {
@@ -49,51 +69,11 @@ struct VmScratch {
 
 impl VmScratch {
     fn prepare(&mut self, plan: &ProgramPlan) {
-        if self.vars_f64.len() < plan.n_vars_f64 {
-            self.vars_f64.resize(plan.n_vars_f64, 0.0);
-        }
-        self.vars_f64[..plan.n_vars_f64].fill(0.0);
-
-        if self.vars_i64.len() < plan.n_vars_i64 {
-            self.vars_i64.resize(plan.n_vars_i64, 0);
-        }
-        self.vars_i64[..plan.n_vars_i64].fill(0);
-
-        if self.vars_bool.len() < plan.n_vars_bool {
-            self.vars_bool.resize(plan.n_vars_bool, false);
-        }
-        self.vars_bool[..plan.n_vars_bool].fill(false);
-
-        if self.scratch_f64.len() < plan.scratch_f64_lens.len() {
-            self.scratch_f64
-                .resize_with(plan.scratch_f64_lens.len(), Vec::new);
-        }
-        for (buf, &len) in self
-            .scratch_f64
-            .iter_mut()
-            .zip(plan.scratch_f64_lens.iter())
-        {
-            if buf.len() < len {
-                buf.resize(len, 0.0);
-            }
-            buf[..len].fill(0.0);
-        }
-
-        if self.scratch_i64.len() < plan.scratch_i64_lens.len() {
-            self.scratch_i64
-                .resize_with(plan.scratch_i64_lens.len(), Vec::new);
-        }
-        for (buf, &len) in self
-            .scratch_i64
-            .iter_mut()
-            .zip(plan.scratch_i64_lens.iter())
-        {
-            if buf.len() < len {
-                buf.resize(len, 0);
-            }
-            buf[..len].fill(0);
-        }
-
+        reset_slice(&mut self.vars_f64, plan.n_vars_f64, 0.0);
+        reset_slice(&mut self.vars_i64, plan.n_vars_i64, 0);
+        reset_slice(&mut self.vars_bool, plan.n_vars_bool, false);
+        reset_matrix(&mut self.scratch_f64, &plan.scratch_f64_lens, 0.0);
+        reset_matrix(&mut self.scratch_i64, &plan.scratch_i64_lens, 0);
         self.arg_f64.clear();
         self.arg_i64.clear();
     }
@@ -232,7 +212,7 @@ impl CompiledDecoderProgram {
         })
     }
 
-    /// Execute `keys` and pass the float phenotype slice to a caller-supplied closure without allocating.
+    /// Execute `keys` and pass the float phenotype slice to a caller-supplied closure directly from thread-local scratch.
     pub fn run_with_output_f64<F>(&self, keys: &[f64], mut consumer: F) -> Result<f64, ProgramError>
     where
         F: FnMut(&[f64], f64, bool) -> f64,
@@ -291,15 +271,6 @@ fn validate_keys(keys: &[f64], expected: usize) -> Result<(), ProgramError> {
     Ok(())
 }
 
-fn sortable_key(value: f64) -> u64 {
-    let bits = (value + 0.0).to_bits();
-    if bits & (1_u64 << 63) != 0 {
-        !bits
-    } else {
-        bits ^ (1_u64 << 63)
-    }
-}
-
 fn to_index(raw: i64, len: usize, label: &str) -> Result<usize, ProgramError> {
     if raw < 0 {
         return Err(ProgramError::new(
@@ -338,176 +309,256 @@ fn exec_stmt(
     scratch: &mut VmScratch,
     state: &mut ExecState,
 ) -> Result<(), ProgramError> {
+    let env = EvalEnv {
+        plan,
+        keys,
+        frame: EMPTY_FRAME,
+    };
+    match stmt {
+        Stmt::SetF64 { .. }
+        | Stmt::SetI64 { .. }
+        | Stmt::SetBool { .. }
+        | Stmt::ScratchSetF64 { .. }
+        | Stmt::ScratchSetI64 { .. } => exec_assign_stmt(env, stmt, scratch),
+        Stmt::If { .. } | Stmt::ForRange { .. } | Stmt::WhileBounded { .. } => {
+            exec_control_stmt(env, stmt, scratch, state)
+        }
+        Stmt::Native(op) => exec_native(keys, op, scratch),
+        Stmt::RecordViolation { .. } | Stmt::SetObjective { .. } | Stmt::SetScore { .. } => {
+            exec_outcome_stmt(env, stmt, scratch, state)
+        }
+    }
+}
+
+fn exec_assign_stmt(
+    env: EvalEnv<'_>,
+    stmt: &Stmt,
+    scratch: &mut VmScratch,
+) -> Result<(), ProgramError> {
+    match stmt {
+        Stmt::SetF64 { .. } | Stmt::SetI64 { .. } | Stmt::SetBool { .. } => {
+            exec_scalar_stmt(env, stmt, scratch)
+        }
+        Stmt::ScratchSetF64 { .. } | Stmt::ScratchSetI64 { .. } => {
+            exec_scratch_stmt(env, stmt, scratch)
+        }
+        _ => Ok(()),
+    }
+}
+
+fn exec_scalar_stmt(
+    env: EvalEnv<'_>,
+    stmt: &Stmt,
+    scratch: &mut VmScratch,
+) -> Result<(), ProgramError> {
     match stmt {
         Stmt::SetF64 { slot, value } => {
-            let v = eval_f64(plan, keys, value, scratch, EMPTY_FRAME)?;
-            scratch.vars_f64[*slot] = v;
+            scratch.vars_f64[*slot] = eval_f64(env, value, scratch)?;
+            Ok(())
         }
         Stmt::SetI64 { slot, value } => {
-            let v = eval_i64(plan, keys, value, scratch, EMPTY_FRAME)?;
-            scratch.vars_i64[*slot] = v;
+            scratch.vars_i64[*slot] = eval_i64(env, value, scratch)?;
+            Ok(())
         }
         Stmt::SetBool { slot, value } => {
-            let v = eval_bool(plan, keys, value, scratch, EMPTY_FRAME)?;
-            scratch.vars_bool[*slot] = v;
+            scratch.vars_bool[*slot] = eval_bool(env, value, scratch)?;
+            Ok(())
         }
+        _ => Ok(()),
+    }
+}
+
+fn exec_scratch_stmt(
+    env: EvalEnv<'_>,
+    stmt: &Stmt,
+    scratch: &mut VmScratch,
+) -> Result<(), ProgramError> {
+    match stmt {
         Stmt::ScratchSetF64 {
             array,
             index,
             value,
-        } => {
-            let idx_raw = eval_i64(plan, keys, index, scratch, EMPTY_FRAME)?;
-            let idx = to_index(idx_raw, plan.scratch_f64_lens[*array], "scratch_f64")?;
-            let v = eval_f64(plan, keys, value, scratch, EMPTY_FRAME)?;
-            scratch.scratch_f64[*array][idx] = v;
-        }
+        } => exec_scratch_set_f64(env, *array, index, value, scratch),
         Stmt::ScratchSetI64 {
             array,
             index,
             value,
-        } => {
-            let idx_raw = eval_i64(plan, keys, index, scratch, EMPTY_FRAME)?;
-            let idx = to_index(idx_raw, plan.scratch_i64_lens[*array], "scratch_i64")?;
-            let v = eval_i64(plan, keys, value, scratch, EMPTY_FRAME)?;
-            scratch.scratch_i64[*array][idx] = v;
-        }
+        } => exec_scratch_set_i64(env, *array, index, value, scratch),
+        _ => Ok(()),
+    }
+}
+
+fn exec_scratch_set_f64(
+    env: EvalEnv<'_>,
+    array: usize,
+    index: &ExprI64,
+    value: &ExprF64,
+    scratch: &mut VmScratch,
+) -> Result<(), ProgramError> {
+    let idx_raw = eval_i64(env, index, scratch)?;
+    let idx = to_index(idx_raw, env.plan.scratch_f64_lens[array], "scratch_f64")?;
+    let v = eval_f64(env, value, scratch)?;
+    scratch.scratch_f64[array][idx] = v;
+    Ok(())
+}
+
+fn exec_scratch_set_i64(
+    env: EvalEnv<'_>,
+    array: usize,
+    index: &ExprI64,
+    value: &ExprI64,
+    scratch: &mut VmScratch,
+) -> Result<(), ProgramError> {
+    let idx_raw = eval_i64(env, index, scratch)?;
+    let idx = to_index(idx_raw, env.plan.scratch_i64_lens[array], "scratch_i64")?;
+    let v = eval_i64(env, value, scratch)?;
+    scratch.scratch_i64[array][idx] = v;
+    Ok(())
+}
+
+fn exec_control_stmt(
+    env: EvalEnv<'_>,
+    stmt: &Stmt,
+    scratch: &mut VmScratch,
+    state: &mut ExecState,
+) -> Result<(), ProgramError> {
+    match stmt {
         Stmt::If {
             cond,
             then_body,
             else_body,
-        } => {
-            if eval_bool(plan, keys, cond, scratch, EMPTY_FRAME)? {
-                exec_stmts(plan, keys, then_body, scratch, state)?;
-            } else {
-                exec_stmts(plan, keys, else_body, scratch, state)?;
-            }
-        }
+        } => exec_if(env, cond, then_body, else_body, scratch, state),
         Stmt::ForRange {
             var_slot,
             start,
             end,
             max_steps,
             body,
-        } => {
-            let mut cur = eval_i64(plan, keys, start, scratch, EMPTY_FRAME)?;
-            let stop = eval_i64(plan, keys, end, scratch, EMPTY_FRAME)?;
-            let mut steps = 0usize;
-            while cur < stop && steps < *max_steps {
-                state.consume(plan.max_fuel)?;
-                scratch.vars_i64[*var_slot] = cur;
-                exec_stmts(plan, keys, body, scratch, state)?;
-                cur += 1;
-                steps += 1;
-            }
-            if cur < stop {
-                return Err(ProgramError::new(
-                    "LOOP_LIMIT_EXCEEDED",
-                    "for_range requires more than max_steps iterations.",
-                ));
-            }
-        }
+        } => exec_for_range(
+            env,
+            ForRangeSpec {
+                var_slot: *var_slot,
+                start: eval_i64(env, start, scratch)?,
+                stop: eval_i64(env, end, scratch)?,
+                max_steps: *max_steps,
+                body,
+            },
+            scratch,
+            state,
+        ),
         Stmt::WhileBounded {
             cond,
             max_steps,
             body,
-        } => {
-            for _ in 0..*max_steps {
-                if !eval_bool(plan, keys, cond, scratch, EMPTY_FRAME)? {
-                    return Ok(());
-                }
-                state.consume(plan.max_fuel)?;
-                exec_stmts(plan, keys, body, scratch, state)?;
-            }
-            if eval_bool(plan, keys, cond, scratch, EMPTY_FRAME)? {
-                return Err(ProgramError::new(
-                    "LOOP_LIMIT_EXCEEDED",
-                    "while_bounded requires more than max_steps iterations.",
-                ));
-            }
-        }
-        Stmt::Native(op) => exec_native(keys, op, scratch)?,
-        Stmt::RecordViolation { amount } => {
-            let raw = eval_f64(plan, keys, amount, scratch, EMPTY_FRAME)?;
-            state.record_violation(raw)?;
-        }
-        Stmt::SetObjective { value } => {
-            state.objective = eval_f64(plan, keys, value, scratch, EMPTY_FRAME)?;
-        }
-        Stmt::SetScore { value } => {
-            state.explicit_score = Some(eval_f64(plan, keys, value, scratch, EMPTY_FRAME)?);
-        }
+        } => exec_while_bounded(env, cond, *max_steps, body, scratch, state),
+        _ => Ok(()),
+    }
+}
+
+fn exec_if(
+    env: EvalEnv<'_>,
+    cond: &ExprBool,
+    then_body: &[Stmt],
+    else_body: &[Stmt],
+    scratch: &mut VmScratch,
+    state: &mut ExecState,
+) -> Result<(), ProgramError> {
+    let branch = if eval_bool(env, cond, scratch)? {
+        then_body
+    } else {
+        else_body
+    };
+    exec_stmts(env.plan, env.keys, branch, scratch, state)
+}
+
+struct ForRangeSpec<'a> {
+    var_slot: usize,
+    start: i64,
+    stop: i64,
+    max_steps: usize,
+    body: &'a [Stmt],
+}
+
+fn exec_for_range(
+    env: EvalEnv<'_>,
+    spec: ForRangeSpec<'_>,
+    scratch: &mut VmScratch,
+    state: &mut ExecState,
+) -> Result<(), ProgramError> {
+    let mut cur = spec.start;
+    let mut steps = 0usize;
+    while cur < spec.stop && steps < spec.max_steps {
+        state.consume(env.plan.max_fuel)?;
+        scratch.vars_i64[spec.var_slot] = cur;
+        exec_stmts(env.plan, env.keys, spec.body, scratch, state)?;
+        cur += 1;
+        steps += 1;
+    }
+    if cur < spec.stop {
+        return Err(ProgramError::new(
+            "LOOP_LIMIT_EXCEEDED",
+            "for_range requires more than max_steps iterations.",
+        ));
     }
     Ok(())
 }
 
-fn exec_native(keys: &[f64], op: &NativeOp, scratch: &mut VmScratch) -> Result<(), ProgramError> {
-    match op {
-        NativeOp::SortKeyIndices {
-            key_offset,
-            len,
-            out_scratch_i64,
-        } => {
-            scratch.sort_buf.clear();
-            for i in 0..*len {
-                scratch
-                    .sort_buf
-                    .push((sortable_key(keys[*key_offset + i]), i as u32));
-            }
-            scratch.sort_buf.sort_unstable();
-            let dst = &mut scratch.scratch_i64[*out_scratch_i64][..*len];
-            for (slot, &(_, id)) in dst.iter_mut().zip(scratch.sort_buf.iter()) {
-                *slot = id as i64;
-            }
-        }
-        NativeOp::SortByScore {
-            len,
-            score_scratch_f64,
-            out_scratch_i64,
-        } => {
-            scratch.sort_buf.clear();
-            let scores = &scratch.scratch_f64[*score_scratch_f64][..*len];
-            for (i, &val) in scores.iter().enumerate() {
-                if !val.is_finite() {
-                    return Err(ProgramError::new(
-                        "UNSUPPORTED_NON_FINITE",
-                        "SortByScore encountered non-finite score",
-                    ));
-                }
-                scratch.sort_buf.push((sortable_key(val), i as u32));
-            }
-            scratch.sort_buf.sort_unstable();
-            let dst = &mut scratch.scratch_i64[*out_scratch_i64][..*len];
-            for (slot, &(_, id)) in dst.iter_mut().zip(scratch.sort_buf.iter()) {
-                *slot = id as i64;
-            }
-        }
-        NativeOp::ArgMinMasked {
-            len,
-            score_scratch_f64,
-            mask_scratch_i64,
-            out_var_i64,
-        } => {
-            let scores = &scratch.scratch_f64[*score_scratch_f64][..*len];
-            let mask = &scratch.scratch_i64[*mask_scratch_i64][..*len];
-            let mut best_idx: i64 = -1;
-            let mut best_val = f64::INFINITY;
-            for i in 0..*len {
-                if mask[i] != 0 {
-                    let v = scores[i];
-                    if !v.is_finite() {
-                        return Err(ProgramError::new(
-                            "UNSUPPORTED_NON_FINITE",
-                            "ArgMinMasked encountered non-finite score",
-                        ));
-                    }
-                    if best_idx == -1 || v < best_val {
-                        best_idx = i as i64;
-                        best_val = v;
-                    }
-                }
-            }
-            scratch.vars_i64[*out_var_i64] = best_idx;
+fn step_while_body(
+    env: EvalEnv<'_>,
+    cond: &ExprBool,
+    body: &[Stmt],
+    scratch: &mut VmScratch,
+    state: &mut ExecState,
+) -> Result<bool, ProgramError> {
+    if !eval_bool(env, cond, scratch)? {
+        return Ok(false);
+    }
+    state.consume(env.plan.max_fuel)?;
+    exec_stmts(env.plan, env.keys, body, scratch, state)?;
+    Ok(true)
+}
+
+fn exec_while_bounded(
+    env: EvalEnv<'_>,
+    cond: &ExprBool,
+    max_steps: usize,
+    body: &[Stmt],
+    scratch: &mut VmScratch,
+    state: &mut ExecState,
+) -> Result<(), ProgramError> {
+    for _ in 0..max_steps {
+        if !step_while_body(env, cond, body, scratch, state)? {
+            return Ok(());
         }
     }
+    if eval_bool(env, cond, scratch)? {
+        return Err(ProgramError::new(
+            "LOOP_LIMIT_EXCEEDED",
+            "while_bounded requires more than max_steps iterations.",
+        ));
+    }
     Ok(())
+}
+
+fn exec_outcome_stmt(
+    env: EvalEnv<'_>,
+    stmt: &Stmt,
+    scratch: &mut VmScratch,
+    state: &mut ExecState,
+) -> Result<(), ProgramError> {
+    match stmt {
+        Stmt::RecordViolation { amount } => {
+            let raw = eval_f64(env, amount, scratch)?;
+            state.record_violation(raw)
+        }
+        Stmt::SetObjective { value } => {
+            state.objective = eval_f64(env, value, scratch)?;
+            Ok(())
+        }
+        Stmt::SetScore { value } => {
+            state.explicit_score = Some(eval_f64(env, value, scratch)?);
+            Ok(())
+        }
+        _ => Ok(()),
+    }
 }

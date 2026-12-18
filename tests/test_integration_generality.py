@@ -3,7 +3,7 @@
 Objective:
 - Prove that `compile_problem` and `solve_compiled` unify `MathModel`, `MathModelIR`,
   `CompiledLinearModel`, `DecoderProgramBuilder`, `DecoderProgramIR`, and declarative
-  `Decoder` into lock-free native Rust solves without custom Python callbacks.
+  `Decoder` into native Rust solves without custom Python callbacks.
 
 Technical approach:
 - Exercise four distinct problem families not built into `rko-core`:
@@ -31,13 +31,25 @@ from __future__ import annotations
 
 import math
 import pytest
+from collections.abc import Mapping
+from collections.abc import Sequence
+from dataclasses import replace
+from rko_solver import CompiledDecoderProgram
+from rko_solver import CompiledMathModel
+from rko_solver import CompiledProgram
 from rko_solver import CompiledSolveOutcome
+from rko_solver import DecodedProgramResult
+from rko_solver import Decoder
+from rko_solver import DecoderData
 from rko_solver import DecoderProgramBuilder
 from rko_solver import MathModel
+from rko_solver import MathOracleReport
 from rko_solver import compile_problem
 from rko_solver import solve_compiled
 from rko_solver.modeling import DecoderProgramOracle
 from rko_solver.modeling import MathModelOracle
+from rko_solver.modeling.integration import _decode_and_verify
+from typing import Any
 
 
 def _build_gap_model() -> MathModel:
@@ -343,3 +355,119 @@ def test_compiled_linear_model_bridge_and_no_silent_callback_fallback() -> None:
 
     with pytest.raises(TypeError, match="arbitrary Python callbacks are not silently wrapped"):
         compile_problem(lambda keys: sum(keys))  # type: ignore[arg-type]
+
+
+def test_declarative_solve_reports_infeasible_witness_and_unpenalized_objective() -> None:
+    """Report one unassigned entity without treating its penalty as objective cost.
+
+    Both entities demand one unit from a single resource of capacity one. Exactly one
+    entity is assigned at cost seven. The unassigned penalty of eleven makes the score eighteen.
+    """
+    decoder = Decoder.define(key_layout={"priority": 2})
+    order = decoder.sort("entities", by=decoder.keys("priority"))
+    assignments = decoder.assign(
+        order,
+        candidates="eligibility",
+        policy="first_feasible",
+        capacity="capacities",
+        demand="demands",
+    )
+    decoder.minimize(
+        decoder.assignment_cost(
+            assignments, "costs", mode="per_assignment", infeasibility_penalty=11.0
+        )
+    )
+    data = DecoderData.from_arrays(
+        demands=[1, 1],
+        capacities=[1],
+        eligibility_offsets=[0, 1, 2],
+        eligibility_ids=[0, 0],
+        costs=[7.0],
+    )
+    compiled = compile_problem(decoder, decoder_data=data)
+    outcome = solve_compiled(compiled, max_evaluations=16, n_jobs=1)
+
+    assert outcome.feasible is False
+    assert outcome.objective == 7.0
+    assert outcome.result.cost == 18.0
+    assert outcome.oracle_verified is False
+
+
+def test_solve_compiled_unknown_keyword_and_dispatch_branches(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Exercise unknown-kwarg guard, dispatch, declarative bridge, and mismatch checks.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture.
+    """
+    gap = _build_gap_model()
+    bad_options: dict[str, Any] = {"seed": 42}
+    with pytest.raises(TypeError, match="unexpected keyword argument"):
+        solve_compiled(gap, **bad_options)
+
+    compiled_gap = compile_problem(gap.to_ir())
+    assert isinstance(compiled_gap, CompiledMathModel)
+    assert compile_problem(compiled_gap) is compiled_gap
+
+    unverified = solve_compiled(gap, verify_oracle=False, max_evaluations=64, random_state=7)
+    assert unverified.spec_kind == "math_model"
+    assert unverified.oracle_verified is False
+
+    flow_ir = _build_flowshop_program()
+    compiled_flow = compile_problem(flow_ir)
+    assert isinstance(compiled_flow, CompiledDecoderProgram)
+    assert compile_problem(compiled_flow) is compiled_flow
+    flow_outcome = solve_compiled(compiled_flow, max_evaluations=64, n_jobs=1, random_state=7)
+    assert flow_outcome.spec_kind == "decoder_program"
+    assert flow_outcome.oracle_verified is True
+
+    decl = Decoder.define(key_layout={"priority": 3})
+    order = decl.sort("entities", by=decl.keys("priority"))
+    assignments = decl.assign(
+        order,
+        candidates="eligibility",
+        policy="first_feasible",
+        capacity="capacities",
+        demand="demands",
+    )
+    decl.minimize(decl.assignment_cost(assignments, "costs", mode="per_assignment"))
+    with pytest.raises(ValueError, match="decoder_data"):
+        compile_problem(decl)
+    decl_data = DecoderData.from_arrays(
+        demands=[1, 1, 1],
+        capacities=[2, 1],
+        eligibility_offsets=[0, 2, 3, 4],
+        eligibility_ids=[1, 0, 1, 0],
+        costs=[10.0, 25.0],
+    )
+    compiled_decl = compile_problem(decl, decoder_data=decl_data)
+    assert isinstance(compiled_decl, CompiledProgram)
+    assert compile_problem(compiled_decl) is compiled_decl
+    decl_outcome = solve_compiled(compiled_decl, max_evaluations=64, n_jobs=1, random_state=7)
+    assert decl_outcome.spec_kind == "declarative_decoder"
+    assert decl_outcome.oracle_verified is False
+
+    orig_math_verify = MathModelOracle.verify
+
+    def _skewed_math_verify(
+        self: MathModelOracle, assignment: Mapping[str, float] | Sequence[float]
+    ) -> MathOracleReport:
+        report = orig_math_verify(self, assignment)
+        return replace(report, objective=report.objective + 100.0)
+
+    monkeypatch.setattr(MathModelOracle, "verify", _skewed_math_verify)
+    with pytest.raises(RuntimeError, match="MathModelOracle mismatch"):
+        _decode_and_verify(compiled_gap, unverified.result, verify_oracle=True)
+
+    orig_prog_decode = DecoderProgramOracle.decode
+
+    def _skewed_prog_decode(
+        self: DecoderProgramOracle, keys: Sequence[float]
+    ) -> DecodedProgramResult:
+        out = orig_prog_decode(self, keys)
+        return replace(out, objective=out.objective + 50.0)
+
+    monkeypatch.setattr(DecoderProgramOracle, "decode", _skewed_prog_decode)
+    with pytest.raises(RuntimeError, match="DecoderProgramOracle mismatch"):
+        _decode_and_verify(compiled_flow, flow_outcome.result, verify_oracle=True)

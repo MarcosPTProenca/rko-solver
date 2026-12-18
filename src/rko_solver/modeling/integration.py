@@ -3,12 +3,12 @@
 Objective:
 - Provide a single coherent compilation boundary (`compile_problem`, `solve_compiled`)
   that lowers `MathModel`, `MathModelIR`, `CompiledLinearModel`, `DecoderProgramBuilder`,
-  `DecoderProgramIR`, and declarative `Decoder`/`DecoderIR` into lock-free Rust problems.
+  `DecoderProgramIR`, and declarative `Decoder`/`DecoderIR` into compiled Rust problems.
 
 Technical approach:
 - Dispatch strictly by typed IR/builder class without silent fallback to Python callbacks.
 - Reuse `CompiledMathModel`, `CompiledDecoderProgram`, and `CompiledProgram` so every
-  supported representation executes through `RKO(..., engine='rust')` without GIL contention.
+  supported representation executes natively through `RKO(..., engine='rust')`.
 - Optionally verify decoded incumbents against the corresponding independent Python oracle
   (`MathModelOracle` or `DecoderProgramOracle`) and return a unified `CompiledSolveOutcome`.
 
@@ -24,7 +24,7 @@ Important criteria:
 
 Inputs/Outputs:
 - Input: typed model/decoder spec and RKO solve parameters.
-- Output: lock-free compiled problem wrapper or verified `CompiledSolveOutcome`.
+- Output: compiled native problem wrapper or verified `CompiledSolveOutcome`.
 """
 
 from __future__ import annotations
@@ -48,9 +48,52 @@ from rko_solver.modeling.program_ir import DecoderProgramIR
 from rko_solver.modeling.program_oracle import DecoderProgramOracle
 from typing import TYPE_CHECKING
 from typing import Literal
+from typing import TypedDict
+from typing import Unpack
 
 if TYPE_CHECKING:
     from rko_solver.solver import RKOResult
+
+_SOLVE_OPTION_KEYS = frozenset(
+    {
+        "time_limit",
+        "algorithms",
+        "n_jobs",
+        "random_state",
+        "max_evaluations",
+        "scoring",
+        "penalty_weight",
+        "verify_oracle",
+    }
+)
+
+
+class CompiledSolveOptions(TypedDict, total=False):
+    """Optional search and oracle-verification settings for `solve_compiled`.
+
+    Responsibilities:
+    - Preserve the typed keyword contract of `solve_compiled` with bounded parameter count.
+
+    Attributes:
+        time_limit (float): Positive wall-clock budget in seconds.
+        algorithms (Sequence[str] | None): Metaheuristic portfolio names.
+        n_jobs (int | None): Native Rust worker count.
+        random_state (int | None): Deterministic RNG seed.
+        max_evaluations (int | None): Per-algorithm evaluation cap.
+        scoring (Literal["feasibility_first", "weighted_penalty"]): Math model scoring policy.
+        penalty_weight (float | None): Weight when `scoring="weighted_penalty"`.
+        verify_oracle (bool): Cross-check incumbent against the independent oracle.
+    """
+
+    time_limit: float
+    algorithms: Sequence[str] | None
+    n_jobs: int | None
+    random_state: int | None
+    max_evaluations: int | None
+    scoring: Literal["feasibility_first", "weighted_penalty"]
+    penalty_weight: float | None
+    verify_oracle: bool
+
 
 CompiledSpec = CompiledMathModel | CompiledDecoderProgram | CompiledProgram
 CompilableInput = (
@@ -98,7 +141,7 @@ def compile_problem(
     penalty_weight: float | None = None,
     decoder_data: DecoderData | None = None,
 ) -> CompiledSpec:
-    """Compile any supported RKO model or decoder specification into a lock-free Rust problem.
+    """Compile any supported RKO model or decoder specification into a native Rust problem.
 
     Args:
         spec (CompilableInput): `MathModel`, `MathModelIR`, `CompiledLinearModel`,
@@ -110,7 +153,7 @@ def compile_problem(
         decoder_data (DecoderData | None): Instance data required when compiling a `Decoder`.
 
     Returns:
-        CompiledSpec: Lock-free Rust wrapper (`CompiledMathModel`, `CompiledDecoderProgram`,
+        CompiledSpec: Compiled Rust wrapper (`CompiledMathModel`, `CompiledDecoderProgram`,
             or `CompiledProgram`).
 
     Raises:
@@ -119,16 +162,9 @@ def compile_problem(
     """
     if isinstance(spec, (CompiledMathModel, CompiledDecoderProgram, CompiledProgram)):
         return spec
-    if isinstance(spec, MathModel):
-        return spec.compile(target="rust", scoring=scoring, penalty_weight=penalty_weight)
-    if isinstance(spec, MathModelIR):
-        return CompiledMathModel.from_ir(spec, scoring=scoring, penalty_weight=penalty_weight)
-    if isinstance(spec, CompiledLinearModel):
-        return CompiledMathModel.from_compiled_linear_model(spec)
-    if isinstance(spec, DecoderProgramBuilder):
-        return spec.compile()
-    if isinstance(spec, DecoderProgramIR):
-        return spec.compile()
+    compiled = _compile_math_or_program(spec, scoring=scoring, penalty_weight=penalty_weight)
+    if compiled is not None:
+        return compiled
     if isinstance(spec, Decoder):
         if decoder_data is None:
             raise ValueError("Compiling a declarative Decoder requires 'decoder_data'.")
@@ -140,49 +176,73 @@ def compile_problem(
     )
 
 
+def _compile_math_or_program(
+    spec: object,
+    *,
+    scoring: Literal["feasibility_first", "weighted_penalty"],
+    penalty_weight: float | None,
+) -> CompiledMathModel | CompiledDecoderProgram | None:
+    """Compile supported math-model or decoder-program specifications.
+
+    Args:
+        spec (object): Candidate model or decoder-program input.
+        scoring (Literal["feasibility_first", "weighted_penalty"]): Math model scoring policy.
+        penalty_weight (float | None): Weight when `scoring="weighted_penalty"`.
+
+    Returns:
+        CompiledMathModel | CompiledDecoderProgram | None: Compiled problem, or `None` when
+            `spec` is not in these two IR families.
+    """
+    if isinstance(spec, MathModel):
+        return spec.compile(target="rust", scoring=scoring, penalty_weight=penalty_weight)
+    if isinstance(spec, MathModelIR):
+        return CompiledMathModel.from_ir(spec, scoring=scoring, penalty_weight=penalty_weight)
+    if isinstance(spec, CompiledLinearModel):
+        return CompiledMathModel.from_compiled_linear_model(spec)
+    if isinstance(spec, (DecoderProgramBuilder, DecoderProgramIR)):
+        return spec.compile()
+    return None
+
+
 def solve_compiled(
     spec: CompilableInput,
-    *,
-    time_limit: float = 5.0,
-    algorithms: Sequence[str] | None = ("SA", "ILS"),
-    n_jobs: int | None = 2,
-    random_state: int | None = 7,
-    max_evaluations: int | None = 1000,
-    scoring: Literal["feasibility_first", "weighted_penalty"] = "feasibility_first",
-    penalty_weight: float | None = None,
-    verify_oracle: bool = True,
+    **options: Unpack[CompiledSolveOptions],
 ) -> CompiledSolveOutcome:
     """Compile a supported specification to Rust, solve natively, and optionally verify via oracle.
 
     Args:
         spec (CompilableInput): Supported model or decoder specification.
-        time_limit (float): Positive wall-clock budget in seconds.
-        algorithms (Sequence[str] | None): Metaheuristic portfolio names.
-        n_jobs (int | None): Native Rust worker count.
-        random_state (int | None): Deterministic RNG seed.
-        max_evaluations (int | None): Per-algorithm evaluation cap.
-        scoring (Literal["feasibility_first", "weighted_penalty"]): Scoring policy for math models.
-        penalty_weight (float | None): Penalty weight when `scoring='weighted_penalty'`.
-        verify_oracle (bool): When True, cross-check the incumbent against the independent oracle.
+        options (CompiledSolveOptions): Optional `time_limit`, `algorithms`, `n_jobs`,
+            `random_state`, `max_evaluations`, `scoring`, `penalty_weight`, and `verify_oracle`.
 
     Returns:
         CompiledSolveOutcome: Unified native solve result, witness, and verification status.
 
     Raises:
+        TypeError: If an unknown keyword argument is passed.
         RuntimeError: If oracle verification detects a discrepancy against Rust decoding.
     """
     from rko_solver.solver import RKO
 
-    compiled = compile_problem(spec, scoring=scoring, penalty_weight=penalty_weight)
+    unknown = set(options) - _SOLVE_OPTION_KEYS
+    if unknown:
+        bad = sorted(unknown)[0]
+        raise TypeError(f"solve_compiled() got an unexpected keyword argument {bad!r}")
+    algorithms = options.get("algorithms", ("SA", "ILS"))
+    compiled = compile_problem(
+        spec,
+        scoring=options.get("scoring", "feasibility_first"),
+        penalty_weight=options.get("penalty_weight"),
+    )
     result = RKO(
         compiled,
         engine="rust",
         algorithms=list(algorithms) if algorithms is not None else None,
-        n_jobs=n_jobs,
-        random_state=random_state,
-        max_evaluations=max_evaluations,
-    ).solve(time_limit)
-    return _decode_and_verify(compiled, result, verify_oracle=verify_oracle)
+        n_jobs=options.get("n_jobs", 2),
+        random_state=options.get("random_state", 7),
+        max_evaluations=options.get("max_evaluations", 1000),
+    ).solve(options.get("time_limit", 5.0))
+    return _decode_and_verify(compiled, result, verify_oracle=options.get("verify_oracle", True))
 
 
 def _decode_and_verify(
@@ -200,64 +260,105 @@ def _decode_and_verify(
 
     Returns:
         CompiledSolveOutcome: Verified outcome record.
-
-    Raises:
-        RuntimeError: If Rust and oracle disagree beyond floating-point tolerance.
     """
     if isinstance(compiled, CompiledMathModel):
-        witness = compiled.decode(result.keys)
-        verified = False
-        if verify_oracle:
-            report = MathModelOracle(compiled.ir).verify(witness.values)
-            if report.feasible != witness.feasible or not math.isclose(
-                report.objective, witness.objective, rel_tol=1e-9, abs_tol=1e-9
-            ):
-                raise RuntimeError(
-                    f"MathModelOracle mismatch: rust=({witness.feasible}, {witness.objective}) "
-                    f"oracle=({report.feasible}, {report.objective})"
-                )
-            verified = True
-        return CompiledSolveOutcome(
-            spec_kind="math_model",
-            digest=compiled.ir.digest(),
-            result=result,
-            witness=witness,
-            feasible=witness.feasible,
-            objective=witness.objective,
-            oracle_verified=verified,
-        )
+        return _verify_math_outcome(compiled, result, verify_oracle=verify_oracle)
     if isinstance(compiled, CompiledDecoderProgram):
-        prog_witness = compiled.decode(result.keys)
-        verified = False
-        if verify_oracle:
-            oracle_out = DecoderProgramOracle(compiled.ir).decode(result.keys)
-            if (
-                oracle_out.feasible != prog_witness.feasible
-                or oracle_out.output_i64 != prog_witness.output_i64
-                or not math.isclose(
-                    oracle_out.objective, prog_witness.objective, rel_tol=1e-9, abs_tol=1e-9
-                )
-            ):
-                raise RuntimeError(
-                    f"DecoderProgramOracle mismatch: rust={prog_witness} oracle={oracle_out}"
-                )
-            verified = True
-        return CompiledSolveOutcome(
-            spec_kind="decoder_program",
-            digest=compiled.ir.digest(),
-            result=result,
-            witness=prog_witness,
-            feasible=prog_witness.feasible,
-            objective=prog_witness.objective,
-            oracle_verified=verified,
-        )
+        return _verify_program_outcome(compiled, result, verify_oracle=verify_oracle)
     dec_witness = compiled.decode(result.keys)
     return CompiledSolveOutcome(
         spec_kind="declarative_decoder",
         digest="",
         result=result,
         witness=dec_witness,
-        feasible=True,
-        objective=float(result.cost),
+        feasible=dec_witness.feasible,
+        objective=dec_witness.objective,
         oracle_verified=False,
+    )
+
+
+def _verify_math_outcome(
+    compiled: CompiledMathModel,
+    result: RKOResult,
+    *,
+    verify_oracle: bool,
+) -> CompiledSolveOutcome:
+    """Decode a compiled math model witness and verify it with `MathModelOracle`.
+
+    Args:
+        compiled (CompiledMathModel): Compiled native math model.
+        result (RKOResult): Completed native solve result.
+        verify_oracle (bool): Whether to run independent oracle verification.
+
+    Returns:
+        CompiledSolveOutcome: Verified math-model outcome record.
+
+    Raises:
+        RuntimeError: If Rust and oracle disagree beyond floating-point tolerance.
+    """
+    witness = compiled.decode(result.keys)
+    verified = False
+    if verify_oracle:
+        report = MathModelOracle(compiled.ir).verify(witness.values)
+        if report.feasible != witness.feasible or not math.isclose(
+            report.objective, witness.objective, rel_tol=1e-9, abs_tol=1e-9
+        ):
+            raise RuntimeError(
+                f"MathModelOracle mismatch: rust=({witness.feasible}, {witness.objective}) "
+                f"oracle=({report.feasible}, {report.objective})"
+            )
+        verified = True
+    return CompiledSolveOutcome(
+        spec_kind="math_model",
+        digest=compiled.ir.digest(),
+        result=result,
+        witness=witness,
+        feasible=witness.feasible,
+        objective=witness.objective,
+        oracle_verified=verified,
+    )
+
+
+def _verify_program_outcome(
+    compiled: CompiledDecoderProgram,
+    result: RKOResult,
+    *,
+    verify_oracle: bool,
+) -> CompiledSolveOutcome:
+    """Decode a compiled decoder program witness and verify it with `DecoderProgramOracle`.
+
+    Args:
+        compiled (CompiledDecoderProgram): Compiled native decoder program.
+        result (RKOResult): Completed native solve result.
+        verify_oracle (bool): Whether to run independent oracle verification.
+
+    Returns:
+        CompiledSolveOutcome: Verified decoder-program outcome record.
+
+    Raises:
+        RuntimeError: If Rust and oracle disagree beyond floating-point tolerance.
+    """
+    prog_witness = compiled.decode(result.keys)
+    verified = False
+    if verify_oracle:
+        oracle_out = DecoderProgramOracle(compiled.ir).decode(result.keys)
+        if (
+            oracle_out.feasible != prog_witness.feasible
+            or oracle_out.output_i64 != prog_witness.output_i64
+            or not math.isclose(
+                oracle_out.objective, prog_witness.objective, rel_tol=1e-9, abs_tol=1e-9
+            )
+        ):
+            raise RuntimeError(
+                f"DecoderProgramOracle mismatch: rust={prog_witness} oracle={oracle_out}"
+            )
+        verified = True
+    return CompiledSolveOutcome(
+        spec_kind="decoder_program",
+        digest=compiled.ir.digest(),
+        result=result,
+        witness=prog_witness,
+        feasible=prog_witness.feasible,
+        objective=prog_witness.objective,
+        oracle_verified=verified,
     )

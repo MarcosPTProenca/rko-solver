@@ -2,7 +2,7 @@
 //!
 //! Objective:
 //! - Parse a validated programmable decoder IR dictionary once into Rust and expose
-//!   a frozen `CompiledDecoderProgramProblem` that executes lock-free during search.
+//!   a frozen `CompiledDecoderProgramProblem` for native search without Python callbacks.
 //!
 //! Technical approach:
 //! - Recursively parse typed `ExprF64`, `ExprI64`, `ExprBool`, `PureFunction`, `NativeOp`,
@@ -23,8 +23,7 @@
 //! - Input: serialized `DecoderProgramIR` dictionary from `rko_solver.modeling.program_ir`.
 //! - Output: frozen `CompiledDecoderProgramProblem` compatible with `rko_py::run`.
 
-use crate::decoder_parse::extract_f64_vec;
-use numpy::PyReadonlyArray1;
+use crate::decoder_parse::{require_string, require_u32, with_f64_slice};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
@@ -32,7 +31,7 @@ use rko_core::problem::Problem;
 use rko_core::program_ir::{CompiledDecoderProgram, DecodedProgramOutcome, ProgramError};
 
 mod parse;
-use parse::{get_required, parse_program_plan};
+use parse::parse_program_plan;
 
 /// Frozen native programmable decoder compiled once from a typed IR dictionary.
 #[pyclass(frozen, module = "rko_solver._native")]
@@ -46,8 +45,8 @@ pub struct CompiledDecoderProgramProblem {
 impl CompiledDecoderProgramProblem {
     #[new]
     fn new(plan: &Bound<'_, PyDict>) -> PyResult<Self> {
-        let schema_version: u32 = get_required(plan, "schema_version")?.extract()?;
-        let program_digest: String = get_required(plan, "program_digest")?.extract()?;
+        let schema_version = require_u32(plan, "schema_version")?;
+        let program_digest = require_string(plan, "program_digest")?;
         let parsed = parse_program_plan(plan, schema_version)?;
         let inner = CompiledDecoderProgram::compile(parsed).map_err(program_error)?;
         Ok(Self {
@@ -73,13 +72,9 @@ impl CompiledDecoderProgramProblem {
     }
 
     fn evaluate(&self, keys: &Bound<'_, PyAny>) -> PyResult<f64> {
-        if let Ok(array) = keys.extract::<PyReadonlyArray1<f64>>()
-            && let Ok(slice) = array.as_slice()
-        {
-            return self.inner.evaluate_checked(slice).map_err(program_error);
-        }
-        let vector = extract_f64_vec(keys, "keys")?;
-        self.inner.evaluate_checked(&vector).map_err(program_error)
+        with_f64_slice(keys, "keys", |slice| {
+            self.inner.evaluate_checked(slice).map_err(program_error)
+        })
     }
 
     fn decode<'py>(
@@ -87,27 +82,34 @@ impl CompiledDecoderProgramProblem {
         py: Python<'py>,
         keys: &Bound<'py, PyAny>,
     ) -> PyResult<Bound<'py, PyDict>> {
-        let out = if let Ok(array) = keys.extract::<PyReadonlyArray1<f64>>()
-            && let Ok(slice) = array.as_slice()
-        {
-            self.inner.decode(slice).map_err(program_error)?
-        } else {
-            let vector = extract_f64_vec(keys, "keys")?;
-            self.inner.decode(&vector).map_err(program_error)?
-        };
+        let out = with_f64_slice(keys, "keys", |slice| {
+            self.inner.decode(slice).map_err(program_error)
+        })?;
         outcome_to_dict(py, &out)
     }
 }
 
 impl CompiledDecoderProgramProblem {
-    /// Return the underlying lock-free compiled decoder program implementing `Problem`.
+    /// Return the underlying compiled decoder program implementing `Problem`.
     pub(crate) fn inner(&self) -> &CompiledDecoderProgram {
         &self.inner
     }
 }
 
-fn program_error(error: ProgramError) -> PyErr {
+pub(crate) fn program_error(error: ProgramError) -> PyErr {
     PyValueError::new_err(error.to_string())
+}
+
+fn write_outcome_floats(entry: &Bound<'_, PyDict>, out: &DecodedProgramOutcome) -> PyResult<()> {
+    for (key, value) in [
+        ("objective", out.objective),
+        ("score", out.score),
+        ("max_violation", out.max_violation),
+        ("total_violation", out.total_violation),
+    ] {
+        entry.set_item(key, value)?;
+    }
+    Ok(())
 }
 
 fn outcome_to_dict<'py>(
@@ -115,13 +117,10 @@ fn outcome_to_dict<'py>(
     out: &DecodedProgramOutcome,
 ) -> PyResult<Bound<'py, PyDict>> {
     let entry = PyDict::new(py);
-    entry.set_item("objective", out.objective)?;
-    entry.set_item("score", out.score)?;
+    write_outcome_floats(&entry, out)?;
     entry.set_item("feasible", out.feasible)?;
-    entry.set_item("max_violation", out.max_violation)?;
-    entry.set_item("total_violation", out.total_violation)?;
     entry.set_item("fuel_used", out.fuel_used)?;
-    entry.set_item("output_i64", out.output_i64.clone())?;
-    entry.set_item("output_f64", out.output_f64.clone())?;
+    entry.set_item("output_i64", &out.output_i64)?;
+    entry.set_item("output_f64", &out.output_f64)?;
     Ok(entry)
 }

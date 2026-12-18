@@ -116,18 +116,35 @@ class MathModelOracle:
         values: dict[str, float] = {}
         key_idx = 0
         for var in self.ir.variables:
-            lo, hi = self._effective_bounds(var)
-            if var.fixed is not None:
-                values[var.name] = float(var.fixed)
-            elif lo == hi:
-                values[var.name] = lo
-            else:
-                key = float(keys[key_idx])
-                key_idx += 1
-                if not 0.0 <= key <= 1.0:
-                    raise ValueError(f"Key at index {key_idx - 1} must be finite in [0, 1].")
-                values[var.name] = self._map_key(key, lo, hi, integer=var.domain != "continuous")
+            val, key_idx = self._decode_var_value(var, keys, key_idx)
+            values[var.name] = val
         return values
+
+    def _decode_var_value(
+        self, var: VarSpec, keys: Sequence[float], key_idx: int
+    ) -> tuple[float, int]:
+        """Map one declared variable using either its singleton bound or the next key.
+
+        Args:
+            var (VarSpec): Variable declaration.
+            keys (Sequence[float]): Candidate key vector.
+            key_idx (int): Next unread key index.
+
+        Returns:
+            tuple[float, int]: Decoded variable value and updated key index.
+
+        Raises:
+            ValueError: If the consumed key is outside `[0, 1]` or non-finite.
+        """
+        lo, hi = self._effective_bounds(var)
+        if var.fixed is not None:
+            return float(var.fixed), key_idx
+        if lo == hi:
+            return lo, key_idx
+        key = float(keys[key_idx])
+        if not 0.0 <= key <= 1.0:
+            raise ValueError(f"Key at index {key_idx} must be finite in [0, 1].")
+        return self._map_key(key, lo, hi, integer=var.domain != "continuous"), key_idx + 1
 
     @staticmethod
     def _map_key(key: float, lo: float, hi: float, *, integer: bool) -> float:
@@ -218,20 +235,36 @@ class MathModelOracle:
             for var in self.ir.variables:
                 if var.name not in assignment:
                     raise ValueError(f"Missing variable {var.name!r} in candidate assignment.")
-                raw = assignment[var.name]
-                if isinstance(raw, bool) or not math.isfinite(float(raw)):
-                    raise ValueError(f"Non-finite value for variable {var.name!r}.")
-                values[var.name] = float(raw)
+                values[var.name] = self._validate_scalar_value(var.name, assignment[var.name])
             return values
         if len(assignment) != len(self.ir.variables):
             raise ValueError(
                 f"Expected {len(self.ir.variables)} variable values, got {len(assignment)}."
             )
         for var, raw in zip(self.ir.variables, assignment, strict=True):
-            if isinstance(raw, bool) or not math.isfinite(float(raw)):
-                raise ValueError(f"Non-finite value for variable {var.name!r}.")
-            values[var.name] = float(raw)
+            values[var.name] = self._validate_scalar_value(var.name, raw)
         return values
+
+    @staticmethod
+    def _validate_scalar_value(name: str, raw: object) -> float:
+        """Convert one candidate variable value to finite float, rejecting booleans.
+
+        Args:
+            name (str): Variable identifier for diagnostics.
+            raw (object): Candidate value.
+
+        Returns:
+            float: Validated finite float value.
+
+        Raises:
+            ValueError: If `raw` is a boolean or non-finite.
+        """
+        if isinstance(raw, bool):
+            raise ValueError(f"Non-finite value for variable {name!r}.")
+        val = float(raw)  # type: ignore[arg-type]
+        if not math.isfinite(val):
+            raise ValueError(f"Non-finite value for variable {name!r}.")
+        return val
 
     def _check_domains(self, values: Mapping[str, float]) -> list[str]:
         """Verify domain bounds, integrality, and fixed assignments.
@@ -244,19 +277,28 @@ class MathModelOracle:
         """
         violations: list[str] = []
         for var in self.ir.variables:
-            val = values[var.name]
-            lo, hi = self._effective_bounds(var)
-            if val < lo - self.absolute_tolerance or val > hi + self.absolute_tolerance:
-                violations.append(f"{var.name}={val} outside [{lo}, {hi}]")
-            if var.domain != "continuous" and not math.isclose(
-                val, round(val), abs_tol=self.absolute_tolerance
-            ):
-                violations.append(f"{var.name}={val} violates {var.domain} integrality")
-            if var.fixed is not None and not math.isclose(
-                val, var.fixed, abs_tol=self.absolute_tolerance
-            ):
-                violations.append(f"{var.name}={val} violates fixed={var.fixed}")
+            self._var_domain_violations(var, values[var.name], violations)
         return violations
+
+    def _var_domain_violations(self, var: VarSpec, val: float, violations: list[str]) -> None:
+        """Append any bound, integrality, or fixed-value violations for one variable.
+
+        Args:
+            var (VarSpec): Variable declaration.
+            val (float): Candidate scalar value.
+            violations (list[str]): Output violation list updated in place.
+        """
+        lo, hi = self._effective_bounds(var)
+        if val < lo - self.absolute_tolerance or val > hi + self.absolute_tolerance:
+            violations.append(f"{var.name}={val} outside [{lo}, {hi}]")
+        if var.domain != "continuous" and not math.isclose(
+            val, round(val), abs_tol=self.absolute_tolerance
+        ):
+            violations.append(f"{var.name}={val} violates {var.domain} integrality")
+        if var.fixed is not None and not math.isclose(
+            val, var.fixed, abs_tol=self.absolute_tolerance
+        ):
+            violations.append(f"{var.name}={val} violates fixed={var.fixed}")
 
     def _check_constraints(
         self, values: Mapping[str, float]

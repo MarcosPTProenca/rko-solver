@@ -148,6 +148,10 @@ mod tests {
     }
 
     /// Check that different tours can run concurrently on the same decoder.
+    ///
+    /// - `[0.0, 0.9, -0.0, 0.5]` sorts `-0.0` as `0.0` (stable index tie-break), yielding
+    ///   tour `[0, 2, 3, 1]` with cost `9.0 + 8.0 + 3.0 + 1.0 = 21.0`.
+    /// - `[0.0, 0.2, 0.4, 0.6]` yields tour `[0, 1, 2, 3]` with cost `2.0 + 6.0 + 8.0 + 6.0 = 22.0`.
     #[test]
     fn shared_decoder_keeps_worker_scratch_isolated() {
         let prog = tour_decoder();

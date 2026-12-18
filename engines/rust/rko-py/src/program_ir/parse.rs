@@ -4,97 +4,63 @@
 //! - Convert the decoder payload at the Python boundary into typed Rust values.
 //!
 //! Technical approach:
-//! - Parse plans and statements, delegating expression nodes to the expression parser.
+//! - Parse header, table, slot, function, and statement sections in focused helpers.
 //!
 //! Flow (pseudocode):
-//! 1. Read the serialized fields.
-//! 2. Construct ordered arrays, functions, and statements.
-//! 3. Return the parsed value or the original field error.
+//! 1. Read limits, tables, slot counts, and output handles.
+//! 2. Parse pure helper functions and statement trees via sibling modules.
+//! 3. Return the assembled `ProgramPlan` or `PyValueError`.
 //!
 //! Important criteria:
 //! - Preserve parsing order and reject missing or malformed fields.
 //!
 //! Inputs/Outputs:
 //! - Input: Python dictionaries and lists.
-//! - Output: Typed decoder program plans and statements.
+//! - Output: Typed decoder program plans.
 
-use crate::decoder_parse::extract_f64_vec;
+use crate::decoder_parse::{
+    extract_f64_vec, extract_i64_vec, extract_usize_vec, optional_usize, require_f64, require_item,
+    require_string, require_u64, require_usize,
+};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use pyo3::types::{PyBool, PyDict, PyList};
-use rko_core::program_ir::{NativeOp, ProgramPlan, PureBody, PureFunction, Stmt};
+use pyo3::types::{PyDict, PyList};
+use rko_core::program_ir::{NativeOp, ProgramPlan, PureBody, PureFunction};
 
 mod expressions;
-use expressions::{parse_expr_bool, parse_expr_f64, parse_expr_i64};
+mod stmts;
 
-/// Read a required payload field without substituting a default.
-pub(super) fn get_required<'py>(
-    dict: &Bound<'py, PyDict>,
-    key: &str,
-) -> PyResult<Bound<'py, PyAny>> {
-    dict.get_item(key)?
-        .ok_or_else(|| PyValueError::new_err(format!("missing required key '{key}'")))
+use expressions::{parse_expr_f64, parse_expr_i64};
+use stmts::parse_stmt_list;
+
+type PlanTables = (Vec<Vec<f64>>, Vec<Vec<i64>>);
+
+struct PlanHeader {
+    key_dimension: usize,
+    max_fuel: u64,
+    infeasibility_penalty: f64,
 }
 
-fn as_dict<'py>(obj: &Bound<'py, PyAny>, ctx: &str) -> PyResult<Bound<'py, PyDict>> {
+struct PlanStorage {
+    n_vars_f64: usize,
+    n_vars_i64: usize,
+    n_vars_bool: usize,
+    scratch_f64_lens: Vec<usize>,
+    scratch_i64_lens: Vec<usize>,
+    output_i64_array: Option<usize>,
+    output_f64_array: Option<usize>,
+}
+
+pub(super) fn as_dict<'py>(obj: &Bound<'py, PyAny>, ctx: &str) -> PyResult<Bound<'py, PyDict>> {
     obj.cast::<PyDict>()
         .cloned()
         .map_err(|_| PyValueError::new_err(format!("'{ctx}' must be a dict")))
 }
 
-fn as_list<'py>(obj: &Bound<'py, PyAny>, ctx: &str) -> PyResult<Bound<'py, PyList>> {
+pub(super) fn as_list<'py>(obj: &Bound<'py, PyAny>, ctx: &str) -> PyResult<Bound<'py, PyList>> {
     obj.cast::<PyList>()
         .cloned()
         .map_err(|_| PyValueError::new_err(format!("'{ctx}' must be a list")))
-}
-
-fn extract_i64_vec(obj: &Bound<'_, PyAny>, name: &str) -> PyResult<Vec<i64>> {
-    let mut out = Vec::new();
-    for item in obj.try_iter()? {
-        let value = item?;
-        if value.is_instance_of::<PyBool>() {
-            return Err(PyValueError::new_err(format!(
-                "'{name}' must contain integers, not bool"
-            )));
-        }
-        out.push(value.extract::<i64>()?);
-    }
-    Ok(out)
-}
-
-fn extract_usize_vec(obj: &Bound<'_, PyAny>, name: &str) -> PyResult<Vec<usize>> {
-    let mut out = Vec::new();
-    for item in obj.try_iter()? {
-        let value = item?;
-        if value.is_instance_of::<PyBool>() {
-            return Err(PyValueError::new_err(format!(
-                "'{name}' must contain non-negative integers, not bool"
-            )));
-        }
-        let parsed: i64 = value.extract()?;
-        let converted = usize::try_from(parsed).map_err(|_| {
-            PyValueError::new_err(format!("'{name}' entries must be non-negative integers"))
-        })?;
-        out.push(converted);
-    }
-    Ok(out)
-}
-
-fn extract_optional_usize(dict: &Bound<'_, PyDict>, key: &str) -> PyResult<Option<usize>> {
-    let val = get_required(dict, key)?;
-    if val.is_none() {
-        return Ok(None);
-    }
-    if val.is_instance_of::<PyBool>() {
-        return Err(PyValueError::new_err(format!(
-            "'{key}' must be a non-negative integer or None"
-        )));
-    }
-    let parsed: i64 = val.extract()?;
-    let converted = usize::try_from(parsed).map_err(|_| {
-        PyValueError::new_err(format!("'{key}' must be a non-negative integer or None"))
-    })?;
-    Ok(Some(converted))
 }
 
 /// Parse the serialized plan before native validation.
@@ -102,185 +68,163 @@ pub(super) fn parse_program_plan(
     plan: &Bound<'_, PyDict>,
     schema_version: u32,
 ) -> PyResult<ProgramPlan> {
-    let key_dimension: usize = get_required(plan, "key_dimension")?.extract()?;
-    let max_fuel: u64 = get_required(plan, "max_fuel")?.extract()?;
-    let infeasibility_penalty: f64 = get_required(plan, "infeasibility_penalty")?.extract()?;
-
-    let mut data_f64 = Vec::new();
-    for item in as_list(&get_required(plan, "data_f64")?, "data_f64")?.iter() {
-        data_f64.push(extract_f64_vec(&item, "data_f64[]")?);
-    }
-    let mut data_i64 = Vec::new();
-    for item in as_list(&get_required(plan, "data_i64")?, "data_i64")?.iter() {
-        data_i64.push(extract_i64_vec(&item, "data_i64[]")?);
-    }
-
-    let n_vars_f64: usize = get_required(plan, "n_vars_f64")?.extract()?;
-    let n_vars_i64: usize = get_required(plan, "n_vars_i64")?.extract()?;
-    let n_vars_bool: usize = get_required(plan, "n_vars_bool")?.extract()?;
-    let scratch_f64_lens =
-        extract_usize_vec(&get_required(plan, "scratch_f64_lens")?, "scratch_f64_lens")?;
-    let scratch_i64_lens =
-        extract_usize_vec(&get_required(plan, "scratch_i64_lens")?, "scratch_i64_lens")?;
-    let output_i64_array = extract_optional_usize(plan, "output_i64_array")?;
-    let output_f64_array = extract_optional_usize(plan, "output_f64_array")?;
-
-    let mut functions = Vec::new();
-    for item in as_list(&get_required(plan, "functions")?, "functions")?.iter() {
-        functions.push(parse_pure_function(&as_dict(&item, "function")?)?);
-    }
-    let body = parse_stmt_list(&get_required(plan, "body")?, "body")?;
-
+    let header = parse_plan_header(plan)?;
+    let (data_f64, data_i64) = parse_plan_tables(plan)?;
+    let storage = parse_plan_storage(plan)?;
+    let (functions, body) = parse_plan_code(plan)?;
     Ok(ProgramPlan {
         schema_version,
-        key_dimension,
-        max_fuel,
-        infeasibility_penalty,
+        key_dimension: header.key_dimension,
+        max_fuel: header.max_fuel,
+        infeasibility_penalty: header.infeasibility_penalty,
         data_f64,
         data_i64,
-        n_vars_f64,
-        n_vars_i64,
-        n_vars_bool,
-        scratch_f64_lens,
-        scratch_i64_lens,
-        output_i64_array,
-        output_f64_array,
+        n_vars_f64: storage.n_vars_f64,
+        n_vars_i64: storage.n_vars_i64,
+        n_vars_bool: storage.n_vars_bool,
+        scratch_f64_lens: storage.scratch_f64_lens,
+        scratch_i64_lens: storage.scratch_i64_lens,
+        output_i64_array: storage.output_i64_array,
+        output_f64_array: storage.output_f64_array,
         functions,
         body,
     })
 }
 
+fn parse_plan_header(plan: &Bound<'_, PyDict>) -> PyResult<PlanHeader> {
+    Ok(PlanHeader {
+        key_dimension: require_usize(plan, "key_dimension")?,
+        max_fuel: require_u64(plan, "max_fuel")?,
+        infeasibility_penalty: require_f64(plan, "infeasibility_penalty")?,
+    })
+}
+
+fn parse_plan_tables(plan: &Bound<'_, PyDict>) -> PyResult<PlanTables> {
+    Ok((parse_f64_tables(plan)?, parse_i64_tables(plan)?))
+}
+
+fn parse_f64_tables(plan: &Bound<'_, PyDict>) -> PyResult<Vec<Vec<f64>>> {
+    let mut tables = Vec::new();
+    for item in as_list(&require_item(plan, "data_f64")?, "data_f64")?.iter() {
+        tables.push(extract_f64_vec(&item, "data_f64[]")?);
+    }
+    Ok(tables)
+}
+
+fn parse_i64_tables(plan: &Bound<'_, PyDict>) -> PyResult<Vec<Vec<i64>>> {
+    let mut tables = Vec::new();
+    for item in as_list(&require_item(plan, "data_i64")?, "data_i64")?.iter() {
+        tables.push(extract_i64_vec(&item, "data_i64[]")?);
+    }
+    Ok(tables)
+}
+
+fn parse_plan_storage(plan: &Bound<'_, PyDict>) -> PyResult<PlanStorage> {
+    let (scratch_f64_lens, scratch_i64_lens) = parse_scratch_lens(plan)?;
+    let (output_i64_array, output_f64_array) = parse_plan_outputs(plan)?;
+    Ok(PlanStorage {
+        n_vars_f64: require_usize(plan, "n_vars_f64")?,
+        n_vars_i64: require_usize(plan, "n_vars_i64")?,
+        n_vars_bool: require_usize(plan, "n_vars_bool")?,
+        scratch_f64_lens,
+        scratch_i64_lens,
+        output_i64_array,
+        output_f64_array,
+    })
+}
+
+fn parse_scratch_lens(plan: &Bound<'_, PyDict>) -> PyResult<(Vec<usize>, Vec<usize>)> {
+    let f64_lens = extract_usize_vec(&require_item(plan, "scratch_f64_lens")?, "scratch_f64_lens")?;
+    let i64_lens = extract_usize_vec(&require_item(plan, "scratch_i64_lens")?, "scratch_i64_lens")?;
+    Ok((f64_lens, i64_lens))
+}
+
+fn parse_plan_outputs(plan: &Bound<'_, PyDict>) -> PyResult<(Option<usize>, Option<usize>)> {
+    Ok((
+        optional_usize(plan, "output_i64_array")?,
+        optional_usize(plan, "output_f64_array")?,
+    ))
+}
+
+fn parse_plan_code(
+    plan: &Bound<'_, PyDict>,
+) -> PyResult<(Vec<PureFunction>, Vec<rko_core::program_ir::Stmt>)> {
+    let functions = parse_plan_functions(plan)?;
+    let body = parse_stmt_list(&require_item(plan, "body")?, "body")?;
+    Ok((functions, body))
+}
+
+fn parse_plan_functions(plan: &Bound<'_, PyDict>) -> PyResult<Vec<PureFunction>> {
+    let mut functions = Vec::new();
+    for item in as_list(&require_item(plan, "functions")?, "functions")?.iter() {
+        functions.push(parse_pure_function(&as_dict(&item, "function")?)?);
+    }
+    Ok(functions)
+}
+
+fn parse_pure_header(dict: &Bound<'_, PyDict>) -> PyResult<(String, usize, usize, String)> {
+    Ok((
+        require_string(dict, "name")?,
+        require_usize(dict, "n_f64_params")?,
+        require_usize(dict, "n_i64_params")?,
+        require_string(dict, "return_type")?,
+    ))
+}
+
 fn parse_pure_function(dict: &Bound<'_, PyDict>) -> PyResult<PureFunction> {
-    let name: String = get_required(dict, "name")?.extract()?;
-    let n_f64_params: usize = get_required(dict, "n_f64_params")?.extract()?;
-    let n_i64_params: usize = get_required(dict, "n_i64_params")?.extract()?;
-    let return_type: String = get_required(dict, "return_type")?.extract()?;
-    let body_dict = as_dict(&get_required(dict, "body")?, "function.body")?;
-    let body = match return_type.as_str() {
-        "f64" => PureBody::F64(parse_expr_f64(&body_dict)?),
-        "i64" => PureBody::I64(parse_expr_i64(&body_dict)?),
-        other => {
-            return Err(PyValueError::new_err(format!(
-                "unsupported pure function return_type '{other}'"
-            )));
-        }
-    };
+    let (name, n_f64_params, n_i64_params, return_type) = parse_pure_header(dict)?;
+    let body_dict = as_dict(&require_item(dict, "body")?, "function.body")?;
     Ok(PureFunction {
         name,
         n_f64_params,
         n_i64_params,
-        body,
+        body: parse_pure_body(&body_dict, &return_type)?,
     })
 }
 
-fn parse_native_op(dict: &Bound<'_, PyDict>) -> PyResult<NativeOp> {
-    let op: String = get_required(dict, "op")?.extract()?;
+fn parse_pure_body(body_dict: &Bound<'_, PyDict>, return_type: &str) -> PyResult<PureBody> {
+    match return_type {
+        "f64" => Ok(PureBody::F64(parse_expr_f64(body_dict)?)),
+        "i64" => Ok(PureBody::I64(parse_expr_i64(body_dict)?)),
+        other => Err(PyValueError::new_err(format!(
+            "unsupported pure function return_type '{other}'"
+        ))),
+    }
+}
+
+pub(super) fn parse_native_op(dict: &Bound<'_, PyDict>) -> PyResult<NativeOp> {
+    let op = require_string(dict, "op")?;
     match op.as_str() {
-        "sort_key_indices" => Ok(NativeOp::SortKeyIndices {
-            key_offset: get_required(dict, "key_offset")?.extract()?,
-            len: get_required(dict, "len")?.extract()?,
-            out_scratch_i64: get_required(dict, "out_scratch_i64")?.extract()?,
-        }),
-        "sort_by_score" => Ok(NativeOp::SortByScore {
-            len: get_required(dict, "len")?.extract()?,
-            score_scratch_f64: get_required(dict, "score_scratch_f64")?.extract()?,
-            out_scratch_i64: get_required(dict, "out_scratch_i64")?.extract()?,
-        }),
-        "argmin_masked" => Ok(NativeOp::ArgMinMasked {
-            len: get_required(dict, "len")?.extract()?,
-            score_scratch_f64: get_required(dict, "score_scratch_f64")?.extract()?,
-            mask_scratch_i64: get_required(dict, "mask_scratch_i64")?.extract()?,
-            out_var_i64: get_required(dict, "out_var_i64")?.extract()?,
-        }),
+        "sort_key_indices" => parse_sort_key_indices(dict),
+        "sort_by_score" => parse_sort_by_score(dict),
+        "argmin_masked" => parse_argmin_masked(dict),
         other => Err(PyValueError::new_err(format!(
             "unsupported native op '{other}'"
         ))),
     }
 }
 
-fn parse_stmt_list(obj: &Bound<'_, PyAny>, ctx: &str) -> PyResult<Vec<Stmt>> {
-    let mut out = Vec::new();
-    for item in as_list(obj, ctx)?.iter() {
-        out.push(parse_stmt(&as_dict(&item, ctx)?)?);
-    }
-    Ok(out)
+fn parse_sort_key_indices(dict: &Bound<'_, PyDict>) -> PyResult<NativeOp> {
+    Ok(NativeOp::SortKeyIndices {
+        key_offset: require_usize(dict, "key_offset")?,
+        len: require_usize(dict, "len")?,
+        out_scratch_i64: require_usize(dict, "out_scratch_i64")?,
+    })
 }
 
-fn parse_stmt(dict: &Bound<'_, PyDict>) -> PyResult<Stmt> {
-    let kind: String = get_required(dict, "kind")?.extract()?;
-    match kind.as_str() {
-        "set_f64" => Ok(Stmt::SetF64 {
-            slot: get_required(dict, "slot")?.extract()?,
-            value: parse_expr_f64(&as_dict(&get_required(dict, "value")?, "set_f64.value")?)?,
-        }),
-        "set_i64" => Ok(Stmt::SetI64 {
-            slot: get_required(dict, "slot")?.extract()?,
-            value: parse_expr_i64(&as_dict(&get_required(dict, "value")?, "set_i64.value")?)?,
-        }),
-        "set_bool" => Ok(Stmt::SetBool {
-            slot: get_required(dict, "slot")?.extract()?,
-            value: parse_expr_bool(&as_dict(&get_required(dict, "value")?, "set_bool.value")?)?,
-        }),
-        "scratch_set_f64" => Ok(Stmt::ScratchSetF64 {
-            array: get_required(dict, "array")?.extract()?,
-            index: parse_expr_i64(&as_dict(
-                &get_required(dict, "index")?,
-                "scratch_set_f64.index",
-            )?)?,
-            value: parse_expr_f64(&as_dict(
-                &get_required(dict, "value")?,
-                "scratch_set_f64.value",
-            )?)?,
-        }),
-        "scratch_set_i64" => Ok(Stmt::ScratchSetI64 {
-            array: get_required(dict, "array")?.extract()?,
-            index: parse_expr_i64(&as_dict(
-                &get_required(dict, "index")?,
-                "scratch_set_i64.index",
-            )?)?,
-            value: parse_expr_i64(&as_dict(
-                &get_required(dict, "value")?,
-                "scratch_set_i64.value",
-            )?)?,
-        }),
-        "if" => Ok(Stmt::If {
-            cond: parse_expr_bool(&as_dict(&get_required(dict, "cond")?, "if.cond")?)?,
-            then_body: parse_stmt_list(&get_required(dict, "then_body")?, "if.then_body")?,
-            else_body: parse_stmt_list(&get_required(dict, "else_body")?, "if.else_body")?,
-        }),
-        "for_range" => Ok(Stmt::ForRange {
-            var_slot: get_required(dict, "var_slot")?.extract()?,
-            start: parse_expr_i64(&as_dict(&get_required(dict, "start")?, "for_range.start")?)?,
-            end: parse_expr_i64(&as_dict(&get_required(dict, "end")?, "for_range.end")?)?,
-            max_steps: get_required(dict, "max_steps")?.extract()?,
-            body: parse_stmt_list(&get_required(dict, "body")?, "for_range.body")?,
-        }),
-        "while_bounded" => Ok(Stmt::WhileBounded {
-            cond: parse_expr_bool(&as_dict(
-                &get_required(dict, "cond")?,
-                "while_bounded.cond",
-            )?)?,
-            max_steps: get_required(dict, "max_steps")?.extract()?,
-            body: parse_stmt_list(&get_required(dict, "body")?, "while_bounded.body")?,
-        }),
-        "native" => Ok(Stmt::Native(parse_native_op(dict)?)),
-        "record_violation" => Ok(Stmt::RecordViolation {
-            amount: parse_expr_f64(&as_dict(
-                &get_required(dict, "amount")?,
-                "record_violation.amount",
-            )?)?,
-        }),
-        "set_objective" => Ok(Stmt::SetObjective {
-            value: parse_expr_f64(&as_dict(
-                &get_required(dict, "value")?,
-                "set_objective.value",
-            )?)?,
-        }),
-        "set_score" => Ok(Stmt::SetScore {
-            value: parse_expr_f64(&as_dict(&get_required(dict, "value")?, "set_score.value")?)?,
-        }),
-        other => Err(PyValueError::new_err(format!(
-            "unsupported stmt kind '{other}'"
-        ))),
-    }
+fn parse_sort_by_score(dict: &Bound<'_, PyDict>) -> PyResult<NativeOp> {
+    Ok(NativeOp::SortByScore {
+        len: require_usize(dict, "len")?,
+        score_scratch_f64: require_usize(dict, "score_scratch_f64")?,
+        out_scratch_i64: require_usize(dict, "out_scratch_i64")?,
+    })
+}
+
+fn parse_argmin_masked(dict: &Bound<'_, PyDict>) -> PyResult<NativeOp> {
+    Ok(NativeOp::ArgMinMasked {
+        len: require_usize(dict, "len")?,
+        score_scratch_f64: require_usize(dict, "score_scratch_f64")?,
+        mask_scratch_i64: require_usize(dict, "mask_scratch_i64")?,
+        out_var_i64: require_usize(dict, "out_var_i64")?,
+    })
 }

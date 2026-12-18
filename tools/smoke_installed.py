@@ -49,10 +49,8 @@ from rko_solver.orchestration.processes import ProcessAssignments
 from rko_solver.parameters.loader import default_params_dir
 from rko_solver.problems import Knapsack
 from rko_solver.reporting import OptimizationReport
-from rko_solver.solver import Execution
 
 SEARCH_SECONDS = 0.25
-EXECUTIONS: tuple[Execution, ...] = ("sequential", "thread", "process")
 
 
 @dataclass(frozen=True, slots=True)
@@ -251,8 +249,8 @@ def main() -> None:
     try:
         import numba
     except ImportError:
-        pass
-    else:
+        numba = None
+    if numba is not None:
         compiled_result = RKO(
             Numba(numba.njit(lambda keys: float(np.sum(keys * keys))), 8),
             engine="rust",
@@ -261,7 +259,7 @@ def main() -> None:
         ).solve(0.1)
         assert np.isclose(compiled_result.cost, objective(np.asarray(compiled_result.keys)))
     global_rng = pickle.dumps((random.getstate(), np.random.get_state()))
-    for execution in EXECUTIONS:
+    for execution in ("sequential", "thread", "process"):
         for algorithm, dimension, control in (
             ("MultiStart", 3, 0),
             ("IPR", 64, 0),
@@ -290,7 +288,7 @@ def main() -> None:
             assert len(keys) == dimension
             assert np.all((keys >= 0.0) & (keys < 1.0))
             assert np.isclose(result.cost, objective(keys))
-            assert result.n_evaluations is not None and result.n_evaluations >= 1
+            assert result.n_evaluations >= 1
             assert result.stop_reason == "time_limit"
             assert result.n_workers == 1
             assert result.available_cpus == (
@@ -382,7 +380,7 @@ def main() -> None:
     assert dict(bounded.searches[-1].parameters)["p_size"] == 4
     assert pickle.dumps((random.getstate(), np.random.get_state())) == global_rng
     problem = Scheduling((3, 2, 5, 1), (4, 6, 7, 3))
-    for execution in EXECUTIONS:
+    for execution in ("sequential", "thread", "process"):
         scheduled = RKO(
             problem.decode,
             problem.cost,

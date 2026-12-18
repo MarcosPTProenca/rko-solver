@@ -28,6 +28,8 @@ from ._math_declarations import VarDomain
 from ._math_declarations import VarSpec
 from ._math_declarations import _format_index_key
 from ._math_declarations import _validate_finite_real
+from ._math_declarations import optional_finite_real
+from ._math_declarations import validate_bounds_order
 from ._math_expressions import LinearExpr
 from ._math_expressions import VarRef
 from ._math_model_ir import MATH_MODEL_IR_SCHEMA_VERSION
@@ -38,11 +40,61 @@ from ._math_model_ir import _canonical_quad
 from .options import LinearOptions
 from collections.abc import Iterable
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
+from typing import TypedDict
 from typing import Unpack
 
 if TYPE_CHECKING:
     from .math_program import CompiledMathModel
+
+_VAR_OPTION_KEYS = frozenset({"domain", "lower", "upper", "fixed"})
+
+
+class VarOptions(TypedDict, total=False):
+    """Optional domain and bound settings for `MathModel.add_vars`.
+
+    Responsibilities:
+    - Keep indexed variable keyword options statically typed without exceeding
+      parameter-count limits.
+
+    Attributes:
+        domain (VarDomain): Variable domain (`continuous`, `integer`, or `binary`).
+        lower (float | None): Finite lower bound (`0.0` default for `binary`).
+        upper (float | None): Finite upper bound (`1.0` default for `binary`).
+        fixed (float | None): Optional fixed value within `[lower, upper]`.
+    """
+
+    domain: VarDomain
+    lower: float | None
+    upper: float | None
+    fixed: float | None
+
+
+@dataclass(frozen=True, slots=True)
+class _VarSpecInput:
+    """Internal bundled specification for registering one variable.
+
+    Responsibilities:
+    - Pass variable metadata and bounds to `_register_var` without wide signatures.
+
+    Attributes:
+        name (str): Canonical unique variable name.
+        domain (VarDomain): Variable domain kind.
+        lower (float | None): Proposed lower bound.
+        upper (float | None): Proposed upper bound.
+        fixed (float | None): Optional fixed assignment.
+        group (str | None): Optional indexed family name.
+        index_label (str | None): Optional canonical index label.
+    """
+
+    name: str
+    domain: VarDomain
+    lower: float | None
+    upper: float | None
+    fixed: float | None
+    group: str | None
+    index_label: str | None
 
 
 class MathModel:
@@ -160,53 +212,59 @@ class MathModel:
             MathModelError: If name is duplicated, domain unsupported, or bounds unbounded.
         """
         return self._register_var(
-            name=name,
-            domain=domain,
-            lower=lower,
-            upper=upper,
-            fixed=fixed,
-            group=None,
-            index_label=None,
+            _VarSpecInput(
+                name=name,
+                domain=domain,
+                lower=lower,
+                upper=upper,
+                fixed=fixed,
+                group=None,
+                index_label=None,
+            )
         )
 
     def add_vars(
         self,
         name: str,
         indices: Iterable[IndexKey],
-        *,
-        domain: VarDomain = "continuous",
-        lower: float | None = None,
-        upper: float | None = None,
-        fixed: float | None = None,
+        **options: Unpack[VarOptions],
     ) -> dict[IndexKey, VarRef]:
         """Declare a family of indexed bounded variables sharing a domain and bounds.
 
         Args:
             name (str): Base variable family name.
             indices (Iterable[IndexKey]): Index keys (strings, ints, or tuples thereof).
-            domain (VarDomain): Variable domain (`continuous`, `integer`, or `binary`).
-            lower (float | None): Finite lower bound (defaults to `0.0` for `binary`).
-            upper (float | None): Finite upper bound (defaults to `1.0` for `binary`).
-            fixed (float | None): Optional fixed value within `[lower, upper]`.
+            options (VarOptions): Optional `domain`, `lower`, `upper`, and `fixed` settings.
 
         Returns:
             dict[IndexKey, VarRef]: Mapping from index key to symbolic `VarRef`.
 
         Raises:
+            TypeError: If an unknown keyword argument is passed.
             MathModelError: If any generated variable name is duplicated or invalid.
         """
+        unknown = set(options) - _VAR_OPTION_KEYS
+        if unknown:
+            bad = sorted(unknown)[0]
+            raise TypeError(f"MathModel.add_vars() got an unexpected keyword argument {bad!r}")
+        domain: VarDomain = options.get("domain", "continuous")
+        lower = options.get("lower")
+        upper = options.get("upper")
+        fixed = options.get("fixed")
         created: dict[IndexKey, VarRef] = {}
         for key in indices:
             label = _format_index_key(key)
             full_name = f"{name}[{label}]"
             created[key] = self._register_var(
-                name=full_name,
-                domain=domain,
-                lower=lower,
-                upper=upper,
-                fixed=fixed,
-                group=name,
-                index_label=label,
+                _VarSpecInput(
+                    name=full_name,
+                    domain=domain,
+                    lower=lower,
+                    upper=upper,
+                    fixed=fixed,
+                    group=name,
+                    index_label=label,
+                )
             )
         return created
 
@@ -314,22 +372,38 @@ class MathModel:
         """
         if name in self._constraint_names:
             raise MathModelError("DUPLICATE_CONSTRAINT", f"Duplicate constraint {name!r}.")
-        lo = None if lower is None else _validate_finite_real(lower, f"constraint {name} lower")
-        hi = None if upper is None else _validate_finite_real(upper, f"constraint {name} upper")
+        lo, hi = self._validate_constraint_bounds(name, lower, upper)
+        self._constraints.append(
+            ConstraintSpec(name=name, expr=LinearExpr.coerce(expr), lower=lo, upper=hi)
+        )
+        self._constraint_names.add(name)
+
+    @staticmethod
+    def _validate_constraint_bounds(
+        name: str, lower: float | None, upper: float | None
+    ) -> tuple[float | None, float | None]:
+        """Validate lower and upper bounds for one constraint row.
+
+        Args:
+            name (str): Constraint identifier.
+            lower (float | None): Optional finite lower bound.
+            upper (float | None): Optional finite upper bound.
+
+        Returns:
+            tuple[float | None, float | None]: Validated `(lower, upper)` pair.
+
+        Raises:
+            MathModelError: If both bounds are missing or `lower > upper`.
+        """
+        lo = optional_finite_real(lower, f"constraint {name} lower")
+        hi = optional_finite_real(upper, f"constraint {name} upper")
         if lo is None and hi is None:
             raise MathModelError(
                 "UNBOUNDED_CONSTRAINT",
                 f"Constraint {name!r} must provide lower and/or upper bound.",
             )
-        if lo is not None and hi is not None and lo > hi:
-            raise MathModelError(
-                "INFEASIBLE_CONSTRAINT_BOUNDS",
-                f"Constraint {name!r} has lower={lo} > upper={hi}.",
-            )
-        self._constraints.append(
-            ConstraintSpec(name=name, expr=LinearExpr.coerce(expr), lower=lo, upper=hi)
-        )
-        self._constraint_names.add(name)
+        validate_bounds_order(name, lo, hi)
+        return lo, hi
 
     def add_le(
         self,
@@ -426,27 +500,11 @@ class MathModel:
 
         return CompiledMathModel.from_ir(self.to_ir(), target=target, **options)
 
-    def _register_var(
-        self,
-        *,
-        name: str,
-        domain: VarDomain,
-        lower: float | None,
-        upper: float | None,
-        fixed: float | None,
-        group: str | None,
-        index_label: str | None,
-    ) -> VarRef:
+    def _register_var(self, spec: _VarSpecInput) -> VarRef:
         """Validate and append one variable declaration.
 
         Args:
-            name (str): Canonical unique variable name.
-            domain (VarDomain): Domain kind.
-            lower (float | None): Lower bound or `None`.
-            upper (float | None): Upper bound or `None`.
-            fixed (float | None): Optional fixed value.
-            group (str | None): Optional indexed group name.
-            index_label (str | None): Optional canonical index label.
+            spec (_VarSpecInput): Variable declaration specification.
 
         Returns:
             VarRef: Symbolic variable handle.
@@ -454,10 +512,49 @@ class MathModel:
         Raises:
             MathModelError: If name is duplicated, domain invalid, or bounds unbounded.
         """
-        if name in self._var_names:
-            raise MathModelError("DUPLICATE_VARIABLE", f"Duplicate variable {name!r}.")
-        if domain not in ("continuous", "integer", "binary"):
-            raise MathModelError("INVALID_DOMAIN", f"Unsupported variable domain {domain!r}.")
+        if spec.name in self._var_names:
+            raise MathModelError("DUPLICATE_VARIABLE", f"Duplicate variable {spec.name!r}.")
+        if spec.domain not in ("continuous", "integer", "binary"):
+            raise MathModelError("INVALID_DOMAIN", f"Unsupported variable domain {spec.domain!r}.")
+        lo, hi = self._resolve_var_bounds(spec.name, spec.domain, spec.lower, spec.upper)
+        fixed_val = (
+            None if spec.fixed is None else _validate_finite_real(spec.fixed, f"{spec.name} fixed")
+        )
+        self._variables.append(
+            VarSpec(
+                name=spec.name,
+                domain=spec.domain,
+                lower=lo,
+                upper=hi,
+                fixed=fixed_val,
+                group=spec.group,
+                index_label=spec.index_label,
+            )
+        )
+        self._var_names.add(spec.name)
+        return VarRef(name=spec.name)
+
+    @staticmethod
+    def _resolve_var_bounds(
+        name: str,
+        domain: VarDomain,
+        lower: float | None,
+        upper: float | None,
+    ) -> tuple[float, float]:
+        """Resolve and validate finite closed bounds for a declared variable.
+
+        Args:
+            name (str): Canonical variable name.
+            domain (VarDomain): Variable domain kind.
+            lower (float | None): Optional lower bound.
+            upper (float | None): Optional upper bound.
+
+        Returns:
+            tuple[float, float]: Finite `(lower, upper)` endpoints with `lower <= upper`.
+
+        Raises:
+            MathModelError: If required bounds are missing or `lower > upper`.
+        """
         if domain == "binary":
             lo = 0.0 if lower is None else _validate_finite_real(lower, f"{name} lower")
             hi = 1.0 if upper is None else _validate_finite_real(upper, f"{name} upper")
@@ -474,17 +571,4 @@ class MathModel:
                 "EMPTY_DOMAIN",
                 f"Variable {name!r} has lower={lo} > upper={hi}.",
             )
-        fixed_val = None if fixed is None else _validate_finite_real(fixed, f"{name} fixed")
-        self._variables.append(
-            VarSpec(
-                name=name,
-                domain=domain,
-                lower=lo,
-                upper=hi,
-                fixed=fixed_val,
-                group=group,
-                index_label=index_label,
-            )
-        )
-        self._var_names.add(name)
-        return VarRef(name=name)
+        return lo, hi

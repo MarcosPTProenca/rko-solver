@@ -215,7 +215,7 @@ impl CompiledMathModel {
         Ok(self.score_values(values.to_vec()))
     }
 
-    /// Evaluate an externally constructed assignment into a scalar score without allocation.
+    /// Evaluate an externally constructed assignment into a scalar score directly from the caller's slice.
     #[must_use]
     pub fn score_assignment_slice(&self, values: &[f64]) -> f64 {
         let (objective, feasible, _max_viol, _total_viol, score) =

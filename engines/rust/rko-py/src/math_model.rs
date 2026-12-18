@@ -2,11 +2,11 @@
 //!
 //! Objective:
 //! - Transfer validated bounded linear and mixed-integer model buffers into Rust once
-//!   and expose a frozen `CompiledMathModelProblem` executed without the GIL during search.
+//!   and expose a frozen `CompiledMathModelProblem` for native search without Python callbacks.
 //!
 //! Technical approach:
 //! - Parse and validate all numeric arrays from a Python dictionary once in `new`.
-//! - Expose `inner()` directly to `rko_py::run` so portfolio search executes lock-free
+//! - Expose `inner()` directly to `rko_py::run` so portfolio search executes natively
 //!   through `rko_core::problem::Problem`.
 //! - Support zero-copy `PyReadonlyArray1<f64>` in `evaluate` and full witness dicts in
 //!   `decode` and `evaluate_assignment`.
@@ -14,7 +14,7 @@
 //! Flow (pseudocode):
 //! 1. Extract validated variable bounds, objective arrays, CSR rows, and scoring mode.
 //! 2. Freeze `CompiledMathModel` inside `CompiledMathModelProblem`.
-//! 3. Execute lock-free search via `Problem` or return detailed witnesses on demand.
+//! 3. Execute native search via `Problem` or return detailed witnesses on demand.
 //!
 //! Important criteria:
 //! - Zero `unsafe` code and zero `//` comments.
@@ -24,11 +24,13 @@
 //! - Input: compiled model plan dictionary from `rko_solver.modeling`.
 //! - Output: frozen `CompiledMathModelProblem` compatible with `rko_py::run`.
 
-use crate::decoder_parse::extract_f64_vec;
-use numpy::PyReadonlyArray1;
+use crate::decoder_parse::{
+    field_bool_vec, field_f64_vec, field_usize_vec, require_bool, require_f64, require_string,
+    require_u32, require_usize, with_f64_slice,
+};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use pyo3::types::{PyBool, PyDict};
+use pyo3::types::PyDict;
 use rko_core::math_model::{
     CompiledMathModel, MathModelError, MathModelEvaluation, MathModelPlan, MathScoring,
 };
@@ -46,8 +48,8 @@ pub struct CompiledMathModelProblem {
 impl CompiledMathModelProblem {
     #[new]
     fn new(plan: &Bound<'_, PyDict>) -> PyResult<Self> {
-        let schema_version: u32 = get_required(plan, "schema_version")?.extract()?;
-        let model_digest: String = get_required(plan, "model_digest")?.extract()?;
+        let schema_version = require_u32(plan, "schema_version")?;
+        let model_digest = require_string(plan, "model_digest")?;
         let parsed = parse_math_plan(plan)?;
         let inner = CompiledMathModel::new(parsed).map_err(math_error)?;
         Ok(Self {
@@ -83,13 +85,9 @@ impl CompiledMathModelProblem {
     }
 
     fn evaluate(&self, keys: &Bound<'_, PyAny>) -> PyResult<f64> {
-        if let Ok(array) = keys.extract::<PyReadonlyArray1<f64>>()
-            && let Ok(slice) = array.as_slice()
-        {
-            return self.inner.evaluate_checked(slice).map_err(math_error);
-        }
-        let vector = extract_f64_vec(keys, "keys")?;
-        self.inner.evaluate_checked(&vector).map_err(math_error)
+        with_f64_slice(keys, "keys", |slice| {
+            self.inner.evaluate_checked(slice).map_err(math_error)
+        })
     }
 
     fn decode<'py>(
@@ -97,14 +95,9 @@ impl CompiledMathModelProblem {
         py: Python<'py>,
         keys: &Bound<'py, PyAny>,
     ) -> PyResult<Bound<'py, PyDict>> {
-        let eval = if let Ok(array) = keys.extract::<PyReadonlyArray1<f64>>()
-            && let Ok(slice) = array.as_slice()
-        {
-            self.inner.decode(slice).map_err(math_error)?
-        } else {
-            let vector = extract_f64_vec(keys, "keys")?;
-            self.inner.decode(&vector).map_err(math_error)?
-        };
+        let eval = with_f64_slice(keys, "keys", |slice| {
+            self.inner.decode(slice).map_err(math_error)
+        })?;
         evaluation_to_dict(py, &eval)
     }
 
@@ -113,22 +106,15 @@ impl CompiledMathModelProblem {
         py: Python<'py>,
         values: &Bound<'py, PyAny>,
     ) -> PyResult<Bound<'py, PyDict>> {
-        let eval = if let Ok(array) = values.extract::<PyReadonlyArray1<f64>>()
-            && let Ok(slice) = array.as_slice()
-        {
-            self.inner.evaluate_assignment(slice).map_err(math_error)?
-        } else {
-            let vector = extract_f64_vec(values, "values")?;
-            self.inner
-                .evaluate_assignment(&vector)
-                .map_err(math_error)?
-        };
+        let eval = with_f64_slice(values, "values", |slice| {
+            self.inner.evaluate_assignment(slice).map_err(math_error)
+        })?;
         evaluation_to_dict(py, &eval)
     }
 }
 
 impl CompiledMathModelProblem {
-    /// Return the underlying lock-free compiled mathematical model implementing `Problem`.
+    /// Return the underlying compiled mathematical model implementing `Problem`.
     pub(crate) fn inner(&self) -> &CompiledMathModel {
         &self.inner
     }
@@ -138,118 +124,155 @@ fn math_error(error: MathModelError) -> PyErr {
     PyValueError::new_err(error.to_string())
 }
 
-fn get_required<'py>(dict: &Bound<'py, PyDict>, key: &str) -> PyResult<Bound<'py, PyAny>> {
-    dict.get_item(key)?
-        .ok_or_else(|| PyValueError::new_err(format!("missing required key '{key}'")))
+struct VarLayout {
+    n_vars: usize,
+    free_indices: Vec<usize>,
+    base_values: Vec<f64>,
 }
 
-fn extract_usize_vec(obj: &Bound<'_, PyAny>, name: &str) -> PyResult<Vec<usize>> {
-    let mut out = Vec::new();
-    for item in obj.try_iter()? {
-        let value = item?;
-        if value.is_instance_of::<PyBool>() {
-            return Err(PyValueError::new_err(format!(
-                "'{name}' must contain non-negative integers, not bool"
-            )));
-        }
-        let parsed: i64 = value.extract()?;
-        let converted = usize::try_from(parsed).map_err(|_| {
-            PyValueError::new_err(format!("'{name}' entries must be non-negative integers"))
-        })?;
-        out.push(converted);
-    }
-    Ok(out)
+struct VarBounds {
+    lower: Vec<f64>,
+    upper: Vec<f64>,
+    is_integer: Vec<bool>,
 }
 
-fn extract_bool_vec(obj: &Bound<'_, PyAny>, name: &str) -> PyResult<Vec<bool>> {
-    let mut out = Vec::new();
-    for item in obj.try_iter()? {
-        let value = item?;
-        if !value.is_instance_of::<PyBool>() {
-            return Err(PyValueError::new_err(format!(
-                "'{name}' must contain booleans"
-            )));
-        }
-        out.push(value.extract::<bool>()?);
-    }
-    Ok(out)
+struct LinearObjective {
+    maximize: bool,
+    obj_coeffs: Vec<f64>,
+    obj_constant: f64,
+    obj_lower: f64,
+    obj_upper: f64,
 }
 
-fn extract_f64_allow_inf_vec(obj: &Bound<'_, PyAny>, name: &str) -> PyResult<Vec<f64>> {
-    let mut out = Vec::new();
-    for item in obj.try_iter()? {
-        let value = item?;
-        if value.is_instance_of::<PyBool>() {
-            return Err(PyValueError::new_err(format!(
-                "'{name}' must contain real numbers, not bool"
-            )));
-        }
-        out.push(value.extract::<f64>()?);
+struct QuadObjective {
+    quad_i: Vec<usize>,
+    quad_j: Vec<usize>,
+    quad_coeffs: Vec<f64>,
+}
+
+struct RowStructure {
+    row_offsets: Vec<usize>,
+    row_cols: Vec<usize>,
+    row_coeffs: Vec<f64>,
+    row_constants: Vec<f64>,
+}
+
+struct RowBounds {
+    row_lower: Vec<f64>,
+    row_upper: Vec<f64>,
+    row_lower_tol: Vec<f64>,
+    row_upper_tol: Vec<f64>,
+    row_scales: Vec<f64>,
+}
+
+fn parse_var_layout(plan: &Bound<'_, PyDict>) -> PyResult<VarLayout> {
+    Ok(VarLayout {
+        n_vars: require_usize(plan, "n_vars")?,
+        free_indices: field_usize_vec(plan, "free_indices")?,
+        base_values: field_f64_vec(plan, "base_values")?,
+    })
+}
+
+fn parse_var_bounds(plan: &Bound<'_, PyDict>) -> PyResult<VarBounds> {
+    Ok(VarBounds {
+        lower: field_f64_vec(plan, "lower")?,
+        upper: field_f64_vec(plan, "upper")?,
+        is_integer: field_bool_vec(plan, "is_integer")?,
+    })
+}
+
+fn parse_linear_objective(plan: &Bound<'_, PyDict>) -> PyResult<LinearObjective> {
+    Ok(LinearObjective {
+        maximize: require_bool(plan, "maximize")?,
+        obj_coeffs: field_f64_vec(plan, "obj_coeffs")?,
+        obj_constant: require_f64(plan, "obj_constant")?,
+        obj_lower: require_f64(plan, "obj_lower")?,
+        obj_upper: require_f64(plan, "obj_upper")?,
+    })
+}
+
+fn parse_quad_objective(plan: &Bound<'_, PyDict>) -> PyResult<QuadObjective> {
+    Ok(QuadObjective {
+        quad_i: field_usize_vec(plan, "quad_i")?,
+        quad_j: field_usize_vec(plan, "quad_j")?,
+        quad_coeffs: field_f64_vec(plan, "quad_coeffs")?,
+    })
+}
+
+fn parse_row_structure(plan: &Bound<'_, PyDict>) -> PyResult<RowStructure> {
+    Ok(RowStructure {
+        row_offsets: field_usize_vec(plan, "row_offsets")?,
+        row_cols: field_usize_vec(plan, "row_cols")?,
+        row_coeffs: field_f64_vec(plan, "row_coeffs")?,
+        row_constants: field_f64_vec(plan, "row_constants")?,
+    })
+}
+
+fn parse_row_bounds(plan: &Bound<'_, PyDict>) -> PyResult<RowBounds> {
+    Ok(RowBounds {
+        row_lower: field_f64_vec(plan, "row_lower")?,
+        row_upper: field_f64_vec(plan, "row_upper")?,
+        row_lower_tol: field_f64_vec(plan, "row_lower_tol")?,
+        row_upper_tol: field_f64_vec(plan, "row_upper_tol")?,
+        row_scales: field_f64_vec(plan, "row_scales")?,
+    })
+}
+
+fn parse_scoring(plan: &Bound<'_, PyDict>) -> PyResult<MathScoring> {
+    let scoring_mode = require_string(plan, "scoring")?;
+    match scoring_mode.as_str() {
+        "feasibility_first" => Ok(MathScoring::FeasibilityFirst),
+        "weighted_penalty" => Ok(MathScoring::WeightedPenalty(require_f64(
+            plan,
+            "penalty_weight",
+        )?)),
+        other => Err(PyValueError::new_err(format!(
+            "unsupported scoring mode: '{other}'"
+        ))),
     }
-    Ok(out)
+}
+
+fn parse_var_group(plan: &Bound<'_, PyDict>) -> PyResult<(VarLayout, VarBounds)> {
+    Ok((parse_var_layout(plan)?, parse_var_bounds(plan)?))
+}
+
+fn parse_objective_group(plan: &Bound<'_, PyDict>) -> PyResult<(LinearObjective, QuadObjective)> {
+    Ok((parse_linear_objective(plan)?, parse_quad_objective(plan)?))
+}
+
+fn parse_row_group(plan: &Bound<'_, PyDict>) -> PyResult<(RowStructure, RowBounds)> {
+    Ok((parse_row_structure(plan)?, parse_row_bounds(plan)?))
 }
 
 fn parse_math_plan(plan: &Bound<'_, PyDict>) -> PyResult<MathModelPlan> {
-    let n_vars: usize = get_required(plan, "n_vars")?.extract()?;
-    let free_indices = extract_usize_vec(&get_required(plan, "free_indices")?, "free_indices")?;
-    let base_values = extract_f64_vec(&get_required(plan, "base_values")?, "base_values")?;
-    let lower = extract_f64_vec(&get_required(plan, "lower")?, "lower")?;
-    let upper = extract_f64_vec(&get_required(plan, "upper")?, "upper")?;
-    let is_integer = extract_bool_vec(&get_required(plan, "is_integer")?, "is_integer")?;
-    let maximize: bool = get_required(plan, "maximize")?.extract()?;
-    let obj_coeffs = extract_f64_vec(&get_required(plan, "obj_coeffs")?, "obj_coeffs")?;
-    let obj_constant: f64 = get_required(plan, "obj_constant")?.extract()?;
-    let quad_i = extract_usize_vec(&get_required(plan, "quad_i")?, "quad_i")?;
-    let quad_j = extract_usize_vec(&get_required(plan, "quad_j")?, "quad_j")?;
-    let quad_coeffs = extract_f64_vec(&get_required(plan, "quad_coeffs")?, "quad_coeffs")?;
-    let obj_lower: f64 = get_required(plan, "obj_lower")?.extract()?;
-    let obj_upper: f64 = get_required(plan, "obj_upper")?.extract()?;
-    let row_offsets = extract_usize_vec(&get_required(plan, "row_offsets")?, "row_offsets")?;
-    let row_cols = extract_usize_vec(&get_required(plan, "row_cols")?, "row_cols")?;
-    let row_coeffs = extract_f64_vec(&get_required(plan, "row_coeffs")?, "row_coeffs")?;
-    let row_constants = extract_f64_vec(&get_required(plan, "row_constants")?, "row_constants")?;
-    let row_lower = extract_f64_allow_inf_vec(&get_required(plan, "row_lower")?, "row_lower")?;
-    let row_upper = extract_f64_allow_inf_vec(&get_required(plan, "row_upper")?, "row_upper")?;
-    let row_lower_tol = extract_f64_vec(&get_required(plan, "row_lower_tol")?, "row_lower_tol")?;
-    let row_upper_tol = extract_f64_vec(&get_required(plan, "row_upper_tol")?, "row_upper_tol")?;
-    let row_scales = extract_f64_vec(&get_required(plan, "row_scales")?, "row_scales")?;
-    let scoring_mode: String = get_required(plan, "scoring")?.extract()?;
-    let scoring = match scoring_mode.as_str() {
-        "feasibility_first" => MathScoring::FeasibilityFirst,
-        "weighted_penalty" => {
-            let weight: f64 = get_required(plan, "penalty_weight")?.extract()?;
-            MathScoring::WeightedPenalty(weight)
-        }
-        other => {
-            return Err(PyValueError::new_err(format!(
-                "unsupported scoring mode: '{other}'"
-            )));
-        }
-    };
+    let (vars, bounds) = parse_var_group(plan)?;
+    let (linear, quad) = parse_objective_group(plan)?;
+    let (rows, row_bounds) = parse_row_group(plan)?;
+    let scoring = parse_scoring(plan)?;
     Ok(MathModelPlan {
-        n_vars,
-        free_indices,
-        base_values,
-        lower,
-        upper,
-        is_integer,
-        maximize,
-        obj_coeffs,
-        obj_constant,
-        quad_i,
-        quad_j,
-        quad_coeffs,
-        obj_lower,
-        obj_upper,
-        row_offsets,
-        row_cols,
-        row_coeffs,
-        row_constants,
-        row_lower,
-        row_upper,
-        row_lower_tol,
-        row_upper_tol,
-        row_scales,
+        n_vars: vars.n_vars,
+        free_indices: vars.free_indices,
+        base_values: vars.base_values,
+        lower: bounds.lower,
+        upper: bounds.upper,
+        is_integer: bounds.is_integer,
+        maximize: linear.maximize,
+        obj_coeffs: linear.obj_coeffs,
+        obj_constant: linear.obj_constant,
+        quad_i: quad.quad_i,
+        quad_j: quad.quad_j,
+        quad_coeffs: quad.quad_coeffs,
+        obj_lower: linear.obj_lower,
+        obj_upper: linear.obj_upper,
+        row_offsets: rows.row_offsets,
+        row_cols: rows.row_cols,
+        row_coeffs: rows.row_coeffs,
+        row_constants: rows.row_constants,
+        row_lower: row_bounds.row_lower,
+        row_upper: row_bounds.row_upper,
+        row_lower_tol: row_bounds.row_lower_tol,
+        row_upper_tol: row_bounds.row_upper_tol,
+        row_scales: row_bounds.row_scales,
         scoring,
     })
 }
@@ -260,10 +283,14 @@ fn evaluation_to_dict<'py>(
 ) -> PyResult<Bound<'py, PyDict>> {
     let out = PyDict::new(py);
     out.set_item("values", &eval.values)?;
-    out.set_item("objective", eval.objective)?;
-    out.set_item("score", eval.score)?;
     out.set_item("feasible", eval.feasible)?;
-    out.set_item("max_violation", eval.max_violation)?;
-    out.set_item("total_violation", eval.total_violation)?;
+    for (key, value) in [
+        ("objective", eval.objective),
+        ("score", eval.score),
+        ("max_violation", eval.max_violation),
+        ("total_violation", eval.total_violation),
+    ] {
+        out.set_item(key, value)?;
+    }
     Ok(out)
 }

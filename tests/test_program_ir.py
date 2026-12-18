@@ -4,7 +4,7 @@ Objective:
 - Verify IR serialization/digest stability, compile-time diagnostics for unsupported
   constructs (recursion, unbounded loops, callbacks, non-finite constants), exact
   differential parity between Rust `CompiledDecoderProgram` and Python
-  `DecoderProgramOracle`, and lock-free multi-worker native `RKO` execution.
+  `DecoderProgramOracle`, and multi-worker native `RKO` execution.
 
 Technical approach:
 - Parameterize random-key differential parity tests across both constructive decoder
@@ -41,6 +41,9 @@ from rko_solver.modeling import DecoderProgramBuilder
 from rko_solver.modeling import DecoderProgramIR
 from rko_solver.modeling import DecoderProgramOracle
 from rko_solver.modeling import ProgramIRValidationError
+from rko_solver.modeling._program_scalar import _check_finite_float
+from rko_solver.modeling._program_scalar import _check_int
+from typing import Any
 
 
 def test_program_ir_roundtrip_and_digest_stability() -> None:
@@ -173,6 +176,36 @@ def test_loop_limit_distinguishes_completion_from_truncation(kind: str, steps: i
         assert oracle.decode([0.0]).objective == native.decode([0.0]).objective == float(steps)
 
 
+def test_native_search_surfaces_named_runtime_diagnostic() -> None:
+    """Verify native RKO search propagates named ProgramError diagnostics instead of generic NaN."""
+    loop_builder = DecoderProgramBuilder(key_dimension=1)
+    idx = loop_builder.var_i64("idx")
+    with loop_builder.for_range(idx, 0, 3, max_steps=2):
+        pass
+    loop_builder.set_objective(0.0)
+    with pytest.raises(ValueError, match="LOOP_LIMIT_EXCEEDED"):
+        RKO(
+            loop_builder.build().compile(),
+            engine="rust",
+            algorithms=["SA"],
+            n_jobs=1,
+            max_evaluations=10,
+        ).solve(2.0)
+
+    fuel_builder = DecoderProgramBuilder(key_dimension=1, max_fuel=1)
+    slot = fuel_builder.var_f64("x")
+    fuel_builder.set_f64(slot, 1.0)
+    fuel_builder.set_objective(slot.expr_f64())
+    with pytest.raises(ValueError, match="FUEL_EXCEEDED"):
+        RKO(
+            fuel_builder.build().compile(),
+            engine="rust",
+            algorithms=["SA"],
+            n_jobs=1,
+            max_evaluations=10,
+        ).solve(2.0)
+
+
 def test_explicit_compile_time_diagnostics() -> None:
     """Verify recursion, unbounded loops, callbacks, and non-finite constants fail clearly."""
     b = DecoderProgramBuilder(key_dimension=3)
@@ -262,7 +295,7 @@ def test_differential_parity_rust_vs_python_oracle(builder: object) -> None:
 
 
 def test_end_to_end_native_solve_and_multi_worker_execution() -> None:
-    """Verify both PR 5 example programs solve lock-free in Rust with multiple workers."""
+    """Verify both PR 5 example programs solve natively in Rust with multiple workers."""
     for builder in (build_tsp_local_swap_program, build_capacitated_scheduling_program):
         ir = builder()
         result, rust_out, oracle_out = solve_and_verify(ir, max_evaluations=800, seed=13)
@@ -490,3 +523,183 @@ def test_program_ir_validation_and_error_branches() -> None:
         oracle.decode([float("nan"), 0.2])
     assert compiled.ir.to_dict()["schema_version"] == 1
     assert len(compiled.digest) == 64
+
+
+def test_program_ir_builder_and_serialization_error_branches() -> None:
+    """Exercise schema, open-block, arity, scalar, and array validation errors."""
+    assert _check_finite_float(2, "ok") == 2.0
+    assert _check_int(3, "ok") == 3
+    for bad_call, code in (
+        (lambda: _check_finite_float(True, "flag"), "INVALID_NUMBER"),
+        (lambda: _check_finite_float(float("inf"), "inf"), "NON_FINITE_CONSTANT"),
+        (lambda: _check_int(True, "flag"), "INVALID_INTEGER"),
+        (lambda: DecoderProgramIR.from_dict([]), "INVALID_IR"),  # type: ignore[arg-type]
+        (lambda: DecoderProgramIR.from_json("{not json"), "INVALID_JSON"),
+    ):
+        with pytest.raises(ProgramIRValidationError) as exc_info:
+            bad_call()
+        assert exc_info.value.code == code
+
+    b = DecoderProgramBuilder(key_dimension=2, max_fuel=100)
+    f64_fn = b.add_pure_function("id_f64", n_f64_params=1, body=b.param_f64(0))
+    i64_fn = b.add_pure_function("id_i64", n_i64_params=1, body=b.param_i64(0))
+    bad_slot = b.var_f64("bad_slot")
+    scores = b.scratch_f64("scores", 2)
+    mask = b.scratch_i64("mask", 2)
+
+    for bad_call, code in (
+        (lambda: f64_fn.call_i64(f64_args=(1.0,)), "TYPE_MISMATCH"),
+        (lambda: i64_fn.call_f64(i64_args=(1,)), "TYPE_MISMATCH"),
+        (lambda: f64_fn.call_f64(f64_args=(1.0, 2.0)), "INVALID_CALL_ARITY"),
+        (
+            lambda: b.add_pure_function("neg_cnt", n_i64_params=-1, body=b.param_i64(0)),
+            "INVALID_PARAM_COUNT",
+        ),
+        (lambda: b.add_pure_function("bad_fn", body=lambda: 1.0), "UNSUPPORTED_CALLBACK"),  # type: ignore[arg-type]
+        (lambda: b.scratch_f64("zero", 0), "INVALID_SCRATCH_LEN"),
+        (lambda: b.sort_by_score(2, mask, mask), "TYPE_MISMATCH"),
+        (lambda: b.argmin_masked(2, scores, scores, bad_slot), "TYPE_MISMATCH"),
+    ):
+        with pytest.raises(ProgramIRValidationError) as exc_info:
+            bad_call()
+        assert exc_info.value.code == code
+
+    with pytest.raises(ProgramIRValidationError, match="TYPE_MISMATCH"):
+        with b.for_range(bad_slot, 0, 1, max_steps=1):
+            pass
+
+    with pytest.raises(ProgramIRValidationError, match="UNCLOSED_BLOCK"):
+        with b.if_then(b.key_at(0) >= 0.0):
+            b.build()
+
+    base = b.build().to_dict()
+    for patch, code in (
+        ({**base, "schema_version": 99}, "UNSUPPORTED_SCHEMA"),
+        ({**base, "key_dimension": 0}, "INVALID_DIMENSION"),
+        ({**base, "max_fuel": 0}, "INVALID_FUEL"),
+        ({**base, "infeasibility_penalty": -1.0}, "INVALID_PENALTY"),
+    ):
+        with pytest.raises(ProgramIRValidationError) as exc_info:
+            DecoderProgramIR.from_dict(patch)
+        assert exc_info.value.code == code
+
+
+def test_program_oracle_boolean_ops_and_runtime_diagnostics() -> None:
+    """Exercise boolean combinators, `select_i64`, `record_violation(0.0)`, and runtime checks."""
+    b = DecoderProgramBuilder(key_dimension=2, max_fuel=100, infeasibility_penalty=10.0)
+    k0 = b.key_at(0)
+    k1 = b.key_at(1)
+    cond = (~(k0.ne(k1)) | (k0 < k1)) & (k0 <= 1.0)
+    chosen_i = b.select_i64(cond, 1, 2)
+    out = b.scratch_i64("out", 1)
+    b.scratch_set_i64(out, 0, chosen_i)
+    b.set_output_i64(out)
+    b.record_violation(0.0)
+    b.set_objective(chosen_i.to_f64())
+    ir = b.build()
+    compiled = ir.compile()
+    oracle = DecoderProgramOracle(ir)
+    for vec in ([0.2, 0.8], [0.9, 0.1]):
+        r = compiled.decode(vec)
+        o = oracle.decode(vec)
+        assert r.feasible is True and o.feasible is True
+        assert r.objective == o.objective and r.output_i64 == o.output_i64
+
+    base_dict: dict[str, Any] = ir.to_dict()
+    bad_mutations: list[tuple[dict[str, Any], str]] = [
+        ({**base_dict, "max_fuel": 1}, "FUEL_EXCEEDED"),
+        (
+            {
+                **base_dict,
+                "body": [
+                    {
+                        "kind": "set_f64",
+                        "slot": 0,
+                        "value": {"kind": "key_at", "index": {"kind": "const", "value": 9}},
+                    }
+                ],
+                "n_vars_f64": 1,
+            },
+            "INDEX_OUT_OF_BOUNDS",
+        ),
+        (
+            {
+                **base_dict,
+                "body": [
+                    {
+                        "kind": "set_f64",
+                        "slot": 0,
+                        "value": {
+                            "kind": "binary",
+                            "op": "div",
+                            "lhs": {"kind": "const", "value": 1.0},
+                            "rhs": {"kind": "const", "value": 0.0},
+                        },
+                    }
+                ],
+                "n_vars_f64": 1,
+            },
+            "DIV_BY_ZERO",
+        ),
+        (
+            {
+                **base_dict,
+                "body": [
+                    {
+                        "kind": "set_f64",
+                        "slot": 0,
+                        "value": {
+                            "kind": "binary",
+                            "op": "mul",
+                            "lhs": {"kind": "const", "value": 1e308},
+                            "rhs": {"kind": "const", "value": 1e308},
+                        },
+                    }
+                ],
+                "n_vars_f64": 1,
+            },
+            "NON_FINITE_RESULT",
+        ),
+        (
+            {
+                **base_dict,
+                "infeasibility_penalty": 1e308,
+                "body": [{"kind": "record_violation", "amount": {"kind": "const", "value": 1e10}}],
+            },
+            "NON_FINITE_SCORE",
+        ),
+        ({**base_dict, "body": [{"kind": "bogus_stmt"}]}, "UNSUPPORTED_STMT"),
+        ({**base_dict, "body": [{"kind": "native", "op": "bogus_op"}]}, "UNSUPPORTED_NATIVE_OP"),
+        (
+            {
+                **base_dict,
+                "body": [{"kind": "set_f64", "slot": 0, "value": {"kind": "bogus_expr"}}],
+                "n_vars_f64": 1,
+            },
+            "UNSUPPORTED_EXPR",
+        ),
+        (
+            {
+                **base_dict,
+                "body": [
+                    {
+                        "kind": "set_f64",
+                        "slot": 0,
+                        "value": {
+                            "kind": "binary",
+                            "op": "pow",
+                            "lhs": {"kind": "const", "value": 2.0},
+                            "rhs": {"kind": "const", "value": 3.0},
+                        },
+                    }
+                ],
+                "n_vars_f64": 1,
+            },
+            "UNSUPPORTED_OP",
+        ),
+    ]
+    for mutated, code in bad_mutations:
+        mutant = DecoderProgramIR(payload=mutated)
+        with pytest.raises(ProgramIRValidationError) as exc_info:
+            DecoderProgramOracle(mutant).decode([0.2, 0.4])
+        assert exc_info.value.code == code

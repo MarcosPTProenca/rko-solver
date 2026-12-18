@@ -3,7 +3,7 @@
 Objective:
 - Lower a validated `MathModelIR` or `CompiledLinearModel` into the Rust
   `CompiledMathModelProblem` once, exposing a `NativeProblem`-compatible handle for
-  zero-GIL portfolio execution in `RKO(..., engine="rust")`.
+  native portfolio execution in `RKO(..., engine="rust")` without Python callbacks.
 
 Technical approach:
 - Reuse `CompiledLinearModel` (`LinearCompiler`) for all domain validation, fixed-variable

@@ -27,6 +27,7 @@ import numpy as np
 from ._program_scalar import ProgramIRValidationError
 from ._program_scalar import _check_finite_float
 from ._program_scalar import _check_int
+from collections.abc import Mapping
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -61,6 +62,29 @@ class DecodedProgramResult:
     fuel_used: int
     output_i64: tuple[int, ...]
     output_f64: tuple[float, ...]
+
+    @classmethod
+    def from_native(cls, raw: Mapping[str, Any]) -> DecodedProgramResult:
+        """Construct a `DecodedProgramResult` from a native `_native` outcome dictionary.
+
+        Args:
+            raw (Mapping[str, Any]): Witness dictionary returned by Rust.
+
+        Returns:
+            DecodedProgramResult: Typed immutable decode witness.
+        """
+        out_i64 = tuple(int(v) for v in raw["output_i64"])
+        out_f64 = tuple(float(v) for v in raw["output_f64"])
+        return cls(
+            output_i64=out_i64,
+            output_f64=out_f64,
+            fuel_used=int(raw["fuel_used"]),
+            feasible=bool(raw["feasible"]),
+            objective=float(raw["objective"]),
+            score=float(raw["score"]),
+            max_violation=float(raw["max_violation"]),
+            total_violation=float(raw["total_violation"]),
+        )
 
 
 @dataclass(frozen=True)
@@ -259,13 +283,4 @@ class CompiledDecoderProgram:
             DecodedProgramResult: Objective, score, feasibility, violations, fuel, and outputs.
         """
         raw = self._native.decode(keys)
-        return DecodedProgramResult(
-            objective=float(raw["objective"]),
-            score=float(raw["score"]),
-            feasible=bool(raw["feasible"]),
-            max_violation=float(raw["max_violation"]),
-            total_violation=float(raw["total_violation"]),
-            fuel_used=int(raw["fuel_used"]),
-            output_i64=tuple(int(v) for v in raw["output_i64"]),
-            output_f64=tuple(float(v) for v in raw["output_f64"]),
-        )
+        return DecodedProgramResult.from_native(raw)

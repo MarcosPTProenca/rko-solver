@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from examples.math_model_ir import build_quadratic_models
 from rko_solver import MathModel
 from rko_solver import solve_compiled
 from rko_solver.modeling import MathModelError
@@ -162,6 +163,22 @@ def test_quadratic_endpoints_are_exact_for_corners_and_squares() -> None:
     assert quad_endpoints((("x", "x", -1.0),), {"x": (1.0, 2.0)}) == pytest.approx((-4.0, -1.0))
 
 
+def test_quad_endpoints_rejects_unknown_and_invalid_bounds() -> None:
+    """Verify missing, None, non-finite, or inverted bounds raise named MathModelError codes."""
+    with pytest.raises(MathModelError) as exc_unknown:
+        quad_endpoints((("x", "y", 1.0),), {"x": (0.0, 1.0)})
+    assert exc_unknown.value.code == "UNKNOWN_VARIABLE"
+
+    for bad_bound in [(None, 1.0), (0.0, None), (None, None), (float("-inf"), 1.0)]:
+        with pytest.raises(MathModelError) as exc_unbounded:
+            quad_endpoints((("x", "x", 1.0),), {"x": bad_bound})
+        assert exc_unbounded.value.code == "UNSUPPORTED_UNBOUNDED_VARIABLE"
+
+    with pytest.raises(MathModelError) as exc_empty:
+        quad_endpoints((("x", "x", 1.0),), {"x": (2.0, 1.0)})
+    assert exc_empty.value.code == "EMPTY_DOMAIN"
+
+
 @pytest.mark.parametrize("lower,upper", [(None, None), (None, 1.0), (0.0, None)])
 def test_quadratic_rejects_missing_bounds(lower: float | None, upper: float | None) -> None:
     """Verify unbounded continuous variables fail before native name indexing.
@@ -238,3 +255,30 @@ def test_native_solve_is_oracle_verified(maximize: bool) -> None:
     assert outcome.spec_kind == "math_model"
     assert outcome.result.engine == "rust"
     assert outcome.oracle_verified is True
+
+
+def test_quadratic_examples_and_oracle_domain_branches() -> None:
+    """Exercise quadratic maximization error guards, example builders, and domain checks."""
+    for qmodel in build_quadratic_models():
+        outcome = solve_compiled(qmodel, max_evaluations=600, random_state=19)
+        assert outcome.spec_kind == "math_model"
+        assert outcome.feasible is True
+        assert outcome.oracle_verified is True
+
+    foreign = MathModel().add_var("foreign", domain="binary")
+    bad_model = MathModel()
+    x = bad_model.add_var("x", domain="continuous", lower=0.0, upper=2.0)
+    y = bad_model.add_var("y", domain="integer", lower=0.0, upper=2.0)
+    b = bad_model.add_var("b", domain="binary")
+    bad_model.add_ge("sum_xy", x + y + b, 1.0)
+    with pytest.raises(MathModelError) as exc_info:
+        bad_model.maximize_quadratic(x, [(x, foreign, 1.0)])
+    assert exc_info.value.code == "UNKNOWN_VARIABLE"
+
+    bad_model.maximize_quadratic(x + y + b, [(x, y, 2.0)])
+    oracle = MathModelOracle(bad_model.to_ir())
+    report = oracle.verify([2.5, 1.3, 0.4])
+    assert not report.feasible
+    assert any("outside [0.0, 2.0]" in msg for msg in report.domain_violations)
+    assert any("violates integer integrality" in msg for msg in report.domain_violations)
+    assert any("violates binary integrality" in msg for msg in report.domain_violations)

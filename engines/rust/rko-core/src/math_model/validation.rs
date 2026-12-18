@@ -66,19 +66,29 @@ fn validate_free_variables(plan: &MathModelPlan) -> Result<(), MathModelError> {
     }
     let mut seen = vec![false; plan.n_vars];
     for (idx, &var_idx) in plan.free_indices.iter().enumerate() {
-        if var_idx >= plan.n_vars || seen[var_idx] {
-            return Err(MathModelError::new(
-                "free_indices contains out-of-range or duplicate variable index",
-            ));
-        }
-        seen[var_idx] = true;
-        let lo = plan.lower[idx];
-        let hi = plan.upper[idx];
-        if !lo.is_finite() || !hi.is_finite() || lo > hi {
-            return Err(MathModelError::new(
-                "free variable bounds must be finite with lower <= upper",
-            ));
-        }
+        validate_free_entry(plan, idx, var_idx, &mut seen)?;
+    }
+    Ok(())
+}
+
+fn validate_free_entry(
+    plan: &MathModelPlan,
+    idx: usize,
+    var_idx: usize,
+    seen: &mut [bool],
+) -> Result<(), MathModelError> {
+    if var_idx >= plan.n_vars || seen[var_idx] {
+        return Err(MathModelError::new(
+            "free_indices contains out-of-range or duplicate variable index",
+        ));
+    }
+    seen[var_idx] = true;
+    let lo = plan.lower[idx];
+    let hi = plan.upper[idx];
+    if !lo.is_finite() || !hi.is_finite() || lo > hi {
+        return Err(MathModelError::new(
+            "free variable bounds must be finite with lower <= upper",
+        ));
     }
     Ok(())
 }
@@ -124,6 +134,21 @@ fn validate_quadratic_objective(plan: &MathModelPlan) -> Result<(), MathModelErr
 
 fn validate_rows(plan: &MathModelPlan) -> Result<(), MathModelError> {
     let n_rows = plan.row_constants.len();
+    validate_row_shapes(plan, n_rows)?;
+    for r in 0..n_rows {
+        if plan.row_offsets[r] > plan.row_offsets[r + 1] {
+            return Err(MathModelError::new("row_offsets must be non-decreasing"));
+        }
+        if !valid_row_metadata(plan, r) {
+            return Err(MathModelError::new(
+                "row bounds, constants, tolerances, and scales must be valid",
+            ));
+        }
+    }
+    validate_row_coefficients(plan)
+}
+
+fn validate_row_shapes(plan: &MathModelPlan, n_rows: usize) -> Result<(), MathModelError> {
     if plan.row_offsets.len() != n_rows + 1 {
         return Err(MathModelError::new(
             "row_offsets length must equal n_rows + 1",
@@ -149,17 +174,7 @@ fn validate_rows(plan: &MathModelPlan) -> Result<(), MathModelError> {
             "row_offsets must start at 0 and end at nnz",
         ));
     }
-    for r in 0..n_rows {
-        if plan.row_offsets[r] > plan.row_offsets[r + 1] {
-            return Err(MathModelError::new("row_offsets must be non-decreasing"));
-        }
-        if !valid_row_metadata(plan, r) {
-            return Err(MathModelError::new(
-                "row bounds, constants, tolerances, and scales must be valid",
-            ));
-        }
-    }
-    validate_row_coefficients(plan)
+    Ok(())
 }
 
 fn validate_row_coefficients(plan: &MathModelPlan) -> Result<(), MathModelError> {

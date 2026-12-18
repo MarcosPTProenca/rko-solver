@@ -28,6 +28,13 @@ from typing import Any
 
 _I64_MIN = -(1 << 63)
 _I64_MAX = (1 << 63) - 1
+_F64_OPS: dict[str, Callable[[float, float], float]] = {
+    "add": lambda lhs, rhs: lhs + rhs,
+    "sub": lambda lhs, rhs: lhs - rhs,
+    "mul": lambda lhs, rhs: lhs * rhs,
+    "min": min,
+    "max": max,
+}
 
 
 def _canonical_f64(value: float) -> float:
@@ -115,25 +122,29 @@ def _f64_binop(op: str, lhs: float, rhs: float) -> float:
     Raises:
         ProgramIRValidationError: If division by zero or non-finite result occurs.
     """
-    if op == "add":
-        out = lhs + rhs
-    elif op == "sub":
-        out = lhs - rhs
-    elif op == "mul":
-        out = lhs * rhs
-    elif op == "div":
+    if op == "div":
         if rhs == 0.0:
             raise ProgramIRValidationError("DIV_BY_ZERO", "f64 division by zero.")
         out = lhs / rhs
-    elif op == "min":
-        out = min(lhs, rhs)
-    elif op == "max":
-        out = max(lhs, rhs)
     else:
-        raise ProgramIRValidationError("UNSUPPORTED_OP", f"Unsupported f64 op '{op}'.")
+        fn = _F64_OPS.get(op)
+        if fn is None:
+            raise ProgramIRValidationError("UNSUPPORTED_OP", f"Unsupported f64 op '{op}'.")
+        out = fn(lhs, rhs)
     if not math.isfinite(out):
         raise ProgramIRValidationError("NON_FINITE_RESULT", f"Non-finite f64 result in '{op}'.")
     return out
+
+
+_I64_OPS: dict[str, Callable[[int, int], int]] = {
+    "add": lambda lhs, rhs: _check_i64_range(lhs + rhs, "add"),
+    "sub": lambda lhs, rhs: _check_i64_range(lhs - rhs, "sub"),
+    "mul": lambda lhs, rhs: _check_i64_range(lhs * rhs, "mul"),
+    "div": _trunc_div,
+    "mod": _trunc_rem,
+    "min": min,
+    "max": max,
+}
 
 
 def _i64_binop(op: str, lhs: int, rhs: int) -> int:
@@ -150,21 +161,10 @@ def _i64_binop(op: str, lhs: int, rhs: int) -> int:
     Raises:
         ProgramIRValidationError: On overflow, division by zero, or unknown op.
     """
-    if op == "add":
-        return _check_i64_range(lhs + rhs, "add")
-    if op == "sub":
-        return _check_i64_range(lhs - rhs, "sub")
-    if op == "mul":
-        return _check_i64_range(lhs * rhs, "mul")
-    if op == "div":
-        return _trunc_div(lhs, rhs)
-    if op == "mod":
-        return _trunc_rem(lhs, rhs)
-    if op == "min":
-        return min(lhs, rhs)
-    if op == "max":
-        return max(lhs, rhs)
-    raise ProgramIRValidationError("UNSUPPORTED_OP", f"Unsupported i64 op '{op}'.")
+    fn = _I64_OPS.get(op)
+    if fn is None:
+        raise ProgramIRValidationError("UNSUPPORTED_OP", f"Unsupported i64 op '{op}'.")
+    return fn(lhs, rhs)
 
 
 def _cmp_values(op: str, lhs: float | int, rhs: float | int) -> bool:
