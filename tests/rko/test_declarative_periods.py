@@ -325,3 +325,18 @@ def test_malformed_horizon_and_csr_inputs_raise_value_error() -> None:
         )
     with pytest.raises(ValueError, match="resource 5"):
         horizon.expand(**base, eligibility_offsets=[0, 1], eligibility_ids=[5])
+
+
+def test_period_horizon_example_places_every_entity_within_its_window() -> None:
+    """Run the shipped example and check each placement against its window and capacity."""
+    from examples.period_horizon_decoder import run_example
+
+    outcome = run_example(max_evaluations=100)
+    placements = outcome["placements"]
+    windows = [(0, 1), (1, 1), (0, 1)]
+    assert outcome["engine"] == "rust" and outcome["feasible"] is True
+    assert all(
+        place is not None and low <= place[0] <= high
+        for place, (low, high) in zip(placements, windows, strict=True)
+    )
+    assert len(set(placements)) == len(placements)
