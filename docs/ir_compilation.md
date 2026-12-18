@@ -131,14 +131,6 @@ fixed-work pairs and Python in 3, and Rust in all 5 fixed-time pairs. The arms a
 callback path and a Python reference interpreter, not the C++ backend or a just-in-time-compiled
 Python path. The run is not a quiet-host result, so it supports no unconditional speedup claim.
 
-## Thread isolation
-
-Worker isolation is tested in both languages. Rust tests run one, two and four workers over a
-shared compiled model and decoder. Python tests do the same through `evaluate` from threads. The
-Rust test `clears_decoder_scratch_after_runtime_error` failed (panic at
-`vm/expressions.rs:116`) when the scratch reset in `VmScratch::prepare` was removed, and passes
-with it.
-
 The original lot-sizing model uses exact inventory-balance equalities. Rust
 and the independent checker agree on a known feasible assignment and on
 violations in both directions. Searching with inventory as a separate key
@@ -150,3 +142,11 @@ The native search test uses five fixed seeds with no supplied feasible plan,
 reconstructs the inventory of each returned plan, and verifies feasibility and
 objective against the original model. This is explicit reformulation, not an
 automatic equality repair or a relaxation of the original rows.
+
+## Thread isolation
+
+Worker isolation is tested in both languages. Rust tests run one, two and four workers over a
+shared compiled model and decoder. Python tests do the same through `evaluate` from threads. The
+Rust test `clears_decoder_scratch_after_runtime_error` failed (panic at
+`vm/expressions.rs:116`) when the scratch reset in `VmScratch::prepare` was removed, and passes
+with it.
