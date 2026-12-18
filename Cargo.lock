@@ -219,6 +219,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "rko-probe"
+version = "0.0.0"
+dependencies = [
+ "rko-core",
+]
+
+[[package]]
 name = "rko-py"
 version = "0.3.0-dev"
 dependencies = [

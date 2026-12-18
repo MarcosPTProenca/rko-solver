@@ -57,9 +57,9 @@ NOTEBOOK_SUPPORT_MATRIX: dict[str, str] = {
     "multi_level_join_penalty_ladder": "partial: single-guard SameAttr vs 5-level theta ladder",
     "break_floor_ceiling_and_beta_overrides": "partial: per-split activation vs A'/beta rules",
     "soft_capacity_override_toggle": "partial: global soft overflow vs classroom force flag",
-    "multi_period_horizon_and_windows": "unsupported: single-period K=1 only; K>1 deferred",
-    "cross_period_content_precedence": "unsupported: precedence DAG across periods deferred",
-    "dynamic_multipass_priority_resorting": "unsupported: single static key order; ngc/hd deferred",
+    "multi_period_horizon_and_windows": "supported: PeriodHorizon virtual resources (fixture K=1)",
+    "cross_period_content_precedence": "unsupported: PeriodHorizon has no period ordering rule",
+    "dynamic_multipass_priority_resorting": "unsupported: static key order; ngc/hd deferred",
     "in_person_modality_ratio_rho": "unsupported: aggregate modality ratio constraint deferred",
     "minimum_cohort_hours_H": "unsupported: post-allocation lower bound penalty H[c] deferred",
 }
