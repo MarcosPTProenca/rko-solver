@@ -49,6 +49,13 @@ def test_python_tool_pragmas_are_allowed(comment: str) -> None:
     assert comment_gate.python_violations(f"x = 1  {comment}\n", {1}) == []
 
 
+def test_python_shebang_on_first_line_is_allowed() -> None:
+    """The interpreter line of an executable script is not an explanatory comment."""
+    source = "#!/usr/bin/env python3\nx = 1\n"
+
+    assert comment_gate.python_violations(source, {1}) == []
+
+
 def test_python_docstrings_are_not_comments() -> None:
     """Docstrings are required by project rules and never trigger the gate."""
     source = 'def f() -> None:\n    """Does nothing."""\n'

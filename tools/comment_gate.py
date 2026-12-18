@@ -126,6 +126,8 @@ def python_violations(source: str, added: set[int]) -> list[tuple[int, str]]:
     for token in tokens:
         if token.type != tokenize.COMMENT or token.start[0] not in added:
             continue
+        if token.start[0] == 1 and token.string.startswith("#!"):
+            continue
         text = token.string.lstrip("#").strip()
         if text.lower().startswith(PYTHON_PRAGMAS):
             continue
