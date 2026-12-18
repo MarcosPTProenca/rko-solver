@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Reject explanatory comments added to Python and Rust sources.
 
 Objective:
@@ -97,18 +96,15 @@ def parse_added_lines(diff: str) -> dict[str, set[int]]:
     path = ""
     line_no = 0
     for raw in diff.splitlines():
+        match = HUNK_HEADER.match(raw)
         if raw.startswith("+++ "):
             path = raw[4:].removeprefix("b/")
-            added.setdefault(path, set())
-            continue
-        match = HUNK_HEADER.match(raw)
-        if match:
+        elif match:
             line_no = int(match.group(1))
-            continue
-        if raw.startswith("+") and path:
-            added[path].add(line_no)
+        elif raw.startswith("+") and path:
+            added.setdefault(path, set()).add(line_no)
             line_no += 1
-    return {name: lines for name, lines in added.items() if lines}
+    return added
 
 
 def python_violations(source: str, added: set[int]) -> list[tuple[int, str]]:
@@ -147,17 +143,11 @@ def _rust_comment_start(line: str) -> int | None:
         int | None: Column of the comment opener, or None when the line has no comment.
     """
     in_string = False
-    index = 0
-    while index < len(line):
-        char = line[index]
-        if char == '"' and (index == 0 or line[index - 1] != "\\"):
+    for index, char in enumerate(line):
+        if char == '"' and line[index - 1 : index] != "\\":
             in_string = not in_string
-        elif not in_string:
-            if line.startswith(RUST_DOC_PREFIXES, index):
-                return None
-            if line.startswith(("//", "/*"), index):
-                return index
-        index += 1
+        elif not in_string and line.startswith(("//", "/*"), index):
+            return None if line.startswith(RUST_DOC_PREFIXES, index) else index
     return None
 
 
@@ -174,13 +164,11 @@ def rust_violations(source: str, added: set[int]) -> list[tuple[int, str]]:
     Raises:
         None: Malformed Rust is reported as text matches, never as an exception.
     """
-    found: list[tuple[int, str]] = []
-    for number, line in enumerate(source.splitlines(), start=1):
-        if number not in added:
-            continue
-        if _rust_comment_start(line) is not None:
-            found.append((number, line.strip()))
-    return found
+    return [
+        (number, line.strip())
+        for number, line in enumerate(source.splitlines(), start=1)
+        if number in added and _rust_comment_start(line) is not None
+    ]
 
 
 def comment_violations(root: Path, base: str) -> list[str]:
@@ -204,13 +192,9 @@ def comment_violations(root: Path, base: str) -> list[str]:
         shown = _git(root, "show", f"HEAD:{path}")
         if shown.returncode != 0:
             raise ValueError(f"cannot read HEAD:{path}: {shown.stderr.strip()}")
+        check = python_violations if path.endswith(PYTHON_SUFFIX) else rust_violations
         try:
-            if path.endswith(PYTHON_SUFFIX):
-                hits = python_violations(shown.stdout, lines)
-            elif path.endswith(RUST_SUFFIX):
-                hits = rust_violations(shown.stdout, lines)
-            else:
-                continue
+            hits = check(shown.stdout, lines)
         except (tokenize.TokenError, SyntaxError) as error:
             raise ValueError(f"cannot tokenize {path}: {error}") from error
         problems.extend(f"{path}:{number}: {text}" for number, text in hits)
