@@ -173,8 +173,42 @@ notebook across multi-period or heuristic extensions:
 | General 5-level `(E,F,L,B,S)` join penalty ladder | Partial | Single guarded `same_attribute` rules instead of `theta` ladder |
 | Break count floor/ceiling (`A'`) and `beta` overrides | Partial | Static per-split activation cost and overflow penalty |
 | Soft classroom capacity toggle | Partial | Global soft overflow pass vs entity-level override policy |
-| Multi-period horizon (`K > 1`), windows (`w`), precedence (`u`) | Unsupported | Deferred follow-up issue |
+| Multi-period horizon (`K > 1`) and per-entity period windows (`w`) | Supported for `assign` | `PeriodHorizon` expands `(resource, period)` pairs into virtual resources; see below |
+| Cross-entity precedence (`u`) | Unsupported | Deferred; needs a period-ordering rule, see below |
 | Dynamic multi-pass re-sorting (`ngc`, `hd`), modality ratio `rho`, minimum hours `H[c]` | Unsupported | Deferred follow-up issue |
+
+## Multi-period horizons through virtual resources (PR A, issue #208)
+
+`rko_solver.declarative.PeriodHorizon` models `K` periods without a schema change. Each pair
+`(resource r, period k)` becomes one virtual resource with identifier `k * R + r`, so ascending
+identifiers equal lexicographic `(period, resource)` order. An entity's eligibility row expands to
+every eligible `(r, k)` whose period lies in the entity's inclusive window.
+
+```python
+from rko_solver.declarative import PeriodHorizon
+
+horizon = PeriodHorizon.from_arrays(capacities=[[1, 1], [1, 1]], costs=[[1.0, 1.0], [2.0, 2.0]])
+data = horizon.expand(
+    demands=[1, 1],
+    eligibility_offsets=[0, 2, 3],
+    eligibility_ids=[0, 1, 0],
+    window_start=[0, 1],
+    window_end=[1, 1],
+)
+# compile `data` as usual; decode with horizon.decode(decoded.assignments) -> (period, resource)
+```
+
+Semantics and limits:
+
+- Capacity is per `(resource, period)`. A demand consumes only the pair it was assigned to.
+- An empty window (`start > end`) or a window outside `[0, K)` raises `ValueError`.
+- Entities with no expanded candidate remain unassigned and count against `feasible`.
+- Timeline conflicts (`no_time_conflict`) are checked per virtual resource, so intervals are not
+  compared across different periods. Do not attach resource intervals to a period horizon.
+- `group_compatible` is not period-aware in this PR. A group that spans periods has no defined
+  activation cost, so grouping with a horizon is not supported.
+- Precedence between entities is not represented. An assignment cannot require one entity to be
+  placed in an earlier period than another.
 
 ## Explicit unsupported capabilities and failure behavior
 

@@ -5,6 +5,10 @@ versions must be verified against their tag, manifest and package-index metadata
 
 ## Unreleased
 
+### Added
+
+- `PeriodHorizon` in `rko_solver.declarative` expands per-period capacities and entity windows into a single-level `DecoderData` through virtual resources, reusing the existing compilation and native path (issue 208).
+
 ### Changed
 
 - Lower the supported Python floor to 3.12. Rust bindings use the stable
