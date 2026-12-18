@@ -52,6 +52,7 @@ DOC_ALLOW = frozenset(
         "docs/declarative-decoder.md",
         "docs/declarative-decoder-adr.md",
         "docs/declarative-ir-spec.md",
+        "docs/ir_compilation.md",
         ".github/pull_request_template.md",
     }
 )

@@ -154,10 +154,10 @@ COVERAGE_MATRIX: tuple[CoverageEntry, ...] = (
     CoverageEntry(
         layer="math_ir",
         construct="bounded_quadratic_terms",
-        status="spec_only_pr0",
+        status="supported_objective_pr8",
         owner_issue="#208",
-        diagnostic_code="NOT_YET_LOWERED_PR1",
-        notes="Represented in MathModelSpec and continuous_numeric oracle; native deferred.",
+        diagnostic_code="LOWERED_PR8_OBJECTIVE",
+        notes="Objective terms lowered natively and oracle-verified; no quadratic rows.",
     ),
     CoverageEntry(
         layer="math_ir",

@@ -412,8 +412,10 @@ class RKO:
         problem = self._native_problem
         if problem is None:
             raise RuntimeError("The solver has no compiled problem object.")
-        native = problem.native() if isinstance(problem, (Numba, CompiledProgram)) else problem
-        return cast(NativeProblem, native)
+        if isinstance(problem, (Numba, CompiledProgram)):
+            return cast(NativeProblem, problem.native())
+        native_factory = getattr(problem, "native", None)
+        return cast(NativeProblem, native_factory() if callable(native_factory) else problem)
 
     def _kind(self) -> str:
         """Classify how the problem is defined, which decides the candidate engines.

@@ -31,6 +31,7 @@ import csv
 import numpy as np
 import time
 from collections.abc import Callable
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from rko_solver import RKO
@@ -146,11 +147,11 @@ def read_kp_instance(path: Path) -> KpInstance:
     )
 
 
-def decode_knapsack(keys: list[float] | np.ndarray) -> list[int]:
+def decode_knapsack(keys: Sequence[float] | np.ndarray) -> list[int]:
     """Decode random keys with the C++ reference threshold rule.
 
     Args:
-      keys (list[float] | np.ndarray): Random-key chromosome.
+      keys (Sequence[float] | np.ndarray): Random-key chromosome.
 
     Returns:
       list[int]: Binary vector where 1 means selected item.

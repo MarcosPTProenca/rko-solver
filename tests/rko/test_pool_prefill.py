@@ -275,15 +275,18 @@ def test_public_prefill_accounting_and_seed_isolation(execution: str) -> None:
         execution=execution,
         pool_size=3,
         random_state=12,
+        max_evaluations=6,
     )
-    baseline = RKO(decode, flat, 3, **settings).solve(0.02)
-    result = RKO(decode, flat, 3, prefill_pool=True, **settings).solve(0.02)
+    baseline = RKO(decode, flat, 3, **settings).solve(2.0)
+    result = RKO(decode, flat, 3, prefill_pool=True, **settings).solve(2.0)
     assert baseline.initialization is None
     assert result.initialization is not None
     assert result.initialization.n_evaluations == 5
     assert result.initialization.pool_size == 3
     assert result.n_evaluations == 5 + sum(row.n_evaluations for row in result.searches)
     assert baseline.n_evaluations == sum(row.n_evaluations for row in baseline.searches)
+    assert baseline.n_evaluations == 6
+    assert result.n_evaluations == 11
     assert [row.random_state for row in result.searches] == [
         row.random_state for row in baseline.searches
     ]

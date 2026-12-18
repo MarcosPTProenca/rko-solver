@@ -219,12 +219,13 @@ def client(tmp_path: Path) -> Iterator[TestClient]:
     Returns:
         Iterator[TestClient]: Authenticated application client during its lifespan.
     """
-    with TestClient(make_app(tmp_path)) as current:
+    limits = ServiceLimits(startup_seconds=30, max_wall_seconds=45)
+    with TestClient(make_app(tmp_path, limits)) as current:
         current.headers["Authorization"] = f"Bearer {TOKEN}"
         yield current
 
 
-def poll(client: TestClient, identifier: str, timeout: float = 15) -> dict[str, object]:
+def poll(client: TestClient, identifier: str, timeout: float = 50) -> dict[str, object]:
     """Wait for an actual terminal state with an independent bounded test deadline.
 
     Args:
@@ -413,14 +414,19 @@ def test_busy_health_cancel_and_descendant_cleanup(
         tmp_path (Path): Fixture-owned marker and service storage.
         monkeypatch (pytest.MonkeyPatch): Inject one pending process-state observation after cancel.
     """
-    with TestClient(make_app(tmp_path)) as current:
+    limits = ServiceLimits(startup_seconds=30, max_wall_seconds=45)
+    with TestClient(make_app(tmp_path, limits)) as current:
         current.headers["Authorization"] = f"Bearer {TOKEN}"
         response = current.post("/jobs", json={"instance": {"mode": "spawn"}})
         identifier = response.json()["id"]
-        deadline = time.monotonic() + 10
-        while not (tmp_path / "marker.json").exists() and time.monotonic() < deadline:
+        deadline = time.monotonic() + limits.startup_seconds
+        marker_path = tmp_path / "marker.json"
+        while not marker_path.exists():
+            view = current.get(f"/jobs/{identifier}").json()
+            assert view["state"] not in TERMINAL, view
+            assert time.monotonic() < deadline, "Worker did not publish its marker before deadline"
             time.sleep(0.025)
-        marker = json.loads((tmp_path / "marker.json").read_text())
+        marker = json.loads(marker_path.read_text())
         assert current.get("/health").status_code == 200
         assert current.get(f"/jobs/{identifier}").json()["state"] not in TERMINAL
         assert current.post("/jobs", json={"instance": {}}).status_code == 429

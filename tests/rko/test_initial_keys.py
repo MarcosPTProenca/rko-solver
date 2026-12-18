@@ -298,9 +298,10 @@ def test_native_seed_startup_does_not_consume_search_time_limit() -> None:
         None: Asserts both allotted search evaluations complete after startup delay.
     """
     target = np.array([0.25, 0.75])
+    budget = 0.75
 
     def objective(solution: np.ndarray) -> float:
-        """Delay startup and search evaluations to distinguish their budgets.
+        """Make startup exceed the search budget without slowing search work.
 
         Args:
             solution (np.ndarray): Candidate vector.
@@ -308,7 +309,8 @@ def test_native_seed_startup_does_not_consume_search_time_limit() -> None:
         Returns:
             float: Constant objective value.
         """
-        time.sleep(0.25 if np.array_equal(solution, target) else 0.04)
+        if np.array_equal(solution, target):
+            time.sleep(budget + 0.25)
         return 0.0
 
     result = RKO(
@@ -321,9 +323,10 @@ def test_native_seed_startup_does_not_consume_search_time_limit() -> None:
         max_evaluations=2,
         random_state=7,
         initial_keys=[target],
-    ).solve(0.2)
+    ).solve(budget)
 
     assert result.initial_keys is not None
+    assert result.initial_keys.n_evaluations == 1
     assert result.searches[0].n_evaluations == 2
     assert result.n_evaluations == 3
 
