@@ -54,11 +54,10 @@ def run_with(policy: str) -> dict:
         1,
         0,
         1,
-        (False, False),
+        (False, False, policy),
         "rust",
         max_evaluations=MAX_EVALUATIONS,
         initial_keys=None,
-        pool_replacement=policy,
     )
 
 

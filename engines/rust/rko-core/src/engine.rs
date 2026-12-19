@@ -326,16 +326,9 @@ mod tests {
         Config {
             time_limit: 0.4,
             seed: 5,
-            sa_t0_auto: false,
-            pool_size: 10,
             threads,
             history_limit: 16,
-            ls_strategy: 1,
-            prefill: false,
-            max_evaluations: None,
-            progress_schedule: false,
-            initial_keys: Vec::new(),
-            pool_replacement: crate::pool::ReplacementPolicy::Current,
+            ..Config::default()
         }
     }
 

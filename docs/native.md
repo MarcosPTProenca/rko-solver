@@ -166,7 +166,8 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   score only the rows that fit; the time limit can stop a search before it reaches the cap.
 - `prefill_pool=True` fills the pool with `pool_size` random evaluated vectors first and
   reports it as `PoolInitializationMetadata`; the default stays off.
-- Elite replacement is opt-in through the native `run` argument `pool_replacement`:
+- Elite replacement is opt-in through the third element of the native `run` flags tuple,
+  `(prefill, progress_schedule, pool_replacement)`:
   `"current"` (default; evicts the worst entry), `"rank"` (evicts the worst candidate of
   the worse half by normalized cost rank) and `"rank_cosine"` (averages that rank with the
   min-max rescaled cosine similarity of the key vectors, the RKO 3.0 rule). Other names are
