@@ -54,6 +54,7 @@ nav:
   - Integrate:
       - Application data pipeline: problem-adapters.md
       - Bounded model conversion: modeling.md
+      - IR compilation and qualification: ir_compilation.md
       - Historical model qualification: model-validation.md
       - Optional solution checks: solution-validation.md
       - Static decoder diagrams: decoder-diagrams.md

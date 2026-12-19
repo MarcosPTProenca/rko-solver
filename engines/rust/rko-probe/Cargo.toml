@@ -1,0 +1,11 @@
+[package]
+name = "rko-probe"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Allocation probe for the compiled evaluation hot path, kept outside rko-core, which forbids unsafe code."
+
+[dependencies]
+rko-core = { path = "../rko-core" }

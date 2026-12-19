@@ -30,9 +30,11 @@ Inputs/Outputs:
 from __future__ import annotations
 
 import math
+import numpy as np
 import pytest
 from collections.abc import Mapping
 from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from rko_solver import CompiledDecoderProgram
 from rko_solver import CompiledMathModel
@@ -50,6 +52,7 @@ from rko_solver.modeling import DecoderProgramOracle
 from rko_solver.modeling import MathModelEvaluation
 from rko_solver.modeling import MathModelOracle
 from rko_solver.modeling.integration import _decode_and_verify
+from threading import Barrier
 from typing import Any
 
 LOT_SIZING_DEMANDS = (4.0, 6.0, 5.0)
@@ -513,3 +516,31 @@ def test_solve_compiled_unknown_keyword_and_dispatch_branches(
     monkeypatch.setattr(DecoderProgramOracle, "decode", _skewed_prog_decode)
     with pytest.raises(RuntimeError, match="DecoderProgramOracle mismatch"):
         _decode_and_verify(compiled_flow, flow_outcome.result, verify_oracle=True)
+
+
+@pytest.mark.parametrize("workers", [1, 2, 4])
+@pytest.mark.parametrize("path", ["math_model", "decoder_program"])
+def test_shared_compiled_problem_scores_match_oracle_across_threads(
+    path: str, workers: int
+) -> None:
+    """Evaluate one compiled object from several threads and compare each score to the oracle.
+
+    Args:
+        path (str): Compiled path under test, either a model or a decoder program.
+        workers (int): Number of threads sharing the compiled object.
+    """
+    spec = _build_gap_model() if path == "math_model" else _build_flowshop_program()
+    compiled = compile_problem(spec)
+    rng = np.random.default_rng(31)
+    batches = [rng.random((40, compiled.dimension)).tolist() for _ in range(workers)]
+    expected = [[compiled.evaluate(keys) for keys in batch] for batch in batches]
+    barrier = Barrier(workers)
+
+    def run(batch: list[list[float]]) -> list[float]:
+        barrier.wait()
+        return [compiled.evaluate(keys) for _ in range(5) for keys in batch][-len(batch) :]
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        observed = list(pool.map(run, batches))
+    for got, want in zip(observed, expected, strict=True):
+        assert got == pytest.approx(want, rel=0, abs=0)
