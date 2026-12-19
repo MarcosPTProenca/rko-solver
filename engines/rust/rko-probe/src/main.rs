@@ -20,7 +20,7 @@
 //! - Any warmed request makes the process panic with a nonzero exit status.
 //!
 //! Inputs/Outputs:
-//! - Input: In-crate fixtures matching the core unit-test fixtures.
+//! - Input: The core unit-test fixtures, included from `rko-core` so both share one definition.
 //! - Output: One text row per worker with cold and warmed request and byte counts.
 
 use rko_core::math_model::{CompiledMathModel, MathModelPlan, MathScoring};
@@ -31,7 +31,8 @@ use std::cell::Cell;
 use std::hint::black_box;
 use std::thread;
 
-include!("fixtures.rs");
+include!("../../rko-core/src/math_model/tests/facility_fixture.rs");
+include!("../../rko-core/src/program_ir/tests/tour_fixture.rs");
 
 /// Track allocation and reallocation requests for the current measured thread.
 struct Probe;

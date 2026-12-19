@@ -4,13 +4,68 @@
     "benchmarks/engines/native_problem_study.py": 842,
     "benchmarks/engines/native_report.py": 1185,
     "benchmarks/engines/native_study.py": 717,
-    "engines/rust/rko-core/src/engine.rs": 654,
+    "engines/rust/rko-core/src/engine.rs": 645,
     "engines/rust/rko-core/src/local_search.rs": 605,
     "src/rko_solver/reporting.py": 674,
-    "src/rko_solver/solver.py": 639,
-    "tools/release.py": 751
+    "src/rko_solver/solver.py": 627,
+    "tools/release.py": 741
   },
   "functions": {
+    "benchmarks/algorithms/blending_work.py::BlendingStudy.run": {
+      "cyclomatic_complexity": 19
+    },
+    "benchmarks/algorithms/blending_work.py::BlendingStudy.validate": {
+      "cyclomatic_complexity": 16
+    },
+    "benchmarks/algorithms/elite_pair.py::main": {
+      "cyclomatic_complexity": 21
+    },
+    "benchmarks/algorithms/ga_population_memory.py::_SingleGenerationGA.__init__": {
+      "parameter_count": 8
+    },
+    "benchmarks/algorithms/ipr.py::ScalarIPR._relink": {
+      "cyclomatic_complexity": 12
+    },
+    "benchmarks/algorithms/ipr.py::main": {
+      "cyclomatic_complexity": 19
+    },
+    "benchmarks/algorithms/ipr_diagnosis.py::IPRProbe.__init__": {
+      "parameter_count": 7
+    },
+    "benchmarks/algorithms/prefill_report.py::compile_report": {
+      "cyclomatic_complexity": 79,
+      "nloc": 195
+    },
+    "benchmarks/algorithms/prefill_work.py::Trial.__init__": {
+      "parameter_count": 8
+    },
+    "benchmarks/algorithms/prefill_work.py::Trial.run": {
+      "cyclomatic_complexity": 11
+    },
+    "benchmarks/algorithms/prefill_work.py::main": {
+      "cyclomatic_complexity": 11
+    },
+    "benchmarks/algorithms/pso.py::ScalarPSO._move_particle": {
+      "parameter_count": 7
+    },
+    "benchmarks/algorithms/pso.py::main": {
+      "cyclomatic_complexity": 17
+    },
+    "benchmarks/algorithms/q_learning.py::PairwiseController._create_states": {
+      "cyclomatic_complexity": 16
+    },
+    "benchmarks/algorithms/q_learning.py::main": {
+      "cyclomatic_complexity": 25,
+      "nloc": 113
+    },
+    "benchmarks/algorithms/q_state_memory.py::main": {
+      "cyclomatic_complexity": 31,
+      "nloc": 125
+    },
+    "benchmarks/algorithms/random_streams.py::main": {
+      "cyclomatic_complexity": 24,
+      "nloc": 120
+    },
     "benchmarks/engines/auto_engine_study.py::AutoEngineStudy.__init__": {
       "parameter_count": 8
     },
@@ -19,12 +74,6 @@
     },
     "benchmarks/engines/auto_engine_study.py::AutoEngineStudy.summarize": {
       "cyclomatic_complexity": 19
-    },
-    "benchmarks/algorithms/blending_work.py::BlendingStudy.run": {
-      "cyclomatic_complexity": 19
-    },
-    "benchmarks/algorithms/blending_work.py::BlendingStudy.validate": {
-      "cyclomatic_complexity": 16
     },
     "benchmarks/engines/cpp_python_knapsack.py::KnapsackBenchmark._execute_process": {
       "cyclomatic_complexity": 11
@@ -50,27 +99,6 @@
     },
     "benchmarks/engines/cpp_python_knapsack.py::KnapsackBenchmark.run": {
       "cyclomatic_complexity": 15
-    },
-    "benchmarks/algorithms/elite_pair.py::main": {
-      "cyclomatic_complexity": 21
-    },
-    "benchmarks/runtime/fixed_work.py::_run": {
-      "parameter_count": 7
-    },
-    "benchmarks/runtime/fixed_work.py::main": {
-      "cyclomatic_complexity": 17
-    },
-    "benchmarks/algorithms/ga_population_memory.py::_SingleGenerationGA.__init__": {
-      "parameter_count": 8
-    },
-    "benchmarks/algorithms/ipr.py::ScalarIPR._relink": {
-      "cyclomatic_complexity": 12
-    },
-    "benchmarks/algorithms/ipr.py::main": {
-      "cyclomatic_complexity": 19
-    },
-    "benchmarks/algorithms/ipr_diagnosis.py::IPRProbe.__init__": {
-      "parameter_count": 7
     },
     "benchmarks/engines/knapsack.py::main": {
       "cyclomatic_complexity": 17,
@@ -120,6 +148,12 @@
     "benchmarks/engines/native_study.py::NativeStudy.summarize": {
       "cyclomatic_complexity": 19
     },
+    "benchmarks/runtime/fixed_work.py::_run": {
+      "parameter_count": 7
+    },
+    "benchmarks/runtime/fixed_work.py::main": {
+      "cyclomatic_complexity": 17
+    },
     "benchmarks/runtime/native_threads.py::main": {
       "cyclomatic_complexity": 26,
       "nloc": 147
@@ -138,43 +172,9 @@
     "benchmarks/runtime/performance_report.py::PerformanceReport.validate": {
       "cyclomatic_complexity": 48
     },
-    "benchmarks/algorithms/prefill_report.py::compile_report": {
-      "cyclomatic_complexity": 79,
-      "nloc": 195
-    },
-    "benchmarks/algorithms/prefill_work.py::Trial.__init__": {
-      "parameter_count": 8
-    },
-    "benchmarks/algorithms/prefill_work.py::Trial.run": {
-      "cyclomatic_complexity": 11
-    },
-    "benchmarks/algorithms/prefill_work.py::main": {
-      "cyclomatic_complexity": 11
-    },
     "benchmarks/runtime/process_budget.py::main": {
-      "cyclomatic_complexity": 22,
+      "cyclomatic_complexity": 20,
       "nloc": 111
-    },
-    "benchmarks/algorithms/pso.py::ScalarPSO._move_particle": {
-      "parameter_count": 7
-    },
-    "benchmarks/algorithms/pso.py::main": {
-      "cyclomatic_complexity": 17
-    },
-    "benchmarks/algorithms/q_learning.py::PairwiseController._create_states": {
-      "cyclomatic_complexity": 16
-    },
-    "benchmarks/algorithms/q_learning.py::main": {
-      "cyclomatic_complexity": 25,
-      "nloc": 113
-    },
-    "benchmarks/algorithms/q_state_memory.py::main": {
-      "cyclomatic_complexity": 31,
-      "nloc": 125
-    },
-    "benchmarks/algorithms/random_streams.py::main": {
-      "cyclomatic_complexity": 24,
-      "nloc": 120
     },
     "benchmarks/runtime/scheduling.py::main": {
       "cyclomatic_complexity": 36,
@@ -195,17 +195,16 @@
     },
     "engines/rust/rko-core/src/bench.rs::run": {
       "cyclomatic_complexity": 15,
-      "nloc": 134
+      "nloc": 124
     },
     "engines/rust/rko-core/src/engine.rs::run_portfolio": {
-      "cyclomatic_complexity": 23,
-      "nloc": 161
+      "cyclomatic_complexity": 21,
+      "nloc": 139
     },
     "engines/rust/rko-core/src/engine.rs::small_spec": {
       "cyclomatic_complexity": 11
     },
     "engines/rust/rko-core/src/local_search.rs::rvnd": {
-      "cyclomatic_complexity": 11,
       "parameter_count": 7
     },
     "engines/rust/rko-core/src/local_search.rs::sweep": {
@@ -213,7 +212,7 @@
     },
     "engines/rust/rko-core/src/mh/brkga.rs::run": {
       "cyclomatic_complexity": 16,
-      "nloc": 127
+      "nloc": 124
     },
     "engines/rust/rko-core/src/mh/brkga_cs.rs::run": {
       "cyclomatic_complexity": 27,
@@ -266,14 +265,22 @@
       "cyclomatic_complexity": 13
     },
     "engines/rust/rko-core/src/search.rs::probe": {
-      "cyclomatic_complexity": 15
+      "cyclomatic_complexity": 11
     },
     "engines/rust/rko-py/src/lib.rs::result_to_dict": {
-      "cyclomatic_complexity": 24
+      "cyclomatic_complexity": 22
     },
     "engines/rust/rko-py/src/lib.rs::run": {
-      "cyclomatic_complexity": 16,
       "parameter_count": 12
+    },
+    "examples/instance_pipeline.py::SchedulingProblem.validate": {
+      "cyclomatic_complexity": 21
+    },
+    "examples/instance_pipeline.py::read_data": {
+      "cyclomatic_complexity": 15
+    },
+    "examples/run_kp_cpp_instances.py::run_single_instance": {
+      "parameter_count": 9
     },
     "src/rko_solver/assessment.py::ValidationCheck.__post_init__": {
       "cyclomatic_complexity": 17
@@ -287,18 +294,9 @@
     "src/rko_solver/components/adaptive_control/q_learning.py::QLearningController._create_states": {
       "cyclomatic_complexity": 24
     },
-    "src/rko_solver/components/local_search/farey_ls.py::farey_ls": {
-      "cyclomatic_complexity": 11
-    },
-    "src/rko_solver/components/local_search/mirror_ls.py::mirror_ls": {
-      "cyclomatic_complexity": 11
-    },
     "src/rko_solver/components/local_search/nelder_mead_ls.py::nelder_mead_search": {
       "cyclomatic_complexity": 28,
-      "nloc": 116
-    },
-    "src/rko_solver/components/local_search/swap_ls.py::swap_ls": {
-      "cyclomatic_complexity": 11
+      "nloc": 111
     },
     "src/rko_solver/components/solution_pool.py::SolutionPool.insert": {
       "cyclomatic_complexity": 16
@@ -311,15 +309,6 @@
     },
     "src/rko_solver/engines/rust/runner.py::NativeRunner.run": {
       "cyclomatic_complexity": 13,
-      "parameter_count": 9
-    },
-    "examples/instance_pipeline.py::SchedulingProblem.validate": {
-      "cyclomatic_complexity": 21
-    },
-    "examples/instance_pipeline.py::read_data": {
-      "cyclomatic_complexity": 15
-    },
-    "examples/run_kp_cpp_instances.py::run_single_instance": {
       "parameter_count": 9
     },
     "src/rko_solver/explain.py::DecoderDiagram.__post_init__": {
@@ -349,14 +338,13 @@
     },
     "src/rko_solver/metaheuristics/brkga_cs.py::BRKGA_CS.solve": {
       "cyclomatic_complexity": 29,
-      "nloc": 112
+      "nloc": 105
     },
     "src/rko_solver/metaheuristics/ga.py::GeneticAlgorithm.__init__": {
       "parameter_count": 12
     },
     "src/rko_solver/metaheuristics/ga.py::GeneticAlgorithm.solve": {
-      "cyclomatic_complexity": 25,
-      "nloc": 101
+      "cyclomatic_complexity": 25
     },
     "src/rko_solver/metaheuristics/grasp.py::GRASP.__init__": {
       "parameter_count": 11
@@ -407,11 +395,11 @@
       "cyclomatic_complexity": 12
     },
     "src/rko_solver/orchestration/auto.py::AutoEngine.select": {
-      "cyclomatic_complexity": 16,
+      "cyclomatic_complexity": 15,
       "parameter_count": 7
     },
     "src/rko_solver/orchestration/configuration.py::parse_run_config": {
-      "cyclomatic_complexity": 19
+      "cyclomatic_complexity": 18
     },
     "src/rko_solver/orchestration/execution.py::run_metaheuristics_parallel": {
       "cyclomatic_complexity": 21,
@@ -429,16 +417,16 @@
     },
     "src/rko_solver/orchestration/processes.py::_worker": {
       "cyclomatic_complexity": 20,
-      "nloc": 115,
-      "parameter_count": 18
+      "nloc": 107,
+      "parameter_count": 16
     },
     "src/rko_solver/orchestration/processes.py::run_processes": {
-      "cyclomatic_complexity": 36,
-      "nloc": 149,
+      "cyclomatic_complexity": 28,
+      "nloc": 148,
       "parameter_count": 16
     },
     "src/rko_solver/orchestration/search.py::SearchSession.solve": {
-      "cyclomatic_complexity": 17,
+      "cyclomatic_complexity": 15,
       "parameter_count": 8
     },
     "src/rko_solver/reporting.py::OptimizationReport.__init__": {
@@ -477,26 +465,26 @@
     },
     "src/rko_solver/service/worker.py::JobWorker.run": {
       "cyclomatic_complexity": 19,
-      "nloc": 126
+      "nloc": 123
     },
     "src/rko_solver/solver.py::RKO.__init__": {
-      "cyclomatic_complexity": 13,
+      "cyclomatic_complexity": 11,
       "parameter_count": 23
     },
     "src/rko_solver/solver.py::RKO._execute": {
-      "cyclomatic_complexity": 13,
-      "nloc": 110,
+      "cyclomatic_complexity": 12,
+      "nloc": 105,
       "parameter_count": 8
     },
     "src/rko_solver/solver.py::RKO.solve": {
-      "cyclomatic_complexity": 21
+      "cyclomatic_complexity": 20
     },
     "src/rko_solver/tracing.py::DecisionTrace.__post_init__": {
       "cyclomatic_complexity": 40
     },
     "tools/release.py::ReleaseManager._artifact": {
-      "cyclomatic_complexity": 67,
-      "nloc": 141
+      "cyclomatic_complexity": 63,
+      "nloc": 132
     },
     "tools/release.py::ReleaseManager.create": {
       "cyclomatic_complexity": 12
@@ -508,8 +496,8 @@
       "cyclomatic_complexity": 18
     },
     "tools/smoke_installed.py::main": {
-      "cyclomatic_complexity": 31,
-      "nloc": 256
+      "cyclomatic_complexity": 29,
+      "nloc": 215
     },
     "tools/third_party_licenses.py::ThirdPartyLicenses.render": {
       "cyclomatic_complexity": 19
