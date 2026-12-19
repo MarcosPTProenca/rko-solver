@@ -129,18 +129,8 @@ mod tests {
 
     fn valid() -> Config {
         Config {
-            time_limit: 1.0,
             seed: 1,
-            sa_t0_auto: false,
-            pool_size: 10,
-            threads: None,
-            history_limit: 0,
-            ls_strategy: 1,
-            prefill: false,
-            max_evaluations: None,
-            progress_schedule: false,
-            initial_keys: Vec::new(),
-            pool_replacement: crate::pool::ReplacementPolicy::Current,
+            ..Config::default()
         }
     }
 
