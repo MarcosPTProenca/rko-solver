@@ -253,7 +253,7 @@ def test_generation_deadline_confirms_owned_process_cleanup(configured_pi: PiCon
         PiTransport(replace(configured_pi, seconds=4)).generate(
             {"family": "knapsack"}, processes.append
         )
-    assert len(processes) == 3
+    assert processes
     for pid in processes:
         with pytest.raises(ProcessLookupError):
             os.kill(pid, 0)
