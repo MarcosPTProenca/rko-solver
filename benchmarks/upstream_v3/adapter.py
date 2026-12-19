@@ -439,6 +439,10 @@ def run_upstream(
         raise ValueError("seconds must be a positive integer for upstream")
     if budget is not None and build.variant != "instrumented":
         raise ValueError("an evaluation budget requires the instrumented build")
+    binary = build.binary.resolve()
+    instance = instance.resolve()
+    program_config = program_config.resolve()
+    folder = folder.resolve()
     folder.mkdir(parents=True)
     write_config(folder / "config", program_config, algorithms, seed)
     results = folder / "results"
@@ -446,7 +450,7 @@ def run_upstream(
     env = {key: value for key, value in os.environ.items() if key != "RKO_EVAL_BUDGET"}
     if budget is not None:
         env["RKO_EVAL_BUDGET"] = str(budget)
-    command = [str(build.binary), str(instance), str(seconds), str(folder / "config"), str(results)]
+    command = [str(binary), str(instance), str(seconds), str(folder / "config"), str(results)]
     code, usage = _run_measured(command, folder, env, folder, _read_host())
     stderr = (folder / "stderr.txt").read_text(encoding="utf-8")
     if code != 0:
@@ -500,6 +504,9 @@ def run_bench(
     Raises:
         RunError: If the process fails or its output has no result line.
     """
+    binary = binary.resolve()
+    instance = instance.resolve()
+    folder = folder.resolve()
     folder.mkdir(parents=True)
     command = [
         str(binary),

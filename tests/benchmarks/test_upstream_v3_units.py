@@ -559,3 +559,31 @@ def test_loaded_runs_are_inadmissible_even_when_the_solution_verifies() -> None:
 
     assert _valid(_raw_row(regime="equal_time", budget="", clean=True)) is True
     assert _valid(_raw_row(regime="equal_time", budget="", clean=False)) is False
+
+
+def test_relative_binary_paths_are_resolved_before_running(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A relative binary path is resolved against the caller's folder, not the run folder."""
+    script = tmp_path / "fake_bench"
+    script.write_text(
+        "#!/bin/sh\n"
+        'echo \'RKO_BENCH_RESULT {"keys":[0.5],"objective":1.0}\'\n'
+        'echo \'{"algorithms":"BRKGA","seed":1,"cost":1,"evaluations":4,"elapsed":0.1,'
+        '"workers":1,"stops":["max_evaluations"]}\'\n',
+        encoding="utf-8",
+    )
+    script.chmod(0o755)
+    (tmp_path / "inst.txt").write_text("1\n0 0\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    run = adapter.run_bench(
+        Path("fake_bench"),
+        Path("inst.txt"),
+        "tsp",
+        1.0,
+        1,
+        ("BRKGA",),
+        tmp_path / "runs" / "r1",
+    )
+    assert run.objective == 1.0
+    assert run.evaluations == 4

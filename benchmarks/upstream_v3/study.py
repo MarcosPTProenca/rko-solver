@@ -686,6 +686,7 @@ def run_study(
         ValueError: If a regime name is unknown.
     """
     protocol = protocol if protocol is not None else Protocol()
+    archive, work, repository = archive.resolve(), work.resolve(), repository.resolve()
     work.mkdir(parents=True, exist_ok=True)
     verify_archive(archive, EXPECTED_SHA256)
     program = work / "archive" / "Program"
