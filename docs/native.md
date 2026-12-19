@@ -166,6 +166,13 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   score only the rows that fit; the time limit can stop a search before it reaches the cap.
 - `prefill_pool=True` fills the pool with `pool_size` random evaluated vectors first and
   reports it as `PoolInitializationMetadata`; the default stays off.
+- Elite replacement is opt-in through the native `run` argument `pool_replacement`:
+  `"current"` (default; evicts the worst entry), `"rank"` (evicts the worst candidate of
+  the worse half by normalized cost rank) and `"rank_cosine"` (averages that rank with the
+  min-max rescaled cosine similarity of the key vectors, the RKO 3.0 rule). Other names are
+  rejected. Cosine compares key-vector direction, not decoded-solution similarity, and this
+  option is experimental: its benefit has not been measured, so it is not a recommended
+  default.
 - Nelder-Mead takes its two pool vertices from the best pool entries for SA, GA, LNS, PSO
   and VNS (and may return one of them when better than the incumbent), and from two
   random entries for BRKGA, BRKGA-CS, GRASP and ILS. The choice came from a Knapsack plus

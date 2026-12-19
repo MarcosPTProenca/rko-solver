@@ -183,6 +183,7 @@ mod tests {
             max_evaluations: None,
             progress_schedule: false,
             initial_keys: Vec::new(),
+            pool_replacement: rko_core::pool::ReplacementPolicy::Current,
         };
         assert!(!available());
         assert!(matches!(
@@ -227,6 +228,7 @@ mod tests {
             max_evaluations: None,
             progress_schedule: false,
             initial_keys: Vec::new(),
+            pool_replacement: rko_core::pool::ReplacementPolicy::Current,
         }
     }
 

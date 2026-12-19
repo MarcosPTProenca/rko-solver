@@ -517,7 +517,7 @@ fn dispatch_problem<'py>(
 
 /// Runs a native portfolio and returns a result dictionary.
 #[pyfunction]
-#[pyo3(signature = (problem, specs, time_limit, seed, pool_size, threads=None, history_limit=0, ls_strategy=1, flags=(false, false), engine="rust", max_evaluations=None, initial_keys=None))]
+#[pyo3(signature = (problem, specs, time_limit, seed, pool_size, threads=None, history_limit=0, ls_strategy=1, flags=(false, false), engine="rust", max_evaluations=None, initial_keys=None, pool_replacement="current"))]
 #[allow(clippy::too_many_arguments)]
 fn run<'py>(
     problem: &Bound<'py, PyAny>,
@@ -532,6 +532,7 @@ fn run<'py>(
     engine: &str,
     max_evaluations: Option<u64>,
     initial_keys: Option<Vec<Vec<f64>>>,
+    pool_replacement: &str,
 ) -> PyResult<Bound<'py, PyDict>> {
     let py = problem.py();
     let specs = parse_specs(specs)?;
@@ -548,6 +549,9 @@ fn run<'py>(
         progress_schedule,
         sa_t0_auto: false,
         initial_keys: initial_keys.unwrap_or_default(),
+        pool_replacement: pool_replacement
+            .parse::<rko_core::pool::ReplacementPolicy>()
+            .map_err(PyValueError::new_err)?,
     };
     dispatch_problem(py, problem, engine, &specs, &config)
 }
