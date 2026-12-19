@@ -439,9 +439,6 @@ mod tests {
 
     #[test]
     fn rank_cosine_evicts_the_redundant_candidate_by_hand() {
-        // capacity 4 -> protected half = indices 0,1; candidates 2 (cost 3) and 3 (cost 4).
-        // costRank: idx2 = 0.5, idx3 = 1.0. Cosine to s=[1,0]: idx2 [1,0] -> 1, idx3 [0,1] -> 0.
-        // scores: idx2 = 0.5*0.5 + 0.5*1 = 0.75, idx3 = 0.5*1 + 0.5*0 = 0.5 -> evict idx2.
         let pool = filled(
             ReplacementPolicy::RankCosine,
             &[
@@ -488,8 +485,6 @@ mod tests {
 
     #[test]
     fn zero_norm_candidate_key_scores_as_neutral_similarity() {
-        // A zero candidate key has cosine 0 for every pair, so similarity carries no signal and
-        // the rank term decides: the worst candidate is evicted, as in the rank-only policy.
         let pool = filled(
             ReplacementPolicy::RankCosine,
             &[
@@ -572,8 +567,6 @@ mod tests {
 
     #[test]
     fn equal_scores_resolve_to_the_first_candidate() {
-        // capacity 6 -> candidates 3,4,5 with costRank 1/3, 2/3, 1. Cosines to s=[1,0,0]: 1, 0, 1/3.
-        // scores: idx3 = 1/6 + 1/2 = 2/3, idx4 = 1/3, idx5 = 1/2 + 1/6 = 2/3 -> tie, first wins.
         let pool = Pool::with_policy(6, ReplacementPolicy::RankCosine);
         let rows: [(f64, [f64; 3]); 6] = [
             (1.0, [5.0, 5.0, 5.0]),
