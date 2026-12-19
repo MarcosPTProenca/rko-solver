@@ -1,0 +1,133 @@
+{
+  "archive": {
+    "path_name": "RKO_cpp_v3.0.zip",
+    "sha256": "878e6d5d968f9deafc541e1a4f6e205960ae17ba1107d071144a8888d3fe3e96"
+  },
+  "builds": {
+    "kp-native": {
+      "binary_sha256": "79d47ff060f7f14dc135b32266a36a97fa8409341d359136851dbe90a4f6b75c",
+      "command": [
+        "g++",
+        "-O3",
+        "-std=c++17",
+        "-Wall",
+        "-Wextra",
+        "-fopenmp",
+        "-DRKO_PROBLEM=\"ProblemKP.h\"",
+        "-DRKO_INSTRUMENT",
+        "src/main/main.cpp",
+        "-o",
+        "/home/marcos_pinho/github/rko-v3-build/study-final/instrumented-ProblemKP/Program/RKOsolver_ProblemKP"
+      ],
+      "compiler": "g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+      "patch_sha256": "fe6b7cb47e4e690098f7c1fa71d3881d84b3e038a2d12a38d8d7b0cd8e11e837",
+      "variant": "instrumented"
+    },
+    "kp-repository": {
+      "binary_sha256": "0535acc60f485008a536ccb182dbf7d794a27be6972aa0f047e10eb2cb05c58d",
+      "command": [
+        "g++",
+        "-O3",
+        "-std=c++17",
+        "-Wall",
+        "-Wextra",
+        "-fopenmp",
+        "-DRKO_PROBLEM=\"ProblemKP.h\"",
+        "-DRKO_INSTRUMENT",
+        "-DRKO_DECODER_REPOSITORY",
+        "src/main/main.cpp",
+        "-o",
+        "/home/marcos_pinho/github/rko-v3-build/study-final/instrumented-repository-ProblemKP/Program/RKOsolver_ProblemKP"
+      ],
+      "compiler": "g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+      "patch_sha256": "fe6b7cb47e4e690098f7c1fa71d3881d84b3e038a2d12a38d8d7b0cd8e11e837",
+      "variant": "instrumented"
+    },
+    "tsp-native": {
+      "binary_sha256": "998c5ae5c8a9c17e9ba2a28f30ac8924829b73f33c708aa88ec6a81dfc60f987",
+      "command": [
+        "g++",
+        "-O3",
+        "-std=c++17",
+        "-Wall",
+        "-Wextra",
+        "-fopenmp",
+        "-DRKO_PROBLEM=\"ProblemTSP.h\"",
+        "-DRKO_INSTRUMENT",
+        "src/main/main.cpp",
+        "-o",
+        "/home/marcos_pinho/github/rko-v3-build/study-final/instrumented-ProblemTSP/Program/RKOsolver_ProblemTSP"
+      ],
+      "compiler": "g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+      "patch_sha256": "fe6b7cb47e4e690098f7c1fa71d3881d84b3e038a2d12a38d8d7b0cd8e11e837",
+      "variant": "instrumented"
+    },
+    "tsp-repository": {
+      "binary_sha256": "50ac194dff5a0ddff6fdf0bafa5b387a1cc926452fdc240c89fa5c4887883c5a",
+      "command": [
+        "g++",
+        "-O3",
+        "-std=c++17",
+        "-Wall",
+        "-Wextra",
+        "-fopenmp",
+        "-DRKO_PROBLEM=\"ProblemTSP.h\"",
+        "-DRKO_INSTRUMENT",
+        "-DRKO_DECODER_REPOSITORY",
+        "src/main/main.cpp",
+        "-o",
+        "/home/marcos_pinho/github/rko-v3-build/study-final/instrumented-repository-ProblemTSP/Program/RKOsolver_ProblemTSP"
+      ],
+      "compiler": "g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+      "patch_sha256": "fe6b7cb47e4e690098f7c1fa71d3881d84b3e038a2d12a38d8d7b0cd8e11e837",
+      "variant": "instrumented"
+    }
+  },
+  "host": {
+    "cpu": "12th Gen Intel(R) Core(TM) i7-1255U",
+    "logical_cpus": 6,
+    "python": "3.12.14",
+    "system": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43"
+  },
+  "protocol": {
+    "algorithms": [
+      "BRKGA",
+      "SA",
+      "ILS",
+      "VNS"
+    ],
+    "alpha": 0.05,
+    "bootstrap_samples": 5000,
+    "bootstrap_seed": 230,
+    "budgets": [
+      1000,
+      2000,
+      5000,
+      10000,
+      20000,
+      50000
+    ],
+    "final_budget": 20000,
+    "guard_seconds": 60,
+    "margin": 0.01,
+    "max_external_load": 0.25,
+    "seconds": 2,
+    "seeds": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+    ]
+  },
+  "repository_binaries": {
+    "rko_main": "520163b545b45ab75fc9771efb7750108d2ee7a1deb7d668614287448ab423c4",
+    "rko_v2_cpp": "4dd2373b36ed08aa6d59dee3b6dd8f9a9fda867ffc0980fbe0d92573c45276fd"
+  },
+  "repository_commit": "15bc1f97f08626952d669a332c20271c8609fa22"
+}

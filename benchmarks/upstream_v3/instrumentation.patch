@@ -1,12 +1,11 @@
 --- a/src/main/main.cpp
 +++ b/src/main/main.cpp
-@@ -40 +40,4 @@
+@@ -40 +40,3 @@
 -std::atomic<bool> stop_execution(false);    
 +std::atomic<bool> stop_execution(false);
 +
-+// evaluation accounting of the benchmark build (no effect without -DRKO_INSTRUMENT)
 +#include "../lib/Instrument.h"    
-@@ -373 +376 @@
+@@ -373 +375 @@
 -                more = (current_time < runData.MAXTIME);
 +                more = (current_time < runData.MAXTIME) && !RKO_EVAL_EXHAUSTED();
 --- a/src/problem/ProblemTSP.h
@@ -54,13 +53,10 @@
 +		fprintf(solFile,RKO_SOL_KEY_FORMAT, s.rk[i]);
 --- a/src/lib/Instrument.h
 +++ b/src/lib/Instrument.h
-@@ -0,0 +1,82 @@
+@@ -0,0 +1,76 @@
 +#ifndef _RKO_INSTRUMENT_H
 +#define _RKO_INSTRUMENT_H
 +
-+// Evaluation accounting of the benchmark build, enabled only with -DRKO_INSTRUMENT.
-+// Without that flag every macro below expands to the upstream behaviour: no counter,
-+// no budget guard, and the original "%.3lf" format of the solution keys.
 +
 +#ifdef RKO_INSTRUMENT
 +
@@ -91,9 +87,6 @@
 +        return std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
 +    }
 +
-+    // Counts one decoder call. Calls beyond the budget are refused (they return +inf without
-+    // decoding), raise the exhausted flag and set the global stop flag, so every metaheuristic
-+    // leaves its loop at the next StopCondition check.
 +    inline bool admit()
 +    {
 +        const uint64_t index = attempts.fetch_add(1, std::memory_order_relaxed);

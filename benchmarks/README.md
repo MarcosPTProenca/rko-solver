@@ -3780,3 +3780,15 @@ Reading:
 - Limit: one host (WSL2, 6 CPUs) and one idle window. The idle condition was checked by the recorded load, not by
   a guarantee that no other process started later. A second host is still needed before a general claim.
 - Raw rows are kept on the measuring host, not committed, so this table is the record.
+
+## Upstream RKO C++ 3.0 reference (#230)
+
+`upstream_v3/` builds the owner-supplied RKO C++ 3.0 archive (SHA-256 verified, never committed)
+and compares it with the repository engines under paired seeds, at a fixed evaluation budget and
+at equal wall time. The protocol, commands, limitations and unsupported families are in
+[upstream_v3/README.md](upstream_v3/README.md). The measured reference is
+`references/upstream-v3-230/`, and its LaTeX report is `upstream_v3/report/report.tex`. At the
+fixed budget of 20 000 evaluations, the repository engines are inconclusive against the
+decoder-matched upstream search on both families; against the upstream as shipped, TSP is inferior
+because its decoder differs, and KP is inconclusive. The equal-time regime has no admissible run,
+because the shared host was saturated.

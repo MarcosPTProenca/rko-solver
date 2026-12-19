@@ -386,7 +386,7 @@ def render_document(results: Path) -> str:
         r"\section*{Decisions (preregistered rule)}",
         escape(admissibility_text(raw)),
         decision_table(summary),
-        r"\section*{Throughput and memory (fixed work)}",
+        r"\section*{Throughput and peak memory (fixed work, largest budget)}",
         throughput_table(summary),
         r"\section*{Convergence and paired differences}",
         *pictures,

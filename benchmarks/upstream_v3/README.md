@@ -26,6 +26,11 @@ MIT) is recorded in `NOTICE`.
 
 ## Instrumentation patch
 
+The patch was first committed with explanatory comments (SHA-256 `fe6b7cb4…`, recorded in the
+manifest of the measured results). It was then rewritten without any comment (SHA-256
+`986e4157…`). The comment-free source compiles to an instrumented TSP binary with the same SHA-256
+as the measured binary (`998c5ae5…`), so the measurements are not affected by the rewrite.
+
 `instrumentation.patch` changes four upstream files and adds one header, all behind
 `-DRKO_INSTRUMENT`:
 

@@ -1,0 +1,280 @@
+{
+  "decisions": {
+    "rko_main|upstream_v3_repo_decoder|fixed_work|instance:berlin52": {
+      "ci_high": 1.007530443607788,
+      "ci_low": 0.9522026116159724,
+      "decision": "inconclusive",
+      "geomean_ratio": 0.9789954040879577,
+      "losses": 6,
+      "pairs": 10,
+      "sign_p": 0.75390625,
+      "wins": 4
+    },
+    "rko_main|upstream_v3_repo_decoder|fixed_work|instance:kp50": {
+      "ci_high": 1.0194363980676877,
+      "ci_low": 0.9986686704896329,
+      "decision": "non-inferior",
+      "geomean_ratio": 1.0096880772462153,
+      "losses": 1,
+      "pairs": 10,
+      "sign_p": 0.125,
+      "wins": 6
+    },
+    "rko_main|upstream_v3_repo_decoder|fixed_work|instance:kplib-s041": {
+      "ci_high": 1.1094235717621332,
+      "ci_low": 0.9445183112718231,
+      "decision": "inconclusive",
+      "geomean_ratio": 1.0218696568506622,
+      "losses": 6,
+      "pairs": 10,
+      "sign_p": 0.75390625,
+      "wins": 4
+    },
+    "rko_main|upstream_v3_repo_decoder|fixed_work|instance:kroA100": {
+      "ci_high": 1.046288364063883,
+      "ci_low": 0.9182216195929986,
+      "decision": "inconclusive",
+      "geomean_ratio": 0.9834932419764784,
+      "losses": 5,
+      "pairs": 10,
+      "sign_p": 1.0,
+      "wins": 5
+    },
+    "rko_main|upstream_v3_repo_decoder|fixed_work|kp": {
+      "ci_high": 1.0593086895877988,
+      "ci_low": 0.9754418308565375,
+      "decision": "inconclusive",
+      "geomean_ratio": 1.015760606157669,
+      "losses": 7,
+      "pairs": 20,
+      "sign_p": 0.629058837890625,
+      "wins": 10
+    },
+    "rko_main|upstream_v3_repo_decoder|fixed_work|tsp": {
+      "ci_high": 1.0163691999186135,
+      "ci_low": 0.9452530070418058,
+      "decision": "inconclusive",
+      "geomean_ratio": 0.9812417458743478,
+      "losses": 11,
+      "pairs": 20,
+      "sign_p": 0.8238029479980469,
+      "wins": 9
+    },
+    "rko_main|upstream_v3|fixed_work|instance:berlin52": {
+      "ci_high": 0.7726167436869029,
+      "ci_low": 0.7243193144798745,
+      "decision": "inferior",
+      "geomean_ratio": 0.7480469304516781,
+      "losses": 10,
+      "pairs": 10,
+      "sign_p": 0.001953125,
+      "wins": 0
+    },
+    "rko_main|upstream_v3|fixed_work|instance:kp50": {
+      "ci_high": 1.0167312408303608,
+      "ci_low": 1.0048085302238852,
+      "decision": "superior",
+      "geomean_ratio": 1.0104215211179879,
+      "losses": 1,
+      "pairs": 10,
+      "sign_p": 0.0390625,
+      "wins": 8
+    },
+    "rko_main|upstream_v3|fixed_work|instance:kplib-s041": {
+      "ci_high": 1.084907580956691,
+      "ci_low": 0.9200453188627643,
+      "decision": "inconclusive",
+      "geomean_ratio": 0.9938717184522884,
+      "losses": 7,
+      "pairs": 10,
+      "sign_p": 0.34375,
+      "wins": 3
+    },
+    "rko_main|upstream_v3|fixed_work|instance:kroA100": {
+      "ci_high": 0.45677518596332306,
+      "ci_low": 0.4124389927721348,
+      "decision": "inferior",
+      "geomean_ratio": 0.43452083957240933,
+      "losses": 10,
+      "pairs": 10,
+      "sign_p": 0.001953125,
+      "wins": 0
+    },
+    "rko_main|upstream_v3|fixed_work|kp": {
+      "ci_high": 1.0460341583679464,
+      "ci_low": 0.9632206056507127,
+      "decision": "inconclusive",
+      "geomean_ratio": 1.002112455543144,
+      "losses": 8,
+      "pairs": 20,
+      "sign_p": 0.6476058959960938,
+      "wins": 11
+    },
+    "rko_main|upstream_v3|fixed_work|tsp": {
+      "ci_high": 0.6472251611876149,
+      "ci_low": 0.5030291337016863,
+      "decision": "inferior",
+      "geomean_ratio": 0.5701245304838469,
+      "losses": 20,
+      "pairs": 20,
+      "sign_p": 1.9073486328125e-06,
+      "wins": 0
+    },
+    "rko_v2_cpp|upstream_v3_repo_decoder|fixed_work|instance:berlin52": {
+      "ci_high": 1.0287811337493538,
+      "ci_low": 0.9547898744444794,
+      "decision": "inconclusive",
+      "geomean_ratio": 0.9881631680301551,
+      "losses": 8,
+      "pairs": 10,
+      "sign_p": 0.109375,
+      "wins": 2
+    },
+    "rko_v2_cpp|upstream_v3_repo_decoder|fixed_work|instance:kp50": {
+      "ci_high": 1.0152792814579739,
+      "ci_low": 1.0027624092536402,
+      "decision": "non-inferior",
+      "geomean_ratio": 1.0090086357079624,
+      "losses": 2,
+      "pairs": 10,
+      "sign_p": 0.1796875,
+      "wins": 7
+    },
+    "rko_v2_cpp|upstream_v3_repo_decoder|fixed_work|instance:kplib-s041": {
+      "ci_high": 1.0971524689827485,
+      "ci_low": 0.9377699064021922,
+      "decision": "inconclusive",
+      "geomean_ratio": 1.0125560549594173,
+      "losses": 6,
+      "pairs": 10,
+      "sign_p": 0.75390625,
+      "wins": 4
+    },
+    "rko_v2_cpp|upstream_v3_repo_decoder|fixed_work|instance:kroA100": {
+      "ci_high": 1.0194802210700102,
+      "ci_low": 0.9341544635210458,
+      "decision": "inconclusive",
+      "geomean_ratio": 0.9771893228216287,
+      "losses": 6,
+      "pairs": 10,
+      "sign_p": 0.75390625,
+      "wins": 4
+    },
+    "rko_v2_cpp|upstream_v3_repo_decoder|fixed_work|kp": {
+      "ci_high": 1.0521748448233446,
+      "ci_low": 0.9717984590288511,
+      "decision": "inconclusive",
+      "geomean_ratio": 1.0107807890895226,
+      "losses": 8,
+      "pairs": 20,
+      "sign_p": 0.6476058959960938,
+      "wins": 11
+    },
+    "rko_v2_cpp|upstream_v3_repo_decoder|fixed_work|tsp": {
+      "ci_high": 1.0124054126196527,
+      "ci_low": 0.9557007529279795,
+      "decision": "inconclusive",
+      "geomean_ratio": 0.9826609267721306,
+      "losses": 14,
+      "pairs": 20,
+      "sign_p": 0.11531829833984375,
+      "wins": 6
+    },
+    "rko_v2_cpp|upstream_v3|fixed_work|instance:berlin52": {
+      "ci_high": 0.7759703116365658,
+      "ci_low": 0.7359751927979088,
+      "decision": "inferior",
+      "geomean_ratio": 0.7550519864993673,
+      "losses": 10,
+      "pairs": 10,
+      "sign_p": 0.001953125,
+      "wins": 0
+    },
+    "rko_v2_cpp|upstream_v3|fixed_work|instance:kp50": {
+      "ci_high": 1.0210098647825283,
+      "ci_low": 0.999341015534818,
+      "decision": "non-inferior",
+      "geomean_ratio": 1.0097415860290595,
+      "losses": 2,
+      "pairs": 10,
+      "sign_p": 0.2890625,
+      "wins": 6
+    },
+    "rko_v2_cpp|upstream_v3|fixed_work|instance:kplib-s041": {
+      "ci_high": 1.0692487045153314,
+      "ci_low": 0.9159679574947497,
+      "decision": "inconclusive",
+      "geomean_ratio": 0.984813297493631,
+      "losses": 7,
+      "pairs": 10,
+      "sign_p": 0.34375,
+      "wins": 3
+    },
+    "rko_v2_cpp|upstream_v3|fixed_work|instance:kroA100": {
+      "ci_high": 0.44442759391391734,
+      "ci_low": 0.4210281494220486,
+      "decision": "inferior",
+      "geomean_ratio": 0.43173568139658175,
+      "losses": 10,
+      "pairs": 10,
+      "sign_p": 0.001953125,
+      "wins": 0
+    },
+    "rko_v2_cpp|upstream_v3|fixed_work|kp": {
+      "ci_high": 1.0384949267328552,
+      "ci_low": 0.9599377074467504,
+      "decision": "inconclusive",
+      "geomean_ratio": 0.9971995492145627,
+      "losses": 9,
+      "pairs": 20,
+      "sign_p": 1.0,
+      "wins": 9
+    },
+    "rko_v2_cpp|upstream_v3|fixed_work|tsp": {
+      "ci_high": 0.6491234825696348,
+      "ci_low": 0.5035575042495253,
+      "decision": "inferior",
+      "geomean_ratio": 0.5709491079607245,
+      "losses": 20,
+      "pairs": 20,
+      "sign_p": 1.9073486328125e-06,
+      "wins": 0
+    }
+  },
+  "exclusions": {
+    "rko_main|upstream_v3_repo_decoder|equal_time|kp": 40,
+    "rko_main|upstream_v3_repo_decoder|equal_time|tsp": 40,
+    "rko_main|upstream_v3_repo_decoder|fixed_work|kp": 0,
+    "rko_main|upstream_v3_repo_decoder|fixed_work|tsp": 0,
+    "rko_main|upstream_v3|equal_time|kp": 40,
+    "rko_main|upstream_v3|equal_time|tsp": 40,
+    "rko_main|upstream_v3|fixed_work|kp": 0,
+    "rko_main|upstream_v3|fixed_work|tsp": 0,
+    "rko_v2_cpp|upstream_v3_repo_decoder|equal_time|kp": 40,
+    "rko_v2_cpp|upstream_v3_repo_decoder|equal_time|tsp": 40,
+    "rko_v2_cpp|upstream_v3_repo_decoder|fixed_work|kp": 0,
+    "rko_v2_cpp|upstream_v3_repo_decoder|fixed_work|tsp": 0,
+    "rko_v2_cpp|upstream_v3|equal_time|kp": 40,
+    "rko_v2_cpp|upstream_v3|equal_time|tsp": 40,
+    "rko_v2_cpp|upstream_v3|fixed_work|kp": 0,
+    "rko_v2_cpp|upstream_v3|fixed_work|tsp": 0
+  },
+  "throughput": {
+    "rko_main": {
+      "median_evaluations_per_second": 383398.6401793638,
+      "median_peak_mib": 3.79296875
+    },
+    "rko_v2_cpp": {
+      "median_evaluations_per_second": 204143.96737266588,
+      "median_peak_mib": 5.8984375
+    },
+    "upstream_v3": {
+      "median_evaluations_per_second": 210328.30464889982,
+      "median_peak_mib": 5.931640625
+    },
+    "upstream_v3_repo_decoder": {
+      "median_evaluations_per_second": 472379.2277165918,
+      "median_peak_mib": 5.91796875
+    }
+  }
+}
