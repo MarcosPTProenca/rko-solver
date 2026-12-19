@@ -1,0 +1,91 @@
+# Upstream RKO C++ 3.0 reference (issue 230)
+
+This package measures the original RKO C++ 3.0 as a reproducible reference for the
+repository's solvers. It does not add a metaheuristic and does not change any search
+policy of this project.
+
+## What is supported
+
+| Item | Status |
+| --- | --- |
+| Upstream build from the owner's archive | Supported; the archive is verified by SHA-256 and never committed |
+| Instrumented evaluation count and budget | Opt-in build (`RKO_INSTRUMENT`); default build is unchanged upstream code |
+| TSP (`ProblemTSP`) | Supported: berlin52 and kroA100 from the verified TSPLIB mirror |
+| Knapsack (`ProblemKP`) | Supported: bundled `kp50` and KPLIB `00Uncorrelated/s041.kp` |
+| MDKP, QAP, continuous families | **Not supported**: RKO C++ 3.0 ships no decoder for them; not run |
+
+## Provenance and licensing
+
+The archive is the owner-supplied MIT-licensed `RKO_cpp_v3.0.zip`
+(SHA-256 `878e6d5d968f9deafc541e1a4f6e205960ae17ba1107d071144a8888d3fe3e96`). The
+package reads it from a path given on the command line, extracts it into a folder outside the
+repository and compiles it there. Nothing from the archive is copied into the repository except
+the instrumentation patch, which adds lines only (zero context) and is listed in
+`instrumentation.patch`. Upstream attribution (Antonio Augusto Chaves and Mauricio G. C. Resende,
+MIT) is recorded in `NOTICE`.
+
+## Instrumentation patch
+
+`instrumentation.patch` changes four upstream files and adds one header, all behind
+`-DRKO_INSTRUMENT`:
+
+- `Instrument.h` (new): an atomic decoder-call counter, an optional global budget read from
+  `RKO_EVAL_BUDGET`, and a report line printed on exit.
+- Each decoder (`ProblemTSP.h`, `ProblemKP.h`) calls `RKO_EVAL_ADMIT()` first. Without the flag the
+  macro is `true`, so the decoder is unchanged.
+- `main.cpp` stops the run loop once the budget is exhausted (`RKO_EVAL_EXHAUSTED()`).
+- `Output.h` prints solution keys with 17 significant digits instead of three, so the independent
+  verifier can decode exactly what the search returned.
+
+The search itself is unchanged: the budget only refuses decoder calls after the limit, and the
+existing stop flag ends every metaheuristic at its next `StopCondition` check.
+
+## Reproduce
+
+Run from the repository root with the locked environment. The repository binaries must be
+built first:
+
+```bash
+cargo build --release -p rko-core --bin rko_bench
+RKO_BUILD_CPP=1 cargo build --release -p rko-cpp --bin rko_bench_cpp
+uv run --locked python -m benchmarks.upstream_v3 run \
+    --archive "/path/to/RKO_cpp_v3.0.zip" --work /path/to/new-work-folder --repo .
+uv run --locked python -m benchmarks.upstream_v3 report \
+    --results /path/to/new-work-folder/results --output /path/to/report.tex
+pdflatex -output-directory /tmp/rko-report /path/to/report.tex
+```
+
+`analyze` rebuilds `summary.json` and `convergence.csv` from `raw.csv` without rerunning anything.
+The work folder must be new; builds and runs are never reused silently.
+
+## Protocol (preregistered)
+
+Parameters are frozen in `study.Protocol` and were fixed before the experiment:
+
+- Ten paired seeds (1–10), identical in every arm; four workers (`BRKGA`, `SA`, `ILS`, `VNS`).
+- Fixed work: total budgets 1 000 to 50 000 evaluations; the decision uses 20 000. Upstream uses a
+  global budget. The repository binaries use a per-search budget of the total divided by four,
+  and the summed evaluations are checked against the total.
+- Equal time: two seconds of wall-clock time, process startup included.
+- Quality ratios are paired per (instance, seed), above one when the arm is better. A 95 % bootstrap
+  interval over pairs and an exact two-sided sign test decide the outcome.
+- Non-inferior: the interval's lower bound is at least 0.99. Superior: the lower bound exceeds one
+  and `p < 0.05`. Inferior: the upper bound is below 0.99. Otherwise inconclusive.
+- A run whose solution is infeasible or whose reported objective disagrees with the independent
+  recomputation is excluded from its pairs and counted.
+
+## Limitations
+
+- Decoders differ. Upstream TSP uses cheapest insertion over the three smallest keys; the
+  repository decodes a tour by sorting keys. Upstream KP penalises infeasibility with the profit
+  sum plus one, the repository with 100 000 per unit of excess. Ratios therefore compare
+  algorithm-plus-decoder pairs. Feasible KP profits are directly comparable; infeasible objectives
+  are not.
+- Upstream runs with a time-based Nelder–Mead schedule and time-based restart cycles, so seeded
+  trajectories are reproduced only when the search does not depend on timing. The test suite
+  checks single-worker reproducibility; any mismatch is reported, not hidden.
+- The host is a shared WSL machine. Load is recorded per run from `/proc/stat`, but it is not
+  controlled. The counter has a 10 ms resolution, so it is only meaningful for runs of seconds.
+- Upstream reads whole-second time limits; equal-time runs therefore use two seconds for every arm.
+- The C++ v2 engine and the Rust engine share the repository's decoders, so their comparison
+  isolates the search, not the decoder.
