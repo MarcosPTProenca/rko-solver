@@ -536,6 +536,18 @@ def summarize(rows: list[dict[str, object]], protocol: Protocol) -> dict[str, ob
                 summary["exclusions"][key] = _exclusions(
                     rows, (arm, reference), regime, budget, family
                 )
+    instances = sorted({str(row["instance"]) for row in rows})
+    for arm, reference in COMPARISONS:
+        for regime, budget in (("fixed_work", budget_key), ("equal_time", "")):
+            for instance in instances:
+                single = [
+                    item
+                    for item in pair_rows(rows, arm, reference, regime, budget)
+                    if item[0] == instance
+                ]
+                if single:
+                    key = f"{arm}|{reference}|{regime}|instance:{instance}"
+                    summary["decisions"][key] = decide([value for _, _, value in single], protocol)
     for arm in ARMS:
         summary["throughput"][arm] = _throughput(rows, arm)
     return summary
@@ -587,7 +599,9 @@ def _exclusions(
 
 
 def _throughput(rows: list[dict[str, object]], arm: str) -> dict[str, float]:
-    """Summarize evaluations per wall-clock second for one arm in the fixed-work regime.
+    """Summarize evaluations per wall-clock second at the largest fixed budget for one arm.
+
+    The largest budget keeps the process startup share of the wall time small.
 
     Args:
         rows (list[dict[str, object]]): Raw rows of the study.
@@ -596,11 +610,9 @@ def _throughput(rows: list[dict[str, object]], arm: str) -> dict[str, float]:
     Returns:
         dict[str, float]: Median evaluations per second and median peak memory in MiB.
     """
-    selected = [
-        row
-        for row in rows
-        if row["arm"] == arm and row["regime"] == "fixed_work" and row["evaluations"] != ""
-    ]
+    fixed = [row for row in rows if row["regime"] == "fixed_work" and row["evaluations"] != ""]
+    largest = max((int(row["budget"]) for row in fixed), default=0)
+    selected = [row for row in fixed if row["arm"] == arm and int(row["budget"]) == largest]
     rates = [float(row["evaluations"]) / float(row["wall_seconds"]) for row in selected]
     memory = [int(row["max_rss_kib"]) / 1024.0 for row in selected]
     if not rates:

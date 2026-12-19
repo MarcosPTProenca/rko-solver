@@ -49,14 +49,23 @@ built first:
 cargo build --release -p rko-core --bin rko_bench
 RKO_BUILD_CPP=1 cargo build --release -p rko-cpp --bin rko_bench_cpp
 uv run --locked python -m benchmarks.upstream_v3 run \
-    --archive "/path/to/RKO_cpp_v3.0.zip" --work /path/to/new-work-folder --repo .
+    --archive "/path/to/RKO_cpp_v3.0.zip" --work /path/to/new-work-1 --repo . \
+    --regimes fixed_work
+uv run --locked python -m benchmarks.upstream_v3 run \
+    --archive "/path/to/RKO_cpp_v3.0.zip" --work /path/to/new-work-2 --repo . \
+    --regimes equal_time
+uv run --locked python -m benchmarks.upstream_v3 merge \
+    --sources /path/to/new-work-1/results /path/to/new-work-2/results \
+    --output /path/to/merged-results
 uv run --locked python -m benchmarks.upstream_v3 report \
-    --results /path/to/new-work-folder/results --output /path/to/report.tex
+    --results /path/to/merged-results --output /path/to/report.tex
 pdflatex -output-directory /tmp/rko-report /path/to/report.tex
 ```
 
-`analyze` rebuilds `summary.json` and `convergence.csv` from `raw.csv` without rerunning anything.
-The work folder must be new; builds and runs are never reused silently.
+The regimes run in separate sessions because equal-time runs are only admissible on a quiet host
+(see below). `merge` concatenates the raw rows of runs that used the same archive, then rebuilds the
+summary. `analyze` does the same for one folder without rerunning anything. Work folders must be new;
+builds and runs are never reused silently.
 
 ## Protocol (preregistered)
 
@@ -66,21 +75,46 @@ Parameters are frozen in `study.Protocol` and were fixed before the experiment:
 - Fixed work: total budgets 1 000 to 50 000 evaluations; the decision uses 20 000. Upstream uses a
   global budget. The repository binaries use a per-search budget of the total divided by four,
   and the summed evaluations are checked against the total.
-- Equal time: two seconds of wall-clock time, process startup included.
+- Equal time: two seconds of wall-clock time, process startup included. An equal-time run is
+  admissible only when other processes used at most 25 % of the host's capacity during it
+  (`external_load`, from `/proc/stat` minus the child's own CPU time). Inadmissible runs are kept
+  in `raw.csv` with `clean = False` and counted as excluded; fixed-work runs are not affected by host
+  load because their evaluation counts are exact.
 - Quality ratios are paired per (instance, seed), above one when the arm is better. A 95 % bootstrap
   interval over pairs and an exact two-sided sign test decide the outcome.
+- Four arms: the repository's Rust engine (`rko_main`), the repository's C++ v2 engine
+  (`rko_v2_cpp`), the upstream C++ 3.0 as shipped (`upstream_v3`), and the decoder-matched control
+  `upstream_v3_repo_decoder`, which is the same upstream search with the repository's decoder
+  semantics (`-DRKO_DECODER_REPOSITORY`). Four comparisons are reported: each engine against each
+  upstream reference. The matched control isolates the search from the decoder.
 - Non-inferior: the interval's lower bound is at least 0.99. Superior: the lower bound exceeds one
   and `p < 0.05`. Inferior: the upper bound is below 0.99. Otherwise inconclusive.
 - A run whose solution is infeasible or whose reported objective disagrees with the independent
   recomputation is excluded from its pairs and counted.
 
+## Process record
+
+The protocol was committed (`2c80824`) before any measurement. Three changes followed, and each
+is disclosed:
+
+- The host-load rule and the relative-path fix (`087e9cc`) were added after observing heavy
+  contention from other projects on the shared host, and before any measured run was collected.
+  The failed run produced no raw rows.
+- Peak memory was first read from `wait4`, which inherits the Python parent's counter and reported
+  the parent's memory for every arm. The measurement was switched to GNU `time`, and the study was
+  rerun from scratch; only the rerun results are reported.
+- The per-instance decisions and the throughput at the largest budget were added after the first
+  fixed-work results were read. The preregistered decisions (pooled per family, final budget 20 000)
+  are unchanged; the additions are descriptive.
+
 ## Limitations
 
 - Decoders differ. Upstream TSP uses cheapest insertion over the three smallest keys; the
   repository decodes a tour by sorting keys. Upstream KP penalises infeasibility with the profit
-  sum plus one, the repository with 100 000 per unit of excess. Ratios therefore compare
-  algorithm-plus-decoder pairs. Feasible KP profits are directly comparable; infeasible objectives
-  are not.
+  sum plus one, the repository with 100 000 per unit of excess. Ratios against the upstream as
+  shipped therefore compare algorithm-plus-decoder pairs; the decoder-matched control is the only
+  comparison that isolates the search. Feasible KP profits are directly comparable; infeasible
+  objectives are not.
 - Upstream runs with a time-based Nelder–Mead schedule and time-based restart cycles, so seeded
   trajectories are reproduced only when the search does not depend on timing. The test suite
   checks single-worker reproducibility; any mismatch is reported, not hidden.

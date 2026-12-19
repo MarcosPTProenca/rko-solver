@@ -45,6 +45,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 PATCH_PATH = Path(__file__).with_name("instrumentation.patch")
+TIME_BINARY = Path("/usr/bin/time")
 PROBLEMS = ("ProblemTSP", "ProblemKP")
 PARAMETER_FILES = ("ParametersOffline.txt", "ParametersOnline.txt")
 CONFIG_TEMPLATE = """{algorithms}
@@ -288,14 +289,19 @@ def _run_measured(
     Raises:
         OSError: If the process cannot be started.
     """
+    if not TIME_BINARY.is_file():
+        raise RunError(f"GNU time is required for peak memory measurements: {TIME_BINARY}")
+    peak_file = folder / "peak.txt"
+    wrapped = [str(TIME_BINARY), "-o", str(peak_file), "-f", "%M", *command]
     with (folder / "stdout.txt").open("wb") as out, (folder / "stderr.txt").open("wb") as err:
         started = time.perf_counter()
-        process = subprocess.Popen(command, cwd=cwd, env=env, stdout=out, stderr=err)
+        process = subprocess.Popen(wrapped, cwd=cwd, env=env, stdout=out, stderr=err)
         _, status, usage = os.wait4(process.pid, 0)
         wall = time.perf_counter() - started
     process.returncode = os.waitstatus_to_exitcode(status)
     host_after = _read_host()
     host_busy = paired.busy_fraction(host_before, host_after) if host_before else float("nan")
+    peak_kib = _peak_kib(peak_file)
     cores = os.cpu_count() or 1
     child_cpu = usage.ru_utime + usage.ru_stime
     external = max(0.0, host_busy * cores * wall - child_cpu) / (cores * wall)
@@ -303,10 +309,34 @@ def _run_measured(
         wall_seconds=wall,
         user_seconds=usage.ru_utime,
         system_seconds=usage.ru_stime,
-        max_rss_kib=int(usage.ru_maxrss),
+        max_rss_kib=peak_kib,
         host_busy=host_busy,
         external_load=external,
     )
+
+
+def _peak_kib(path: Path) -> int:
+    """Read the peak resident set size that GNU time recorded for the measured process.
+
+    The value is read from GNU time rather than from `wait4`, because a child's peak inherits the
+    counter of the Python parent that forked it, so `wait4` would report the parent's memory.
+
+    Args:
+        path (Path): File written by `time -o`.
+
+    Returns:
+        int: Peak resident set size in KiB.
+
+    Raises:
+        RunError: If the file is missing or does not hold an integer.
+    """
+    if not path.is_file():
+        raise RunError(f"GNU time wrote no peak memory record: {path}")
+    text = path.read_text(encoding="utf-8").strip().splitlines()
+    try:
+        return int(text[-1])
+    except (IndexError, ValueError) as malformed:
+        raise RunError(f"malformed peak memory record in {path}") from malformed
 
 
 def write_config(

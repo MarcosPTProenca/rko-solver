@@ -587,3 +587,16 @@ def test_relative_binary_paths_are_resolved_before_running(
     )
     assert run.objective == 1.0
     assert run.evaluations == 4
+    assert 0 < run.usage.max_rss_kib < 200_000
+
+
+def test_peak_memory_is_read_from_gnu_time_record(tmp_path: Path) -> None:
+    """Peak memory comes from the GNU time record; a missing or malformed record is an error."""
+    record = tmp_path / "peak.txt"
+    record.write_text("12345\n", encoding="utf-8")
+    assert adapter._peak_kib(record) == 12345
+    record.write_text("not a number\n", encoding="utf-8")
+    with pytest.raises(adapter.RunError, match="malformed"):
+        adapter._peak_kib(record)
+    with pytest.raises(adapter.RunError, match="no peak"):
+        adapter._peak_kib(tmp_path / "absent.txt")

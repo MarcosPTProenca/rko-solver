@@ -53,6 +53,12 @@ ARM_LABEL = {
     NATIVE_REFERENCE: "RKO C++ 3.0 (native decoders)",
     REPOSITORY_REFERENCE: "RKO C++ 3.0 (repository decoder)",
 }
+PLOT_LABEL = {
+    "rko_main": "repo Rust",
+    "rko_v2_cpp": "repo C++ v2",
+    NATIVE_REFERENCE: "upstream v3",
+    REPOSITORY_REFERENCE: "upstream v3, repo decoder",
+}
 DECISION_ORDER = ("superior", "non-inferior", "inconclusive", "inferior")
 
 
@@ -78,6 +84,19 @@ def escape(text: object) -> str:
         "^": r"\textasciicircum{}",
     }
     return "".join(replacements.get(char, char) for char in str(text))
+
+
+def _fit(lines: list[str]) -> str:
+    r"""Scale a tabular to the text width so that wide cells cannot overflow the page.
+
+    Args:
+        lines (list[str]): LaTeX lines of one tabular environment.
+
+    Returns:
+        str: The tabular wrapped in `\resizebox` to the line width.
+    """
+    body = "\n".join(lines)
+    return "\\resizebox{\\linewidth}{!}{%\n" + body + "\n}"
 
 
 def _ratio_cell(decision: dict[str, object]) -> str:
@@ -122,7 +141,7 @@ def decision_table(summary: dict[str, object]) -> str:
             f"{excluded} & {escape(decision['decision'])} \\\\"
         )
     lines.extend([r"\hline", r"\end{tabular}"])
-    return "\n".join(lines)
+    return _fit(lines)
 
 
 def throughput_table(summary: dict[str, object]) -> str:
@@ -147,7 +166,7 @@ def throughput_table(summary: dict[str, object]) -> str:
             f"{record['median_peak_mib']:.1f} \\\\"
         )
     lines.extend([r"\hline", r"\end{tabular}"])
-    return "\n".join(lines)
+    return _fit(lines)
 
 
 def provenance_table(manifest: dict[str, object]) -> str:
@@ -175,7 +194,7 @@ def provenance_table(manifest: dict[str, object]) -> str:
     host = manifest["host"]
     lines.append(f"CPU & {escape(host['cpu'])}, {escape(host['logical_cpus'])} logical \\\\")
     lines.extend([r"\hline", r"\end{tabular}"])
-    return "\n".join(lines)
+    return _fit(lines)
 
 
 def gaps_table() -> str:
@@ -188,7 +207,7 @@ def gaps_table() -> str:
     for item, consequence in COVERAGE_GAPS:
         lines.append(f"{escape(item)} & {escape(consequence)} \\\\")
     lines.extend([r"\hline", r"\end{tabular}"])
-    return "\n".join(lines)
+    return _fit(lines)
 
 
 def _scale(value: float, low: float, high: float, width: float) -> float:
@@ -248,7 +267,7 @@ def convergence_picture(conv: list[dict[str, str]], family: str) -> str:
             lines.append(rf"\draw[{colours[arm]}, thick] plot coordinates {{{' '.join(points)}}};")
             lines.append(
                 rf"\node[{colours[arm]}, anchor=west] at (9.5,{3.9 - 0.4 * index:.2f}) "
-                rf"{{{escape(ARM_LABEL[arm])}}};"
+                rf"{{{escape(PLOT_LABEL[arm])}}};"
             )
     lines.append(r"\end{tikzpicture}")
     return "\n".join(lines)
@@ -312,6 +331,27 @@ def _family(raw: list[dict[str, object]], instance: str) -> str:
     raise ValueError(f"instance not found: {instance}")
 
 
+def admissibility_text(raw: list[dict[str, object]]) -> str:
+    """Describe how many equal-time runs passed the host-load rule, from the raw rows.
+
+    Args:
+        raw (list[dict[str, object]]): Raw rows restored by `study.read_raw`.
+
+    Returns:
+        str: One LaTeX sentence giving the admissible count and the external-load range.
+    """
+    timed = [row for row in raw if row["regime"] == "equal_time"]
+    if not timed:
+        return "No equal-time runs were executed in this folder."
+    clean = sum(1 for row in timed if row["clean"] is True)
+    loads = [float(row["external_load"]) for row in timed]
+    return (
+        f"Equal-time runs admissible under the host-load rule: {clean} of {len(timed)}. "
+        f"External load ranged from {min(loads):.3f} to {max(loads):.3f} of host capacity "
+        f"(limit 0.25)."
+    )
+
+
 def render_document(results: Path) -> str:
     """Render the complete LaTeX report from a results folder.
 
@@ -344,6 +384,7 @@ def render_document(results: Path) -> str:
         r"\section*{Protocol and provenance}",
         provenance_table(manifest),
         r"\section*{Decisions (preregistered rule)}",
+        escape(admissibility_text(raw)),
         decision_table(summary),
         r"\section*{Throughput and memory (fixed work)}",
         throughput_table(summary),
@@ -358,10 +399,12 @@ def render_document(results: Path) -> str:
             r"\usepackage[margin=2cm]{geometry}",
             r"\usepackage[utf8]{inputenc}",
             r"\usepackage[T1]{fontenc}",
+            r"\usepackage{graphicx}",
             r"\usepackage{tikz}",
             r"\usepackage{amsmath}",
             r"\usepackage{array}",
             r"\title{Qualification of the supplied RKO C++ 3.0 reference (issue 230)}",
+            r"\author{}",
             r"\date{}",
             r"\begin{document}",
             r"\maketitle",
