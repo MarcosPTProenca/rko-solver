@@ -1,0 +1,64 @@
+{
+  "functions": {
+    "engines/rust/rko-core/src/bench.rs::grid": {
+      "too_many_lines": 129
+    },
+    "engines/rust/rko-core/src/bench.rs::run": {
+      "too_many_lines": 122
+    },
+    "engines/rust/rko-core/src/engine.rs::every_algorithm_runs_fixed_and_adaptive_with_consistent_results": {
+      "cognitive_complexity": 12
+    },
+    "engines/rust/rko-core/src/engine.rs::portfolio_improves_over_random_and_reports_everything": {
+      "cognitive_complexity": 12
+    },
+    "engines/rust/rko-core/src/engine.rs::rejects_invalid_parameter_vectors_before_running": {
+      "cognitive_complexity": 11
+    },
+    "engines/rust/rko-core/src/engine.rs::run_portfolio": {
+      "too_many_lines": 133
+    },
+    "engines/rust/rko-core/src/local_search.rs::batched_sweeps_reproduce_the_scalar_trajectory": {
+      "cognitive_complexity": 13
+    },
+    "engines/rust/rko-core/src/local_search.rs::rvnd": {
+      "too_many_arguments": 7
+    },
+    "engines/rust/rko-core/src/local_search.rs::sweep": {
+      "cognitive_complexity": 20
+    },
+    "engines/rust/rko-core/src/mh/brkga.rs::run": {
+      "cognitive_complexity": 11,
+      "too_many_lines": 122
+    },
+    "engines/rust/rko-core/src/mh/brkga_cs.rs::run": {
+      "cognitive_complexity": 18,
+      "too_many_lines": 143
+    },
+    "engines/rust/rko-core/src/mh/ga.rs::run": {
+      "cognitive_complexity": 27,
+      "too_many_lines": 164
+    },
+    "engines/rust/rko-core/src/mh/grasp.rs::line_search": {
+      "cognitive_complexity": 13
+    },
+    "engines/rust/rko-core/src/mh/grasp.rs::run": {
+      "cognitive_complexity": 13
+    },
+    "engines/rust/rko-core/src/mh/ipr.rs::run": {
+      "cognitive_complexity": 15
+    },
+    "engines/rust/rko-core/src/mh/pso.rs::run": {
+      "cognitive_complexity": 17,
+      "too_many_lines": 123
+    },
+    "engines/rust/rko-core/src/mh/sa.rs::run": {
+      "cognitive_complexity": 19,
+      "too_many_lines": 129
+    },
+    "engines/rust/rko-core/src/operators.rs::run": {
+      "cognitive_complexity": 11
+    }
+  },
+  "version": 1
+}

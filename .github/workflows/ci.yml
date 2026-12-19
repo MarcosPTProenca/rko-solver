@@ -221,7 +221,9 @@ jobs:
       - name: Sync locked dependencies
         run: uv sync --locked --group dev
       - name: Rust over Python throughput ratio stays within 30 percent of the reference
-        run: uv run --locked python -m benchmarks.engines.engine_ratio --reference "$(uv run --locked python -m benchmarks.references.store engine-ratio-reference.json)"
+        run: |
+          reference="$(uv run --locked python -m benchmarks.references.store engine-ratio-reference.json)"
+          uv run --locked python -m benchmarks.engines.engine_ratio --reference "$reference"
 
   quality-gate:
     needs: quality
@@ -255,6 +257,8 @@ jobs:
         run: uv run --locked python tools/comment_gate.py --require-base
       - name: Structure, comment and type-error ratchet
         run: uv run --locked python tools/quality_gate.py
+      - name: Rust function complexity, length and parameter ratchet
+        run: uv run --locked python tools/rust_function_gate.py
       - name: Import boundary contracts
         run: uv run --locked lint-imports --no-cache
       - name: Debt counter
