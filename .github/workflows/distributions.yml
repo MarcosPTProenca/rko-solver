@@ -2,6 +2,19 @@ name: Distribution checks
 
 on:
   pull_request:
+    paths:
+      - "pyproject.toml"
+      - "uv.lock"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "README.md"
+      - "LICENSE*"
+      - "src/**"
+      - "engines/**"
+      - "tools/release.py"
+      - "tools/smoke_*.py"
+      - ".github/workflows/wheels.yml"
+      - ".github/workflows/distributions.yml"
   push:
     branches: [main]
   workflow_call:
