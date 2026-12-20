@@ -47,6 +47,7 @@ use rko_core::engine::{Config, EngineError, PortfolioResult};
 use rko_core::mh::{Algorithm, Spec};
 use rko_core::problem::{Knapsack, Problem};
 use rko_core::program_ir::{CompiledDecoderProgram, ProgramError};
+use rko_core::qlearning::ActionSpace;
 use std::sync::Mutex;
 
 /// Built-in 0/1 Knapsack evaluated without touching Python.
@@ -254,24 +255,50 @@ impl Problem for CallbackAdapter<'_> {
     }
 }
 
-type SpecTuple = (String, Vec<f64>, Vec<Vec<f64>>, bool);
+/// `(name, offline, states, adaptive, adjacent_axes)`; `adjacent_axes` is `None` for the
+/// unrestricted action space and the full grid axes for the adjacent one.
+type SpecTuple = (String, Vec<f64>, Vec<Vec<f64>>, bool, Option<Vec<Vec<f64>>>);
+
+/// One Python specification, accepting the legacy four-element tuple as unrestricted.
+struct SpecInput(SpecTuple);
+
+impl<'a, 'py> FromPyObject<'a, 'py> for SpecInput {
+    type Error = PyErr;
+
+    fn extract(borrowed: Borrowed<'a, 'py, PyAny>) -> PyResult<Self> {
+        let object = borrowed.to_owned();
+        if let Ok(full) = object.extract::<SpecTuple>() {
+            return Ok(Self(full));
+        }
+        let (name, offline, states, adaptive) =
+            object.extract::<(String, Vec<f64>, Vec<Vec<f64>>, bool)>()?;
+        Ok(Self((name, offline, states, adaptive, None)))
+    }
+}
 
 /// `(prefill, progress_schedule)` run-level booleans passed as one Python tuple.
 type RunFlags = (bool, bool);
 
-fn parse_specs(specs: Vec<SpecTuple>) -> PyResult<Vec<Spec>> {
+fn parse_specs(specs: Vec<SpecInput>) -> PyResult<Vec<Spec>> {
     specs
         .into_iter()
-        .map(|(name, offline, states, adaptive)| {
-            let algorithm = Algorithm::parse(&name)
-                .ok_or_else(|| PyValueError::new_err(format!("Unknown algorithm: {name}")))?;
-            Ok(Spec {
-                algorithm,
-                offline,
-                states,
-                adaptive,
-            })
-        })
+        .map(
+            |SpecInput((name, offline, states, adaptive, adjacent_axes))| {
+                let algorithm = Algorithm::parse(&name)
+                    .ok_or_else(|| PyValueError::new_err(format!("Unknown algorithm: {name}")))?;
+                let action_space = match adjacent_axes {
+                    Some(axes) => ActionSpace::Adjacent { axes },
+                    None => ActionSpace::Unrestricted,
+                };
+                Ok(Spec {
+                    algorithm,
+                    offline,
+                    states,
+                    adaptive,
+                    action_space,
+                })
+            },
+        )
         .collect()
 }
 
@@ -521,7 +548,7 @@ fn dispatch_problem<'py>(
 #[allow(clippy::too_many_arguments)]
 fn run<'py>(
     problem: &Bound<'py, PyAny>,
-    specs: Vec<SpecTuple>,
+    specs: Vec<SpecInput>,
     time_limit: f64,
     seed: u64,
     pool_size: usize,

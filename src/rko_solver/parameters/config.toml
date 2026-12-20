@@ -14,6 +14,11 @@ prefill_pool = false
 # fixed-scale reward; true selects the progress-driven schedule and scale-free reward
 progress_schedule = false
 
+# "unrestricted" (default) links every pair of online states that differ in one parameter.
+# "adjacent" links each state only to itself and to the states one sorted grid step away on
+# one parameter; infeasible grid positions are never skipped. Requires control = 1 and engine="rust".
+action_space = "unrestricted"
+
 [active_metaheuristics]
 # Algorithms dispatched through the explicitly selected engine.
 # Remove or comment out entries to disable individual algorithms.

@@ -47,6 +47,7 @@ fn spec(adaptive: bool) -> Spec {
         offline: parameters.clone(),
         states: vec![parameters],
         adaptive,
+        action_space: rko_core::qlearning::ActionSpace::Unrestricted,
     }
 }
 

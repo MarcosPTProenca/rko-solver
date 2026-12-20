@@ -66,6 +66,7 @@ fn exported_values_drive_the_actual_kernel_and_parameter_echo() {
         offline: values.clone(),
         states: Vec::new(),
         adaptive: false,
+        action_space: rko_core::qlearning::ActionSpace::Unrestricted,
     };
     for calibrated in [false, true] {
         let mut command = Command::new(env!("CARGO_BIN_EXE_rko_bench"));

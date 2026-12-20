@@ -100,6 +100,8 @@ class NativeRunner:
             hyperparameters (Hyperparameters | None): Normalized offline overrides.
             engine (str): `rust` for the Rust engine or `cpp` for the C++ reference engine.
         """
+        if config.action_space != "unrestricted" and engine != "rust":
+            raise ValueError("action_space='adjacent' is supported only by engine='rust'.")
         self.engine = engine
         self.config = config
         self.workers: int | None = None
@@ -127,7 +129,12 @@ class NativeRunner:
             ) from error
         return _native
 
-    def specs(self) -> tuple[list[tuple[str, list[float], list[list[float]], bool]], list[Any]]:
+    def specs(
+        self,
+    ) -> tuple[
+        list[tuple[str, list[float], list[list[float]], bool, list[list[float]] | None]],
+        list[Any],
+    ]:
         """Snapshot validated parameters for every selected algorithm.
 
         Returns:
@@ -138,7 +145,7 @@ class NativeRunner:
             OSError: If parameter files cannot be read.
         """
         scratch = SolutionPool(capacity=1)
-        specs: list[tuple[str, list[float], list[list[float]], bool]] = []
+        specs: list[tuple[str, list[float], list[list[float]], bool, list[list[float]] | None]] = []
         templates: list[Any] = []
         for name in self.config.active_metaheuristics:
             spec = MH_SPECS[name]
@@ -159,14 +166,19 @@ class NativeRunner:
                 offline.append(float(algorithm.sigma))
             adaptive = bool(spec.supports_control and self.config.control == 1)
             states: list[list[float]] = []
+            adjacent_axes: list[list[float]] | None = None
             if adaptive:
                 feasible = algorithm._state_filter
+                grid: list[Any] = list(algorithm.parameters)
+                if self.config.action_space == "adjacent":
+                    adjacent_axes = [sorted({float(value) for value in values}) for values in grid]
+                    grid = adjacent_axes
                 states = [
                     [float(value) for value in state]
-                    for state in product(*algorithm.parameters)
+                    for state in product(*grid)
                     if feasible is None or feasible(list(state))
                 ]
-            specs.append((name, offline, states, adaptive))
+            specs.append((name, offline, states, adaptive, adjacent_axes))
             templates.append(algorithm)
         return specs, templates
 

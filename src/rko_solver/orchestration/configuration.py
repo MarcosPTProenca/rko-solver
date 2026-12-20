@@ -145,6 +145,7 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         "pool_size",
         "prefill_pool",
         "progress_schedule",
+        "action_space",
     }
     if unsupported:
         raise ValueError(f"Unsupported run settings: {', '.join(sorted(unsupported))}")
@@ -172,6 +173,15 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         raise ValueError("Metaheuristic names must be strings.")
     prefill_pool = _require_bool(run_section, "prefill_pool")
     progress_schedule = _require_bool(run_section, "progress_schedule")
+    action_space = run_section.get("action_space", "unrestricted")
+    if action_space not in ("unrestricted", "adjacent"):
+        raise ValueError(
+            "Invalid config.toml: 'run.action_space' must be 'unrestricted' or 'adjacent'."
+        )
+    if action_space == "adjacent" and control != 1:
+        raise ValueError(
+            "Invalid config.toml: 'run.action_space = \"adjacent\"' requires adaptive control."
+        )
     active = tuple(canonical_mh_name(name) for name in active_raw)
     if len(set(active)) != len(active):
         raise ValueError("Duplicate metaheuristic names are not supported.")
@@ -185,4 +195,5 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         active_metaheuristics=active,
         prefill_pool=prefill_pool,
         progress_schedule=progress_schedule,
+        action_space=action_space,
     )

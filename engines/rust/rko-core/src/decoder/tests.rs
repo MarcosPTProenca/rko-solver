@@ -376,12 +376,14 @@ pub(super) fn test_portfolio_specs() -> Vec<Spec> {
             offline: vec![0.1, 0.2],
             states: vec![],
             adaptive: false,
+            action_space: crate::qlearning::ActionSpace::Unrestricted,
         },
         Spec {
             algorithm: Algorithm::Sa,
             offline: vec![100.0, 1e5, 0.98, 0.01, 0.05],
             states: vec![],
             adaptive: false,
+            action_space: crate::qlearning::ActionSpace::Unrestricted,
         },
     ]
 }

@@ -40,7 +40,7 @@ pub mod sa_temperature;
 pub mod vns;
 
 use crate::pool::Pool;
-use crate::qlearning::{QLearning, Schedule};
+use crate::qlearning::{ActionSpace, QLearning, Schedule};
 use crate::rng::Rng;
 use crate::search::{Search, Stop};
 
@@ -139,6 +139,8 @@ pub struct Spec {
     pub states: Vec<Vec<f64>>,
     /// Whether Q-learning selects parameters online.
     pub adaptive: bool,
+    /// Q-learning action policy; `Unrestricted` is the default and keeps legacy links.
+    pub action_space: ActionSpace,
 }
 
 /// Everything one search needs while running.
@@ -279,8 +281,18 @@ impl Spec {
             for state in &self.states {
                 self.algorithm.validate_values(state, true)?;
             }
+            if let ActionSpace::Adjacent { axes } = &self.action_space {
+                QLearning::validate_adjacent(axes, &self.states)
+                    .map_err(|message| format!("{}: {message}", self.algorithm.name()))?;
+            }
             Ok(())
         } else {
+            if self.action_space != ActionSpace::Unrestricted {
+                return Err(format!(
+                    "{}: the adjacent action space requires an adaptive search with online parameters",
+                    self.algorithm.name()
+                ));
+            }
             self.algorithm.validate_values(&self.offline, false)
         }
     }

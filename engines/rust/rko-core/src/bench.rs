@@ -418,6 +418,7 @@ pub fn run(name: &str, engine: Engine) {
                 offline,
                 states: QLearning::grid_states(&axes, |state| feasible(algorithm, state)),
                 adaptive,
+                action_space: crate::qlearning::ActionSpace::Unrestricted,
             }
         })
         .collect();

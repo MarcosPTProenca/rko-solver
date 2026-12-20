@@ -487,6 +487,8 @@ class RKO:
         model_evidence = context.get("model_evidence")
         search_limits = context.get("search_limits", SearchLimits(self.max_evaluations))
         execution = EngineSelection.validate(self.engine, self.execution)
+        if config.action_space != "unrestricted" and self.engine != "rust":
+            raise ValueError("action_space='adjacent' is supported only by engine='rust'.")
         callback_options = SearchReporting.callback_options(self.trace, model_evidence)
         if self.engine in ("rust", "cpp"):
             runner = NativeRunner(

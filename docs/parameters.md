@@ -45,6 +45,27 @@ engine, which keeps its own schedule. The progress schedule is not a measured qu
 it exists because the legacy schedule never anneals for runs under about 20 s, where its first
 window spans the whole run.
 
+## Q-learning action space
+
+`[run] action_space = "unrestricted"` (default) keeps the legacy links: a state is connected to
+every other online state that differs in at most one parameter, including jumps across missing
+grid values. Under `action_space = "adjacent"` a state can only stay, or move one parameter one
+position up or down in its sorted list of distinct values. Infeasible positions are never skipped:
+if the next value makes the state infeasible, that move does not exist. Every state therefore has at
+most `2m + 1` actions for `m` parameters, and isolated states can only stay.
+
+The option is experimental and opt-in. It requires `adaptation = "adaptive"` (`control = 1`), the
+Rust engine (`engine="rust"`), and it does not change rewards, epsilon, learning rates, discount or
+Q-table persistence. The Python and C++ engines reject `adjacent` instead of falling back. Its
+benefit is not established. At an equal budget of 100000 evaluations (15 test instances, 10 paired
+replicates per family, gate margin 0.02 with a 0.05 floor), `adjacent` did not beat `unrestricted` on
+knapsack, rastrigin-100 or rastrigin-300, and it did not pass the non-inferiority gate on any of them.
+At a 2 s time budget (alone on the host, 6 CPUs against 10 engine threads, so timings are noisy),
+`adjacent` passed non-inferiority on knapsack and rastrigin-100 with negligible mean differences, and
+failed on rastrigin-300. A fixed-parameter baseline (`control = 0`) beat `unrestricted` on knapsack
+and rastrigin-100 at equal evaluations. The limits are one split, two budgets, and no TSP, MDKP or QAP
+families; non-inferiority is not superiority. Treat the option as experimental.
+
 ## Set fixed values in Python
 
 ```python
