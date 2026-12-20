@@ -164,7 +164,7 @@ mod tests {
     #[test]
     fn stub_reports_the_missing_engine() {
         use rko_core::problem::Knapsack;
-        let problem = Knapsack::new(&[1, 2], &[1, 1], 2);
+        let problem = Knapsack::new(&[1; 10], &[1; 10], 10);
         let spec = Spec {
             algorithm: Algorithm::Ipr,
             offline: Vec::new(),
