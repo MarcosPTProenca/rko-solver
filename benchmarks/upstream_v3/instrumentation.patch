@@ -1,0 +1,132 @@
+--- a/src/main/main.cpp
++++ b/src/main/main.cpp
+@@ -40 +40,3 @@
+-std::atomic<bool> stop_execution(false);    
++std::atomic<bool> stop_execution(false);
++
++#include "../lib/Instrument.h"
+@@ -373 +375 @@
+-                more = (current_time < runData.MAXTIME);
++                more = (current_time < runData.MAXTIME) && !RKO_EVAL_EXHAUSTED();
+--- a/src/problem/ProblemTSP.h
++++ b/src/problem/ProblemTSP.h
+@@ -92,0 +93,13 @@
++    if (!RKO_EVAL_ADMIT()) return std::numeric_limits<double>::infinity();
++#ifdef RKO_DECODER_REPOSITORY
++    {
++        std::vector <int> order(data.n);
++        for (int j = 0; j < data.n; j++) order[j] = j;
++        std::sort(order.begin(), order.end(), [&s](int a, int b) {
++            return s.rk[a] < s.rk[b] || (s.rk[a] == s.rk[b] && a < b);
++        });
++        double total = 0.0;
++        for (int i = 0; i < data.n; i++) total += data.dist[order[i]][order[(i + 1) % data.n]];
++        return total;
++    }
++#endif
+--- a/src/problem/ProblemKP.h
++++ b/src/problem/ProblemKP.h
+@@ -82 +82,18 @@
+-{   
++{
++    if (!RKO_EVAL_ADMIT()) return std::numeric_limits<double>::infinity();
++#ifdef RKO_DECODER_REPOSITORY
++    {
++        long long profit = 0;
++        long long weight = 0;
++        for (int i = 0; i < data.n; i++)
++        {
++            if (s.rk[i] > 0.5)
++            {
++                profit += -data.b[i];
++                weight += data.w[i];
++            }
++        }
++        double excess = (weight > data.cap) ? (double)(weight - data.cap) : 0.0;
++        return 100000.0 * excess - (double)profit;
++    }
++#endif
+--- a/src/lib/Output.h
++++ b/src/lib/Output.h
+@@ -76 +76 @@
+-		fprintf(solFile,"%.3lf ", s.rk[i]);
++		fprintf(solFile,RKO_SOL_KEY_FORMAT, s.rk[i]);
+--- a/src/lib/Instrument.h
++++ b/src/lib/Instrument.h
+@@ -0,0 +1,76 @@
++#ifndef _RKO_INSTRUMENT_H
++#define _RKO_INSTRUMENT_H
++
++
++#ifdef RKO_INSTRUMENT
++
++#include <atomic>
++#include <chrono>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++
++namespace rko_instrument
++{
++    inline uint64_t read_budget()
++    {
++        const char *text = std::getenv("RKO_EVAL_BUDGET");
++        if (text == nullptr || *text == '\0') return UINT64_MAX;
++        return std::strtoull(text, nullptr, 10);
++    }
++
++    inline const std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
++    inline const uint64_t budget = read_budget();
++    inline std::atomic<uint64_t> attempts{0};
++    inline std::atomic<uint64_t> refused{0};
++    inline std::atomic<bool> exhausted_flag{false};
++    inline double first_evaluation_seconds = -1.0;
++
++    inline double elapsed()
++    {
++        return std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
++    }
++
++    inline bool admit()
++    {
++        const uint64_t index = attempts.fetch_add(1, std::memory_order_relaxed);
++        if (index == 0) first_evaluation_seconds = elapsed();
++        if (index < budget) return true;
++        refused.fetch_add(1, std::memory_order_relaxed);
++        exhausted_flag.store(true, std::memory_order_relaxed);
++        stop_execution.store(true);
++        return false;
++    }
++
++    inline bool exhausted() { return exhausted_flag.load(std::memory_order_relaxed); }
++
++    struct Report
++    {
++        ~Report()
++        {
++            const uint64_t total = attempts.load();
++            const uint64_t lost = refused.load();
++            std::fprintf(stderr,
++                         "RKO_INSTRUMENT evaluations=%llu refused=%llu budget=%llu first_evaluation_seconds=%.9f\n",
++                         static_cast<unsigned long long>(total - lost),
++                         static_cast<unsigned long long>(lost),
++                         static_cast<unsigned long long>(budget),
++                         first_evaluation_seconds);
++        }
++    };
++    inline Report report;
++}
++
++#define RKO_EVAL_ADMIT() rko_instrument::admit()
++#define RKO_EVAL_EXHAUSTED() rko_instrument::exhausted()
++#define RKO_SOL_KEY_FORMAT "%.17g "
++
++#else
++
++#define RKO_EVAL_ADMIT() true
++#define RKO_EVAL_EXHAUSTED() false
++#define RKO_SOL_KEY_FORMAT "%.3lf "
++
++#endif
++
++#endif

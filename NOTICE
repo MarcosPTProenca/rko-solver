@@ -15,6 +15,13 @@ copied byte for byte under their MIT license (Copyright (c) 2025 RKO solver), wh
 text is kept beside them. They are compiled only when the optional C++ backend is
 requested with RKO_BUILD_CPP=1; the default build contains none of that code.
 
+benchmarks/upstream_v3 measures the original RKO C++ 3.0 (Antonio Augusto Chaves and Mauricio G. C.
+Resende, MIT License) as a reference. The archive is supplied by the repository owner, read at
+benchmark time from a path given on the command line, verified by SHA-256 and never committed or
+published. The instrumentation patch `benchmarks/upstream_v3/instrumentation.patch` changes upstream source
+lines and is applied to a scratch copy only. No other upstream file is committed; the benchmark code
+and its documentation name upstream files and symbols, which is how the comparison is described.
+
 This notice does not relicense imported work or assign authorship. On 2026-10-24, the
 repository owner approved the current combined Python implementation's distribution rights,
 retained licenses and attribution. This is an owner attestation, not an independent legal

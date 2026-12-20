@@ -7,6 +7,7 @@ versions must be verified against their tag, manifest and package-index metadata
 
 ### Added
 
+- `benchmarks/upstream_v3` qualifies the owner-supplied RKO C++ 3.0 archive (SHA-256 verified, never committed) as a reproducible reference: an isolated instrumentation patch counts decoder calls and enforces a global evaluation budget, independent Python decoders verify every returned solution, and a preregistered paired study compares fixed-work and equal-time runs on TSP and knapsack instances; its equal-time regime has no admissible run on the measured host (issue 230).
 - `PeriodHorizon` in `rko_solver.declarative` expands per-period capacities and entity windows into a single-level `DecoderData` through virtual resources, reusing the existing compilation and native path (issue 208).
 
 ### Changed
