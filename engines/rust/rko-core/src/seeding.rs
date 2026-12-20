@@ -217,6 +217,7 @@ mod tests {
             max_evaluations: Some(1),
             progress_schedule: false,
             initial_keys: rows,
+            pool_replacement: crate::pool::ReplacementPolicy::Current,
             ..Config::default()
         }
     }

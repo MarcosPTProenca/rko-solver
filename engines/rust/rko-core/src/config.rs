@@ -57,6 +57,8 @@ pub struct Config {
     pub sa_t0_auto: bool,
     /// Caller-supplied key rows evaluated once and offered to the pool before the searches.
     pub initial_keys: Vec<Vec<f64>>,
+    /// Elite replacement policy; `Current` keeps the original eviction of the worst entry.
+    pub pool_replacement: crate::pool::ReplacementPolicy,
 }
 
 impl Default for Config {
@@ -73,6 +75,7 @@ impl Default for Config {
             max_evaluations: None,
             progress_schedule: false,
             initial_keys: Vec::new(),
+            pool_replacement: crate::pool::ReplacementPolicy::Current,
         }
     }
 }
@@ -126,17 +129,8 @@ mod tests {
 
     fn valid() -> Config {
         Config {
-            time_limit: 1.0,
             seed: 1,
-            sa_t0_auto: false,
-            pool_size: 10,
-            threads: None,
-            history_limit: 0,
-            ls_strategy: 1,
-            prefill: false,
-            max_evaluations: None,
-            progress_schedule: false,
-            initial_keys: Vec::new(),
+            ..Config::default()
         }
     }
 

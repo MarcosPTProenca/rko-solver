@@ -149,7 +149,7 @@ pub fn run_portfolio(
     }
     let workers = config.threads.unwrap_or(specs.len()).clamp(1, specs.len());
     let overall_started = Instant::now();
-    let pool = Pool::new(config.pool_size);
+    let pool = Pool::with_policy(config.pool_size, config.pool_replacement);
     let cancel = AtomicBool::new(false);
     let failure: std::sync::Mutex<Option<&'static str>> = std::sync::Mutex::new(None);
     let initialization = Seeding::start(problem, config, specs.len(), &pool, &cancel)?;
@@ -328,15 +328,9 @@ mod tests {
         Config {
             time_limit: 0.4,
             seed: 5,
-            sa_t0_auto: false,
-            pool_size: 10,
             threads,
             history_limit: 16,
-            ls_strategy: 1,
-            prefill: false,
-            max_evaluations: None,
-            progress_schedule: false,
-            initial_keys: Vec::new(),
+            ..Config::default()
         }
     }
 

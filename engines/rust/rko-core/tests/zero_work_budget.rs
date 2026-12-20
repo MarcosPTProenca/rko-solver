@@ -48,6 +48,7 @@ fn finishes_at_the_time_limit(spec: Spec, what: &str) {
             max_evaluations: None,
             progress_schedule: false,
             initial_keys: Vec::new(),
+            pool_replacement: rko_core::pool::ReplacementPolicy::Current,
         };
         sender
             .send(run_portfolio(&problem, &[spec], &config).unwrap())
