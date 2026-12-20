@@ -399,6 +399,7 @@ pub(super) fn test_portfolio_config(seed: u64, threads: Option<usize>) -> Config
         progress_schedule: false,
         sa_t0_auto: false,
         initial_keys: vec![],
+        pool_replacement: crate::pool::ReplacementPolicy::Current,
     }
 }
 
