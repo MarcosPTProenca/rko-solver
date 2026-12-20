@@ -67,18 +67,19 @@ uv run --locked python -m benchmarks.upstream_v3 report \
 pdflatex -output-directory /tmp/rko-report /path/to/report.tex
 ```
 
-The regimes run in separate sessions because equal-time runs are only admissible on a quiet host
-(see below). `merge` concatenates the raw rows of runs that used the same archive, then rebuilds the
+The regimes may run in separate sessions, as above, because equal-time runs are only admissible on a
+quiet host (see below). The reported study ran both regimes in one invocation (`study-final`). `merge` concatenates the raw rows of runs that used the same archive, then rebuilds the
 summary. `analyze` does the same for one folder without rerunning anything. Work folders must be new;
 builds and runs are never reused silently.
 
 ## Protocol (preregistered)
 
-Parameters are frozen in `study.Protocol` and were fixed before the experiment:
+Parameters are frozen in `protocol.Protocol` and were committed (`2c80824`) before any measurement;
+the changes made afterwards are listed under Process record:
 
 - Ten paired seeds (1–10), identical in every arm; four workers (`BRKGA`, `SA`, `ILS`, `VNS`).
-- Fixed work: total budgets 1 000 to 50 000 evaluations; the decision uses 20 000. Upstream uses a
-  global budget. The repository binaries use a per-search budget of the total divided by four,
+- Fixed work: total budgets 1 000 to 50 000 evaluations; the decision uses 20 000. The instrumented
+  upstream build applies a global budget; the upstream program itself has none. The repository binaries use a per-search budget of the total divided by four,
   and the summed evaluations are checked against the total.
 - Equal time: two seconds of wall-clock time, process startup included. An equal-time run is
   admissible only when other processes used at most 25 % of the host's capacity during it
@@ -102,9 +103,9 @@ Parameters are frozen in `study.Protocol` and were fixed before the experiment:
 The protocol was committed (`2c80824`) before any measurement. Three changes followed, and each
 is disclosed:
 
-- The host-load rule and the relative-path fix (`087e9cc`) were added after observing heavy
-  contention from other projects on the shared host, and before any measured run was collected.
-  The failed run produced no raw rows.
+- The host-load rule was added after observing heavy contention from other projects on the shared
+  host, and before any measured run was collected. The relative-path fix (`087e9cc`) corrected a
+  crash of the first attempt, which produced no raw rows.
 - Peak memory was first read from `wait4`, which inherits the Python parent's counter and reported
   the parent's memory for every arm. The measurement was switched to GNU `time`, and the study was
   rerun from scratch; only the rerun results are reported.

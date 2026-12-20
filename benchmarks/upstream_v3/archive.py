@@ -114,11 +114,22 @@ def extract_program(archive: Path, destination: Path, expected: str = EXPECTED_S
         raise ArchiveError(f"destination is not empty: {destination}")
     destination.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(archive) as bundle:
-        names = bundle.namelist()
-        unsafe = [name for name in names if not _safe_member(name)]
-        if unsafe:
-            raise ArchiveError(f"unsafe member names in archive: {unsafe[:3]}")
-        if not any(name.startswith(f"{PROGRAM_FOLDER}/") for name in names):
-            raise ArchiveError(f"archive has no {PROGRAM_FOLDER}/ folder")
+        _check_members(bundle.namelist())
         bundle.extractall(destination)
     return destination / PROGRAM_FOLDER
+
+
+def _check_members(names: list[str]) -> None:
+    """Reject archives with unsafe member names or without the `Program/` folder.
+
+    Args:
+        names (list[str]): Member names of the archive.
+
+    Raises:
+        ArchiveError: If a member name is unsafe or no member lies under `Program/`.
+    """
+    unsafe = [name for name in names if not _safe_member(name)]
+    if unsafe:
+        raise ArchiveError(f"unsafe member names in archive: {unsafe[:3]}")
+    if not any(name.startswith(f"{PROGRAM_FOLDER}/") for name in names):
+        raise ArchiveError(f"archive has no {PROGRAM_FOLDER}/ folder")

@@ -3790,5 +3790,6 @@ at equal wall time. The protocol, commands, limitations and unsupported families
 `references/upstream-v3-230/`, and its LaTeX report is `upstream_v3/report/report.tex`. At the
 fixed budget of 20 000 evaluations, the repository engines are inconclusive against the
 decoder-matched upstream search on both families; against the upstream as shipped, TSP is inferior
-because its decoder differs, and KP is inconclusive. The equal-time regime has no admissible run,
+to the upstream as shipped, while the decoder-matched control leaves TSP inconclusive; the decoder
+difference is the likely cause, not isolated by this study. KP is inconclusive against both. The equal-time regime has no admissible run,
 because the shared host was saturated.

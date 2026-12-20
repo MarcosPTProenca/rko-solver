@@ -201,19 +201,33 @@ def pair_rows(
     """
     if not any(row["arm"] == reference for row in rows):
         return []
-    index = {
+    index = _index(rows, regime, budget)
+    pairs: list[tuple[str, int, float]] = []
+    for (instance, seed, name), row in index.items():
+        pair = _pair(index, row, instance, seed, reference) if name == arm else None
+        if pair is not None:
+            pairs.append(pair)
+    return pairs
+
+
+def _index(
+    rows: list[dict[str, object]], regime: str, budget: str
+) -> dict[tuple[object, object, object], dict[str, object]]:
+    """Index the rows of one regime and budget by instance, seed and arm.
+
+    Args:
+        rows (list[dict[str, object]]): Raw rows of the study.
+        regime (str): Regime to select.
+        budget (str): Budget to select, as written in the raw row.
+
+    Returns:
+        dict[tuple[object, object, object], dict[str, object]]: Rows keyed by instance, seed, arm.
+    """
+    return {
         (row["instance"], row["seed"], row["arm"]): row
         for row in rows
         if row["regime"] == regime and str(row["budget"]) == budget
     }
-    pairs: list[tuple[str, int, float]] = []
-    for (instance, seed, name), row in index.items():
-        if name != arm:
-            continue
-        pair = _pair(index, row, instance, seed, reference)
-        if pair is not None:
-            pairs.append(pair)
-    return pairs
 
 
 def _pair(
@@ -261,18 +275,58 @@ def summarize(rows: list[dict[str, object]], protocol: Protocol) -> dict[str, ob
     decisions: dict[str, object] = {}
     exclusions: dict[str, int] = {}
     for cell in _cells(protocol):
-        for family in FAMILIES:
-            pooled = _values(rows, cell, lambda name, fam=family: families[name] == fam)
-            key = f"{cell.label}|{family}"
-            if pooled:
-                decisions[key] = decide(pooled, protocol)
-            exclusions[key] = _exclusions(rows, cell, family)
-        for instance in sorted(families):
-            single = _values(rows, cell, lambda name, target=instance: name == target)
-            if single:
-                decisions[f"{cell.label}|instance:{instance}"] = decide(single, protocol)
+        _add_family_cells(rows, cell, families, protocol, decisions, exclusions)
+        _add_instance_cells(rows, cell, families, protocol, decisions)
     throughput = {arm: _throughput(rows, arm) for arm in ARMS}
     return {"decisions": decisions, "exclusions": exclusions, "throughput": throughput}
+
+
+def _add_family_cells(
+    rows: list[dict[str, object]],
+    cell: Cell,
+    families: dict[str, str],
+    protocol: Protocol,
+    decisions: dict[str, object],
+    exclusions: dict[str, int],
+) -> None:
+    """Add the pooled decision and exclusion count of each family for one cell.
+
+    Args:
+        rows (list[dict[str, object]]): Raw rows of the study.
+        cell (Cell): Comparison, regime and budget.
+        families (dict[str, str]): Family of each instance name.
+        protocol (Protocol): Study parameters.
+        decisions (dict[str, object]): Decisions to extend in place.
+        exclusions (dict[str, int]): Exclusion counts to extend in place.
+    """
+    for family in FAMILIES:
+        pooled = _values(rows, cell, lambda name, fam=family: families[name] == fam)
+        key = f"{cell.label}|{family}"
+        if pooled:
+            decisions[key] = decide(pooled, protocol)
+        exclusions[key] = _exclusions(rows, cell, family)
+
+
+def _add_instance_cells(
+    rows: list[dict[str, object]],
+    cell: Cell,
+    families: dict[str, str],
+    protocol: Protocol,
+    decisions: dict[str, object],
+) -> None:
+    """Add the decision of each single instance for one cell.
+
+    Args:
+        rows (list[dict[str, object]]): Raw rows of the study.
+        cell (Cell): Comparison, regime and budget.
+        families (dict[str, str]): Instance names; only their keys are used.
+        protocol (Protocol): Study parameters.
+        decisions (dict[str, object]): Decisions to extend in place.
+    """
+    for instance in sorted(families):
+        single = _values(rows, cell, lambda name, target=instance: name == target)
+        if single:
+            decisions[f"{cell.label}|instance:{instance}"] = decide(single, protocol)
 
 
 def _cells(protocol: Protocol) -> list[Cell]:
@@ -364,9 +418,26 @@ def _largest_budget_rows(rows: list[dict[str, object]], arm: str) -> list[dict[s
     Returns:
         list[dict[str, object]]: Matching rows; empty when no fixed-work row exists.
     """
-    fixed = [row for row in rows if row["regime"] == "fixed_work" and row["evaluations"] != ""]
-    largest = max((int(row["budget"]) for row in fixed), default=0)
-    return [row for row in fixed if row["arm"] == arm and int(row["budget"]) == largest]
+    selected = _fixed_rows(rows, arm)
+    largest = max((int(row["budget"]) for row in selected), default=0)
+    return [row for row in selected if int(row["budget"]) == largest]
+
+
+def _fixed_rows(rows: list[dict[str, object]], arm: str) -> list[dict[str, object]]:
+    """Return the fixed-work rows of one arm that report an evaluation count.
+
+    Args:
+        rows (list[dict[str, object]]): Raw rows of the study.
+        arm (str): Arm to select.
+
+    Returns:
+        list[dict[str, object]]: Matching rows in file order.
+    """
+    return [
+        row
+        for row in rows
+        if row["regime"] == "fixed_work" and row["evaluations"] != "" and row["arm"] == arm
+    ]
 
 
 def convergence(rows: list[dict[str, object]]) -> list[dict[str, object]]:

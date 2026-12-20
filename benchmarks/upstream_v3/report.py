@@ -59,7 +59,6 @@ PLOT_LABEL = {
     NATIVE_REFERENCE: "upstream v3",
     REPOSITORY_REFERENCE: "upstream v3, repo decoder",
 }
-DECISION_ORDER = ("superior", "non-inferior", "inconclusive", "inferior")
 
 
 def escape(text: object) -> str:

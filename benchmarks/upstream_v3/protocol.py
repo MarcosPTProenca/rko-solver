@@ -105,16 +105,8 @@ class Protocol:
             ValueError: If the final budget is not part of the grid, a budget does not divide
                 evenly among the workers, or a parameter is out of range.
         """
-        if self.final_budget not in self.budgets:
-            raise ValueError("final_budget must belong to budgets")
-        if any(budget % len(self.algorithms) for budget in self.budgets):
-            raise ValueError("every budget must divide evenly among the workers")
-        if len(set(self.seeds)) != len(self.seeds) or 0 in self.seeds:
-            raise ValueError("seeds must be distinct and positive")
-        if not 0 <= self.max_external_load <= 1:
-            raise ValueError("max_external_load must be in [0, 1]")
-        if not 0 < self.alpha < 1 or not 0 <= self.margin < 1:
-            raise ValueError("alpha must be in (0, 1) and margin in [0, 1)")
+        _check_grid(self.final_budget, self.budgets, len(self.algorithms))
+        _check_ranges(self.seeds, self.max_external_load, self.alpha, self.margin)
 
 
 def arm_position(seed: int, arms: tuple[str, ...]) -> tuple[str, ...]:
@@ -129,3 +121,42 @@ def arm_position(seed: int, arms: tuple[str, ...]) -> tuple[str, ...]:
     """
     shift = seed % len(arms)
     return arms[shift:] + arms[:shift]
+
+
+def _check_grid(final_budget: int, budgets: tuple[int, ...], workers: int) -> None:
+    """Check the budget grid against the decision budget and the worker count.
+
+    Args:
+        final_budget (int): Budget used for the fixed-work decision.
+        budgets (tuple[int, ...]): Fixed-work budget grid.
+        workers (int): Number of workers that must divide every budget.
+
+    Raises:
+        ValueError: If the decision budget is not in the grid or a budget is not divisible.
+    """
+    if final_budget not in budgets:
+        raise ValueError("final_budget must belong to budgets")
+    if any(budget % workers for budget in budgets):
+        raise ValueError("every budget must divide evenly among the workers")
+
+
+def _check_ranges(
+    seeds: tuple[int, ...], max_external_load: float, alpha: float, margin: float
+) -> None:
+    """Check the seeds and the scalar protocol parameters.
+
+    Args:
+        seeds (tuple[int, ...]): Paired seeds, which must be distinct and positive.
+        max_external_load (float): Admissible external load, in [0, 1].
+        alpha (float): Significance level, in (0, 1).
+        margin (float): Non-inferiority margin, in [0, 1).
+
+    Raises:
+        ValueError: If a seed repeats or is not positive, or a parameter is out of range.
+    """
+    if len(set(seeds)) != len(seeds) or 0 in seeds:
+        raise ValueError("seeds must be distinct and positive")
+    if not 0 <= max_external_load <= 1:
+        raise ValueError("max_external_load must be in [0, 1]")
+    if not 0 < alpha < 1 or not 0 <= margin < 1:
+        raise ValueError("alpha must be in (0, 1) and margin in [0, 1)")

@@ -171,7 +171,6 @@ class BenchRun:
         keys (tuple[float, ...]): Best random-key vector.
         objective (float): Best objective returned by the engine.
         evaluations (int): Decoder calls counted by the engine.
-        elapsed (float): Engine-internal search time in seconds.
         workers (int): Worker threads used by the engine.
         stops (tuple[str, ...]): Stop reason of each worker.
     """
@@ -181,7 +180,6 @@ class BenchRun:
     keys: tuple[float, ...]
     objective: float
     evaluations: int
-    elapsed: float
     workers: int
     stops: tuple[str, ...]
 
@@ -201,19 +199,13 @@ def run_upstream(request: UpstreamRequest, folder: Path) -> UpstreamRun:
         RunError: If the process fails or its outputs cannot be parsed.
         ValueError: If `seconds` is not positive, or a budget is set on the pristine build.
     """
-    if request.seconds <= 0:
-        raise ValueError("seconds must be a positive integer for upstream")
-    if request.budget is not None and request.build.variant != "instrumented":
-        raise ValueError("an evaluation budget requires the instrumented build")
+    _check_upstream_request(request)
     folder = folder.resolve()
     write_config(
         folder / "config", request.program_config.resolve(), request.algorithms, request.seed
     )
     results = folder / "results"
     results.mkdir()
-    env = {key: value for key, value in os.environ.items() if key != "RKO_EVAL_BUDGET"}
-    if request.budget is not None:
-        env["RKO_EVAL_BUDGET"] = str(request.budget)
     command = [
         str(request.build.binary.resolve()),
         str(request.instance.resolve()),
@@ -221,11 +213,43 @@ def run_upstream(request: UpstreamRequest, folder: Path) -> UpstreamRun:
         str(folder / "config"),
         str(results),
     ]
-    code, usage = _run_measured(command, folder, env, folder, _read_host())
+    code, usage = _run_measured(
+        command, folder, _upstream_env(request.budget), folder, _read_host()
+    )
     stderr = (folder / "stderr.txt").read_text(encoding="utf-8")
     if code != 0:
         raise RunError(f"upstream exited with {code}:\n{stderr}")
     return _upstream_result(request, folder, code, usage, stderr)
+
+
+def _check_upstream_request(request: UpstreamRequest) -> None:
+    """Reject upstream requests with a non-positive time limit or a misplaced budget.
+
+    Args:
+        request (UpstreamRequest): The request to check.
+
+    Raises:
+        ValueError: If `seconds` is not positive, or a budget is set on the pristine build.
+    """
+    if request.seconds <= 0:
+        raise ValueError("seconds must be a positive integer for upstream")
+    if request.budget is not None and request.build.variant != "instrumented":
+        raise ValueError("an evaluation budget requires the instrumented build")
+
+
+def _upstream_env(budget: int | None) -> dict[str, str]:
+    """Return the child environment, with `RKO_EVAL_BUDGET` set only when a budget is given.
+
+    Args:
+        budget (int | None): Evaluation budget of the run, or None for no budget.
+
+    Returns:
+        dict[str, str]: Copy of the environment without any inherited `RKO_EVAL_BUDGET`.
+    """
+    env = {key: value for key, value in os.environ.items() if key != "RKO_EVAL_BUDGET"}
+    if budget is not None:
+        env["RKO_EVAL_BUDGET"] = str(budget)
+    return env
 
 
 def _upstream_result(
@@ -517,11 +541,7 @@ def _parse_bench_output(stdout: str, code: int, usage: ResourceUsage) -> BenchRu
     Raises:
         RunError: If either result line is missing or is not valid JSON.
     """
-    lines = stdout.splitlines()
-    result_line = next((line for line in lines if line.startswith("RKO_BENCH_RESULT ")), None)
-    summary_line = next((line for line in lines if line.startswith('{"algorithms"')), None)
-    if result_line is None or summary_line is None:
-        raise RunError("benchmark printed no RKO_BENCH_RESULT or summary line")
+    result_line, summary_line = _bench_lines(stdout)
     result = json.loads(result_line.removeprefix("RKO_BENCH_RESULT "))
     summary = json.loads(summary_line)
     return BenchRun(
@@ -530,7 +550,26 @@ def _parse_bench_output(stdout: str, code: int, usage: ResourceUsage) -> BenchRu
         keys=tuple(float(value) for value in result["keys"]),
         objective=float(result["objective"]),
         evaluations=int(summary["evaluations"]),
-        elapsed=float(summary["elapsed"]),
         workers=int(summary["workers"]),
         stops=tuple(summary["stops"]),
     )
+
+
+def _bench_lines(stdout: str) -> tuple[str, str]:
+    """Locate the result line and the summary line in a benchmark's standard output.
+
+    Args:
+        stdout (str): Standard output of the benchmark.
+
+    Returns:
+        tuple[str, str]: The `RKO_BENCH_RESULT` line and the JSON summary line.
+
+    Raises:
+        RunError: If either line is missing.
+    """
+    lines = stdout.splitlines()
+    result_line = next((line for line in lines if line.startswith("RKO_BENCH_RESULT ")), None)
+    summary_line = next((line for line in lines if line.startswith('{"algorithms"')), None)
+    if result_line is None or summary_line is None:
+        raise RunError("benchmark printed no RKO_BENCH_RESULT or summary line")
+    return result_line, summary_line

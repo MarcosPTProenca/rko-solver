@@ -17,7 +17,7 @@
         "-DRKO_INSTRUMENT",
         "src/main/main.cpp",
         "-o",
-        "/home/marcos_pinho/github/rko-v3-build/study-final/instrumented-ProblemKP/Program/RKOsolver_ProblemKP"
+        "rko-v3-build/study-final/instrumented-ProblemKP/Program/RKOsolver_ProblemKP"
       ],
       "compiler": "g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
       "patch_sha256": "fe6b7cb47e4e690098f7c1fa71d3881d84b3e038a2d12a38d8d7b0cd8e11e837",
@@ -37,7 +37,7 @@
         "-DRKO_DECODER_REPOSITORY",
         "src/main/main.cpp",
         "-o",
-        "/home/marcos_pinho/github/rko-v3-build/study-final/instrumented-repository-ProblemKP/Program/RKOsolver_ProblemKP"
+        "rko-v3-build/study-final/instrumented-repository-ProblemKP/Program/RKOsolver_ProblemKP"
       ],
       "compiler": "g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
       "patch_sha256": "fe6b7cb47e4e690098f7c1fa71d3881d84b3e038a2d12a38d8d7b0cd8e11e837",
@@ -56,7 +56,7 @@
         "-DRKO_INSTRUMENT",
         "src/main/main.cpp",
         "-o",
-        "/home/marcos_pinho/github/rko-v3-build/study-final/instrumented-ProblemTSP/Program/RKOsolver_ProblemTSP"
+        "rko-v3-build/study-final/instrumented-ProblemTSP/Program/RKOsolver_ProblemTSP"
       ],
       "compiler": "g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
       "patch_sha256": "fe6b7cb47e4e690098f7c1fa71d3881d84b3e038a2d12a38d8d7b0cd8e11e837",
@@ -76,7 +76,7 @@
         "-DRKO_DECODER_REPOSITORY",
         "src/main/main.cpp",
         "-o",
-        "/home/marcos_pinho/github/rko-v3-build/study-final/instrumented-repository-ProblemTSP/Program/RKOsolver_ProblemTSP"
+        "rko-v3-build/study-final/instrumented-repository-ProblemTSP/Program/RKOsolver_ProblemTSP"
       ],
       "compiler": "g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
       "patch_sha256": "fe6b7cb47e4e690098f7c1fa71d3881d84b3e038a2d12a38d8d7b0cd8e11e837",
