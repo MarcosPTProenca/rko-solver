@@ -31,11 +31,11 @@ from __future__ import annotations
 import csv
 import json
 import math
-from benchmarks.upstream_v3.study import ARMS
-from benchmarks.upstream_v3.study import NATIVE_REFERENCE
-from benchmarks.upstream_v3.study import REPOSITORY_REFERENCE
-from benchmarks.upstream_v3.study import pair_rows
-from benchmarks.upstream_v3.study import read_raw
+from benchmarks.upstream_v3.analysis import pair_rows
+from benchmarks.upstream_v3.analysis import read_raw
+from benchmarks.upstream_v3.protocol import ARMS
+from benchmarks.upstream_v3.protocol import NATIVE_REFERENCE
+from benchmarks.upstream_v3.protocol import REPOSITORY_REFERENCE
 from pathlib import Path
 
 COVERAGE_GAPS = (
@@ -246,31 +246,69 @@ def convergence_picture(conv: list[dict[str, str]], family: str) -> str:
         for budget in budgets
     }
     lines = [r"\begin{tikzpicture}[x=1cm,y=1cm]"]
-    lines.append(r"\draw[->] (0,0) -- (9.4,0) node[right] {evaluations (log scale)};")
-    lines.append(r"\draw[->] (0,0) -- (0,4.4) node[above] {mean normalized quality};")
-    for budget in budgets:
-        lines.append(rf"\draw ({xs[budget]:.3f},0) -- ++(0,-0.08) node[below] {{{budget}}};")
-    colours = {
-        "rko_main": "blue",
-        "rko_v2_cpp": "teal",
-        NATIVE_REFERENCE: "red",
-        REPOSITORY_REFERENCE: "orange",
-    }
+    lines.extend(_convergence_axes(budgets, xs))
     for index, arm in enumerate(ARMS):
-        points = []
-        for budget in budgets:
-            match = [row for row in rows if row["arm"] == arm and int(row["budget"]) == budget]
-            if match:
-                y = float(match[0]["mean_normalized"]) * 4.0
-                points.append(f"({xs[budget]:.3f},{y:.3f})")
-        if points:
-            lines.append(rf"\draw[{colours[arm]}, thick] plot coordinates {{{' '.join(points)}}};")
-            lines.append(
-                rf"\node[{colours[arm]}, anchor=west] at (9.5,{3.9 - 0.4 * index:.2f}) "
-                rf"{{{escape(PLOT_LABEL[arm])}}};"
-            )
+        lines.extend(_convergence_arm(rows, arm, budgets, xs, index))
     lines.append(r"\end{tikzpicture}")
     return "\n".join(lines)
+
+
+def _convergence_axes(budgets: list[int], xs: dict[int, float]) -> list[str]:
+    """Return the TikZ axes and budget ticks of the convergence picture.
+
+    Args:
+        budgets (list[int]): Sorted budgets of the grid.
+        xs (dict[int, float]): Horizontal coordinate of each budget.
+
+    Returns:
+        list[str]: TikZ drawing commands for the axes and ticks.
+    """
+    lines = [
+        r"\draw[->] (0,0) -- (9.4,0) node[right] {evaluations (log scale)};",
+        r"\draw[->] (0,0) -- (0,4.4) node[above] {mean normalized quality};",
+    ]
+    for budget in budgets:
+        lines.append(rf"\draw ({xs[budget]:.3f},0) -- ++(0,-0.08) node[below] {{{budget}}};")
+    return lines
+
+
+def _convergence_arm(
+    rows: list[dict[str, str]], arm: str, budgets: list[int], xs: dict[int, float], index: int
+) -> list[str]:
+    """Return the TikZ polyline and legend entry of one arm, or nothing if it has no rows.
+
+    Args:
+        rows (list[dict[str, str]]): Convergence rows of one family.
+        arm (str): Arm to draw.
+        budgets (list[int]): Sorted budgets of the grid.
+        xs (dict[int, float]): Horizontal coordinate of each budget.
+        index (int): Position of the arm, which sets the legend height.
+
+    Returns:
+        list[str]: TikZ commands for the arm; empty when it has no points.
+    """
+    points = []
+    for budget in budgets:
+        match = [row for row in rows if row["arm"] == arm and int(row["budget"]) == budget]
+        if match:
+            y = float(match[0]["mean_normalized"]) * 4.0
+            points.append(f"({xs[budget]:.3f},{y:.3f})")
+    if not points:
+        return []
+    colour = CONVERGENCE_COLOURS[arm]
+    return [
+        rf"\draw[{colour}, thick] plot coordinates {{{' '.join(points)}}};",
+        rf"\node[{colour}, anchor=west] at (9.5,{3.9 - 0.4 * index:.2f}) "
+        rf"{{{escape(PLOT_LABEL[arm])}}};",
+    ]
+
+
+CONVERGENCE_COLOURS = {
+    "rko_main": "blue",
+    "rko_v2_cpp": "teal",
+    NATIVE_REFERENCE: "red",
+    REPOSITORY_REFERENCE: "orange",
+}
 
 
 def paired_picture(

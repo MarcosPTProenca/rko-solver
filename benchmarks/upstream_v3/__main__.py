@@ -26,11 +26,11 @@ Inputs/Outputs:
 from __future__ import annotations
 
 import argparse
+from benchmarks.upstream_v3.analysis import write_analysis
+from benchmarks.upstream_v3.merge import merge_results
+from benchmarks.upstream_v3.protocol import Protocol
 from benchmarks.upstream_v3.report import write_report
-from benchmarks.upstream_v3.study import Protocol
-from benchmarks.upstream_v3.study import merge_results
 from benchmarks.upstream_v3.study import run_study
-from benchmarks.upstream_v3.study import write_analysis
 from pathlib import Path
 
 REGIMES = ("fixed_work", "equal_time")

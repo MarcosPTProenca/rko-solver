@@ -30,21 +30,22 @@ import subprocess
 import sys
 import zipfile
 from benchmarks.upstream_v3 import adapter
+from benchmarks.upstream_v3.analysis import decide
+from benchmarks.upstream_v3.analysis import paired_quality_ratio
+from benchmarks.upstream_v3.analysis import read_raw
+from benchmarks.upstream_v3.analysis import write_analysis
 from benchmarks.upstream_v3.archive import EXPECTED_SHA256
 from benchmarks.upstream_v3.archive import ArchiveError
 from benchmarks.upstream_v3.archive import extract_program
 from benchmarks.upstream_v3.archive import sha256_file
 from benchmarks.upstream_v3.archive import verify_archive
+from benchmarks.upstream_v3.build import build_upstream
+from benchmarks.upstream_v3.protocol import ARMS
+from benchmarks.upstream_v3.protocol import Protocol
+from benchmarks.upstream_v3.protocol import arm_position
 from benchmarks.upstream_v3.report import escape
 from benchmarks.upstream_v3.report import gaps_table
 from benchmarks.upstream_v3.report import render_document
-from benchmarks.upstream_v3.study import ARMS
-from benchmarks.upstream_v3.study import Protocol
-from benchmarks.upstream_v3.study import arm_position
-from benchmarks.upstream_v3.study import decide
-from benchmarks.upstream_v3.study import paired_quality_ratio
-from benchmarks.upstream_v3.study import read_raw
-from benchmarks.upstream_v3.study import write_analysis
 from benchmarks.upstream_v3.verify import KnapsackData
 from benchmarks.upstream_v3.verify import decode_cheapest_insertion
 from benchmarks.upstream_v3.verify import decode_key_order
@@ -135,7 +136,7 @@ def test_extraction_refuses_non_empty_destination(tmp_path: Path) -> None:
 def test_repository_decoder_control_requires_the_instrumented_build(tmp_path: Path) -> None:
     """The decoder-matched control is refused without the instrumentation patch."""
     with pytest.raises(ValueError, match="instrumented"):
-        adapter.build_upstream(
+        build_upstream(
             tmp_path,
             tmp_path / "scratch",
             "ProblemTSP",
@@ -434,7 +435,7 @@ def _raw_row(**overrides: object) -> dict[str, object]:
 def test_read_raw_restores_types_and_rejects_bad_booleans(tmp_path: Path) -> None:
     """Raw CSV cells come back as integers, floats and booleans; a bad boolean is refused."""
     import csv
-    from benchmarks.upstream_v3.study import RAW_FIELDS
+    from benchmarks.upstream_v3.protocol import RAW_FIELDS
 
     path = tmp_path / "raw.csv"
     row = {name: "" for name in RAW_FIELDS}
@@ -483,7 +484,7 @@ def test_read_raw_restores_types_and_rejects_bad_booleans(tmp_path: Path) -> Non
 def test_write_analysis_reproduces_summary_from_raw(tmp_path: Path) -> None:
     """Summaries are rebuilt from the raw CSV alone, and exclusions are counted."""
     import csv
-    from benchmarks.upstream_v3.study import RAW_FIELDS
+    from benchmarks.upstream_v3.protocol import RAW_FIELDS
 
     rows = []
     for seed in range(1, 11):
@@ -525,7 +526,7 @@ def test_report_renders_from_a_results_folder(tmp_path: Path) -> None:
     """A complete results folder renders a LaTeX document containing the decision table."""
     import csv
     import json
-    from benchmarks.upstream_v3.study import RAW_FIELDS
+    from benchmarks.upstream_v3.protocol import RAW_FIELDS
 
     rows = []
     for family, instance in (("tsp", "berlin52"), ("kp", "kp50")):
@@ -571,7 +572,7 @@ def test_report_renders_from_a_results_folder(tmp_path: Path) -> None:
 
 def test_loaded_runs_are_inadmissible_even_when_the_solution_verifies() -> None:
     """An equal-time run over the host-load limit is excluded from every pair."""
-    from benchmarks.upstream_v3.study import _valid
+    from benchmarks.upstream_v3.analysis import is_valid as _valid
 
     assert _valid(_raw_row(regime="equal_time", budget="", clean=True)) is True
     assert _valid(_raw_row(regime="equal_time", budget="", clean=False)) is False
@@ -593,15 +594,8 @@ def test_relative_binary_paths_are_resolved_before_running(
     script.chmod(0o755)
     (tmp_path / "inst.txt").write_text("1\n0 0\n", encoding="utf-8")
     monkeypatch.chdir(tmp_path)
-    run = adapter.run_bench(
-        Path("fake_bench"),
-        Path("inst.txt"),
-        "tsp",
-        1.0,
-        1,
-        ("BRKGA",),
-        tmp_path / "runs" / "r1",
-    )
+    request = adapter.BenchRequest(Path("fake_bench"), Path("inst.txt"), "tsp", 1.0, 1, ("BRKGA",))
+    run = adapter.run_bench(request, tmp_path / "runs" / "r1")
     assert run.objective == 1.0
     assert run.evaluations == 4
     assert 0 < run.usage.max_rss_kib < 200_000
