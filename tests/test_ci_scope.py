@@ -80,6 +80,19 @@ def test_documentation_only_disables_python_jobs() -> None:
     assert scope.quality_matrix() == []
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        "src/rko_solver/service/templates/README.md",
+        "benchmarks/README.md",
+        ".github/pull_request_template.md",
+    ],
+)
+def test_nested_markdown_outside_docs_still_enables_python_jobs(path: str) -> None:
+    """Markdown shipped in the package or read by tests is not documentation-only."""
+    assert classify([path]).python is True
+
+
 def test_empty_change_list_disables_python_jobs() -> None:
     """An empty change list produces no Python jobs."""
     assert classify([]).python is False
