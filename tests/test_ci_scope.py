@@ -93,6 +93,12 @@ def test_nested_markdown_outside_docs_still_enables_python_jobs(path: str) -> No
     assert classify([path]).python is True
 
 
+@pytest.mark.parametrize("path", ["docs/references/papers/paper.pdf", "docs/data/table.csv"])
+def test_non_markdown_files_under_docs_still_enable_python_jobs(path: str) -> None:
+    """Non-Markdown files under docs/ are read by tests, so they are not documentation-only."""
+    assert classify([path]).python is True
+
+
 def test_empty_change_list_disables_python_jobs() -> None:
     """An empty change list produces no Python jobs."""
     assert classify([]).python is False

@@ -40,7 +40,7 @@ import sys
 from dataclasses import dataclass
 from typing import Final
 
-DOCUMENTATION: Final[re.Pattern[str]] = re.compile(r"^docs/|^[^/]+\.md$")
+DOCUMENTATION: Final[re.Pattern[str]] = re.compile(r"^docs/.*\.md$|^[^/]+\.md$")
 INTERPRETER: Final[re.Pattern[str]] = re.compile(
     r"^(src/|engines/|pyproject\.toml$|uv\.lock$|Cargo\.(toml|lock)$|\.github/workflows/ci\.yml$)"
 )
