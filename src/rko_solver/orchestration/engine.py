@@ -95,6 +95,21 @@ class EngineSelection:
         )
 
     @staticmethod
+    def check_action_space(engine: str, action_space: str) -> None:
+        """Reject the adjacent Q-learning action space outside the Rust engine.
+
+        Args:
+            engine (str): Concrete engine that runs the portfolio.
+            action_space (str): Requested `run.action_space` value; other values are validated
+                by `parse_run_config`.
+
+        Raises:
+            ValueError: If `action_space` is `adjacent` and `engine` is not `rust`.
+        """
+        if action_space == "adjacent" and engine != "rust":
+            raise ValueError("action_space='adjacent' is supported only by engine='rust'.")
+
+    @staticmethod
     def _selects_ipr(algorithms: Sequence[str] | str | None, params_dir: Path | None) -> bool:
         """Report whether IPR is in the resolved portfolio the constructor can see.
 

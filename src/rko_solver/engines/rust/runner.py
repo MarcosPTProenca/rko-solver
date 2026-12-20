@@ -35,6 +35,7 @@ import secrets
 import sys
 from ...components.solution_pool import SolutionPool
 from ...orchestration.configuration import MH_SPECS
+from ...orchestration.engine import EngineSelection
 from ...orchestration.factory import build_metaheuristic
 from ...orchestration.types import CostFn
 from ...orchestration.types import DecoderFn
@@ -100,8 +101,7 @@ class NativeRunner:
             hyperparameters (Hyperparameters | None): Normalized offline overrides.
             engine (str): `rust` for the Rust engine or `cpp` for the C++ reference engine.
         """
-        if config.action_space != "unrestricted" and engine != "rust":
-            raise ValueError("action_space='adjacent' is supported only by engine='rust'.")
+        EngineSelection.check_action_space(engine, config.action_space)
         self.engine = engine
         self.config = config
         self.workers: int | None = None

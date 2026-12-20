@@ -199,6 +199,23 @@ fn grid(algorithm: Algorithm, flavor: &str) -> (Vec<f64>, Vec<Vec<f64>>) {
     }
 }
 
+/// Builds the benchmark spec of one algorithm over its `flavor` grid, unrestricted actions.
+///
+/// # Panics
+///
+/// Panics when `name` is not a known algorithm.
+fn spec(name: &str, flavor: &str, adaptive: bool) -> Spec {
+    let algorithm = Algorithm::parse(name).expect("unknown algorithm");
+    let (offline, axes) = grid(algorithm, flavor);
+    Spec {
+        algorithm,
+        offline,
+        states: QLearning::grid_states(&axes, |state| feasible(algorithm, state)),
+        adaptive,
+        action_space: crate::qlearning::ActionSpace::Unrestricted,
+    }
+}
+
 fn feasible(algorithm: Algorithm, state: &[f64]) -> bool {
     match algorithm {
         Algorithm::Brkga => {
@@ -410,17 +427,7 @@ pub fn run(name: &str, engine: Engine) {
     study.require_compatible(name, &algos, adaptive);
     let mut specs: Vec<Spec> = algos
         .split(',')
-        .map(|name| {
-            let algorithm = Algorithm::parse(name).expect("unknown algorithm");
-            let (offline, axes) = grid(algorithm, &flavor);
-            Spec {
-                algorithm,
-                offline,
-                states: QLearning::grid_states(&axes, |state| feasible(algorithm, state)),
-                adaptive,
-                action_space: crate::qlearning::ActionSpace::Unrestricted,
-            }
-        })
+        .map(|name| spec(name, &flavor, adaptive))
         .collect();
     study.apply(&mut specs);
     let config = Config {

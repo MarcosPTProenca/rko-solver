@@ -34,6 +34,7 @@ mod decoder_parse_data;
 mod decoder_parse_predicates;
 mod math_model;
 mod program_ir;
+mod spec;
 
 use compiled::{CompiledAdapter, CompiledProblem};
 use decoder::CompiledDecoderProblem;
@@ -44,10 +45,10 @@ use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
 use rko_core::engine::{Config, EngineError, PortfolioResult};
-use rko_core::mh::{Algorithm, Spec};
+use rko_core::mh::Spec;
 use rko_core::problem::{Knapsack, Problem};
 use rko_core::program_ir::{CompiledDecoderProgram, ProgramError};
-use rko_core::qlearning::ActionSpace;
+use spec::{SpecInput, parse_specs};
 use std::sync::Mutex;
 
 /// Built-in 0/1 Knapsack evaluated without touching Python.
@@ -255,27 +256,6 @@ impl Problem for CallbackAdapter<'_> {
     }
 }
 
-/// `(name, offline, states, adaptive, adjacent_axes)`; `adjacent_axes` is `None` for the
-/// unrestricted action space and the full grid axes for the adjacent one.
-type SpecTuple = (String, Vec<f64>, Vec<Vec<f64>>, bool, Option<Vec<Vec<f64>>>);
-
-/// One Python specification, accepting the legacy four-element tuple as unrestricted.
-struct SpecInput(SpecTuple);
-
-impl<'a, 'py> FromPyObject<'a, 'py> for SpecInput {
-    type Error = PyErr;
-
-    fn extract(borrowed: Borrowed<'a, 'py, PyAny>) -> PyResult<Self> {
-        let object = borrowed.to_owned();
-        if let Ok(full) = object.extract::<SpecTuple>() {
-            return Ok(Self(full));
-        }
-        let (name, offline, states, adaptive) =
-            object.extract::<(String, Vec<f64>, Vec<Vec<f64>>, bool)>()?;
-        Ok(Self((name, offline, states, adaptive, None)))
-    }
-}
-
 /// Parses run flags: `(prefill, progress_schedule)`, optionally with a third policy name.
 ///
 /// # Arguments
@@ -295,29 +275,6 @@ fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<(bool, bool, String
         Ok((prefill, progress)) => Ok((prefill, progress, "current".to_owned())),
         Err(_) => flags.extract::<(bool, bool, String)>(),
     }
-}
-
-fn parse_specs(specs: Vec<SpecInput>) -> PyResult<Vec<Spec>> {
-    specs
-        .into_iter()
-        .map(
-            |SpecInput((name, offline, states, adaptive, adjacent_axes))| {
-                let algorithm = Algorithm::parse(&name)
-                    .ok_or_else(|| PyValueError::new_err(format!("Unknown algorithm: {name}")))?;
-                let action_space = match adjacent_axes {
-                    Some(axes) => ActionSpace::Adjacent { axes },
-                    None => ActionSpace::Unrestricted,
-                };
-                Ok(Spec {
-                    algorithm,
-                    offline,
-                    states,
-                    adaptive,
-                    action_space,
-                })
-            },
-        )
-        .collect()
 }
 
 fn initialization_to_dict<'py>(
