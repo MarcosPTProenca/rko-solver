@@ -26,6 +26,8 @@ Inputs/Outputs:
 
 import hashlib
 import pytest
+import subprocess
+import sys
 import zipfile
 from benchmarks.upstream_v3 import adapter
 from benchmarks.upstream_v3.archive import EXPECTED_SHA256
@@ -57,6 +59,20 @@ from benchmarks.upstream_v3.verify import verify_tsp_key_order
 from pathlib import Path
 
 SQUARE = [(0.0, 0.0), (0.0, 10.0), (10.0, 10.0), (10.0, 0.0)]
+
+
+def _linux_with_gnu_time() -> bool:
+    """Tell whether this host can run the measured upstream pipeline.
+
+    Returns:
+        bool: True on Linux when `/usr/bin/time` is GNU time.
+    """
+    if sys.platform != "linux" or not Path("/usr/bin/time").is_file():
+        return False
+    version = subprocess.run(
+        ["/usr/bin/time", "--version"], capture_output=True, text=True, check=False
+    )
+    return "GNU" in version.stdout + version.stderr
 
 
 def _zip(path: Path, members: dict[str, str]) -> Path:
@@ -561,6 +577,7 @@ def test_loaded_runs_are_inadmissible_even_when_the_solution_verifies() -> None:
     assert _valid(_raw_row(regime="equal_time", budget="", clean=False)) is False
 
 
+@pytest.mark.skipif(not _linux_with_gnu_time(), reason="needs Linux with GNU time")
 def test_relative_binary_paths_are_resolved_before_running(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

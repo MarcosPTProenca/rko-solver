@@ -39,6 +39,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import time
 from benchmarks.upstream_v3.archive import sha256_file
 from dataclasses import dataclass
@@ -289,8 +290,7 @@ def _run_measured(
     Raises:
         OSError: If the process cannot be started.
     """
-    if not TIME_BINARY.is_file():
-        raise RunError(f"GNU time is required for peak memory measurements: {TIME_BINARY}")
+    _require_linux_with_gnu_time()
     peak_file = folder / "peak.txt"
     wrapped = [str(TIME_BINARY), "-o", str(peak_file), "-f", "%M", *command]
     with (folder / "stdout.txt").open("wb") as out, (folder / "stderr.txt").open("wb") as err:
@@ -313,6 +313,27 @@ def _run_measured(
         host_busy=host_busy,
         external_load=external,
     )
+
+
+def _require_linux_with_gnu_time() -> None:
+    """Refuse to measure on platforms without `/proc/stat` and GNU time.
+
+    Peak memory comes from GNU time's `-o` and `-f` options, and host load from `/proc/stat`;
+    BSD `time` on macOS and any Windows host lack both, so measurements there would be silently
+    wrong. The check runs before every measured process.
+
+    Raises:
+        RunError: If the platform is not Linux, GNU time is missing, or `time` is not GNU time.
+    """
+    if sys.platform != "linux":
+        raise RunError(f"upstream measurements need Linux, not {sys.platform}")
+    if not TIME_BINARY.is_file():
+        raise RunError(f"GNU time is required for peak memory measurements: {TIME_BINARY}")
+    version = subprocess.run(
+        [str(TIME_BINARY), "--version"], capture_output=True, text=True, check=False
+    )
+    if "GNU" not in version.stdout + version.stderr:
+        raise RunError(f"{TIME_BINARY} is not GNU time; peak memory cannot be measured")
 
 
 def _peak_kib(path: Path) -> int:

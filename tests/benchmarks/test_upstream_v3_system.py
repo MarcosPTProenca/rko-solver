@@ -27,6 +27,7 @@ Inputs/Outputs:
 
 import os
 import pytest
+import sys
 from benchmarks.upstream_v3 import adapter
 from benchmarks.upstream_v3.archive import extract_program
 from benchmarks.upstream_v3.archive import verify_archive
@@ -45,8 +46,12 @@ BENCH = REPOSITORY / "target" / "release" / "rko_bench"
 ALGORITHMS = ("BRKGA", "SA", "ILS", "VNS")
 
 pytestmark = pytest.mark.skipif(
-    not ARCHIVE or not Path(ARCHIVE).is_file() or not BENCH.is_file(),
-    reason="needs RKO_V3_ARCHIVE and target/release/rko_bench",
+    not ARCHIVE
+    or not Path(ARCHIVE).is_file()
+    or not BENCH.is_file()
+    or sys.platform != "linux"
+    or not Path("/usr/bin/time").is_file(),
+    reason="needs RKO_V3_ARCHIVE, target/release/rko_bench, Linux and GNU time",
 )
 
 
