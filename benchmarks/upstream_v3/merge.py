@@ -65,7 +65,7 @@ def merge_results(sources: list[Path], output: Path) -> Path:
     output.mkdir(parents=True)
     header, rows = _concatenate(sources)
     with (output / "raw.csv").open("w", encoding="utf-8", newline="") as handle:
-        writer = csv.writer(handle)
+        writer = csv.writer(handle, lineterminator="\n")
         writer.writerow(header)
         writer.writerows(rows)
     merged = dict(manifests[0])

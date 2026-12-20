@@ -579,7 +579,9 @@ def write_analysis(results: Path, protocol: Protocol) -> None:
     )
     with (results / "convergence.csv").open("w", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(
-            handle, fieldnames=("family", "arm", "budget", "mean_normalized", "n")
+            handle,
+            fieldnames=("family", "arm", "budget", "mean_normalized", "n"),
+            lineterminator="\n",
         )
         writer.writeheader()
         writer.writerows(convergence(rows))

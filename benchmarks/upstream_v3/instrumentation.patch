@@ -4,7 +4,7 @@
 -std::atomic<bool> stop_execution(false);    
 +std::atomic<bool> stop_execution(false);
 +
-+#include "../lib/Instrument.h"    
++#include "../lib/Instrument.h"
 @@ -373 +375 @@
 -                more = (current_time < runData.MAXTIME);
 +                more = (current_time < runData.MAXTIME) && !RKO_EVAL_EXHAUSTED();

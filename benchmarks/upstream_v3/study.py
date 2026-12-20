@@ -496,7 +496,7 @@ def _write_raw(path: Path, rows: list[dict[str, object]]) -> None:
         rows (list[dict[str, object]]): Rows keyed by `RAW_FIELDS`.
     """
     with path.open("w", encoding="utf-8", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=RAW_FIELDS)
+        writer = csv.DictWriter(handle, fieldnames=RAW_FIELDS, lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
 
