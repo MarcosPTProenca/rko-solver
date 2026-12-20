@@ -5,8 +5,12 @@
 //!   discrete state graph, which single-axis moves lead to improvements.
 //!
 //! Technical approach:
-//! - Each feasible Cartesian parameter combination is a state; actions connect states
-//!   that differ in at most one axis (including staying put).
+//! - Each feasible Cartesian parameter combination is a state. The default `Unrestricted`
+//!   policy links every pair of states that differ in at most one axis (legacy).
+//! - The opt-in `Adjacent` policy links a state only to itself and to the states one sorted
+//!   distinct grid position away along one axis; infeasible positions are never skipped, so an
+//!   action never jumps over a hole. Each state has at most `2m + 1` actions for `m` axes.
+//!   Adjacency is found through mixed-radix grid codes and a sorted index, not all pairs.
 //! - Initial Q-values are uniform in `[0.005, 0.01)`; selection is epsilon-greedy with
 //!   a cosine schedule that restarts every tenth of the search progress with a lower ceiling.
 //! - Progress is `max(elapsed / horizon, evaluations / max_evaluations)` in `[0, 1]`, so the
@@ -17,7 +21,7 @@
 //!   reward scale of 1; the progress schedule and scale-free reward above are opt-in.
 //!
 //! Flow (pseudocode):
-//! 1. Build states and distance-one actions from the filtered grid.
+//! 1. Build states and their actions from the filtered grid (all pairs, or grid neighbours).
 //! 2. Per decision: update epsilon/learning factor from progress, pick an action, adopt its state.
 //! 3. After observing the outcome, apply the Bellman update to that action.
 //!
@@ -37,10 +41,27 @@ use crate::search::Search;
 use crate::search::Stop;
 
 /// Number of epsilon restart windows per search horizon (each spans a tenth of progress).
+mod adjacent;
+
+pub use adjacent::GraphStats;
+
 const RESTART_WINDOWS: f64 = 10.0;
 
 /// Smallest cost scale used as a divisor by the scale-free reward.
 pub const REWARD_SCALE_FLOOR: f64 = f64::MIN_POSITIVE;
+
+/// Action policy of the Q-learning graph; the default keeps the legacy unrestricted links.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum ActionSpace {
+    /// Link every pair of states that differ in at most one parameter.
+    #[default]
+    Unrestricted,
+    /// Stay, or move one parameter one sorted distinct grid position up or down.
+    Adjacent {
+        /// Values of each axis of the full grid, in any order; duplicates are collapsed.
+        axes: Vec<Vec<f64>>,
+    },
+}
 
 /// Parameter vector with its outgoing actions and Q-values.
 #[derive(Clone, Debug)]
@@ -113,7 +134,11 @@ impl QLearning {
         }
     }
 
-    /// Builds the graph over `parameters` (already feasible, in enumeration order).
+    /// Builds the graph over `parameters` with the legacy unrestricted policy.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message when `parameters` is empty.
     pub fn new(parameters: Vec<Vec<f64>>, horizon: f64, rng: &mut Rng) -> Result<Self, String> {
         if parameters.is_empty() {
             return Err("Online parameters contain no feasible states.".to_owned());
@@ -147,7 +172,12 @@ impl QLearning {
                 }
             }
         }
-        Ok(Self {
+        Ok(Self::from_graph(states, horizon))
+    }
+
+    /// Wraps finished states with the default schedule and the legacy whole-second window.
+    fn from_graph(states: Vec<QState>, horizon: f64) -> Self {
+        Self {
             states,
             epsilon_max: 1.0,
             epsilon_min: 0.1,
@@ -155,17 +185,25 @@ impl QLearning {
             horizon,
             window: ((horizon * 0.1) as usize).max(1),
             progress_schedule: false,
-        })
+        }
     }
 
-    /// Builds the controller of one search from its spec, honouring the context's schedule mode.
+    /// Builds the controller of one search from its spec, honouring its action policy and the
+    /// context's schedule mode.
     ///
     /// # Errors
     ///
-    /// Returns `Stop::InvalidCost` when the spec holds no feasible online state.
+    /// Returns `Stop::InvalidCost` when the spec holds no feasible online state or an invalid
+    /// adjacent grid; `Spec::validate` rejects those before any search starts.
     pub fn for_context(spec: &Spec, context: &mut Context<'_, '_>) -> Result<Self, Stop> {
-        let controller = Self::new(spec.states.clone(), context.search.budget(), context.rng)
-            .map_err(|_| Stop::InvalidCost)?;
+        let states = spec.states.clone();
+        let controller = match &spec.action_space {
+            ActionSpace::Unrestricted => Self::new(states, context.search.budget(), context.rng),
+            ActionSpace::Adjacent { axes } => {
+                Self::new_adjacent(axes, states, context.search.budget(), context.rng)
+            }
+        }
+        .map_err(|_| Stop::InvalidCost)?;
         Ok(controller.with_progress_schedule(context.progress_schedule))
     }
 

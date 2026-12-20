@@ -207,6 +207,7 @@ mod tests {
             offline: Vec::new(),
             states: Vec::new(),
             adaptive: false,
+            action_space: crate::qlearning::ActionSpace::Unrestricted,
         }]
     }
 

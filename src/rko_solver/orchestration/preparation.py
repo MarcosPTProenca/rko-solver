@@ -145,12 +145,14 @@ class SolverPreparation:
             dict[str, Any]: Invocation-owned configuration with explicit public overrides.
 
         Raises:
-            ValueError: If configuration, overrides or bounded allocations are invalid.
+            ValueError: If configuration, overrides or bounded allocations are invalid, or
+                the adjacent action space is requested outside the Rust engine.
         """
         solver = self.solver
         run_section = raw.get("run")
         if not isinstance(run_section, dict):
             raise ValueError("Configuration section 'run' must be a table.")
+        EngineSelection.check_action_space(solver.engine, str(run_section.get("action_space")))
         if solver.algorithms is not None:
             if isinstance(solver.algorithms, (str, bytes)) or not isinstance(
                 solver.algorithms, Sequence

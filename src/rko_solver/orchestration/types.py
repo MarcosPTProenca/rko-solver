@@ -421,6 +421,9 @@ class RunConfig:
         prefill_pool (bool): Enable a separately accounted reference-style prefix.
         progress_schedule (bool): Use the progress-driven Q-learning schedule and scale-free
             reward; false keeps the earlier whole-second schedule and fixed-scale reward.
+        action_space (str): `unrestricted` (default) links every pair of states differing in one
+            parameter; `adjacent` links only stay and one sorted grid step per parameter and
+            requires the Rust engine with adaptive control.
     """
 
     control: int
@@ -428,6 +431,7 @@ class RunConfig:
     active_metaheuristics: tuple[str, ...]
     prefill_pool: bool = False
     progress_schedule: bool = False
+    action_space: str = "unrestricted"
 
 
 class NativeProblem(Protocol):

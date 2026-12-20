@@ -312,12 +312,14 @@ mod tests {
                 offline: vec![50.0, 0.15, 0.10, 0.70],
                 states: QLearning::grid_states(&brkga_axes, |_| true),
                 adaptive,
+                action_space: crate::qlearning::ActionSpace::Unrestricted,
             },
             Spec {
                 algorithm: Algorithm::Sa,
                 offline: vec![250.0, 1e6, 0.99, 0.01, 0.05],
                 states: QLearning::grid_states(&sa_axes, |_| true),
                 adaptive,
+                action_space: crate::qlearning::ActionSpace::Unrestricted,
             },
         ]
     }
@@ -417,6 +419,7 @@ mod tests {
             offline,
             states: QLearning::grid_states(&axes, |_| true),
             adaptive: adaptive && !axes.is_empty(),
+            action_space: crate::qlearning::ActionSpace::Unrestricted,
         }
     }
 

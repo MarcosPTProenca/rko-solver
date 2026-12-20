@@ -170,6 +170,7 @@ mod tests {
             offline: Vec::new(),
             states: Vec::new(),
             adaptive: false,
+            action_space: rko_core::qlearning::ActionSpace::Unrestricted,
         };
         let config = Config {
             time_limit: 1.0,
@@ -304,6 +305,7 @@ mod tests {
             offline,
             states: QLearning::grid_states(&axes, |_| true),
             adaptive: adaptive && !axes.is_empty(),
+            action_space: rko_core::qlearning::ActionSpace::Unrestricted,
         }
     }
 

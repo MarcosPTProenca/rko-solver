@@ -68,6 +68,7 @@ fn lns_with_a_temperature_below_the_cooling_floor_still_honors_the_budget() {
         offline: vec![0.1, 0.3, 0.001, 0.95],
         states: Vec::new(),
         adaptive: false,
+        action_space: rko_core::qlearning::ActionSpace::Unrestricted,
     };
     finishes_at_the_time_limit(spec, "LNS");
 }
@@ -79,6 +80,7 @@ fn sa_with_a_temperature_below_the_cooling_floor_still_honors_the_budget() {
         offline: vec![100.0, 1e-300, 0.98, 0.01, 0.05],
         states: Vec::new(),
         adaptive: false,
+        action_space: rko_core::qlearning::ActionSpace::Unrestricted,
     };
     finishes_at_the_time_limit(spec, "SA");
 }

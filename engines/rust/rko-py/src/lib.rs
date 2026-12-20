@@ -34,6 +34,7 @@ mod decoder_parse_data;
 mod decoder_parse_predicates;
 mod math_model;
 mod program_ir;
+mod spec;
 
 use compiled::{CompiledAdapter, CompiledProblem};
 use decoder::CompiledDecoderProblem;
@@ -44,9 +45,10 @@ use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
 use rko_core::engine::{Config, EngineError, PortfolioResult};
-use rko_core::mh::{Algorithm, Spec};
+use rko_core::mh::Spec;
 use rko_core::problem::{Knapsack, Problem};
 use rko_core::program_ir::{CompiledDecoderProgram, ProgramError};
+use spec::{SpecInput, parse_specs};
 use std::sync::Mutex;
 
 /// Built-in 0/1 Knapsack evaluated without touching Python.
@@ -254,8 +256,6 @@ impl Problem for CallbackAdapter<'_> {
     }
 }
 
-type SpecTuple = (String, Vec<f64>, Vec<Vec<f64>>, bool);
-
 /// Parses run flags: `(prefill, progress_schedule)`, optionally with a third policy name.
 ///
 /// # Arguments
@@ -275,22 +275,6 @@ fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<(bool, bool, String
         Ok((prefill, progress)) => Ok((prefill, progress, "current".to_owned())),
         Err(_) => flags.extract::<(bool, bool, String)>(),
     }
-}
-
-fn parse_specs(specs: Vec<SpecTuple>) -> PyResult<Vec<Spec>> {
-    specs
-        .into_iter()
-        .map(|(name, offline, states, adaptive)| {
-            let algorithm = Algorithm::parse(&name)
-                .ok_or_else(|| PyValueError::new_err(format!("Unknown algorithm: {name}")))?;
-            Ok(Spec {
-                algorithm,
-                offline,
-                states,
-                adaptive,
-            })
-        })
-        .collect()
 }
 
 fn initialization_to_dict<'py>(
@@ -539,7 +523,7 @@ fn dispatch_problem<'py>(
 #[allow(clippy::too_many_arguments)]
 fn run<'py>(
     problem: &Bound<'py, PyAny>,
-    specs: Vec<SpecTuple>,
+    specs: Vec<SpecInput>,
     time_limit: f64,
     seed: u64,
     pool_size: usize,
