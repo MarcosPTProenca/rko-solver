@@ -39,6 +39,7 @@ pub mod sa;
 pub mod sa_temperature;
 pub mod vns;
 
+use crate::operators::ShakeMoves;
 use crate::pool::Pool;
 use crate::qlearning::{ActionSpace, QLearning, Schedule};
 use crate::rng::Rng;
@@ -159,6 +160,8 @@ pub struct Context<'a, 'b> {
     pub progress_schedule: bool,
     /// Enable the repository-only offline SA temperature experiment.
     pub sa_t0_auto: bool,
+    /// Elementary shaking move set shared by ILS, VNS, SA and the SA temperature probe.
+    pub shake: ShakeMoves,
 }
 
 impl Algorithm {

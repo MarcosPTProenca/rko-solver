@@ -21,7 +21,7 @@
 //! - Output: an optional finite positive temperature.
 
 use super::Context;
-use crate::operators::shake;
+use crate::operators::Shaker;
 use crate::search::Stop;
 
 /// Number of independently shaken neighbors in one calibration.
@@ -60,9 +60,10 @@ impl SaTemperature {
     ) -> Result<Option<f64>, Stop> {
         let mut deltas = [0.0; SAMPLE_COUNT];
         let mut count = 0;
+        let mut shaker = Shaker::new(context.shake);
         for _ in 0..SAMPLE_COUNT {
             scratch.copy_from_slice(start);
-            shake(scratch, widths[0], widths[1], context.rng);
+            shaker.shake(scratch, widths[0], widths[1], context.rng);
             let delta = context.search.eval(scratch)? - start_cost;
             if delta.is_finite() && delta > 0.0 {
                 deltas[count] = delta;

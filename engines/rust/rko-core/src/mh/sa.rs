@@ -28,7 +28,7 @@
 
 use super::sa_temperature::{SaTemperature, TARGET_ACCEPTANCE};
 use super::{Context, Spec};
-use crate::operators::{NelderMead, PoolPolicy, random_keys, shake};
+use crate::operators::{NelderMead, PoolPolicy, Shaker, random_keys};
 use crate::qlearning::QLearning;
 use crate::search::Stop;
 
@@ -114,6 +114,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
         .begin_annealing(params.t0, cutoff, params.t0 != fixed_t0);
     let mut best_cost = current_cost;
     let mut searcher = NelderMead::new(PoolPolicy::Elite);
+    let mut shaker = Shaker::new(context.shake);
     let mut reannealing = false;
     loop {
         context.search.check()?;
@@ -137,7 +138,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
                 while steps < params.sa_max {
                     steps += 1;
                     neighbor.copy_from_slice(&keys);
-                    shake(&mut neighbor, params.beta_min, params.beta_max, context.rng);
+                    shaker.shake(&mut neighbor, params.beta_min, params.beta_max, context.rng);
                     let cost = context.search.eval(&neighbor)?;
                     level_best = level_best.min(cost);
                     let delta = cost - current_cost;
@@ -160,7 +161,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
                     rows.resize(count * n, 0.0);
                     for row in rows.chunks_exact_mut(n) {
                         row.copy_from_slice(&keys);
-                        shake(row, params.beta_min, params.beta_max, context.rng);
+                        shaker.shake(row, params.beta_min, params.beta_max, context.rng);
                     }
                     row_costs.resize(count, 0.0);
                     context.search.eval_rows(&rows, &mut row_costs)?;

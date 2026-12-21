@@ -59,6 +59,7 @@ fn sample(limit: u64, scale: f64) -> (Result<Option<f64>, Stop>, u64, f64) {
         strategy: 1,
         progress_schedule: false,
         sa_t0_auto: false,
+        shake: rko_core::operators::ShakeMoves::Classic,
     };
     let result = SaTemperature::new(0.8).calibrate(
         &start,

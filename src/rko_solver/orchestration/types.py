@@ -425,6 +425,8 @@ class RunConfig:
             parameter; `adjacent` links only stay and one sorted grid step per parameter and
             requires the Rust engine with adaptive control.
         pool_replacement (str): `current` (default), `rank` or `rank_cosine` elite eviction.
+        shake_moves (str): `classic` (default) or `rank_block:<keys>`, which adds a sorted-rank
+            block reversal of `<keys>` consecutive keys to the shaking moves.
     """
 
     control: int
@@ -434,6 +436,7 @@ class RunConfig:
     progress_schedule: bool = False
     action_space: str = "unrestricted"
     pool_replacement: str = "current"
+    shake_moves: str = "classic"
 
 
 class NativeProblem(Protocol):

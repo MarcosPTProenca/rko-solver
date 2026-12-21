@@ -256,30 +256,53 @@ impl Problem for CallbackAdapter<'_> {
     }
 }
 
-/// Parses run flags: `(prefill, progress_schedule)`, optionally with a replacement policy name
-/// and a prefill collision policy name.
+/// Parses run flags: `(prefill, progress_schedule)`, optionally followed by a replacement
+/// policy name, a prefill collision policy name and a shake move-set name.
 ///
 /// # Arguments
 ///
-/// * `flags` - Tuple of two, three or four elements, or `None` for the defaults.
+/// * `flags` - Tuple of two to five elements, or `None` for the defaults.
 ///
-/// Returns `(prefill, progress_schedule, policy_name, collision_name)`; the policy defaults to
-/// `current` and the collision policy to `keep`.
+/// Returns `(prefill, progress_schedule, policy_name, collision_name, shake_name)`; the policy
+/// defaults to `current`, the collision policy to `keep` and the shake set to `classic`.
 ///
 /// # Errors
 ///
 /// Returns a PyO3 `TypeError` when the tuple matches none of the shapes.
-fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<(bool, bool, String, String)> {
+fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<(bool, bool, String, String, String)> {
     let Some(flags) = flags else {
-        return Ok((false, false, "current".to_owned(), "keep".to_owned()));
+        return Ok((
+            false,
+            false,
+            "current".to_owned(),
+            "keep".to_owned(),
+            "classic".to_owned(),
+        ));
     };
     if let Ok((prefill, progress)) = flags.extract::<(bool, bool)>() {
-        return Ok((prefill, progress, "current".to_owned(), "keep".to_owned()));
+        return Ok((
+            prefill,
+            progress,
+            "current".to_owned(),
+            "keep".to_owned(),
+            "classic".to_owned(),
+        ));
     }
     if let Ok((prefill, progress, policy)) = flags.extract::<(bool, bool, String)>() {
-        return Ok((prefill, progress, policy, "keep".to_owned()));
+        return Ok((
+            prefill,
+            progress,
+            policy,
+            "keep".to_owned(),
+            "classic".to_owned(),
+        ));
     }
-    flags.extract::<(bool, bool, String, String)>()
+    if let Ok((prefill, progress, policy, collision)) =
+        flags.extract::<(bool, bool, String, String)>()
+    {
+        return Ok((prefill, progress, policy, collision, "classic".to_owned()));
+    }
+    flags.extract::<(bool, bool, String, String, String)>()
 }
 
 fn initialization_to_dict<'py>(
@@ -544,7 +567,8 @@ fn run<'py>(
 ) -> PyResult<Bound<'py, PyDict>> {
     let py = problem.py();
     let specs = parse_specs(specs)?;
-    let (prefill, progress_schedule, pool_replacement, prefill_collision) = parse_flags(flags)?;
+    let (prefill, progress_schedule, pool_replacement, prefill_collision, shake_moves) =
+        parse_flags(flags)?;
     let config = Config {
         time_limit,
         seed,
@@ -562,6 +586,9 @@ fn run<'py>(
             .map_err(PyValueError::new_err)?,
         prefill_collision: prefill_collision
             .parse::<rko_core::seeding::PrefillCollision>()
+            .map_err(PyValueError::new_err)?,
+        shake_moves: shake_moves
+            .parse::<rko_core::operators::ShakeMoves>()
             .map_err(PyValueError::new_err)?,
         ..Config::default()
     };

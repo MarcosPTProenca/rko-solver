@@ -9,7 +9,9 @@
 //!   test and bit zero drives the 50% parent choice, halving RNG calls while keeping
 //!   both decisions independent and uniform.
 //! - Shaking applies `floor(n * U(beta_min, beta_max)) + 1` elementary moves chosen
-//!   uniformly among random-reset, mirror, swap and neighbor-swap.
+//!   uniformly among random-reset, mirror, swap and neighbor-swap. The opt-in
+//!   `ShakeMoves::RankBlockReversal` adds a fifth move that reverses the keys of a
+//!   contiguous block of sorted ranks (ascending `(key, index)` order).
 //! - Nelder-Mead treats three keys vectors as a simplex and uses blending as its
 //!   centroid/reflection/expansion/contraction/shrink moves, with all points held in
 //!   a fixed arena reused across calls.
@@ -27,6 +29,8 @@
 //! Inputs/Outputs:
 //! - Input: key slices, cost, a `Search`, the shared `Pool` and an `Rng`.
 //! - Output: perturbed or improved keys and their cost.
+
+use std::str::FromStr;
 
 use crate::pool::Pool;
 use crate::rng::Rng;
@@ -63,15 +67,112 @@ pub fn random_keys(out: &mut [f64], rng: &mut Rng) {
     }
 }
 
+/// Elementary move set used by [`Shaker`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ShakeMoves {
+    /// Random reset, mirror, swap and neighbor swap: the original set and the default.
+    #[default]
+    Classic,
+    /// The classic set plus a reversal of `changed_keys` consecutive sorted ranks.
+    RankBlockReversal {
+        /// Number of consecutive sorted-rank positions one reversal rewrites, from 2 to the dimension.
+        changed_keys: usize,
+    },
+}
+
+impl FromStr for ShakeMoves {
+    type Err = String;
+
+    /// Parses `classic` or `rank_block:<changed_keys>`.
+    ///
+    /// # Arguments
+    ///
+    /// * `text` - Move-set name; the block size follows the colon.
+    ///
+    /// # Returns
+    ///
+    /// The matching move set. The block size is checked against the dimension later.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message when the name is unknown or the block size is not a non-negative integer.
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        if text == "classic" {
+            return Ok(Self::Classic);
+        }
+        let invalid = || format!("unknown shake moves {text:?}; use classic or rank_block:<keys>");
+        let size = text.strip_prefix("rank_block:").ok_or_else(invalid)?;
+        let changed_keys = size.parse::<usize>().map_err(|_| invalid())?;
+        Ok(Self::RankBlockReversal { changed_keys })
+    }
+}
+
+/// Shaking with a fixed move set and a reusable sorted-rank buffer.
+#[derive(Clone, Debug, Default)]
+pub struct Shaker {
+    moves: ShakeMoves,
+    order: Vec<usize>,
+}
+
+impl Shaker {
+    /// Creates a shaker for `moves`; its rank buffer grows on first use.
+    ///
+    /// # Arguments
+    ///
+    /// * `moves` - Elementary move set applied by every call to [`Shaker::shake`].
+    ///
+    /// # Returns
+    ///
+    /// A shaker with an empty rank buffer.
+    #[must_use]
+    pub fn new(moves: ShakeMoves) -> Self {
+        Self {
+            moves,
+            order: Vec::new(),
+        }
+    }
+
+    /// Perturbs `keys` in place with the configured move set.
+    ///
+    /// # Arguments
+    ///
+    /// * `keys` - Random keys, modified in place and kept in `[0, 1)`.
+    /// * `beta_min` - Lower bound of the intensity fraction.
+    /// * `beta_max` - Upper bound of the intensity fraction.
+    /// * `rng` - Stream that draws the intensity and every move.
+    pub fn shake(&mut self, keys: &mut [f64], beta_min: f64, beta_max: f64, rng: &mut Rng) {
+        let block = match self.moves {
+            ShakeMoves::Classic => None,
+            ShakeMoves::RankBlockReversal { changed_keys } => Some(changed_keys),
+        };
+        perturb(keys, beta_min, beta_max, block, &mut self.order, rng);
+    }
+}
+
 /// Perturbs `keys` in place with randomly chosen elementary moves.
 pub fn shake(keys: &mut [f64], beta_min: f64, beta_max: f64, rng: &mut Rng) {
+    perturb(keys, beta_min, beta_max, None, &mut Vec::new(), rng);
+}
+
+/// Applies `floor(n * U(beta_min, beta_max)) + 1` moves drawn uniformly from the move set.
+///
+/// The block reversal is the fifth move and is drawn only when `block` is `Some` and valid.
+fn perturb(
+    keys: &mut [f64],
+    beta_min: f64,
+    beta_max: f64,
+    block: Option<usize>,
+    order: &mut Vec<usize>,
+    rng: &mut Rng,
+) {
     let n = keys.len();
     if n == 0 {
         return;
     }
     let intensity = (n as f64 * rng.uniform(beta_min, beta_max)) as usize + 1;
+    let move_count = if block.is_some() { 5 } else { 4 };
     for _ in 0..intensity {
-        match rng.range_inclusive(1, 4) {
+        match rng.range_inclusive(1, move_count) {
             1 => {
                 let index = rng.below(n);
                 keys[index] = rng.f64();
@@ -93,8 +194,53 @@ pub fn shake(keys: &mut [f64], beta_min: f64, beta_max: f64, rng: &mut Rng) {
                 let index = rng.below(n - 1);
                 keys.swap(index, index + 1);
             }
+            5 => {
+                if let Some(changed_keys) = block.filter(|&size| (2..=n).contains(&size)) {
+                    let start = rng.below(n - changed_keys + 1);
+                    reverse_sorted_block(keys, order, start, changed_keys);
+                }
+            }
             _ => {}
         }
+    }
+}
+
+/// Reverses the keys of `changed_keys` consecutive sorted ranks beginning at rank `start`.
+///
+/// Genes are ranked by ascending `(key, index)`, so ties resolve deterministically. The
+/// genes at ranks `start..start + changed_keys` exchange their keys pairwise from the
+/// outside in: the block keeps its key multiset, becomes descending and every other gene
+/// stays untouched. At most `changed_keys` keys change; an odd block keeps its middle rank.
+///
+/// # Arguments
+///
+/// * `keys` - Random keys, modified in place.
+/// * `order` - Reusable buffer that receives the ascending gene indices.
+/// * `start` - First sorted rank of the block.
+/// * `changed_keys` - Number of ranks in the block; a block smaller than 2, larger than
+///   `keys` or ending past the last rank leaves `keys` unchanged.
+pub fn reverse_sorted_block(
+    keys: &mut [f64],
+    order: &mut Vec<usize>,
+    start: usize,
+    changed_keys: usize,
+) {
+    let n = keys.len();
+    if changed_keys < 2 || changed_keys > n || start > n - changed_keys {
+        return;
+    }
+    order.clear();
+    order.extend(0..n);
+    order.sort_unstable_by(|&first, &second| {
+        keys[first]
+            .total_cmp(&keys[second])
+            .then(first.cmp(&second))
+    });
+    for offset in 0..changed_keys / 2 {
+        keys.swap(
+            order[start + offset],
+            order[start + changed_keys - 1 - offset],
+        );
     }
 }
 

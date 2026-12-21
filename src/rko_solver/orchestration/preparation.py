@@ -155,6 +155,8 @@ class SolverPreparation:
         EngineSelection.check_action_space(solver.engine, str(run_section.get("action_space")))
         if solver.engine != "rust" and run_section.get("pool_replacement", "current") != "current":
             raise ValueError("Experimental pool_replacement is supported only by engine='rust'.")
+        if solver.engine != "rust" and run_section.get("shake_moves", "classic") != "classic":
+            raise ValueError("Experimental shake_moves is supported only by engine='rust'.")
         if solver.algorithms is not None:
             if isinstance(solver.algorithms, (str, bytes)) or not isinstance(
                 solver.algorithms, Sequence

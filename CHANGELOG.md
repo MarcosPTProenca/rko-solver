@@ -7,6 +7,8 @@ versions must be verified against their tag, manifest and package-index metadata
 
 ### Added
 
+- Experimental `[run] shake_moves = "rank_block:<keys>"` adds a sorted-rank block reversal as a fifth shaking move for the Rust engine's ILS, VNS, SA and SA temperature probe. The default `"classic"` keeps the original four moves; block sizes outside `2..=dimension` are rejected. No performance or solution-quality claim; qualification remains in issue 279 (issue 234).
+
 - Experimental `[run] action_space = "adjacent"` limits adaptive Rust search to staying or moving one feasible parameter-grid step. The default remains `"unrestricted"`; scientific qualification remains in issue 279 (issue 240).
 
 - `benchmarks/upstream_v3` qualifies the owner-supplied RKO C++ 3.0 archive (SHA-256 verified, never committed) as a reproducible reference: an isolated instrumentation patch counts decoder calls and enforces a global evaluation budget, independent Python decoders verify every returned solution, and a preregistered paired study compares fixed-work and equal-time runs on TSP and knapsack instances; its equal-time regime has no admissible run on the measured host (issue 230).

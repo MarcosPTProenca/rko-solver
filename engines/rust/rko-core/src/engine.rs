@@ -193,6 +193,7 @@ pub fn run_portfolio(
                                 strategy: config.ls_strategy,
                                 progress_schedule: config.progress_schedule,
                                 sa_t0_auto: config.sa_t0_auto,
+                                shake: config.shake_moves,
                             };
                             let stop = match spec.run(&mut context) {
                                 Err(stop) => stop,
