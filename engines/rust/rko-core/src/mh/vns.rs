@@ -23,7 +23,7 @@
 
 use super::{Adapter, Context, Spec};
 use crate::local_search::LocalSearch;
-use crate::operators::{PoolPolicy, Shaker, random_keys};
+use crate::operators::{PoolPolicy, random_keys};
 use crate::search::Stop;
 
 /// Runs VNS until the search budget ends.
@@ -37,7 +37,6 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
     let mut best_cost = current_cost;
     context.pool.insert(best_cost, &current, context.source);
     let mut candidate = vec![0.0; n];
-    let mut shaker = Shaker::new(context.shake);
     loop {
         adapter.begin(context);
         let k_max = adapter.params()[0] as usize;
@@ -49,7 +48,9 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
                 .rng
                 .uniform(k as f64 * beta_min, (k + 1) as f64 * beta_min);
             candidate.copy_from_slice(&current);
-            shaker.shake(&mut candidate, beta, beta, context.rng);
+            context
+                .shaker
+                .shake(&mut candidate, beta, beta, context.rng);
             let start = context.search.eval(&candidate)?;
             let cost = local.rvnd(
                 &mut candidate,

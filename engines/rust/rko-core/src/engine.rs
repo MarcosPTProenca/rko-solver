@@ -193,12 +193,9 @@ pub fn run_portfolio(
                                 strategy: config.ls_strategy,
                                 progress_schedule: config.progress_schedule,
                                 sa_t0_auto: config.sa_t0_auto,
-                                shake: config.shake_moves,
+                                shaker: crate::operators::Shaker::new(config.shake_moves),
                             };
-                            let stop = match spec.run(&mut context) {
-                                Err(stop) => stop,
-                                Ok(()) => Stop::TimeLimit,
-                            };
+                            let stop = spec.run(&mut context).err().unwrap_or(Stop::TimeLimit);
                             if stop == Stop::InvalidCost {
                                 failure
                                     .lock()

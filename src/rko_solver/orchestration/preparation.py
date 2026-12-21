@@ -135,6 +135,25 @@ class SolverPreparation:
                 "with execution='process'."
             )
 
+    @staticmethod
+    def _reject_rust_only_options(engine: str, run_section: dict[str, Any]) -> None:
+        """Reject experimental run options that only the Rust engine implements.
+
+        Args:
+            engine (str): Requested execution engine.
+            run_section (dict[str, Any]): Parsed `run` table.
+
+        Raises:
+            ValueError: If a non-default pool replacement or shake move set is requested
+                for an engine other than 'rust'.
+        """
+        if engine == "rust":
+            return
+        if run_section.get("pool_replacement", "current") != "current":
+            raise ValueError("Experimental pool_replacement is supported only by engine='rust'.")
+        if run_section.get("shake_moves", "classic") != "classic":
+            raise ValueError("Experimental shake_moves is supported only by engine='rust'.")
+
     def overrides(self, raw: dict[str, Any]) -> dict[str, Any]:
         """Apply invocation-owned portfolio overrides before driver-side parsing.
 
@@ -153,10 +172,7 @@ class SolverPreparation:
         if not isinstance(run_section, dict):
             raise ValueError("Configuration section 'run' must be a table.")
         EngineSelection.check_action_space(solver.engine, str(run_section.get("action_space")))
-        if solver.engine != "rust" and run_section.get("pool_replacement", "current") != "current":
-            raise ValueError("Experimental pool_replacement is supported only by engine='rust'.")
-        if solver.engine != "rust" and run_section.get("shake_moves", "classic") != "classic":
-            raise ValueError("Experimental shake_moves is supported only by engine='rust'.")
+        self._reject_rust_only_options(solver.engine, run_section)
         if solver.algorithms is not None:
             if isinstance(solver.algorithms, (str, bytes)) or not isinstance(
                 solver.algorithms, Sequence

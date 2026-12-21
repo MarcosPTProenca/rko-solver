@@ -32,12 +32,14 @@ mod decoder;
 mod decoder_parse;
 mod decoder_parse_data;
 mod decoder_parse_predicates;
+mod flags;
 mod math_model;
 mod program_ir;
 mod spec;
 
 use compiled::{CompiledAdapter, CompiledProblem};
 use decoder::CompiledDecoderProblem;
+use flags::parse_flags;
 use math_model::CompiledMathModelProblem;
 use numpy::{PyArray1, PyArrayMethods, PyReadonlyArray1};
 use program_ir::CompiledDecoderProgramProblem;
@@ -254,55 +256,6 @@ impl Problem for CallbackAdapter<'_> {
     fn with_thread_context(&self, body: &mut dyn FnMut()) {
         Python::attach(|_| body());
     }
-}
-
-/// Parses run flags: `(prefill, progress_schedule)`, optionally followed by a replacement
-/// policy name, a prefill collision policy name and a shake move-set name.
-///
-/// # Arguments
-///
-/// * `flags` - Tuple of two to five elements, or `None` for the defaults.
-///
-/// Returns `(prefill, progress_schedule, policy_name, collision_name, shake_name)`; the policy
-/// defaults to `current`, the collision policy to `keep` and the shake set to `classic`.
-///
-/// # Errors
-///
-/// Returns a PyO3 `TypeError` when the tuple matches none of the shapes.
-fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<(bool, bool, String, String, String)> {
-    let Some(flags) = flags else {
-        return Ok((
-            false,
-            false,
-            "current".to_owned(),
-            "keep".to_owned(),
-            "classic".to_owned(),
-        ));
-    };
-    if let Ok((prefill, progress)) = flags.extract::<(bool, bool)>() {
-        return Ok((
-            prefill,
-            progress,
-            "current".to_owned(),
-            "keep".to_owned(),
-            "classic".to_owned(),
-        ));
-    }
-    if let Ok((prefill, progress, policy)) = flags.extract::<(bool, bool, String)>() {
-        return Ok((
-            prefill,
-            progress,
-            policy,
-            "keep".to_owned(),
-            "classic".to_owned(),
-        ));
-    }
-    if let Ok((prefill, progress, policy, collision)) =
-        flags.extract::<(bool, bool, String, String)>()
-    {
-        return Ok((prefill, progress, policy, collision, "classic".to_owned()));
-    }
-    flags.extract::<(bool, bool, String, String, String)>()
 }
 
 fn initialization_to_dict<'py>(
