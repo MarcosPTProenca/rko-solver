@@ -43,7 +43,7 @@ fn ils_spec(adaptive: bool) -> Spec {
     Spec {
         algorithm: Algorithm::Ils,
         offline: vec![0.10, 0.20],
-        states: QLearning::grid_states(&axes, |_| true),
+        states: QLearning::grid_states(&axes, |state: &[f64]| state[0] <= state[1]),
         adaptive,
         action_space: ActionSpace::Unrestricted,
     }
