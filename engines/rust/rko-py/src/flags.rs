@@ -5,15 +5,15 @@
 //!   documented shorter shape working.
 //!
 //! Technical approach:
-//! - Dispatch on the tuple length and extract that shape only, so a bad element is
-//!   reported by the shape the caller actually used.
-//! - Missing trailing fields take their defaults (`current`, `keep`, `false`, `classic`).
+//! - Require a tuple of two to six elements and read each position with `field`, which
+//!   falls back to the default when the tuple is shorter than that position.
+//! - Element types are checked by extraction, so a wrong type is reported as a `TypeError`.
 //! - The fifth element is the binary epoch reward flag; the sixth is the shake move-set name.
 //!
 //! Flow (pseudocode):
 //! 1. A missing flags argument yields the defaults.
-//! 2. Read the tuple length and extract the matching shape (6, 5, 4, 3 or 2 elements).
-//! 3. Any other length is rejected by the two-element extraction error.
+//! 2. Reject any value that is not a tuple, and any tuple outside two to six elements.
+//! 3. Read positions 0 to 5 with their defaults and return the flags tuple.
 //!
 //! Important criteria:
 //! - Shorter tuples keep the defaults, so existing callers are unaffected.
@@ -23,7 +23,9 @@
 //! - Input: an optional Python object holding the flags tuple.
 //! - Output: `(prefill, progress_schedule, policy, collision, binary_epoch_reward, shake)`.
 
+use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
+use pyo3::types::PyTuple;
 
 /// Parsed run flags as `(prefill, progress_schedule, policy, collision, binary_epoch_reward, shake)`.
 pub(crate) type RunFlags = (bool, bool, String, String, bool, String);
@@ -43,57 +45,108 @@ pub(crate) type RunFlags = (bool, bool, String, String, bool, String);
 ///
 /// # Errors
 ///
-/// Returns a PyO3 `TypeError` when an element has the wrong type, and a `ValueError` when the
-/// tuple length matches none of the shapes.
+/// Returns a PyO3 `TypeError` when the value is not a tuple, its length is outside two to six,
+/// or an element has the wrong type.
 pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags> {
     let Some(flags) = flags else {
         return Ok(defaults(false, false));
     };
-    match flags.len()? {
-        6 => {
-            let (prefill, progress, policy, collision, binary, shake) =
-                flags.extract::<(bool, bool, String, String, bool, String)>()?;
-            Ok((prefill, progress, policy, collision, binary, shake))
-        }
-        5 => {
-            let (prefill, progress, policy, collision, binary) =
-                flags.extract::<(bool, bool, String, String, bool)>()?;
-            Ok((
-                prefill,
-                progress,
-                policy,
-                collision,
-                binary,
-                "classic".to_owned(),
-            ))
-        }
-        4 => {
-            let (prefill, progress, policy, collision) =
-                flags.extract::<(bool, bool, String, String)>()?;
-            Ok((
-                prefill,
-                progress,
-                policy,
-                collision,
-                false,
-                "classic".to_owned(),
-            ))
-        }
-        3 => {
-            let (prefill, progress, policy) = flags.extract::<(bool, bool, String)>()?;
-            Ok((
-                prefill,
-                progress,
-                policy,
-                "keep".to_owned(),
-                false,
-                "classic".to_owned(),
-            ))
-        }
-        _ => {
-            let (prefill, progress) = flags.extract::<(bool, bool)>()?;
-            Ok(defaults(prefill, progress))
-        }
+    let tuple = checked_tuple(flags)?;
+    let (prefill, progress, policy, collision) = read_head(&tuple)?;
+    let (binary, shake) = read_tail(&tuple)?;
+    Ok((prefill, progress, policy, collision, binary, shake))
+}
+
+/// Reads the first four flags positions, using their defaults when the tuple is shorter.
+///
+/// # Arguments
+///
+/// * `tuple` - Validated flags tuple.
+///
+/// # Returns
+///
+/// The prefill flag, the progress flag, the replacement policy and the collision policy.
+///
+/// # Errors
+///
+/// Returns a PyO3 `TypeError` when an element exists but has the wrong type.
+fn read_head(tuple: &Bound<'_, PyTuple>) -> PyResult<(bool, bool, String, String)> {
+    Ok((
+        field(tuple, 0, false)?,
+        field(tuple, 1, false)?,
+        field(tuple, 2, "current".to_owned())?,
+        field(tuple, 3, "keep".to_owned())?,
+    ))
+}
+
+/// Reads the fifth and sixth flags positions, using their defaults when the tuple is shorter.
+///
+/// # Arguments
+///
+/// * `tuple` - Validated flags tuple.
+///
+/// # Returns
+///
+/// The binary epoch reward flag and the shake move-set name.
+///
+/// # Errors
+///
+/// Returns a PyO3 `TypeError` when an element exists but has the wrong type.
+fn read_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<(bool, String)> {
+    Ok((
+        field(tuple, 4, false)?,
+        field(tuple, 5, "classic".to_owned())?,
+    ))
+}
+
+/// Casts the flags value to a tuple and checks that it has two to six elements.
+///
+/// # Arguments
+///
+/// * `flags` - Python object supplied as the flags argument.
+///
+/// # Returns
+///
+/// The same object as a tuple.
+///
+/// # Errors
+///
+/// Returns a PyO3 `TypeError` when the value is not a tuple or its length is outside two to six.
+fn checked_tuple<'py>(flags: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyTuple>> {
+    let tuple = flags.cast::<PyTuple>()?.clone();
+    if (2..=6).contains(&tuple.len()) {
+        Ok(tuple)
+    } else {
+        Err(PyTypeError::new_err(format!(
+            "run flags must be a tuple of 2 to 6 elements, got {}",
+            tuple.len()
+        )))
+    }
+}
+
+/// Extracts one position of the flags tuple, or returns the default when it is absent.
+///
+/// # Arguments
+///
+/// * `tuple` - Validated flags tuple.
+/// * `index` - Zero-based position to read.
+/// * `default` - Value returned when the tuple is shorter than `index + 1`.
+///
+/// # Returns
+///
+/// The extracted element, or `default` when the position is absent.
+///
+/// # Errors
+///
+/// Returns a PyO3 `TypeError` when the element exists but cannot be extracted as `T`.
+fn field<'py, T>(tuple: &Bound<'py, PyTuple>, index: usize, default: T) -> PyResult<T>
+where
+    T: for<'a> FromPyObject<'a, 'py, Error = PyErr>,
+{
+    if index < tuple.len() {
+        tuple.get_item(index)?.extract::<T>()
+    } else {
+        Ok(default)
     }
 }
 

@@ -203,17 +203,41 @@ fn apply_classic_move(keys: &mut [f64], choice: usize, rng: &mut Rng) {
                 0.9999
             };
         }
-        3 if n >= 2 => {
-            let first = rng.below(n);
-            let second = rng.below(n);
-            keys.swap(first, second);
-        }
-        4 if n >= 2 => {
-            let index = rng.below(n - 1);
-            keys.swap(index, index + 1);
-        }
+        3 => swap_random_genes(keys, rng),
+        4 => swap_adjacent_genes(keys, rng),
         _ => {}
     }
+}
+
+/// Swaps two uniformly drawn gene positions, leaving `keys` unchanged when it has fewer than two genes.
+///
+/// # Arguments
+///
+/// * `keys` - Random keys, modified in place.
+/// * `rng` - Generator supplying the two position draws.
+fn swap_random_genes(keys: &mut [f64], rng: &mut Rng) {
+    let n = keys.len();
+    if n < 2 {
+        return;
+    }
+    let first = rng.below(n);
+    let second = rng.below(n);
+    keys.swap(first, second);
+}
+
+/// Swaps a uniformly drawn gene with its successor, leaving `keys` unchanged when it has fewer than two genes.
+///
+/// # Arguments
+///
+/// * `keys` - Random keys, modified in place.
+/// * `rng` - Generator supplying the position draw.
+fn swap_adjacent_genes(keys: &mut [f64], rng: &mut Rng) {
+    let n = keys.len();
+    if n < 2 {
+        return;
+    }
+    let index = rng.below(n - 1);
+    keys.swap(index, index + 1);
 }
 
 /// Reverses a random valid rank block when `block` lies in `2..=keys.len()`.
