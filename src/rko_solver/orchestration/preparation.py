@@ -144,8 +144,8 @@ class SolverPreparation:
             run_section (dict[str, Any]): Parsed `[run]` settings.
 
         Raises:
-            ValueError: If `pool_replacement`, `binary_epoch_reward` or `nelder_mead_budget`
-                is enabled for a non-Rust engine.
+            ValueError: If `pool_replacement`, `binary_epoch_reward`, a non-default
+                `shake_moves` or a positive `nelder_mead_budget` is enabled for a non-Rust engine.
         """
         if engine == "rust":
             return
@@ -155,6 +155,8 @@ class SolverPreparation:
             raise ValueError("Experimental binary_epoch_reward is supported only by engine='rust'.")
         if run_section.get("nelder_mead_budget", 0) != 0:
             raise ValueError("Experimental nelder_mead_budget is supported only by engine='rust'.")
+        if run_section.get("shake_moves", "classic") != "classic":
+            raise ValueError("Experimental shake_moves is supported only by engine='rust'.")
 
     def overrides(self, raw: dict[str, Any]) -> dict[str, Any]:
         """Apply invocation-owned portfolio overrides before driver-side parsing.

@@ -187,6 +187,28 @@ def _require_nelder_mead_budget(run_section: dict[str, object]) -> int:
     return budget
 
 
+def _require_shake_moves(run_section: dict[str, object]) -> str:
+    """Validate the shaking move set and preserve the classic default.
+
+    Args:
+        run_section (dict[str, object]): Parsed run settings.
+
+    Returns:
+        str: Validated move-set name, `classic` or `rank_block:<keys>`.
+
+    Raises:
+        ValueError: If the setting is neither `classic` nor a `rank_block:<digits>` name.
+    """
+    message = "'run.shake_moves' must be 'classic' or 'rank_block:<keys>'."
+    moves = run_section.get("shake_moves", "classic")
+    if not isinstance(moves, str):
+        raise ValueError(message)
+    prefix, separator, size = moves.partition(":")
+    if moves == "classic" or (prefix == "rank_block" and separator and size.isdigit()):
+        return moves
+    raise ValueError(message)
+
+
 def _require_binary_epoch_reward(run_section: dict[str, object], control: int) -> bool:
     """Validate the binary epoch reward flag and require adaptive control when it is enabled.
 
@@ -230,6 +252,7 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         "action_space",
         "pool_replacement",
         "nelder_mead_budget",
+        "shake_moves",
         "binary_epoch_reward",
     }
     if unsupported:
@@ -275,5 +298,6 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         action_space=action_space,
         pool_replacement=_require_pool_replacement(run_section),
         nelder_mead_budget=_require_nelder_mead_budget(run_section),
+        shake_moves=_require_shake_moves(run_section),
         binary_epoch_reward=_require_binary_epoch_reward(run_section, control),
     )

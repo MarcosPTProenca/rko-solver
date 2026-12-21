@@ -32,13 +32,14 @@ mod decoder;
 mod decoder_parse;
 mod decoder_parse_data;
 mod decoder_parse_predicates;
+mod flags;
 mod math_model;
 mod program_ir;
-mod run_flags;
 mod spec;
 
 use compiled::{CompiledAdapter, CompiledProblem};
 use decoder::CompiledDecoderProblem;
+use flags::parse_flags;
 use math_model::CompiledMathModelProblem;
 use numpy::{PyArray1, PyArrayMethods, PyReadonlyArray1};
 use program_ir::CompiledDecoderProgramProblem;
@@ -49,7 +50,6 @@ use rko_core::engine::{Config, EngineError, PortfolioResult};
 use rko_core::mh::Spec;
 use rko_core::problem::{Knapsack, Problem};
 use rko_core::program_ir::{CompiledDecoderProgram, ProgramError};
-use run_flags::parse_flags;
 use spec::{SpecInput, parse_specs};
 use std::sync::Mutex;
 
@@ -526,6 +526,7 @@ fn run<'py>(
         pool_replacement,
         prefill_collision,
         binary_epoch_reward,
+        shake_moves,
         nelder_mead_budget,
     ) = parse_flags(flags)?;
     let config = Config {
@@ -548,6 +549,9 @@ fn run<'py>(
             .parse::<rko_core::seeding::PrefillCollision>()
             .map_err(PyValueError::new_err)?,
         nelder_mead_budget: (nelder_mead_budget > 0).then_some(nelder_mead_budget),
+        shake_moves: shake_moves
+            .parse::<rko_core::operators::ShakeMoves>()
+            .map_err(PyValueError::new_err)?,
         ..Config::default()
     };
     dispatch_problem(py, problem, engine, &specs, &config)

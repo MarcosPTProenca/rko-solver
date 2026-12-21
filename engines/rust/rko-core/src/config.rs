@@ -23,6 +23,7 @@
 
 use crate::engine::EngineError;
 use crate::mh::{Algorithm, Spec};
+use crate::operators::ShakeMoves;
 use crate::seeding::{PrefillCollision, Seeding};
 
 /// Largest accepted time limit in seconds (one year).
@@ -75,6 +76,8 @@ pub struct Config {
     /// Evaluations allowed per cooperative (elite-pool) Nelder-Mead call; `None` is the legacy
     /// unbounded call. Each search applies it separately under its global evaluation limit.
     pub nelder_mead_budget: Option<u64>,
+    /// Elementary shaking move set; `Classic` keeps the original four moves.
+    pub shake_moves: ShakeMoves,
 }
 
 impl Default for Config {
@@ -97,6 +100,7 @@ impl Default for Config {
             prefill_cost_tolerance: 0.0,
             prefill_collision_retries: 1,
             nelder_mead_budget: None,
+            shake_moves: ShakeMoves::Classic,
         }
     }
 }
@@ -155,6 +159,13 @@ impl Config {
     /// Returns `EngineError::Invalid` for any rejected setting or malformed key row.
     pub fn validate_for(&self, dimension: usize) -> Result<(), EngineError> {
         self.validate()?;
+        if let ShakeMoves::RankBlockReversal { changed_keys } = self.shake_moves
+            && !(2..=dimension).contains(&changed_keys)
+        {
+            return Err(EngineError::Invalid(format!(
+                "shake_moves rank_block requires from 2 to {dimension} changed keys, got {changed_keys}"
+            )));
+        }
         Seeding::validate(&self.initial_keys, dimension)
     }
 

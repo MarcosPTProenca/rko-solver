@@ -242,6 +242,7 @@ class NativeRunner:
                 self.config.pool_replacement,
                 "keep",
                 self.config.binary_epoch_reward,
+                self.config.shake_moves,
                 self.config.nelder_mead_budget,
             ),
             self.engine,

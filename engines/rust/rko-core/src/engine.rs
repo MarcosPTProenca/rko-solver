@@ -188,11 +188,9 @@ pub fn run_portfolio(
                                 progress_schedule: config.progress_schedule,
                                 binary_epoch_reward: config.binary_epoch_reward,
                                 sa_t0_auto: config.sa_t0_auto,
+                                shaker: crate::operators::Shaker::new(config.shake_moves),
                             };
-                            let stop = match spec.run(&mut context) {
-                                Err(stop) => stop,
-                                Ok(()) => Stop::TimeLimit,
-                            };
+                            let stop = spec.run(&mut context).err().unwrap_or(Stop::TimeLimit);
                             if stop == Stop::InvalidCost {
                                 failure
                                     .lock()

@@ -425,6 +425,8 @@ class RunConfig:
             parameter; `adjacent` links only stay and one sorted grid step per parameter and
             requires the Rust engine with adaptive control.
         pool_replacement (str): `current` (default), `rank` or `rank_cosine` elite eviction.
+        shake_moves (str): `classic` (default) or `rank_block:<keys>`, which adds a sorted-rank
+            block reversal of `<keys>` consecutive keys to the shaking moves.
         binary_epoch_reward (bool): Reward each adaptive epoch 1 for a strict improvement of the
             algorithm-local best at its start and 0 otherwise; requires adaptive control and the
             Rust engine. False (default) keeps the magnitude reward.
@@ -440,6 +442,7 @@ class RunConfig:
     progress_schedule: bool = False
     action_space: str = "unrestricted"
     pool_replacement: str = "current"
+    shake_moves: str = "classic"
     binary_epoch_reward: bool = False
     nelder_mead_budget: int = 0
 
