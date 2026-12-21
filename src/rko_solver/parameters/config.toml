@@ -20,6 +20,11 @@ progress_schedule = false
 # one parameter; infeasible grid positions are never skipped. Requires control = 1 and engine="rust".
 action_space = "unrestricted"
 
+# false (default) keeps the magnitude reward. true rewards an adaptive epoch 1 only for a strict
+# improvement of the algorithm-local best at its start, and 0 otherwise. Requires control = 1
+# and engine="rust".
+binary_epoch_reward = false
+
 [active_metaheuristics]
 # Algorithms dispatched through the explicitly selected engine.
 # Remove or comment out entries to disable individual algorithms.

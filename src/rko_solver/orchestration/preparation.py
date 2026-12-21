@@ -146,7 +146,7 @@ class SolverPreparation:
 
         Raises:
             ValueError: If configuration, overrides or bounded allocations are invalid, or
-                an experimental Rust policy is requested outside the Rust engine.
+                an experimental Rust-only option is requested outside the Rust engine.
         """
         solver = self.solver
         run_section = raw.get("run")
@@ -155,6 +155,8 @@ class SolverPreparation:
         EngineSelection.check_action_space(solver.engine, str(run_section.get("action_space")))
         if solver.engine != "rust" and run_section.get("pool_replacement", "current") != "current":
             raise ValueError("Experimental pool_replacement is supported only by engine='rust'.")
+        if solver.engine != "rust" and run_section.get("binary_epoch_reward", False):
+            raise ValueError("Experimental binary_epoch_reward is supported only by engine='rust'.")
         if solver.algorithms is not None:
             if isinstance(solver.algorithms, (str, bytes)) or not isinstance(
                 solver.algorithms, Sequence

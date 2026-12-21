@@ -173,6 +173,9 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   similarity with equal weights. The Python, C++ and automatic engines reject the
   experimental policies. The low-level native `run` continues to accept the policy
   as the third element of `flags`; older two-element tuples still use `"current"`.
+- The low-level `flags` tuple accepts an optional fifth element, the boolean binary epoch reward
+  (`binary_epoch_reward`, false by default). It is refused for offline portfolios and by the
+  Python, C++ and automatic engines; see [Binary epoch reward](parameters.md#binary-epoch-reward-experimental).
 - The cosine rule follows `UpdatePoolSolutions` in `Program/src/lib/Method.h` of the
   owner-supplied MIT-licensed RKO 3.0 C++ archive (SHA-256
   `878e6d5d968f9deafc541e1a4f6e205960ae17ba1107d071144a8888d3fe3e96`).

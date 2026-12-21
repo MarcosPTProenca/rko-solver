@@ -56,6 +56,9 @@ pub struct Config {
     /// Use the progress-driven Q-learning schedule and scale-free reward; false keeps the
     /// legacy whole-second windows and fixed reward scale of 1.
     pub progress_schedule: bool,
+    /// Reward each adaptive epoch 1 for a strict improvement of the algorithm-local best at its
+    /// start and 0 otherwise; false keeps the magnitude reward. Requires an adaptive search.
+    pub binary_epoch_reward: bool,
     /// Repository-only offline SA calibration experiment; no Python option exposes this.
     pub sa_t0_auto: bool,
     /// Caller-supplied key rows evaluated once and offered to the pool before the searches.
@@ -83,6 +86,7 @@ impl Default for Config {
             prefill: false,
             max_evaluations: None,
             progress_schedule: false,
+            binary_epoch_reward: false,
             initial_keys: Vec::new(),
             pool_replacement: crate::pool::ReplacementPolicy::Current,
             prefill_collision: PrefillCollision::Keep,

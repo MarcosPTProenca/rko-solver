@@ -58,6 +58,7 @@ fn sample(limit: u64, scale: f64) -> (Result<Option<f64>, Stop>, u64, f64) {
         source: 0,
         strategy: 1,
         progress_schedule: false,
+        binary_epoch_reward: false,
         sa_t0_auto: false,
     };
     let result = SaTemperature::new(0.8).calibrate(

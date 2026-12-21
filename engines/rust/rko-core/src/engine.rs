@@ -150,6 +150,11 @@ pub fn run_portfolio(
             ));
         }
     }
+    if config.binary_epoch_reward && !specs.iter().any(|spec| spec.adaptive) {
+        return Err(EngineError::Invalid(
+            "binary epoch reward requires at least one adaptive search".to_owned(),
+        ));
+    }
     let workers = config.threads.unwrap_or(specs.len()).clamp(1, specs.len());
     let overall_started = Instant::now();
     let pool = Pool::with_policy(config.pool_size, config.pool_replacement);
@@ -192,6 +197,7 @@ pub fn run_portfolio(
                                 source: index,
                                 strategy: config.ls_strategy,
                                 progress_schedule: config.progress_schedule,
+                                binary_epoch_reward: config.binary_epoch_reward,
                                 sa_t0_auto: config.sa_t0_auto,
                             };
                             let stop = match spec.run(&mut context) {
