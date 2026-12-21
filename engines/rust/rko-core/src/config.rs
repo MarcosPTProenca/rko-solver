@@ -22,13 +22,16 @@
 //! - Output: `Ok(())` or `EngineError::Invalid` naming the offending setting.
 
 use crate::engine::EngineError;
-use crate::seeding::Seeding;
+use crate::seeding::{PrefillCollision, Seeding};
 
 /// Largest accepted time limit in seconds (one year).
 pub const MAX_TIME_LIMIT: f64 = 31_536_000.0;
 
 /// Largest accepted elite pool capacity.
 pub const MAX_POOL_SIZE: usize = 1_000_000;
+
+/// Largest accepted number of re-evaluations per colliding prefill vector.
+pub const MAX_COLLISION_RETRIES: usize = 10;
 
 /// Portfolio execution settings.
 #[derive(Clone, Debug)]
@@ -59,6 +62,12 @@ pub struct Config {
     pub initial_keys: Vec<Vec<f64>>,
     /// Elite replacement policy; `Current` keeps the original eviction of the worst entry.
     pub pool_replacement: crate::pool::ReplacementPolicy,
+    /// Collision handling of the prefill; `Keep` is the default. `V3Perturb` requires `prefill`.
+    pub prefill_collision: PrefillCollision,
+    /// Largest absolute cost difference treated as a collision by `V3Perturb`; zero by default.
+    pub prefill_cost_tolerance: f64,
+    /// Re-evaluations allowed per colliding prefill vector, from 1 to `MAX_COLLISION_RETRIES`.
+    pub prefill_collision_retries: usize,
 }
 
 impl Default for Config {
@@ -76,6 +85,9 @@ impl Default for Config {
             progress_schedule: false,
             initial_keys: Vec::new(),
             pool_replacement: crate::pool::ReplacementPolicy::Current,
+            prefill_collision: PrefillCollision::Keep,
+            prefill_cost_tolerance: 0.0,
+            prefill_collision_retries: 1,
         }
     }
 }
@@ -118,6 +130,26 @@ impl Config {
         }
         if self.max_evaluations == Some(0) {
             return invalid("max_evaluations must be positive");
+        }
+        self.validate_prefill()
+    }
+
+    /// Checks the prefill collision settings against each other and their bounds.
+    ///
+    /// # Errors
+    ///
+    /// Returns `EngineError::Invalid` when `V3Perturb` runs without `prefill`, the cost
+    /// tolerance is not finite and non-negative, or the retry count is outside `1..=10`.
+    fn validate_prefill(&self) -> Result<(), EngineError> {
+        let invalid = |message: &str| Err(EngineError::Invalid(message.to_owned()));
+        if self.prefill_collision == PrefillCollision::V3Perturb && !self.prefill {
+            return invalid("prefill_collision v3 requires prefill");
+        }
+        if !(self.prefill_cost_tolerance.is_finite() && self.prefill_cost_tolerance >= 0.0) {
+            return invalid("prefill_cost_tolerance must be finite and non-negative");
+        }
+        if !(1..=MAX_COLLISION_RETRIES).contains(&self.prefill_collision_retries) {
+            return invalid("prefill_collision_retries must be from 1 to 10");
         }
         Ok(())
     }

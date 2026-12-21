@@ -256,25 +256,30 @@ impl Problem for CallbackAdapter<'_> {
     }
 }
 
-/// Parses run flags: `(prefill, progress_schedule)`, optionally with a third policy name.
+/// Parses run flags: `(prefill, progress_schedule)`, optionally with a replacement policy name
+/// and a prefill collision policy name.
 ///
 /// # Arguments
 ///
-/// * `flags` - Tuple of two or three elements, or `None` for the defaults.
+/// * `flags` - Tuple of two, three or four elements, or `None` for the defaults.
 ///
-/// Returns `(prefill, progress_schedule, policy_name)`; the policy defaults to `current`.
+/// Returns `(prefill, progress_schedule, policy_name, collision_name)`; the policy defaults to
+/// `current` and the collision policy to `keep`.
 ///
 /// # Errors
 ///
-/// Returns a PyO3 `TypeError` when the tuple matches neither shape.
-fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<(bool, bool, String)> {
+/// Returns a PyO3 `TypeError` when the tuple matches none of the shapes.
+fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<(bool, bool, String, String)> {
     let Some(flags) = flags else {
-        return Ok((false, false, "current".to_owned()));
+        return Ok((false, false, "current".to_owned(), "keep".to_owned()));
     };
-    match flags.extract::<(bool, bool)>() {
-        Ok((prefill, progress)) => Ok((prefill, progress, "current".to_owned())),
-        Err(_) => flags.extract::<(bool, bool, String)>(),
+    if let Ok((prefill, progress)) = flags.extract::<(bool, bool)>() {
+        return Ok((prefill, progress, "current".to_owned(), "keep".to_owned()));
     }
+    if let Ok((prefill, progress, policy)) = flags.extract::<(bool, bool, String)>() {
+        return Ok((prefill, progress, policy, "keep".to_owned()));
+    }
+    flags.extract::<(bool, bool, String, String)>()
 }
 
 fn initialization_to_dict<'py>(
@@ -286,6 +291,8 @@ fn initialization_to_dict<'py>(
     entry.set_item("evaluations", init.evaluations)?;
     entry.set_item("elapsed", init.elapsed)?;
     entry.set_item("pool_len", init.pool_len)?;
+    entry.set_item("collisions", init.collisions)?;
+    entry.set_item("collision_evaluations", init.collision_evaluations)?;
     Ok(entry)
 }
 
@@ -537,7 +544,7 @@ fn run<'py>(
 ) -> PyResult<Bound<'py, PyDict>> {
     let py = problem.py();
     let specs = parse_specs(specs)?;
-    let (prefill, progress_schedule, pool_replacement) = parse_flags(flags)?;
+    let (prefill, progress_schedule, pool_replacement, prefill_collision) = parse_flags(flags)?;
     let config = Config {
         time_limit,
         seed,
@@ -553,6 +560,10 @@ fn run<'py>(
         pool_replacement: pool_replacement
             .parse::<rko_core::pool::ReplacementPolicy>()
             .map_err(PyValueError::new_err)?,
+        prefill_collision: prefill_collision
+            .parse::<rko_core::seeding::PrefillCollision>()
+            .map_err(PyValueError::new_err)?,
+        ..Config::default()
     };
     dispatch_problem(py, problem, engine, &specs, &config)
 }
