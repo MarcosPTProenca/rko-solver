@@ -137,20 +137,22 @@ class SolverPreparation:
 
     @staticmethod
     def _reject_rust_only_options(engine: str, run_section: dict[str, Any]) -> None:
-        """Reject experimental run options that only the Rust engine implements.
+        """Refuse experimental Rust-only run options when another engine is requested.
 
         Args:
-            engine (str): Requested execution engine.
-            run_section (dict[str, Any]): Parsed `run` table.
+            engine (str): Requested execution engine name.
+            run_section (dict[str, Any]): Parsed `[run]` settings.
 
         Raises:
-            ValueError: If a non-default pool replacement or shake move set is requested
-                for an engine other than 'rust'.
+            ValueError: If `pool_replacement`, `binary_epoch_reward` or a non-default
+                `shake_moves` is enabled for a non-Rust engine.
         """
         if engine == "rust":
             return
         if run_section.get("pool_replacement", "current") != "current":
             raise ValueError("Experimental pool_replacement is supported only by engine='rust'.")
+        if run_section.get("binary_epoch_reward", False):
+            raise ValueError("Experimental binary_epoch_reward is supported only by engine='rust'.")
         if run_section.get("shake_moves", "classic") != "classic":
             raise ValueError("Experimental shake_moves is supported only by engine='rust'.")
 
@@ -165,7 +167,7 @@ class SolverPreparation:
 
         Raises:
             ValueError: If configuration, overrides or bounded allocations are invalid, or
-                an experimental Rust policy is requested outside the Rust engine.
+                an experimental Rust-only option is requested outside the Rust engine.
         """
         solver = self.solver
         run_section = raw.get("run")

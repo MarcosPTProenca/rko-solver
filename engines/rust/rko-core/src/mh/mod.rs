@@ -158,6 +158,8 @@ pub struct Context<'a, 'b> {
     pub strategy: u8,
     /// Use the progress-driven Q-learning schedule and scale-free reward.
     pub progress_schedule: bool,
+    /// Reward each adaptive epoch 1 for a strict improvement of its start best and 0 otherwise.
+    pub binary_epoch_reward: bool,
     /// Enable the repository-only offline SA temperature experiment.
     pub sa_t0_auto: bool,
     /// Shaker of this search, shared by ILS, VNS, SA and the SA temperature probe.

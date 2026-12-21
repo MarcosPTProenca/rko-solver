@@ -22,6 +22,7 @@
 //! - Output: `Ok(())` or `EngineError::Invalid` naming the offending setting.
 
 use crate::engine::EngineError;
+use crate::mh::{Algorithm, Spec};
 use crate::operators::ShakeMoves;
 use crate::seeding::{PrefillCollision, Seeding};
 
@@ -57,6 +58,9 @@ pub struct Config {
     /// Use the progress-driven Q-learning schedule and scale-free reward; false keeps the
     /// legacy whole-second windows and fixed reward scale of 1.
     pub progress_schedule: bool,
+    /// Reward each adaptive epoch 1 for a strict improvement of the algorithm-local best at its
+    /// start and 0 otherwise; false keeps the magnitude reward. Requires an adaptive search.
+    pub binary_epoch_reward: bool,
     /// Repository-only offline SA calibration experiment; no Python option exposes this.
     pub sa_t0_auto: bool,
     /// Caller-supplied key rows evaluated once and offered to the pool before the searches.
@@ -86,6 +90,7 @@ impl Default for Config {
             prefill: false,
             max_evaluations: None,
             progress_schedule: false,
+            binary_epoch_reward: false,
             initial_keys: Vec::new(),
             pool_replacement: crate::pool::ReplacementPolicy::Current,
             prefill_collision: PrefillCollision::Keep,
@@ -97,6 +102,48 @@ impl Default for Config {
 }
 
 impl Config {
+    /// Checks that the algorithm specifications are compatible with these settings.
+    ///
+    /// # Arguments
+    ///
+    /// * `specs` - Algorithm specifications the run will execute.
+    ///
+    /// # Errors
+    ///
+    /// Returns `EngineError::Invalid` for a malformed specification, temperature calibration on
+    /// an adaptive SA, or a binary epoch reward without any adaptive search.
+    pub(crate) fn validate_portfolio(&self, specs: &[Spec]) -> Result<(), EngineError> {
+        for spec in specs {
+            self.validate_spec(spec)?;
+        }
+        if self.binary_epoch_reward && !specs.iter().any(|spec| spec.adaptive) {
+            return Err(EngineError::Invalid(
+                "binary epoch reward requires at least one adaptive search".to_owned(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Checks one algorithm specification against these settings.
+    ///
+    /// # Arguments
+    ///
+    /// * `spec` - Algorithm specification to check.
+    ///
+    /// # Errors
+    ///
+    /// Returns `EngineError::Invalid` for a malformed specification or temperature calibration
+    /// requested for an adaptive SA.
+    fn validate_spec(&self, spec: &Spec) -> Result<(), EngineError> {
+        spec.validate().map_err(EngineError::Invalid)?;
+        if self.sa_t0_auto && spec.algorithm == Algorithm::Sa && spec.adaptive {
+            return Err(EngineError::Invalid(
+                "temperature calibration requires offline SA".to_owned(),
+            ));
+        }
+        Ok(())
+    }
+
     /// Checks the settings and the caller-supplied key rows against the problem dimension.
     ///
     /// # Arguments

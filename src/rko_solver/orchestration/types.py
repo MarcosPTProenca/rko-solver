@@ -427,6 +427,9 @@ class RunConfig:
         pool_replacement (str): `current` (default), `rank` or `rank_cosine` elite eviction.
         shake_moves (str): `classic` (default) or `rank_block:<keys>`, which adds a sorted-rank
             block reversal of `<keys>` consecutive keys to the shaking moves.
+        binary_epoch_reward (bool): Reward each adaptive epoch 1 for a strict improvement of the
+            algorithm-local best at its start and 0 otherwise; requires adaptive control and the
+            Rust engine. False (default) keeps the magnitude reward.
     """
 
     control: int
@@ -437,6 +440,7 @@ class RunConfig:
     action_space: str = "unrestricted"
     pool_replacement: str = "current"
     shake_moves: str = "classic"
+    binary_epoch_reward: bool = False
 
 
 class NativeProblem(Protocol):

@@ -17,8 +17,10 @@
 //!   schedule is the same for a 2 s and a 100 s run and for runs bounded only by evaluations.
 //! - Rewards are 1 for a strict improvement and otherwise `-min(1, (candidate - previous) /
 //!   max(|previous|, |candidate|))`, which does not depend on the scale of the objective.
+//! - Opt-in `binary_reward` replaces the penalty by 0: an epoch earns 1 only for a strict
+//!   improvement of the algorithm-local best at its start, and 0 otherwise.
 //! - The default (`progress_schedule` false) is the legacy whole-second window and the fixed
-//!   reward scale of 1; the progress schedule and scale-free reward above are opt-in.
+//!   reward scale of 1; the progress schedule, scale-free reward and binary reward are opt-in.
 //!
 //! Flow (pseudocode):
 //! 1. Build states and their actions from the filtered grid (all pairs, or grid neighbours).
@@ -99,6 +101,7 @@ pub struct QLearning {
     horizon: f64,
     window: usize,
     progress_schedule: bool,
+    binary_reward: bool,
 }
 
 impl QLearning {
@@ -185,6 +188,7 @@ impl QLearning {
             horizon,
             window: ((horizon * 0.1) as usize).max(1),
             progress_schedule: false,
+            binary_reward: false,
         }
     }
 
@@ -204,13 +208,22 @@ impl QLearning {
             }
         }
         .map_err(|_| Stop::InvalidCost)?;
-        Ok(controller.with_progress_schedule(context.progress_schedule))
+        Ok(controller
+            .with_progress_schedule(context.progress_schedule)
+            .with_binary_reward(context.binary_epoch_reward))
     }
 
     /// Selects the progress schedule and scale-free reward; false keeps the legacy mode.
     #[must_use]
     pub fn with_progress_schedule(mut self, progress_schedule: bool) -> Self {
         self.progress_schedule = progress_schedule;
+        self
+    }
+
+    /// Selects the binary epoch reward; false keeps the magnitude reward of the active schedule.
+    #[must_use]
+    pub fn with_binary_reward(mut self, binary_reward: bool) -> Self {
+        self.binary_reward = binary_reward;
         self
     }
 
@@ -336,6 +349,15 @@ impl QLearning {
         -((candidate - previous_best) / scale).min(1.0)
     }
 
+    /// Binary epoch reward: 1 for a strict improvement of `previous_best`, otherwise 0.
+    ///
+    /// Ties and worsening candidates earn 0, and the rule depends only on the sign of the
+    /// difference, so negative and zero objectives are ranked exactly as positive ones.
+    #[must_use]
+    pub fn binary_epoch_reward(previous_best: f64, candidate: f64) -> f64 {
+        if candidate < previous_best { 1.0 } else { 0.0 }
+    }
+
     /// Earlier reward: improvement is 1, otherwise the difference over `max(|a|, |b|, 1)`.
     #[must_use]
     pub fn relative_reward(previous_best: f64, candidate: f64) -> f64 {
@@ -349,7 +371,9 @@ impl QLearning {
     /// Reward under the active mode.
     #[must_use]
     pub fn reward(&self, previous_best: f64, candidate: f64) -> f64 {
-        if self.progress_schedule {
+        if self.binary_reward {
+            Self::binary_epoch_reward(previous_best, candidate)
+        } else if self.progress_schedule {
             Self::progress_reward(previous_best, candidate)
         } else {
             Self::relative_reward(previous_best, candidate)
@@ -510,5 +534,40 @@ mod tests {
             .unwrap()
             .with_progress_schedule(false);
         assert_eq!(controller.reward(0.0, 0.5), -0.5);
+    }
+
+    #[test]
+    fn binary_reward_is_one_only_for_strict_improvement() {
+        assert_eq!(QLearning::binary_epoch_reward(10.0, 9.0), 1.0);
+        assert_eq!(QLearning::binary_epoch_reward(10.0, 10.0), 0.0);
+        assert_eq!(QLearning::binary_epoch_reward(10.0, 11.0), 0.0);
+        assert_eq!(QLearning::binary_epoch_reward(10.0, 1000.0), 0.0);
+    }
+
+    #[test]
+    fn binary_reward_ranks_negative_and_zero_objectives_by_difference_sign() {
+        assert_eq!(QLearning::binary_epoch_reward(-3.0, -5.0), 1.0);
+        assert_eq!(QLearning::binary_epoch_reward(-5.0, -3.0), 0.0);
+        assert_eq!(QLearning::binary_epoch_reward(0.0, -1.0), 1.0);
+        assert_eq!(QLearning::binary_epoch_reward(0.0, 0.0), 0.0);
+        assert_eq!(QLearning::binary_epoch_reward(0.0, 1.0), 0.0);
+        assert_eq!(QLearning::binary_epoch_reward(1e-300, 0.0), 1.0);
+    }
+
+    #[test]
+    fn binary_mode_replaces_the_penalty_and_keeps_the_magnitude_default() {
+        let mut rng = Rng::new(3);
+        let states = QLearning::grid_states(&axes(), |_| true);
+        let magnitude = QLearning::new(states.clone(), 1.0, &mut rng)
+            .unwrap()
+            .with_progress_schedule(true);
+        let binary = QLearning::new(states, 1.0, &mut rng)
+            .unwrap()
+            .with_progress_schedule(true)
+            .with_binary_reward(true);
+        assert!((magnitude.reward(1.0, 1.5) + 1.0 / 3.0).abs() < 1e-12);
+        assert_eq!(binary.reward(1.0, 1.5), 0.0);
+        assert_eq!(binary.reward(1.0, 0.5), 1.0);
+        assert_eq!(binary.reward(1.0, 1.0), 0.0);
     }
 }

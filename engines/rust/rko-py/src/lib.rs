@@ -520,8 +520,14 @@ fn run<'py>(
 ) -> PyResult<Bound<'py, PyDict>> {
     let py = problem.py();
     let specs = parse_specs(specs)?;
-    let (prefill, progress_schedule, pool_replacement, prefill_collision, shake_moves) =
-        parse_flags(flags)?;
+    let (
+        prefill,
+        progress_schedule,
+        pool_replacement,
+        prefill_collision,
+        binary_epoch_reward,
+        shake_moves,
+    ) = parse_flags(flags)?;
     let config = Config {
         time_limit,
         seed,
@@ -532,6 +538,7 @@ fn run<'py>(
         prefill,
         max_evaluations,
         progress_schedule,
+        binary_epoch_reward,
         sa_t0_auto: false,
         initial_keys: initial_keys.unwrap_or_default(),
         pool_replacement: pool_replacement

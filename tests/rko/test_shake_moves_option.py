@@ -49,7 +49,7 @@ def run_ils(shake: str, max_evaluations: int = MAX_EVALUATIONS) -> dict:
     """Runs one ILS search on the Knapsack with the given shaking move set.
 
     Args:
-        shake (str): Value of the fifth element of the native `flags` tuple.
+        shake (str): Value of the sixth element of the native `flags` tuple.
         max_evaluations (int): Per-search evaluation cap.
 
     Returns:
@@ -68,7 +68,7 @@ def run_ils(shake: str, max_evaluations: int = MAX_EVALUATIONS) -> dict:
         1,
         0,
         1,
-        (False, False, "current", "keep", shake),
+        (False, False, "current", "keep", False, shake),
         "rust",
         max_evaluations=max_evaluations,
         initial_keys=None,

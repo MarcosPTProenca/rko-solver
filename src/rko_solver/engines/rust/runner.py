@@ -241,6 +241,7 @@ class NativeRunner:
                 self.config.progress_schedule,
                 self.config.pool_replacement,
                 "keep",
+                self.config.binary_epoch_reward,
                 self.config.shake_moves,
             ),
             self.engine,
