@@ -52,7 +52,13 @@ MARGIN_FRACTION = 0.02
 BOOTSTRAP_SAMPLES = 10_000
 KNAPSACK_FLOOR = 0.05
 RASTRIGIN_FLOOR = 0.05
-DEFAULT_FLOORS = {"knapsack": KNAPSACK_FLOOR, "rastrigin": RASTRIGIN_FLOOR}
+DEFAULT_FLOORS = {
+    "knapsack": KNAPSACK_FLOOR,
+    "rastrigin": RASTRIGIN_FLOOR,
+    "tsp": KNAPSACK_FLOOR,
+    "qap": KNAPSACK_FLOOR,
+    "mdkp": KNAPSACK_FLOOR,
+}
 NOISE_NOTE = (
     "Note: time-budget results are noisy when the machine has fewer CPUs than engine threads "
     "(6 CPUs versus 10 portfolio threads on the study machine); trust the equal-evaluation "

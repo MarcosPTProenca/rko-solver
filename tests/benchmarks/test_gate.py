@@ -234,7 +234,12 @@ def test_floor_override_parsing() -> None:
         "rastrigin": 0.2,
     }
     with pytest.raises(ValueError):
-        GateReport.parse_floors("tsp=1")
+        GateReport.parse_floors("vrp=1")
+    assert GateReport.parse_floors("tsp=0.1,qap=0.2,mdkp=0.3") == {
+        "tsp": 0.1,
+        "qap": 0.2,
+        "mdkp": 0.3,
+    }
     assert GateReport(floors={"knapsack": 0.3}).floors["knapsack"] == 0.3
 
 

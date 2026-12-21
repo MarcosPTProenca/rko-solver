@@ -35,6 +35,7 @@ from benchmarks.engines.cpp_python_knapsack import FAMILIES
 from benchmarks.engines.cpp_python_knapsack import KPLIB_RAW
 from benchmarks.engines.cpp_python_knapsack import KPLIB_REVISION
 from benchmarks.engines.gate_support import ConfigOverrides
+from benchmarks.problems import combinatorial
 from benchmarks.problems.knapsack_utils import exact_profit
 from benchmarks.problems.numeric import rastrigin_objectives
 from collections.abc import Callable
@@ -53,6 +54,8 @@ CONFIRMATION_SEED = 20261121
 CONFIRMATION_POOL = 20
 CALIBRATION_POOL = 20
 RASTRIGIN_DIMENSIONS = (100, 300)
+COMBINATORIAL_DEFAULTS = {"tsp": 100, "qap": 20, "mdkp": 250}
+COMBINATORIAL_MINIMUM = {"tsp": 3, "qap": 2, "mdkp": 2}
 EVALUATION_TIME_CAP = 600.0
 EVALUATION_JOBS = 1
 
@@ -248,6 +251,10 @@ class GateInstances:
         elif family.startswith("rastrigin-") and int(family.split("-")[1]) in RASTRIGIN_DIMENSIONS:
             for index in range(self.count):
                 yield self._rastrigin(int(family.split("-")[1]), index)
+        elif family.partition("-")[0] in COMBINATORIAL_DEFAULTS:
+            kind, size = _parse_combinatorial(family)
+            for index in range(self.count):
+                yield self._combinatorial(kind, size, index)
         else:
             raise ValueError(f"Unknown family {family!r}.")
 
@@ -346,25 +353,129 @@ class GateInstances:
             score,
         )
 
+    def _combinatorial(self, kind: str, size: int, index: int) -> GateInstance:
+        """Draw one seeded TSP, QAP or MDKP instance and build its compiled objective.
 
-def expand_families(families: Sequence[str]) -> tuple[str, ...]:
-    """Expand `rastrigin` into one family per configured dimension.
+        Args:
+            kind (str): `tsp`, `qap` or `mdkp`.
+            size (int): Cities, facilities or items.
+            index (int): Instance number within the family.
+
+        Returns:
+            GateInstance: Numba problem scored as a gap to its valid bound: the tour length minus
+                the 1-tree bound, the assignment cost minus the Gilmore-Lawler bound, or the
+                penalized cost plus the Lagrangian upper bound.
+        """
+        seed = {
+            "calibration": CALIBRATION_SEED,
+            "test": TEST_SEED,
+            "confirmation": CONFIRMATION_SEED,
+        }[self.split]
+        draw = int(hashlib.sha256(f"{seed}:{kind}:{size}:{index}".encode()).hexdigest()[:8], 16)
+        family = f"{kind}-{size}"
+        name = f"{self.split}-{size}-{index:02d}"
+        if kind == "tsp":
+            coordinates = combinatorial.tsp_coordinates(size, draw)
+            objective = combinatorial.tsp_objective(coordinates)
+            reference = combinatorial.tsp_lower_bound(coordinates)
+            digest = coordinates.tobytes()
+
+            def score(keys: Sequence[float]) -> float:
+                """Return the tour length minus the 1-tree bound.
+
+                Args:
+                    keys (Sequence[float]): Random keys.
+
+                Returns:
+                    float: Gap to the lower bound, nonnegative for every tour.
+                """
+                return float(objective(np.asarray(keys, dtype=np.float64))) - reference
+
+        elif kind == "qap":
+            flow, dist = combinatorial.qap_matrices(size, draw)
+            objective = combinatorial.qap_objective(flow, dist)
+            reference = combinatorial.qap_gilmore_lawler(flow, dist)
+            digest = flow.tobytes() + dist.tobytes()
+
+            def score(keys: Sequence[float]) -> float:
+                """Return the assignment cost minus the Gilmore-Lawler bound.
+
+                Args:
+                    keys (Sequence[float]): Random keys.
+
+                Returns:
+                    float: Gap to the lower bound, nonnegative for every assignment.
+                """
+                return float(objective(np.asarray(keys, dtype=np.float64))) - reference
+
+        else:
+            profits, weights, capacities = combinatorial.mdkp_data(
+                size, combinatorial.MDKP_CONSTRAINTS, draw
+            )
+            objective = combinatorial.mdkp_objective(profits, weights, capacities)
+            reference = combinatorial.mdkp_upper_bound(profits, weights, capacities)
+            digest = profits.tobytes() + weights.tobytes() + capacities.tobytes()
+
+            def score(keys: Sequence[float]) -> float:
+                """Return the penalized cost plus the Lagrangian upper bound.
+
+                Args:
+                    keys (Sequence[float]): Random keys.
+
+                Returns:
+                    float: Gap to the upper bound; nonnegative for feasible selections.
+                """
+                return float(objective(np.asarray(keys, dtype=np.float64))) + reference
+
+        return GateInstance(
+            family,
+            name,
+            hashlib.sha256(digest).hexdigest(),
+            float(reference),
+            Numba(objective, size),
+            score,
+        )
+
+
+def _parse_combinatorial(family: str) -> tuple[str, int]:
+    """Split a sized combinatorial family name into its kind and size.
 
     Args:
-        families (Sequence[str]): `knapsack`, `rastrigin` or a sized family such as `rastrigin-100`.
+        family (str): `tsp-<n>`, `qap-<n>` or `mdkp-<n>`.
+
+    Returns:
+        tuple[str, int]: Kind and size.
+
+    Raises:
+        ValueError: If the size is missing, not an integer, or below the kind's minimum.
+    """
+    kind, _, size_text = family.partition("-")
+    if not size_text.isdigit() or int(size_text) < COMBINATORIAL_MINIMUM[kind]:
+        raise ValueError(f"Unknown family {family!r}.")
+    return kind, int(size_text)
+
+
+def expand_families(families: Sequence[str]) -> tuple[str, ...]:
+    """Expand group names into their sized families.
+
+    `rastrigin` expands to one family per configured dimension; `tsp`, `qap` and `mdkp` to their
+    default sizes. Sized names pass through unchanged.
+
+    Args:
+        families (Sequence[str]): `knapsack`, `rastrigin`, `tsp`, `qap`, `mdkp` or a sized name.
 
     Returns:
         tuple[str, ...]: Analysis families in order.
     """
-    return tuple(
-        name
-        for family in families
-        for name in (
-            [f"rastrigin-{dimension}" for dimension in RASTRIGIN_DIMENSIONS]
-            if family == "rastrigin"
-            else [family]
-        )
-    )
+    expanded: list[str] = []
+    for family in families:
+        if family == "rastrigin":
+            expanded.extend(f"rastrigin-{dimension}" for dimension in RASTRIGIN_DIMENSIONS)
+        elif family in COMBINATORIAL_DEFAULTS:
+            expanded.append(f"{family}-{COMBINATORIAL_DEFAULTS[family]}")
+        else:
+            expanded.append(family)
+    return tuple(expanded)
 
 
 def parse_budgets(
