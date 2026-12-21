@@ -34,6 +34,7 @@ mod decoder_parse_data;
 mod decoder_parse_predicates;
 mod math_model;
 mod program_ir;
+mod run_flags;
 mod spec;
 
 use compiled::{CompiledAdapter, CompiledProblem};
@@ -48,6 +49,7 @@ use rko_core::engine::{Config, EngineError, PortfolioResult};
 use rko_core::mh::Spec;
 use rko_core::problem::{Knapsack, Problem};
 use rko_core::program_ir::{CompiledDecoderProgram, ProgramError};
+use run_flags::parse_flags;
 use spec::{SpecInput, parse_specs};
 use std::sync::Mutex;
 
@@ -254,44 +256,6 @@ impl Problem for CallbackAdapter<'_> {
     fn with_thread_context(&self, body: &mut dyn FnMut()) {
         Python::attach(|_| body());
     }
-}
-
-/// Parses run flags: `(prefill, progress_schedule)`, optionally followed by a replacement policy
-/// name, a prefill collision policy name and a cooperative Nelder-Mead evaluation budget.
-///
-/// # Arguments
-///
-/// * `flags` - Tuple of two to five elements, or `None` for the defaults.
-///
-/// Returns `(prefill, progress_schedule, policy_name, collision_name, nelder_mead_budget)`; the
-/// policy defaults to `current`, the collision policy to `keep` and a budget of `0` disables the
-/// option.
-///
-/// # Errors
-///
-/// Returns a PyO3 `TypeError` when the tuple matches none of the shapes.
-fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<(bool, bool, String, String, u64)> {
-    let Some(flags) = flags else {
-        return Ok((false, false, "current".to_owned(), "keep".to_owned(), 0));
-    };
-    if let Ok((prefill, progress)) = flags.extract::<(bool, bool)>() {
-        return Ok((
-            prefill,
-            progress,
-            "current".to_owned(),
-            "keep".to_owned(),
-            0,
-        ));
-    }
-    if let Ok((prefill, progress, policy)) = flags.extract::<(bool, bool, String)>() {
-        return Ok((prefill, progress, policy, "keep".to_owned(), 0));
-    }
-    if let Ok((prefill, progress, policy, collision)) =
-        flags.extract::<(bool, bool, String, String)>()
-    {
-        return Ok((prefill, progress, policy, collision, 0));
-    }
-    flags.extract::<(bool, bool, String, String, u64)>()
 }
 
 fn initialization_to_dict<'py>(
@@ -556,8 +520,14 @@ fn run<'py>(
 ) -> PyResult<Bound<'py, PyDict>> {
     let py = problem.py();
     let specs = parse_specs(specs)?;
-    let (prefill, progress_schedule, pool_replacement, prefill_collision, nelder_mead_budget) =
-        parse_flags(flags)?;
+    let (
+        prefill,
+        progress_schedule,
+        pool_replacement,
+        prefill_collision,
+        binary_epoch_reward,
+        nelder_mead_budget,
+    ) = parse_flags(flags)?;
     let config = Config {
         time_limit,
         seed,
@@ -568,6 +538,7 @@ fn run<'py>(
         prefill,
         max_evaluations,
         progress_schedule,
+        binary_epoch_reward,
         sa_t0_auto: false,
         initial_keys: initial_keys.unwrap_or_default(),
         pool_replacement: pool_replacement

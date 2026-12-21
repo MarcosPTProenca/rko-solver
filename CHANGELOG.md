@@ -7,10 +7,12 @@ versions must be verified against their tag, manifest and package-index metadata
 
 ### Added
 
+- Experimental `[run] binary_epoch_reward = true` (Rust engine, adaptive control only) rewards each adaptive epoch 1 for a strict improvement of the algorithm-local best at its start and 0 otherwise, instead of a penalty. The default remains `false`; it carries no performance claim and its qualification is tracked in issue 279 (issue 241).
+
 - Experimental `[run] action_space = "adjacent"` limits adaptive Rust search to staying or moving one feasible parameter-grid step. The default remains `"unrestricted"`; scientific qualification remains in issue 279 (issue 240).
 
 - `benchmarks/upstream_v3` qualifies the owner-supplied RKO C++ 3.0 archive (SHA-256 verified, never committed) as a reproducible reference: an isolated instrumentation patch counts decoder calls and enforces a global evaluation budget, independent Python decoders verify every returned solution, and a preregistered paired study compares fixed-work and equal-time runs on TSP and knapsack instances; its equal-time regime has no admissible run on the measured host (issue 230).
-- Experimental `[run].nelder_mead_budget` caps each cooperative (elite-pool) Nelder-Mead call of the Rust engine at N completed evaluations, nested under `max_evaluations`; the default `0` keeps the legacy unbounded call. No performance or quality claim; qualification remains in issues 274 and 279 (issue 233).
+- Experimental `[run].nelder_mead_budget` caps each cooperative (elite-pool) Nelder-Mead call of the Rust engine at N completed evaluations, nested under `max_evaluations`; the default `0` keeps the legacy unbounded call. No performance or quality claim; qualification remains in issue 279 (issue 233).
 - Experimental `[run].pool_replacement` now exposes the native elite replacement options through the public Rust-backed solver. The default remains `"current"`; other engines reject `"rank"` and `"rank_cosine"`. No performance or solution-quality claim; qualification remains in issues 274 and 279 (issue 231).
 - Opt-in `prefill_collision = v3` (native `run` flags as a fourth element, `keep` by default) reproduces the RKO 3.0 prefill rule: adjacent equal costs within `prefill_cost_tolerance` perturb and re-evaluate the later vector, at most `prefill_collision_retries` times, and the report counts collisions and their evaluations. It requires `prefill`, defaults are unchanged, and it has no performance claim; qualification is tracked in issue 279 (issue 232).
 - `PeriodHorizon` in `rko_solver.declarative` expands per-period capacities and entity windows into a single-level `DecoderData` through virtual resources, reusing the existing compilation and native path (issue 208).

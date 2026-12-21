@@ -388,15 +388,14 @@ impl NelderMead {
         }
     }
 
-    fn descend(
+    /// Samples or draws the two non-best simplex vertices and copies improving elites to BEST.
+    fn seed_simplex(
         &mut self,
         n: usize,
-        origin_cost: f64,
         search: &mut Search<'_>,
         pool: &Pool,
         rng: &mut Rng,
     ) -> Result<(), Halt> {
-        let max_iter = ((n as f64 * (-2.0_f64).exp()) as usize).max(1);
         let (head, tail) = self.points.split_at_mut(X3);
         let (second, third) = (&mut head[X2], &mut tail[0]);
         let sampled = if self.policy == PoolPolicy::Elite {
@@ -409,51 +408,84 @@ impl NelderMead {
                 second.cost = second_cost;
                 third.cost = third_cost;
             }
-            None => {
-                for point in [&mut *second, &mut *third] {
-                    point.keys.resize(n, 0.0);
-                    random_keys(&mut point.keys, rng);
-                }
-                self.evaluate_slots(&[X2, X3], search)?;
-            }
+            None => self.draw_random_pair(n, search, rng)?,
         }
         if self.policy == PoolPolicy::Elite {
-            for slot in [X2, X3] {
-                if self.points[slot].cost < self.points[BEST].cost {
-                    let (arena, best) = self.points.split_at_mut(BEST);
-                    best[0].copy_from(&arena[slot].keys, arena[slot].cost);
-                }
+            self.promote_elites();
+        }
+        Ok(())
+    }
+
+    /// Fills the two non-best simplex vertices with random keys and evaluates them.
+    fn draw_random_pair(
+        &mut self,
+        n: usize,
+        search: &mut Search<'_>,
+        rng: &mut Rng,
+    ) -> Result<(), Halt> {
+        for slot in [X2, X3] {
+            self.points[slot].keys.resize(n, 0.0);
+            random_keys(&mut self.points[slot].keys, rng);
+        }
+        self.evaluate_slots(&[X2, X3], search)
+    }
+
+    /// Copies each non-best simplex vertex into BEST when it beats the current best cost.
+    fn promote_elites(&mut self) {
+        for slot in [X2, X3] {
+            if self.points[slot].cost < self.points[BEST].cost {
+                let (arena, best) = self.points.split_at_mut(BEST);
+                best[0].copy_from(&arena[slot].keys, arena[slot].cost);
             }
         }
-        self.sort_simplex();
+    }
 
-        let mut improved = false;
-        let mut improved_origin = self.points[BEST].cost < origin_cost;
-        self.make(X1, X2, X0, false, rng);
-        self.evaluate(X0, search, &mut improved, &mut improved_origin)?;
-
+    /// Runs reflection steps until `max_iter` consecutive steps bring no improvement.
+    fn iterate(
+        &mut self,
+        max_iter: usize,
+        search: &mut Search<'_>,
+        rng: &mut Rng,
+        improved: &mut bool,
+        improved_origin: &mut bool,
+    ) -> Result<(), Halt> {
         let batched = search.batch_size() > 1;
         let mut iterations = 1;
         while iterations <= max_iter {
             if batched {
-                self.step_batched(search, rng, &mut improved, &mut improved_origin)?;
+                self.step_batched(search, rng, improved, improved_origin)?;
             } else {
-                self.step_scalar(search, rng, &mut improved, &mut improved_origin)?;
+                self.step_scalar(search, rng, improved, improved_origin)?;
             }
-
             self.sort_simplex();
             self.make(X1, X2, X0, false, rng);
-            self.evaluate(X0, search, &mut improved, &mut improved_origin)?;
-
-            if improved {
-                improved = false;
+            self.evaluate(X0, search, improved, improved_origin)?;
+            if *improved {
+                *improved = false;
                 iterations = 0;
             } else {
                 iterations += 1;
             }
         }
-
         Ok(())
+    }
+
+    fn descend(
+        &mut self,
+        n: usize,
+        origin_cost: f64,
+        search: &mut Search<'_>,
+        pool: &Pool,
+        rng: &mut Rng,
+    ) -> Result<(), Halt> {
+        let max_iter = ((n as f64 * (-2.0_f64).exp()) as usize).max(1);
+        self.seed_simplex(n, search, pool, rng)?;
+        self.sort_simplex();
+        let mut improved = false;
+        let mut improved_origin = self.points[BEST].cost < origin_cost;
+        self.make(X1, X2, X0, false, rng);
+        self.evaluate(X0, search, &mut improved, &mut improved_origin)?;
+        self.iterate(max_iter, search, rng, &mut improved, &mut improved_origin)
     }
 }
 

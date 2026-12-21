@@ -425,6 +425,9 @@ class RunConfig:
             parameter; `adjacent` links only stay and one sorted grid step per parameter and
             requires the Rust engine with adaptive control.
         pool_replacement (str): `current` (default), `rank` or `rank_cosine` elite eviction.
+        binary_epoch_reward (bool): Reward each adaptive epoch 1 for a strict improvement of the
+            algorithm-local best at its start and 0 otherwise; requires adaptive control and the
+            Rust engine. False (default) keeps the magnitude reward.
         nelder_mead_budget (int): Evaluations allowed per cooperative (elite-pool) Nelder-Mead
             call, nested under the global `max_evaluations`; `0` (default) keeps the legacy
             unbounded call. Requires the Rust engine.
@@ -437,6 +440,7 @@ class RunConfig:
     progress_schedule: bool = False
     action_space: str = "unrestricted"
     pool_replacement: str = "current"
+    binary_epoch_reward: bool = False
     nelder_mead_budget: int = 0
 
 

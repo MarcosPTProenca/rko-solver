@@ -187,6 +187,27 @@ def _require_nelder_mead_budget(run_section: dict[str, object]) -> int:
     return budget
 
 
+def _require_binary_epoch_reward(run_section: dict[str, object], control: int) -> bool:
+    """Validate the binary epoch reward flag and require adaptive control when it is enabled.
+
+    Args:
+        run_section (dict[str, object]): Parsed run settings.
+        control (int): Validated control mode, 0 offline or 1 adaptive.
+
+    Returns:
+        bool: Validated flag; ``False`` when the setting is absent.
+
+    Raises:
+        ValueError: If the value is not a boolean or is enabled without adaptive control.
+    """
+    enabled = run_section.get("binary_epoch_reward", False)
+    if type(enabled) is not bool:
+        raise ValueError("'run.binary_epoch_reward' must be a boolean.")
+    if enabled and control != 1:
+        raise ValueError("'run.binary_epoch_reward = true' requires adaptive control.")
+    return enabled
+
+
 def parse_run_config(cfg: dict[str, object]) -> RunConfig:
     """Validate and normalize run configuration loaded from ``config.toml``."""
     try:
@@ -209,6 +230,7 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         "action_space",
         "pool_replacement",
         "nelder_mead_budget",
+        "binary_epoch_reward",
     }
     if unsupported:
         raise ValueError(f"Unsupported run settings: {', '.join(sorted(unsupported))}")
@@ -253,4 +275,5 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         action_space=action_space,
         pool_replacement=_require_pool_replacement(run_section),
         nelder_mead_budget=_require_nelder_mead_budget(run_section),
+        binary_epoch_reward=_require_binary_epoch_reward(run_section, control),
     )

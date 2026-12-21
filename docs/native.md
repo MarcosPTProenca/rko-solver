@@ -173,6 +173,9 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   similarity with equal weights. The Python, C++ and automatic engines reject the
   experimental policies. The low-level native `run` continues to accept the policy
   as the third element of `flags`; older two-element tuples still use `"current"`.
+- The low-level `flags` tuple accepts an optional fifth element, the boolean binary epoch reward
+  (`binary_epoch_reward`, false by default). It is refused for offline portfolios and by the
+  Python, C++ and automatic engines; see [Binary epoch reward](parameters.md#binary-epoch-reward-experimental).
 - With `RKO(..., engine="rust", params_dir=...)`, set `nelder_mead_budget = N` (a positive
   integer) in the `[run]` table of `config.toml` to cap each cooperative Nelder-Mead call at
   `N` completed evaluations. Cooperative calls are those that take their simplex vertices from
@@ -182,8 +185,8 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   and never writes the pool or the incumbent directly. Random-pool Nelder-Mead (BRKGA,
   BRKGA-CS, ILS, GRASP and their RVND calls) is unaffected. The default `0` keeps the legacy
   unbounded call. The option is experimental and makes no performance or quality claim;
-  qualification is tracked in issues 274 and 279 (issue 233). The Python, C++ and automatic
-  engines reject a positive value. The low-level native `run` accepts it as the fifth element
+  qualification is tracked in issue 279 (issue 233). The Python, C++ and automatic
+  engines reject a positive value. The low-level native `run` accepts it as the sixth element
   of `flags`, where `0` disables it.
 - The cosine rule follows `UpdatePoolSolutions` in `Program/src/lib/Method.h` of the
   owner-supplied MIT-licensed RKO 3.0 C++ archive (SHA-256
