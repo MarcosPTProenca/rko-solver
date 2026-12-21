@@ -123,6 +123,7 @@ def test_pull_request_template_follows_the_maintained_convention() -> None:
     assert headings == [
         "Why",
         "Summary",
+        "Delivery type and scientific status",
         "Evidence",
         "Tests executed",
         "How to validate",
