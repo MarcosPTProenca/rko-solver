@@ -9,6 +9,10 @@ control = 1
 # Number of elite solutions retained in the shared pool
 pool_size = 10
 pool_replacement = "current"
+
+# Evaluations allowed per cooperative (elite-pool) Nelder-Mead call, nested under
+# max_evaluations. 0 keeps the legacy unbounded call. Experimental; Rust engine only.
+nelder_mead_budget = 0
 prefill_pool = false
 
 # false keeps the earlier Q-learning schedule (whole-second epsilon windows) and

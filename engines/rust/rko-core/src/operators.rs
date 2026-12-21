@@ -23,6 +23,8 @@
 //! Important criteria:
 //! - Keys stay in `[0, 1)`; complement moves are clamped to 0.9999999.
 //! - Pool elites reuse their stored cost and are not re-evaluated.
+//! - A cooperative call under `Search::nelder_mead_budget` never scores more vectors than its
+//!   budget; it ends early with its best evaluated point, and the parent search limit still applies.
 //!
 //! Inputs/Outputs:
 //! - Input: key slices, cost, a `Search`, the shared `Pool` and an `Rng`.
@@ -132,6 +134,21 @@ pub enum PoolPolicy {
     Elite,
 }
 
+/// Why a Nelder-Mead step stopped: the parent search ended, or the call's own budget ran out.
+#[derive(Debug)]
+enum Halt {
+    /// The parent search refused an evaluation; the error is propagated to the caller.
+    Stop(Stop),
+    /// The per-call budget would be exceeded; the call returns its best evaluated point.
+    Budget,
+}
+
+impl From<Stop> for Halt {
+    fn from(stop: Stop) -> Self {
+        Self::Stop(stop)
+    }
+}
+
 /// Reusable Nelder-Mead local search over random keys.
 #[derive(Clone, Debug)]
 pub struct NelderMead {
@@ -139,6 +156,7 @@ pub struct NelderMead {
     policy: PoolPolicy,
     rows: Vec<f64>,
     costs: Vec<f64>,
+    ends_at: u64,
 }
 
 impl Default for NelderMead {
@@ -156,6 +174,7 @@ impl NelderMead {
             policy,
             rows: Vec::new(),
             costs: Vec::new(),
+            ends_at: u64::MAX,
         }
     }
 
@@ -202,20 +221,30 @@ impl NelderMead {
         }
     }
 
+    fn charge(&self, search: &Search<'_>, count: u64) -> Result<(), Halt> {
+        if search.evaluations().saturating_add(count) > self.ends_at {
+            Err(Halt::Budget)
+        } else {
+            Ok(())
+        }
+    }
+
     fn evaluate(
         &mut self,
         destination: usize,
         search: &mut Search<'_>,
         improved: &mut bool,
         improved_origin: &mut bool,
-    ) -> Result<f64, Stop> {
+    ) -> Result<f64, Halt> {
+        self.charge(search, 1)?;
         let cost = search.eval(&self.points[destination].keys)?;
         self.points[destination].cost = cost;
         self.consider(destination, improved, improved_origin);
         Ok(cost)
     }
 
-    fn evaluate_slots(&mut self, slots: &[usize], search: &mut Search<'_>) -> Result<(), Stop> {
+    fn evaluate_slots(&mut self, slots: &[usize], search: &mut Search<'_>) -> Result<(), Halt> {
+        self.charge(search, u64::try_from(slots.len()).unwrap_or(u64::MAX))?;
         self.rows.clear();
         for &slot in slots {
             self.rows.extend_from_slice(&self.points[slot].keys);
@@ -234,7 +263,7 @@ impl NelderMead {
         rng: &mut Rng,
         improved: &mut bool,
         improved_origin: &mut bool,
-    ) -> Result<(), Stop> {
+    ) -> Result<(), Halt> {
         let mut shrink = false;
         self.make(X0, X3, XR, true, rng);
         let reflected = self.evaluate(XR, search, improved, improved_origin)?;
@@ -282,7 +311,7 @@ impl NelderMead {
         rng: &mut Rng,
         improved: &mut bool,
         improved_origin: &mut bool,
-    ) -> Result<(), Stop> {
+    ) -> Result<(), Halt> {
         self.make(X0, X3, XR, true, rng);
         self.make(XR, X0, XE, true, rng);
         self.make(XR, X0, XC, false, rng);
@@ -340,10 +369,34 @@ impl NelderMead {
         rng: &mut Rng,
     ) -> Result<f64, Stop> {
         let n = keys.len();
-        let max_iter = ((n as f64 * (-2.0_f64).exp()) as usize).max(1);
         let origin_cost = cost;
+        self.ends_at = match (self.policy, search.nelder_mead_budget()) {
+            (PoolPolicy::Elite, Some(budget)) => search.evaluations().saturating_add(budget),
+            _ => u64::MAX,
+        };
         self.points[X1].copy_from(keys, cost);
         self.points[BEST].copy_from(keys, cost);
+        match self.descend(n, origin_cost, search, pool, rng) {
+            Ok(()) | Err(Halt::Budget) => {}
+            Err(Halt::Stop(stop)) => return Err(stop),
+        }
+        if self.points[BEST].cost < origin_cost {
+            keys.copy_from_slice(&self.points[BEST].keys);
+            Ok(self.points[BEST].cost)
+        } else {
+            Ok(origin_cost)
+        }
+    }
+
+    fn descend(
+        &mut self,
+        n: usize,
+        origin_cost: f64,
+        search: &mut Search<'_>,
+        pool: &Pool,
+        rng: &mut Rng,
+    ) -> Result<(), Halt> {
+        let max_iter = ((n as f64 * (-2.0_f64).exp()) as usize).max(1);
         let (head, tail) = self.points.split_at_mut(X3);
         let (second, third) = (&mut head[X2], &mut tail[0]);
         let sampled = if self.policy == PoolPolicy::Elite {
@@ -400,12 +453,7 @@ impl NelderMead {
             }
         }
 
-        if improved_origin && self.points[BEST].cost < origin_cost {
-            keys.copy_from_slice(&self.points[BEST].keys);
-            Ok(self.points[BEST].cost)
-        } else {
-            Ok(origin_cost)
-        }
+        Ok(())
     }
 }
 

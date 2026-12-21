@@ -68,6 +68,9 @@ pub struct Config {
     pub prefill_cost_tolerance: f64,
     /// Re-evaluations allowed per colliding prefill vector, from 1 to `MAX_COLLISION_RETRIES`.
     pub prefill_collision_retries: usize,
+    /// Evaluations allowed per cooperative (elite-pool) Nelder-Mead call; `None` is the legacy
+    /// unbounded call. Each search applies it separately under its global evaluation limit.
+    pub nelder_mead_budget: Option<u64>,
 }
 
 impl Default for Config {
@@ -88,6 +91,7 @@ impl Default for Config {
             prefill_collision: PrefillCollision::Keep,
             prefill_cost_tolerance: 0.0,
             prefill_collision_retries: 1,
+            nelder_mead_budget: None,
         }
     }
 }
@@ -112,8 +116,8 @@ impl Config {
     /// # Errors
     ///
     /// Returns `EngineError::Invalid` when the time limit is not in `(0, MAX_TIME_LIMIT]`, the
-    /// local-search strategy is not 1 or 2, the pool size is not in `1..=MAX_POOL_SIZE` or the
-    /// evaluation limit is zero.
+    /// local-search strategy is not 1 or 2, the pool size is not in `1..=MAX_POOL_SIZE`, the
+    /// evaluation limit is zero or the Nelder-Mead budget is zero.
     pub fn validate(&self) -> Result<(), EngineError> {
         let invalid = |message: &str| Err(EngineError::Invalid(message.to_owned()));
         if !(self.time_limit.is_finite()
@@ -130,6 +134,9 @@ impl Config {
         }
         if self.max_evaluations == Some(0) {
             return invalid("max_evaluations must be positive");
+        }
+        if self.nelder_mead_budget == Some(0) {
+            return invalid("nelder_mead_budget must be positive");
         }
         self.validate_prefill()
     }

@@ -95,6 +95,7 @@ pub struct Search<'a> {
     evaluations: u64,
     delta_evaluations: u64,
     max_evaluations: u64,
+    nelder_mead_budget: Option<u64>,
     best_cost: f64,
     best_keys: Vec<f64>,
     history_limit: usize,
@@ -125,6 +126,7 @@ impl<'a> Search<'a> {
             evaluations: 0,
             delta_evaluations: 0,
             max_evaluations: u64::MAX,
+            nelder_mead_budget: None,
             best_cost: f64::INFINITY,
             best_keys: Vec::new(),
             history_limit,
@@ -141,6 +143,23 @@ impl<'a> Search<'a> {
     pub fn with_max_evaluations(mut self, limit: u64) -> Self {
         self.max_evaluations = limit.max(1);
         self
+    }
+
+    /// Caps the evaluations of each cooperative Nelder-Mead call at `budget` (positive).
+    ///
+    /// `None` keeps the legacy unbounded call. The cap is nested inside the global limit
+    /// set by `with_max_evaluations`, which still ends the search when reached.
+    #[must_use]
+    pub fn with_nelder_mead_budget(mut self, budget: Option<u64>) -> Self {
+        self.nelder_mead_budget = budget;
+        self
+    }
+
+    /// Per-call evaluation cap of cooperative Nelder-Mead, or `None` when unbounded.
+    #[inline]
+    #[must_use]
+    pub fn nelder_mead_budget(&self) -> Option<u64> {
+        self.nelder_mead_budget
     }
 
     /// Number of keys in the underlying problem.

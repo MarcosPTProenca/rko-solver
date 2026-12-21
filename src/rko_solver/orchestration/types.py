@@ -425,6 +425,9 @@ class RunConfig:
             parameter; `adjacent` links only stay and one sorted grid step per parameter and
             requires the Rust engine with adaptive control.
         pool_replacement (str): `current` (default), `rank` or `rank_cosine` elite eviction.
+        nelder_mead_budget (int): Evaluations allowed per cooperative (elite-pool) Nelder-Mead
+            call, nested under the global `max_evaluations`; `0` (default) keeps the legacy
+            unbounded call. Requires the Rust engine.
     """
 
     control: int
@@ -434,6 +437,7 @@ class RunConfig:
     progress_schedule: bool = False
     action_space: str = "unrestricted"
     pool_replacement: str = "current"
+    nelder_mead_budget: int = 0
 
 
 class NativeProblem(Protocol):

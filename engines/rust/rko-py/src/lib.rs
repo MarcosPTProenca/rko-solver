@@ -256,30 +256,42 @@ impl Problem for CallbackAdapter<'_> {
     }
 }
 
-/// Parses run flags: `(prefill, progress_schedule)`, optionally with a replacement policy name
-/// and a prefill collision policy name.
+/// Parses run flags: `(prefill, progress_schedule)`, optionally followed by a replacement policy
+/// name, a prefill collision policy name and a cooperative Nelder-Mead evaluation budget.
 ///
 /// # Arguments
 ///
-/// * `flags` - Tuple of two, three or four elements, or `None` for the defaults.
+/// * `flags` - Tuple of two to five elements, or `None` for the defaults.
 ///
-/// Returns `(prefill, progress_schedule, policy_name, collision_name)`; the policy defaults to
-/// `current` and the collision policy to `keep`.
+/// Returns `(prefill, progress_schedule, policy_name, collision_name, nelder_mead_budget)`; the
+/// policy defaults to `current`, the collision policy to `keep` and a budget of `0` disables the
+/// option.
 ///
 /// # Errors
 ///
 /// Returns a PyO3 `TypeError` when the tuple matches none of the shapes.
-fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<(bool, bool, String, String)> {
+fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<(bool, bool, String, String, u64)> {
     let Some(flags) = flags else {
-        return Ok((false, false, "current".to_owned(), "keep".to_owned()));
+        return Ok((false, false, "current".to_owned(), "keep".to_owned(), 0));
     };
     if let Ok((prefill, progress)) = flags.extract::<(bool, bool)>() {
-        return Ok((prefill, progress, "current".to_owned(), "keep".to_owned()));
+        return Ok((
+            prefill,
+            progress,
+            "current".to_owned(),
+            "keep".to_owned(),
+            0,
+        ));
     }
     if let Ok((prefill, progress, policy)) = flags.extract::<(bool, bool, String)>() {
-        return Ok((prefill, progress, policy, "keep".to_owned()));
+        return Ok((prefill, progress, policy, "keep".to_owned(), 0));
     }
-    flags.extract::<(bool, bool, String, String)>()
+    if let Ok((prefill, progress, policy, collision)) =
+        flags.extract::<(bool, bool, String, String)>()
+    {
+        return Ok((prefill, progress, policy, collision, 0));
+    }
+    flags.extract::<(bool, bool, String, String, u64)>()
 }
 
 fn initialization_to_dict<'py>(
@@ -544,7 +556,8 @@ fn run<'py>(
 ) -> PyResult<Bound<'py, PyDict>> {
     let py = problem.py();
     let specs = parse_specs(specs)?;
-    let (prefill, progress_schedule, pool_replacement, prefill_collision) = parse_flags(flags)?;
+    let (prefill, progress_schedule, pool_replacement, prefill_collision, nelder_mead_budget) =
+        parse_flags(flags)?;
     let config = Config {
         time_limit,
         seed,
@@ -563,6 +576,7 @@ fn run<'py>(
         prefill_collision: prefill_collision
             .parse::<rko_core::seeding::PrefillCollision>()
             .map_err(PyValueError::new_err)?,
+        nelder_mead_budget: (nelder_mead_budget > 0).then_some(nelder_mead_budget),
         ..Config::default()
     };
     dispatch_problem(py, problem, engine, &specs, &config)

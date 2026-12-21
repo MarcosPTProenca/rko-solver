@@ -173,6 +173,18 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   similarity with equal weights. The Python, C++ and automatic engines reject the
   experimental policies. The low-level native `run` continues to accept the policy
   as the third element of `flags`; older two-element tuples still use `"current"`.
+- With `RKO(..., engine="rust", params_dir=...)`, set `nelder_mead_budget = N` (a positive
+  integer) in the `[run]` table of `config.toml` to cap each cooperative Nelder-Mead call at
+  `N` completed evaluations. Cooperative calls are those that take their simplex vertices from
+  the shared elite pool, made by SA, LNS, GA, PSO and VNS. The cap is nested under
+  `max_evaluations`: a call stops before any evaluation that would exceed it, and the search
+  still stops at the global limit. A capped call returns the best point it has evaluated
+  and never writes the pool or the incumbent directly. Random-pool Nelder-Mead (BRKGA,
+  BRKGA-CS, ILS, GRASP and their RVND calls) is unaffected. The default `0` keeps the legacy
+  unbounded call. The option is experimental and makes no performance or quality claim;
+  qualification is tracked in issues 274 and 279 (issue 233). The Python, C++ and automatic
+  engines reject a positive value. The low-level native `run` accepts it as the fifth element
+  of `flags`, where `0` disables it.
 - The cosine rule follows `UpdatePoolSolutions` in `Program/src/lib/Method.h` of the
   owner-supplied MIT-licensed RKO 3.0 C++ archive (SHA-256
   `878e6d5d968f9deafc541e1a4f6e205960ae17ba1107d071144a8888d3fe3e96`).
