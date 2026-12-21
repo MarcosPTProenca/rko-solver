@@ -7,6 +7,8 @@ versions must be verified against their tag, manifest and package-index metadata
 
 ### Added
 
+- Experimental `[run] binary_epoch_reward = true` (Rust engine, adaptive control only) rewards each adaptive epoch 1 for a strict improvement of the algorithm-local best at its start and 0 otherwise, instead of a penalty. The default remains `false`; it carries no performance claim and its qualification is tracked in issue 279 (issue 241).
+
 - Experimental `[run] action_space = "adjacent"` limits adaptive Rust search to staying or moving one feasible parameter-grid step. The default remains `"unrestricted"`; scientific qualification remains in issue 279 (issue 240).
 
 - `benchmarks/upstream_v3` qualifies the owner-supplied RKO C++ 3.0 archive (SHA-256 verified, never committed) as a reproducible reference: an isolated instrumentation patch counts decoder calls and enforces a global evaluation budget, independent Python decoders verify every returned solution, and a preregistered paired study compares fixed-work and equal-time runs on TSP and knapsack instances; its equal-time regime has no admissible run on the measured host (issue 230).

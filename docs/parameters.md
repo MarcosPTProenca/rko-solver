@@ -239,3 +239,23 @@ with your actual decoder rather than assuming larger means better.
 Inspect `result.searches[0].parameters` and `.parameter_grid` for validated initial
 settings and adaptive axes. They are snapshots, not final parameters or a history
 of Q-learning state transitions. See [result accounting](usage.md#result-accounting-and-configuration-snapshots).
+
+## Binary epoch reward (experimental)
+
+`[run] binary_epoch_reward = true` replaces the penalty of an adaptive epoch with a binary reward:
+1 when the algorithm's own best strictly improves on the best it held at the start of the epoch,
+and 0 otherwise. Worse and equal candidates both earn 0. The default is `false`, which keeps the
+magnitude reward of the active schedule.
+
+- The comparison uses only the algorithm-local best. Improvements that other searches publish to
+  the shared elite pool never change it, so they earn no credit.
+- Each epoch is credited at most once, and the credit is applied after the epoch's outcome is
+  observed. An epoch interrupted by the evaluation budget, the time limit or cancellation before
+  its outcome is observed is not credited.
+- The flag is independent of `progress_schedule`: it changes only the reward, not the epsilon or
+  learning schedule.
+- It requires `control = 1`, the Rust engine and at least one adaptive search. Other engines and
+  offline configurations reject it instead of falling back.
+
+This option is experimental. It carries no performance or solution-quality claim; its scientific
+qualification is tracked in issue 279 (implementation issue 241).

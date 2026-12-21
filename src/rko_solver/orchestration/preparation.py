@@ -135,6 +135,25 @@ class SolverPreparation:
                 "with execution='process'."
             )
 
+    @staticmethod
+    def _reject_rust_only_options(engine: str, run_section: dict[str, Any]) -> None:
+        """Refuse experimental Rust-only run options when another engine is requested.
+
+        Args:
+            engine (str): Requested execution engine name.
+            run_section (dict[str, Any]): Parsed `[run]` settings.
+
+        Raises:
+            ValueError: If `pool_replacement` or `binary_epoch_reward` is enabled
+                for a non-Rust engine.
+        """
+        if engine == "rust":
+            return
+        if run_section.get("pool_replacement", "current") != "current":
+            raise ValueError("Experimental pool_replacement is supported only by engine='rust'.")
+        if run_section.get("binary_epoch_reward", False):
+            raise ValueError("Experimental binary_epoch_reward is supported only by engine='rust'.")
+
     def overrides(self, raw: dict[str, Any]) -> dict[str, Any]:
         """Apply invocation-owned portfolio overrides before driver-side parsing.
 
@@ -146,15 +165,14 @@ class SolverPreparation:
 
         Raises:
             ValueError: If configuration, overrides or bounded allocations are invalid, or
-                an experimental Rust policy is requested outside the Rust engine.
+                an experimental Rust-only option is requested outside the Rust engine.
         """
         solver = self.solver
         run_section = raw.get("run")
         if not isinstance(run_section, dict):
             raise ValueError("Configuration section 'run' must be a table.")
         EngineSelection.check_action_space(solver.engine, str(run_section.get("action_space")))
-        if solver.engine != "rust" and run_section.get("pool_replacement", "current") != "current":
-            raise ValueError("Experimental pool_replacement is supported only by engine='rust'.")
+        self._reject_rust_only_options(solver.engine, run_section)
         if solver.algorithms is not None:
             if isinstance(solver.algorithms, (str, bytes)) or not isinstance(
                 solver.algorithms, Sequence
