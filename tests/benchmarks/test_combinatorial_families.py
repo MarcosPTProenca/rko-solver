@@ -19,6 +19,74 @@ from benchmarks.engines import gate_instances as gate
 from benchmarks.problems import combinatorial as cb
 from pathlib import Path
 
+MDKP_PENALTY = 100_000.0
+
+
+# Independent pure-Python oracles: they verify the compiled objectives and are not production code.
+
+
+def rank_decode(keys: np.ndarray) -> np.ndarray:
+    """Turn key values into a permutation of their ranks.
+
+    Args:
+        keys (np.ndarray): Key vector.
+
+    Returns:
+        np.ndarray: Integer permutation whose entry `i` is the rank of key `i`.
+    """
+    return np.argsort(np.argsort(keys))
+
+
+def qap_cost(flow: np.ndarray, dist: np.ndarray, perm: np.ndarray) -> float:
+    """Return the QAP cost of an assignment of facilities to locations.
+
+    Args:
+        flow (np.ndarray): Flow between facilities.
+        dist (np.ndarray): Distance between locations.
+        perm (np.ndarray): `perm[i]` is the location of facility `i`.
+
+    Returns:
+        float: Sum over ordered pairs of flow times distance.
+    """
+    return float((flow * dist[np.ix_(perm, perm)]).sum())
+
+
+def mdkp_value(
+    profits: np.ndarray, weights: np.ndarray, capacities: np.ndarray, selected: np.ndarray
+) -> tuple[float, bool]:
+    """Return the profit of a selection and whether every constraint holds.
+
+    Args:
+        profits (np.ndarray): Item profits.
+        weights (np.ndarray): Constraint weights, one row per constraint.
+        capacities (np.ndarray): Constraint capacities.
+        selected (np.ndarray): Boolean selection vector.
+
+    Returns:
+        tuple[float, bool]: Total profit and feasibility.
+    """
+    chosen = selected.astype(float)
+    return float(profits @ chosen), bool(np.all(weights @ chosen <= capacities))
+
+
+def mdkp_cost(
+    profits: np.ndarray, weights: np.ndarray, capacities: np.ndarray, selected: np.ndarray
+) -> float:
+    """Return minus the profit plus the linear excess penalty of a selection.
+
+    Args:
+        profits (np.ndarray): Item profits.
+        weights (np.ndarray): Constraint weights, one row per constraint.
+        capacities (np.ndarray): Constraint capacities.
+        selected (np.ndarray): Boolean selection vector.
+
+    Returns:
+        float: Penalized cost to minimize.
+    """
+    chosen = selected.astype(float)
+    excess = np.maximum(weights @ chosen - capacities, 0.0).sum()
+    return float(MDKP_PENALTY * excess - profits @ chosen)
+
 
 def test_hungarian_matches_brute_force() -> None:
     """The assignment solver returns the enumerated minimum on random 5x5 matrices."""
@@ -34,7 +102,7 @@ def test_hungarian_matches_brute_force() -> None:
 def test_qap_bound_is_below_every_permutation() -> None:
     """The Gilmore-Lawler bound never exceeds the enumerated QAP optimum."""
     flow, dist = cb.qap_matrices(6, seed=3)
-    best = min(cb.qap_cost(flow, dist, perm) for perm in itertools.permutations(range(6)))
+    best = min(qap_cost(flow, dist, perm) for perm in itertools.permutations(range(6)))
     assert cb.qap_gilmore_lawler(flow, dist) <= best + 1e-9
 
 
@@ -43,7 +111,7 @@ def test_qap_objective_matches_reference_cost() -> None:
     flow, dist = cb.qap_matrices(7, seed=4)
     objective = cb.qap_objective(flow, dist)
     keys = np.random.default_rng(5).random(7)
-    assert objective(keys) == pytest.approx(cb.qap_cost(flow, dist, cb.rank_decode(keys)))
+    assert objective(keys) == pytest.approx(qap_cost(flow, dist, rank_decode(keys)))
 
 
 def test_tsp_objective_matches_reference_length() -> None:
@@ -71,7 +139,7 @@ def test_mdkp_objective_matches_reference_penalized_cost() -> None:
     objective = cb.mdkp_objective(profits, weights, capacities)
     keys = np.random.default_rng(10).random(10)
     selected = keys > 0.5
-    assert objective(keys) == pytest.approx(cb.mdkp_cost(profits, weights, capacities, selected))
+    assert objective(keys) == pytest.approx(mdkp_cost(profits, weights, capacities, selected))
 
 
 def test_mdkp_bound_is_above_every_feasible_selection() -> None:
@@ -80,7 +148,7 @@ def test_mdkp_bound_is_above_every_feasible_selection() -> None:
     best = 0.0
     for bits in itertools.product((False, True), repeat=10):
         selected = np.array(bits)
-        value, feasible = cb.mdkp_value(profits, weights, capacities, selected)
+        value, feasible = mdkp_value(profits, weights, capacities, selected)
         if feasible:
             best = max(best, value)
     assert cb.mdkp_upper_bound(profits, weights, capacities) >= best - 1e-9

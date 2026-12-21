@@ -115,18 +115,6 @@ def tsp_lower_bound(coordinates: np.ndarray) -> float:
     return float(TspFamily.lower_bound(TspInstance("bound", coordinates)))
 
 
-def rank_decode(keys: np.ndarray) -> np.ndarray:
-    """Turn key values into a permutation of their ranks.
-
-    Args:
-        keys (np.ndarray): Key vector.
-
-    Returns:
-        np.ndarray: Integer permutation whose entry `i` is the rank of key `i`.
-    """
-    return np.argsort(np.argsort(keys))
-
-
 def qap_matrices(n_facilities: int, seed: int) -> tuple[np.ndarray, np.ndarray]:
     """Draw a symmetric flow matrix and a Manhattan distance matrix.
 
@@ -148,20 +136,6 @@ def qap_matrices(n_facilities: int, seed: int) -> tuple[np.ndarray, np.ndarray]:
     grid = rng.integers(0, QAP_GRID, (n_facilities, 2))
     spans = np.abs(grid[:, None, :] - grid[None, :, :]).sum(axis=2)
     return flow, spans.astype(float)
-
-
-def qap_cost(flow: np.ndarray, dist: np.ndarray, perm: np.ndarray) -> float:
-    """Return the QAP cost of an assignment of facilities to locations.
-
-    Args:
-        flow (np.ndarray): Flow between facilities.
-        dist (np.ndarray): Distance between locations.
-        perm (np.ndarray): `perm[i]` is the location of facility `i`.
-
-    Returns:
-        float: Sum over ordered pairs of flow times distance.
-    """
-    return float((flow * dist[np.ix_(perm, perm)]).sum())
 
 
 def qap_objective(flow: np.ndarray, dist: np.ndarray) -> object:
@@ -348,43 +322,6 @@ def mdkp_data(
     capacities = np.floor(weights.sum(axis=1) / 2.0)
     profits = np.floor(weights.sum(axis=0) / n_constraints + rng.uniform(0.0, 500.0, n_items))
     return profits, weights, capacities
-
-
-def mdkp_value(
-    profits: np.ndarray, weights: np.ndarray, capacities: np.ndarray, selected: np.ndarray
-) -> tuple[float, bool]:
-    """Return the profit of a selection and whether every constraint holds.
-
-    Args:
-        profits (np.ndarray): Item profits.
-        weights (np.ndarray): Constraint weights, one row per constraint.
-        capacities (np.ndarray): Constraint capacities.
-        selected (np.ndarray): Boolean selection vector.
-
-    Returns:
-        tuple[float, bool]: Total profit and feasibility.
-    """
-    chosen = selected.astype(float)
-    return float(profits @ chosen), bool(np.all(weights @ chosen <= capacities))
-
-
-def mdkp_cost(
-    profits: np.ndarray, weights: np.ndarray, capacities: np.ndarray, selected: np.ndarray
-) -> float:
-    """Return minus the profit plus the linear excess penalty of a selection.
-
-    Args:
-        profits (np.ndarray): Item profits.
-        weights (np.ndarray): Constraint weights, one row per constraint.
-        capacities (np.ndarray): Constraint capacities.
-        selected (np.ndarray): Boolean selection vector.
-
-    Returns:
-        float: Penalized cost to minimize.
-    """
-    chosen = selected.astype(float)
-    excess = np.maximum(weights @ chosen - capacities, 0.0).sum()
-    return float(MDKP_PENALTY * excess - profits @ chosen)
 
 
 def mdkp_objective(profits: np.ndarray, weights: np.ndarray, capacities: np.ndarray) -> object:

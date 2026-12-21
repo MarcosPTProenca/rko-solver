@@ -248,15 +248,25 @@ class GateInstances:
         if family == "knapsack":
             for kind, item_id in self.knapsack_ids():
                 yield self._knapsack(kind, item_id)
-        elif family.startswith("rastrigin-") and int(family.split("-")[1]) in RASTRIGIN_DIMENSIONS:
-            for index in range(self.count):
-                yield self._rastrigin(int(family.split("-")[1]), index)
-        elif family.partition("-")[0] in COMBINATORIAL_DEFAULTS:
-            kind, size = _parse_combinatorial(family)
-            for index in range(self.count):
-                yield self._combinatorial(kind, size, index)
-        else:
-            raise ValueError(f"Unknown family {family!r}.")
+            return
+        kind, size = _parse_sized(family)
+        for index in range(self.count):
+            yield self._sized_instance(kind, size, index)
+
+    def _sized_instance(self, kind: str, size: int, index: int) -> GateInstance:
+        """Build one instance of a sized family, dispatching on its kind.
+
+        Args:
+            kind (str): `rastrigin`, `tsp`, `qap` or `mdkp`.
+            size (int): Dimension, cities, facilities or items.
+            index (int): Instance number within the family.
+
+        Returns:
+            GateInstance: The instance of the requested kind and size.
+        """
+        if kind == "rastrigin":
+            return self._rastrigin(size, index)
+        return self._combinatorial(kind, size, index)
 
     def _knapsack(self, kind: str, item_id: int) -> GateInstance:
         """Load one KPLIB instance and its exact optimum.
@@ -437,22 +447,30 @@ class GateInstances:
         )
 
 
-def _parse_combinatorial(family: str) -> tuple[str, int]:
-    """Split a sized combinatorial family name into its kind and size.
+def _parse_sized(family: str) -> tuple[str, int]:
+    """Split a sized family name into its kind and size.
 
     Args:
-        family (str): `tsp-<n>`, `qap-<n>` or `mdkp-<n>`.
+        family (str): `rastrigin-<n>` for a configured dimension, or `tsp-<n>`, `qap-<n>`,
+            `mdkp-<n>` with a size at or above the kind's minimum.
 
     Returns:
         tuple[str, int]: Kind and size.
 
     Raises:
-        ValueError: If the size is missing, not an integer, or below the kind's minimum.
+        ValueError: If the name is unknown, the size is missing or not an integer, or the size is
+            outside the accepted range for its kind.
     """
     kind, _, size_text = family.partition("-")
-    if not size_text.isdigit() or int(size_text) < COMBINATORIAL_MINIMUM[kind]:
-        raise ValueError(f"Unknown family {family!r}.")
-    return kind, int(size_text)
+    if kind == "rastrigin" and size_text.isdigit() and int(size_text) in RASTRIGIN_DIMENSIONS:
+        return kind, int(size_text)
+    if (
+        kind in COMBINATORIAL_MINIMUM
+        and size_text.isdigit()
+        and int(size_text) >= COMBINATORIAL_MINIMUM[kind]
+    ):
+        return kind, int(size_text)
+    raise ValueError(f"Unknown family {family!r}.")
 
 
 def expand_families(families: Sequence[str]) -> tuple[str, ...]:
