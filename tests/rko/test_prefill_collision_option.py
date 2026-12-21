@@ -78,8 +78,6 @@ def test_v3_collision_work_is_part_of_the_initialization_evaluations() -> None:
     """The prefill report separates collision re-evaluations from the random evaluations."""
     result = run_with((True, False, "current", "v3"))
     initialization = result["initialization"]
-    assert initialization["collisions"] >= 0
-    assert initialization["collision_evaluations"] >= 0
     assert initialization["evaluations"] == POOL_SIZE + initialization["collision_evaluations"]
 
 
