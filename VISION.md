@@ -33,6 +33,14 @@ Initialization, neighborhoods, local search, perturbation, acceptance, evaluatio
 Reinforcement learning and cooperation within the v3 track are retained; their benefits must be demonstrated against strong fixed, independent and single-algorithm baselines. Observable decisions and individual algorithms/fixed configurations remain supported.
 Prioritize completion of the v3 implementation slices, a usable compiled/declarative workflow and sound qualification before broader speculative algorithms, adaptive frameworks or modeling integrations. New internal abstractions must solve a demonstrated current need.
 
+## Bounded Vector-Guided RKO and Self-Evolve
+
+Preserve the owner-approved Vector-Guided RKO research track (#190, #269–#272): evaluate whether geometry of already evaluated random keys adds measurable value to existing IPR, Nelder–Mead, restart and coordination mechanisms. Begin with diagnostics, exact bounded distance scans and existing pool/search contracts. Do not assume cosine distance is phenotype similarity, add a vector database, or introduce approximate indexes, a new scheduler or a metric framework without prior evidence and a separate owner decision. Qualify each consumer independently and retain negative results.
+
+Preserve optional Self-Evolve (#179, #118): isolated AI-assisted discovery of decoders and, only after qualified decoder evidence, bounded discovery of composable operators or strategies. Reuse the same problem/search contracts; generated artifacts must obey original objective, constraints, budgets and independent validation. The experiment is offline and optional; the solver never requires LLM inference or a separate AI execution backend. No mandatory service, LLM dependency, or general-purpose algorithm-generation platform.
+
+These are retained research features, not additional production search engines. Respect their scientific prerequisites, keep them opt-in, and prioritize the v3 implementation and compiled/declarative core; research must not block those deliveries.
+
 ## Scientific evidence precedes promotion
 
 Scientific evaluation is a permanent development discipline, and proposed algorithmic, modeling and computational improvements carry the burden of demonstrating their value.
@@ -60,7 +68,7 @@ Experimental capabilities declare their maturity and compatibility limits and ma
 RKO maintains one modular repository for its random-key core, the two authoring interfaces and scientific evaluation infrastructure.
 The active roadmap is: v3 technical adaptation and qualification; convergence on the single Rust search core and compiled Python workflow; continued, bounded development of the existing SQL-like declarative decoder/IR; correctness, distribution and reproducible scientific evidence directly supporting those tracks.
 Existing supported modeling integrations are maintained for correctness and migration only; do not expand into a general mathematical programming platform. Exact methods and specialized solvers may serve as independent references, not competing RKO product features.
-Self-Evolve/LLM-driven discovery, vector-guided search beyond v3, new service/deployment functionality, additional backends and speculative scheduling or plugin infrastructure are outside the active scope. Preserve historical code/evidence and supported compatibility as needed; they are not active expansion commitments. Conventional optimization remains independent of LLM providers and external AI services. Reopening retired lines requires a separate owner decision and a bounded, evidenced hypothesis after the core priorities.
+Vector-Guided RKO and isolated Self-Evolve remain approved secondary research tracks with the bounds above. New service/deployment functionality, additional backends, unrelated modeling integrations and speculative scheduling or plugin infrastructure are outside the active scope. Preserve historical code/evidence and supported compatibility as needed; they are not active expansion commitments. Conventional optimization remains independent of LLM providers and external AI services. Reopening retired lines requires a separate owner decision and a bounded, evidenced hypothesis after the core priorities.
 RKO is not an exact mathematical programming solver, a universal competitor to every optimization paradigm, an application platform, a hosted optimization service or a general-purpose AI framework.
 
 A change aligns when it demonstrably advances v3 fidelity, useful modeling through the two authoring styles, qualified optimization outcomes, correctness, architectural integrity or reproducible scientific evaluation while preserving the random-key contract and user simplicity.
