@@ -22,8 +22,6 @@ from pathlib import Path
 MDKP_PENALTY = 100_000.0
 
 
-
-
 def rank_decode(keys: np.ndarray) -> np.ndarray:
     """Turn key values into a permutation of their ranks.
 
