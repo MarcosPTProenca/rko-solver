@@ -5,14 +5,15 @@
 //!   documented shorter shape working.
 //!
 //! Technical approach:
-//! - Extract the widest accepted tuple first and fall back to shorter shapes, filling
-//!   each missing field with its default (`current`, `keep`, `false`, `classic`).
+//! - Dispatch on the tuple length and extract that shape only, so a bad element is
+//!   reported by the shape the caller actually used.
+//! - Missing trailing fields take their defaults (`current`, `keep`, `false`, `classic`).
 //! - The fifth element is the binary epoch reward flag; the sixth is the shake move-set name.
 //!
 //! Flow (pseudocode):
 //! 1. A missing flags argument yields the defaults.
-//! 2. Try the six-, five-, four-, three- and two-element shapes in that order.
-//! 3. Any other shape is rejected by the extraction error.
+//! 2. Read the tuple length and extract the matching shape (6, 5, 4, 3 or 2 elements).
+//! 3. Any other length is rejected by the two-element extraction error.
 //!
 //! Important criteria:
 //! - Shorter tuples keep the defaults, so existing callers are unaffected.
@@ -42,52 +43,58 @@ pub(crate) type RunFlags = (bool, bool, String, String, bool, String);
 ///
 /// # Errors
 ///
-/// Returns a PyO3 `TypeError` when the tuple matches none of the shapes.
+/// Returns a PyO3 `TypeError` when an element has the wrong type, and a `ValueError` when the
+/// tuple length matches none of the shapes.
 pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags> {
     let Some(flags) = flags else {
         return Ok(defaults(false, false));
     };
-    if let Ok((prefill, progress, policy, collision, binary, shake)) =
-        flags.extract::<(bool, bool, String, String, bool, String)>()
-    {
-        return Ok((prefill, progress, policy, collision, binary, shake));
+    match flags.len()? {
+        6 => {
+            let (prefill, progress, policy, collision, binary, shake) =
+                flags.extract::<(bool, bool, String, String, bool, String)>()?;
+            Ok((prefill, progress, policy, collision, binary, shake))
+        }
+        5 => {
+            let (prefill, progress, policy, collision, binary) =
+                flags.extract::<(bool, bool, String, String, bool)>()?;
+            Ok((
+                prefill,
+                progress,
+                policy,
+                collision,
+                binary,
+                "classic".to_owned(),
+            ))
+        }
+        4 => {
+            let (prefill, progress, policy, collision) =
+                flags.extract::<(bool, bool, String, String)>()?;
+            Ok((
+                prefill,
+                progress,
+                policy,
+                collision,
+                false,
+                "classic".to_owned(),
+            ))
+        }
+        3 => {
+            let (prefill, progress, policy) = flags.extract::<(bool, bool, String)>()?;
+            Ok((
+                prefill,
+                progress,
+                policy,
+                "keep".to_owned(),
+                false,
+                "classic".to_owned(),
+            ))
+        }
+        _ => {
+            let (prefill, progress) = flags.extract::<(bool, bool)>()?;
+            Ok(defaults(prefill, progress))
+        }
     }
-    if let Ok((prefill, progress, policy, collision, binary)) =
-        flags.extract::<(bool, bool, String, String, bool)>()
-    {
-        return Ok((
-            prefill,
-            progress,
-            policy,
-            collision,
-            binary,
-            "classic".to_owned(),
-        ));
-    }
-    if let Ok((prefill, progress, policy, collision)) =
-        flags.extract::<(bool, bool, String, String)>()
-    {
-        return Ok((
-            prefill,
-            progress,
-            policy,
-            collision,
-            false,
-            "classic".to_owned(),
-        ));
-    }
-    if let Ok((prefill, progress, policy)) = flags.extract::<(bool, bool, String)>() {
-        return Ok((
-            prefill,
-            progress,
-            policy,
-            "keep".to_owned(),
-            false,
-            "classic".to_owned(),
-        ));
-    }
-    let (prefill, progress) = flags.extract::<(bool, bool)>()?;
-    Ok(defaults(prefill, progress))
 }
 
 /// Builds the flags tuple that keeps every option at its default.
