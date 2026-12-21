@@ -22,7 +22,6 @@ from pathlib import Path
 MDKP_PENALTY = 100_000.0
 
 
-# Independent pure-Python oracles: they verify the compiled objectives and are not production code.
 
 
 def rank_decode(keys: np.ndarray) -> np.ndarray:
