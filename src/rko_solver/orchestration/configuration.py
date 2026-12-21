@@ -151,6 +151,24 @@ def _require_action_space(run_section: dict[str, object], control: int) -> str:
     return str(action_space)
 
 
+def _require_pool_replacement(run_section: dict[str, object]) -> str:
+    """Validate the elite replacement policy and preserve the legacy default.
+
+    Args:
+        run_section (dict[str, object]): Parsed run settings.
+
+    Returns:
+        str: Validated policy name.
+
+    Raises:
+        ValueError: If the setting is not a supported policy name.
+    """
+    policy = run_section.get("pool_replacement", "current")
+    if not isinstance(policy, str) or policy not in ("current", "rank", "rank_cosine"):
+        raise ValueError("'run.pool_replacement' must be 'current', 'rank' or 'rank_cosine'.")
+    return policy
+
+
 def parse_run_config(cfg: dict[str, object]) -> RunConfig:
     """Validate and normalize run configuration loaded from ``config.toml``."""
     try:
@@ -171,6 +189,7 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         "prefill_pool",
         "progress_schedule",
         "action_space",
+        "pool_replacement",
     }
     if unsupported:
         raise ValueError(f"Unsupported run settings: {', '.join(sorted(unsupported))}")
@@ -213,4 +232,5 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         prefill_pool=prefill_pool,
         progress_schedule=progress_schedule,
         action_space=action_space,
+        pool_replacement=_require_pool_replacement(run_section),
     )

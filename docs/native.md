@@ -166,14 +166,27 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   score only the rows that fit; the time limit can stop a search before it reaches the cap.
 - `prefill_pool=True` fills the pool with `pool_size` random evaluated vectors first and
   reports it as `PoolInitializationMetadata`; the default stays off.
-- Elite replacement is opt-in through the third element of the native `run` flags tuple,
-  `(prefill, progress_schedule, pool_replacement)`:
-  `"current"` (default; evicts the worst entry), `"rank"` (evicts the worst candidate of
-  the worse half by normalized cost rank) and `"rank_cosine"` (averages that rank with the
-  min-max rescaled cosine similarity of the key vectors, the RKO 3.0 rule). Other names are
-  rejected. Cosine compares key-vector direction, not decoded-solution similarity, and this
-  option is experimental: its benefit has not been measured, so it is not a recommended
-  default.
+- With `RKO(..., engine="rust", params_dir=...)`, set `pool_replacement = "rank_cosine"`
+  in the `[run]` table of `config.toml`. Omit it or use `"current"` for the
+  default (evict the worst entry). `"rank"` is the rank-only comparison: it also evicts
+  the worst entry. `"rank_cosine"` combines the normalized cost rank and cosine
+  similarity with equal weights. The Python, C++ and automatic engines reject the
+  experimental policies. The low-level native `run` continues to accept the policy
+  as the third element of `flags`; older two-element tuples still use `"current"`.
+- The cosine rule follows `UpdatePoolSolutions` in `Program/src/lib/Method.h` of the
+  owner-supplied MIT-licensed RKO 3.0 C++ archive (SHA-256
+  `878e6d5d968f9deafc541e1a4f6e205960ae17ba1107d071144a8888d3fe3e96`).
+  It protects the upper half, considers only entries strictly worse than the
+  proposed candidate, rescales cosine among eligible entries and breaks score ties
+  by first eligible position. A zero-norm key has cosine zero; equal similarities
+  give every eligible entry the same similarity term. Unlike the reference's
+  near-equal-cost deduplication, Rust retains distinct keys with equal cost when
+  they meet the admission rule. It rejects non-finite objectives and keeps pool
+  snapshots consistent without calling the decoder under the lock.
+- Cosine compares key direction, not decoded solutions. The policy is **experimental
+  and unqualified**. No speed, quality or diversity benefit has been established.
+  See [pool qualification (#274)](https://github.com/MarcosPTProenca/rko-solver/issues/274)
+  and [RKO 3.0 qualification (#279)](https://github.com/MarcosPTProenca/rko-solver/issues/279).
 - Nelder-Mead takes its two pool vertices from the best pool entries for SA, GA, LNS, PSO
   and VNS (and may return one of them when better than the incumbent), and from two
   random entries for BRKGA, BRKGA-CS, GRASP and ILS. The choice came from a Knapsack plus
