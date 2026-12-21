@@ -399,7 +399,6 @@ pub(super) fn test_portfolio_config(seed: u64, threads: Option<usize>) -> Config
         prefill: false,
         max_evaluations: Some(200),
         progress_schedule: false,
-        binary_epoch_reward: false,
         sa_t0_auto: false,
         initial_keys: vec![],
         pool_replacement: crate::pool::ReplacementPolicy::Current,

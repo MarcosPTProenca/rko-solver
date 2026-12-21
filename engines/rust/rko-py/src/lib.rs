@@ -256,41 +256,33 @@ impl Problem for CallbackAdapter<'_> {
     }
 }
 
-/// Parses run flags: `(prefill, progress_schedule)`, optionally followed by a replacement policy
-/// name, a prefill collision policy name and the binary epoch reward flag.
+/// Parses run flags: `(prefill, progress_schedule)`, optionally followed by a replacement policy,
+/// a prefill collision policy and the binary epoch reward flag.
 ///
 /// # Arguments
 ///
 /// * `flags` - Tuple of two to five elements, or `None` for the defaults.
 ///
-/// Returns `(prefill, progress_schedule, policy_name, collision_name, binary_epoch_reward)`; the
-/// policy defaults to `current`, the collision policy to `keep` and the reward to `false`.
+/// Returns `(prefill, progress_schedule, policy, collision, binary_epoch_reward)`; the defaults
+/// are `current`, `keep` and `false`.
 ///
 /// # Errors
 ///
 /// Returns a PyO3 `TypeError` when the tuple matches none of the shapes.
 fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<(bool, bool, String, String, bool)> {
     let Some(flags) = flags else {
-        return Ok((false, false, "current".to_owned(), "keep".to_owned(), false));
+        return Ok((false, false, "current".into(), "keep".into(), false));
     };
-    if let Ok((prefill, progress)) = flags.extract::<(bool, bool)>() {
-        return Ok((
-            prefill,
-            progress,
-            "current".to_owned(),
-            "keep".to_owned(),
-            false,
-        ));
+    if let Ok((a, b, c, d)) = flags.extract::<(bool, bool, String, String)>() {
+        return Ok((a, b, c, d, false));
     }
-    if let Ok((prefill, progress, policy)) = flags.extract::<(bool, bool, String)>() {
-        return Ok((prefill, progress, policy, "keep".to_owned(), false));
+    if let Ok((a, b, c)) = flags.extract::<(bool, bool, String)>() {
+        return Ok((a, b, c, "keep".into(), false));
     }
-    if let Ok((prefill, progress, policy, collision)) =
-        flags.extract::<(bool, bool, String, String)>()
-    {
-        return Ok((prefill, progress, policy, collision, false));
+    match flags.extract::<(bool, bool)>() {
+        Ok((a, b)) => Ok((a, b, "current".into(), "keep".into(), false)),
+        Err(_) => flags.extract::<(bool, bool, String, String, bool)>(),
     }
-    flags.extract::<(bool, bool, String, String, bool)>()
 }
 
 fn initialization_to_dict<'py>(

@@ -142,19 +142,7 @@ pub fn run_portfolio(
         ));
     }
     config.validate_for(problem.dimension())?;
-    for spec in specs {
-        spec.validate().map_err(EngineError::Invalid)?;
-        if config.sa_t0_auto && spec.algorithm == crate::mh::Algorithm::Sa && spec.adaptive {
-            return Err(EngineError::Invalid(
-                "temperature calibration requires offline SA".to_owned(),
-            ));
-        }
-    }
-    if config.binary_epoch_reward && !specs.iter().any(|spec| spec.adaptive) {
-        return Err(EngineError::Invalid(
-            "binary epoch reward requires at least one adaptive search".to_owned(),
-        ));
-    }
+    config.validate_portfolio(specs)?;
     let workers = config.threads.unwrap_or(specs.len()).clamp(1, specs.len());
     let overall_started = Instant::now();
     let pool = Pool::with_policy(config.pool_size, config.pool_replacement);

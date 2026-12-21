@@ -22,6 +22,7 @@
 //! - Output: `Ok(())` or `EngineError::Invalid` naming the offending setting.
 
 use crate::engine::EngineError;
+use crate::mh::{Algorithm, Spec};
 use crate::seeding::{PrefillCollision, Seeding};
 
 /// Largest accepted time limit in seconds (one year).
@@ -97,6 +98,48 @@ impl Default for Config {
 }
 
 impl Config {
+    /// Checks that the algorithm specifications are compatible with these settings.
+    ///
+    /// # Arguments
+    ///
+    /// * `specs` - Algorithm specifications the run will execute.
+    ///
+    /// # Errors
+    ///
+    /// Returns `EngineError::Invalid` for a malformed specification, temperature calibration on
+    /// an adaptive SA, or a binary epoch reward without any adaptive search.
+    pub(crate) fn validate_portfolio(&self, specs: &[Spec]) -> Result<(), EngineError> {
+        for spec in specs {
+            self.validate_spec(spec)?;
+        }
+        if self.binary_epoch_reward && !specs.iter().any(|spec| spec.adaptive) {
+            return Err(EngineError::Invalid(
+                "binary epoch reward requires at least one adaptive search".to_owned(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Checks one algorithm specification against these settings.
+    ///
+    /// # Arguments
+    ///
+    /// * `spec` - Algorithm specification to check.
+    ///
+    /// # Errors
+    ///
+    /// Returns `EngineError::Invalid` for a malformed specification or temperature calibration
+    /// requested for an adaptive SA.
+    fn validate_spec(&self, spec: &Spec) -> Result<(), EngineError> {
+        spec.validate().map_err(EngineError::Invalid)?;
+        if self.sa_t0_auto && spec.algorithm == Algorithm::Sa && spec.adaptive {
+            return Err(EngineError::Invalid(
+                "temperature calibration requires offline SA".to_owned(),
+            ));
+        }
+        Ok(())
+    }
+
     /// Checks the settings and the caller-supplied key rows against the problem dimension.
     ///
     /// # Arguments
