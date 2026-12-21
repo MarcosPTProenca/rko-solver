@@ -70,6 +70,7 @@ fn config(seed: u64, evaluations: u64) -> Config {
         sa_t0_auto: false,
         initial_keys: Vec::new(),
         pool_replacement: rko_core::pool::ReplacementPolicy::Current,
+        ..Config::default()
     }
 }
 

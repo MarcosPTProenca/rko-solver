@@ -46,6 +46,10 @@ pub struct Initialization {
     pub elapsed: f64,
     /// Pool occupancy afterwards.
     pub pool_len: usize,
+    /// Equal-cost prefill pairs and their re-evaluations under `V3Perturb` (zero under `Keep`).
+    pub collisions: usize,
+    /// Re-evaluations spent resolving prefill collisions; part of `evaluations`.
+    pub collision_evaluations: u64,
 }
 
 /// Outcome of one search.
@@ -126,8 +130,7 @@ impl std::error::Error for EngineError {}
 ///
 /// # Errors
 ///
-/// Returns `EngineError::Invalid` for a malformed configuration or key row and
-/// `EngineError::InvalidCost` when a seeded or searched candidate has a non-finite objective.
+/// `Invalid` for a malformed configuration or key row; `InvalidCost` for a non-finite cost.
 pub fn run_portfolio(
     problem: &dyn Problem,
     specs: &[Spec],
