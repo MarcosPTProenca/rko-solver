@@ -144,8 +144,8 @@ class SolverPreparation:
             run_section (dict[str, Any]): Parsed `[run]` settings.
 
         Raises:
-            ValueError: If `pool_replacement` or `binary_epoch_reward` is enabled
-                for a non-Rust engine.
+            ValueError: If `pool_replacement`, `binary_epoch_reward` or a non-default
+                `shake_moves` is enabled for a non-Rust engine.
         """
         if engine == "rust":
             return
@@ -153,6 +153,8 @@ class SolverPreparation:
             raise ValueError("Experimental pool_replacement is supported only by engine='rust'.")
         if run_section.get("binary_epoch_reward", False):
             raise ValueError("Experimental binary_epoch_reward is supported only by engine='rust'.")
+        if run_section.get("shake_moves", "classic") != "classic":
+            raise ValueError("Experimental shake_moves is supported only by engine='rust'.")
 
     def overrides(self, raw: dict[str, Any]) -> dict[str, Any]:
         """Apply invocation-owned portfolio overrides before driver-side parsing.

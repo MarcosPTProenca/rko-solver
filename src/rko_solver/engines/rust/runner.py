@@ -242,6 +242,7 @@ class NativeRunner:
                 self.config.pool_replacement,
                 "keep",
                 self.config.binary_epoch_reward,
+                self.config.shake_moves,
             ),
             self.engine,
             max_evaluations=max_evaluations,

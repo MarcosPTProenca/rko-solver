@@ -39,6 +39,7 @@ pub mod sa;
 pub mod sa_temperature;
 pub mod vns;
 
+use crate::operators::Shaker;
 use crate::pool::Pool;
 use crate::qlearning::{ActionSpace, QLearning, Schedule};
 use crate::rng::Rng;
@@ -161,6 +162,8 @@ pub struct Context<'a, 'b> {
     pub binary_epoch_reward: bool,
     /// Enable the repository-only offline SA temperature experiment.
     pub sa_t0_auto: bool,
+    /// Shaker of this search, shared by ILS, VNS, SA and the SA temperature probe.
+    pub shaker: Shaker,
 }
 
 impl Algorithm {

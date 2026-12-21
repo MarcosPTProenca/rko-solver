@@ -9,7 +9,9 @@
 //!   test and bit zero drives the 50% parent choice, halving RNG calls while keeping
 //!   both decisions independent and uniform.
 //! - Shaking applies `floor(n * U(beta_min, beta_max)) + 1` elementary moves chosen
-//!   uniformly among random-reset, mirror, swap and neighbor-swap.
+//!   uniformly among random-reset, mirror, swap and neighbor-swap. The opt-in
+//!   `ShakeMoves::RankBlockReversal` adds a fifth move that reverses the keys of a
+//!   contiguous block of sorted ranks (ascending `(key, index)` order).
 //! - Nelder-Mead treats three keys vectors as a simplex and uses blending as its
 //!   centroid/reflection/expansion/contraction/shrink moves, with all points held in
 //!   a fixed arena reused across calls.
@@ -31,6 +33,8 @@
 use crate::pool::Pool;
 use crate::rng::Rng;
 use crate::search::{Search, Stop};
+
+pub use crate::shaking::{ShakeMoves, Shaker, reverse_sorted_block, shake};
 
 /// Writes a uniform-crossover child with 2% mutation into `out`.
 ///
@@ -60,41 +64,6 @@ pub fn blend(parent_a: &[f64], parent_b: &[f64], complement: bool, out: &mut [f6
 pub fn random_keys(out: &mut [f64], rng: &mut Rng) {
     for slot in out {
         *slot = rng.f64();
-    }
-}
-
-/// Perturbs `keys` in place with randomly chosen elementary moves.
-pub fn shake(keys: &mut [f64], beta_min: f64, beta_max: f64, rng: &mut Rng) {
-    let n = keys.len();
-    if n == 0 {
-        return;
-    }
-    let intensity = (n as f64 * rng.uniform(beta_min, beta_max)) as usize + 1;
-    for _ in 0..intensity {
-        match rng.range_inclusive(1, 4) {
-            1 => {
-                let index = rng.below(n);
-                keys[index] = rng.f64();
-            }
-            2 => {
-                let index = rng.below(n);
-                keys[index] = if keys[index] > 0.0001 {
-                    1.0 - keys[index]
-                } else {
-                    0.9999
-                };
-            }
-            3 if n >= 2 => {
-                let first = rng.below(n);
-                let second = rng.below(n);
-                keys.swap(first, second);
-            }
-            4 if n >= 2 => {
-                let index = rng.below(n - 1);
-                keys.swap(index, index + 1);
-            }
-            _ => {}
-        }
     }
 }
 

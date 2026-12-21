@@ -32,12 +32,14 @@ mod decoder;
 mod decoder_parse;
 mod decoder_parse_data;
 mod decoder_parse_predicates;
+mod flags;
 mod math_model;
 mod program_ir;
 mod spec;
 
 use compiled::{CompiledAdapter, CompiledProblem};
 use decoder::CompiledDecoderProblem;
+use flags::parse_flags;
 use math_model::CompiledMathModelProblem;
 use numpy::{PyArray1, PyArrayMethods, PyReadonlyArray1};
 use program_ir::CompiledDecoderProgramProblem;
@@ -253,35 +255,6 @@ impl Problem for CallbackAdapter<'_> {
 
     fn with_thread_context(&self, body: &mut dyn FnMut()) {
         Python::attach(|_| body());
-    }
-}
-
-/// Parses run flags: `(prefill, progress_schedule)`, optionally followed by a replacement policy,
-/// a prefill collision policy and the binary epoch reward flag.
-///
-/// # Arguments
-///
-/// * `flags` - Tuple of two to five elements, or `None` for the defaults.
-///
-/// Returns `(prefill, progress_schedule, policy, collision, binary_epoch_reward)`; the defaults
-/// are `current`, `keep` and `false`.
-///
-/// # Errors
-///
-/// Returns a PyO3 `TypeError` when the tuple matches none of the shapes.
-fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<(bool, bool, String, String, bool)> {
-    let Some(flags) = flags else {
-        return Ok((false, false, "current".into(), "keep".into(), false));
-    };
-    if let Ok((a, b, c, d)) = flags.extract::<(bool, bool, String, String)>() {
-        return Ok((a, b, c, d, false));
-    }
-    if let Ok((a, b, c)) = flags.extract::<(bool, bool, String)>() {
-        return Ok((a, b, c, "keep".into(), false));
-    }
-    match flags.extract::<(bool, bool)>() {
-        Ok((a, b)) => Ok((a, b, "current".into(), "keep".into(), false)),
-        Err(_) => flags.extract::<(bool, bool, String, String, bool)>(),
     }
 }
 
@@ -547,8 +520,14 @@ fn run<'py>(
 ) -> PyResult<Bound<'py, PyDict>> {
     let py = problem.py();
     let specs = parse_specs(specs)?;
-    let (prefill, progress_schedule, pool_replacement, prefill_collision, binary_epoch_reward) =
-        parse_flags(flags)?;
+    let (
+        prefill,
+        progress_schedule,
+        pool_replacement,
+        prefill_collision,
+        binary_epoch_reward,
+        shake_moves,
+    ) = parse_flags(flags)?;
     let config = Config {
         time_limit,
         seed,
@@ -567,6 +546,9 @@ fn run<'py>(
             .map_err(PyValueError::new_err)?,
         prefill_collision: prefill_collision
             .parse::<rko_core::seeding::PrefillCollision>()
+            .map_err(PyValueError::new_err)?,
+        shake_moves: shake_moves
+            .parse::<rko_core::operators::ShakeMoves>()
             .map_err(PyValueError::new_err)?,
         ..Config::default()
     };
