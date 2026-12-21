@@ -10,8 +10,8 @@ Technical approach:
 Flow (pseudocode):
 1. Solve with the adjacent option at an initial local-search cap and a larger search cap.
 2. Repeat each run with the same seed and independently check feasibility and profit.
-3. Fail inside local search, compare the default with explicit unrestricted mode, and
-   check that the Python engine refuses the adjacent option.
+3. Fail inside local search, distinguish adjacent from legacy policy in a fixed fixture,
+   and check that the Python engine refuses the adjacent option.
 
 Important criteria:
 - One worker, no pool prefill, and fixed evaluation limits make the fixture repeatable.
@@ -202,8 +202,8 @@ def test_adjacent_rust_solve_stops_after_a_nested_callback_failure(params_dir: P
     assert calls == 2
 
 
-def test_omitted_action_space_matches_explicit_unrestricted(params_dir: Path) -> None:
-    """Replay the same search with omitted and explicit legacy policy settings.
+def test_only_adjacent_changes_the_seeded_legacy_result(params_dir: Path) -> None:
+    """Detect silent fallback to the legacy policy on this fixed fixture.
 
     Args:
         params_dir (Path): Temporary parameter directory.
@@ -215,6 +215,10 @@ def test_omitted_action_space_matches_explicit_unrestricted(params_dir: Path) ->
     assert default.n_evaluations == explicit.n_evaluations == 400
     assert default.cost == explicit.cost
     np.testing.assert_array_equal(default.keys, explicit.keys)
+    configure(params_dir, "adjacent")
+    adjacent = solve(params_dir)
+    assert adjacent.n_evaluations == explicit.n_evaluations
+    assert not np.array_equal(adjacent.keys, explicit.keys)
 
 
 def test_adjacent_is_refused_by_the_python_engine(params_dir: Path) -> None:
