@@ -54,10 +54,24 @@ position up or down in its sorted list of distinct values. Infeasible positions 
 if the next value makes the state infeasible, that move does not exist. Every state therefore has at
 most `2m + 1` actions for `m` parameters, and isolated states can only stay.
 
-The option is experimental and opt-in. It requires `adaptation = "adaptive"` (`control = 1`), the
-Rust engine (`engine="rust"`), and it does not change rewards, epsilon, learning rates, discount or
-Q-table persistence. The Python and C++ engines reject `adjacent` instead of falling back. Its
-benefit is not established. At an equal budget of 100000 evaluations (15 test instances, 10 paired
+To opt in, set `action_space = "adjacent"` under `[run]` in your parameter directory's
+`config.toml` and pass the directory as `params_dir` to `RKO`. Use adaptive control
+(`adaptation="adaptive"` or `control = 1`) with the Rust engine (`engine="rust"`).
+The Python and C++ engines reject this option instead of falling back. The option does not
+change rewards, epsilon, learning rates, discount or Q-table persistence.
+
+The transition sets match `CreateStates` in `Program/src/lib/ql/QLearning.h` from the
+owner-supplied RKO C++ 3.0 reference recorded in
+[issue #240](https://github.com/MarcosPTProenca/rko-solver/issues/240) on a sorted, distinct,
+fully feasible grid. The reference enumerates the full product in the supplied axis order
+and inserts stay first, then the previous and next position per axis. The Rust policy
+normalizes values, filters unavailable neighbors, and sorts targets by existing state
+identifier. This preserves the filtered state order without accepting infeasible settings;
+it does not promise an identical seeded trajectory to the reference.
+
+The policy is experimental and unqualified; see
+[issue #279](https://github.com/MarcosPTProenca/rko-solver/issues/279) for deferred qualification.
+At an equal budget of 100000 evaluations (15 test instances, 10 paired
 replicates per family, gate margin 0.02 with a 0.05 floor), `adjacent` did not beat `unrestricted` on
 knapsack, rastrigin-100 or rastrigin-300, and it did not pass the non-inferiority gate on any of them.
 At a 2 s time budget (alone on the host, 6 CPUs against 10 engine threads, so timings are noisy),
