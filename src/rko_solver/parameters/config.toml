@@ -8,6 +8,7 @@ control = 1
 
 # Number of elite solutions retained in the shared pool
 pool_size = 10
+pool_replacement = "current"
 prefill_pool = false
 
 # false keeps the earlier Q-learning schedule (whole-second epsilon windows) and

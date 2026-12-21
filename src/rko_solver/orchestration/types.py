@@ -424,6 +424,7 @@ class RunConfig:
         action_space (str): `unrestricted` (default) links every pair of states differing in one
             parameter; `adjacent` links only stay and one sorted grid step per parameter and
             requires the Rust engine with adaptive control.
+        pool_replacement (str): `current` (default), `rank` or `rank_cosine` elite eviction.
     """
 
     control: int
@@ -432,6 +433,7 @@ class RunConfig:
     prefill_pool: bool = False
     progress_schedule: bool = False
     action_space: str = "unrestricted"
+    pool_replacement: str = "current"
 
 
 class NativeProblem(Protocol):

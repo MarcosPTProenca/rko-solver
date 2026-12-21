@@ -316,9 +316,9 @@ class RKO:
         model_state.validate()
         preparation = SolverPreparation(self)
         execution = preparation.validate(time_limit)
+        config = parse_run_config(preparation.overrides(load_config(self.params_dir)))
         if self.engine == "auto":
             return AutoRun.solve(self, time_limit, started)
-        config = parse_run_config(preparation.overrides(load_config(self.params_dir)))
         RunLimits.allocation("pool_size", config.pool_size, self.n_variables)
         hyperparameters = normalize_hyperparameters(
             self.hyperparameters, config.active_metaheuristics, config.control
