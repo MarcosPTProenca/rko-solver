@@ -332,13 +332,22 @@ mod tests {
         controller.state(state).actions.clone()
     }
 
+    /// Match the sorted target sets from v3 CreateStates on a dense grid of strides 3 and 1.
     #[test]
-    fn adjacent_full_grid_links_stay_and_one_step_per_axis() {
+    fn adjacent_full_grid_matches_v3_target_sets() {
         let states = QLearning::grid_states(&axes(), |_| true);
         let controller = adjacent(&axes(), states).unwrap();
-        assert_eq!(linked(&controller, 0), vec![0, 1, 3]);
-        assert_eq!(linked(&controller, 1), vec![0, 1, 2, 4]);
-        assert_eq!(linked(&controller, 4), vec![1, 3, 4, 5]);
+        let expected: &[&[usize]] = &[
+            &[0, 1, 3],
+            &[0, 1, 2, 4],
+            &[1, 2, 5],
+            &[0, 3, 4],
+            &[1, 3, 4, 5],
+            &[2, 4, 5],
+        ];
+        for (state, targets) in expected.iter().enumerate() {
+            assert_eq!(linked(&controller, state), *targets, "state {state}");
+        }
         assert!(
             controller
                 .state(0)

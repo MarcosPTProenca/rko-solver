@@ -1,137 +1,228 @@
-"""End-to-end tests for `action_space = "adjacent"` through the public `RKO` solver.
+"""Verify the experimental adjacent action space through the public solver.
 
 Objective:
-- Verify that the adjacent policy solves through the Rust engine, reproduces for a fixed seed and
-  evaluation cap, returns an objective that independent scoring confirms, and is refused by the
-  Python engine before any search starts.
+- Protect the adaptive Rust solve path, exact evaluation limits and legacy default.
 
 Technical approach:
-- Force `run.action_space` through the loaded configuration, as the progress-schedule tests do.
-- Score the returned keys with the same decoder and cost callbacks, outside the engine.
+- Load a small parameter grid from real configuration files and count objective calls.
+- Check the returned knapsack witness independently of the engine's scoring callback.
 
 Flow (pseudocode):
-1. Solve a small knapsack adaptively with the adjacent policy on the Rust engine, twice.
-2. Compare the two outcomes and re-score the returned keys independently.
-3. Solve the same configuration on the Python engine and expect a refusal.
+1. Solve with the adjacent option at an initial local-search cap and a larger search cap.
+2. Repeat each run with the same seed and independently check feasibility and profit.
+3. Fail inside local search, compare the default with explicit unrestricted mode, and
+   check that the Python engine refuses the adjacent option.
 
 Important criteria:
-- The evaluation cap is exact per search and the run is deterministic for one worker.
-- An unsupported engine raises `ValueError` rather than silently using the unrestricted policy.
+- One worker, no pool prefill, and fixed evaluation limits make the fixture repeatable.
 
 Inputs/Outputs:
-- Input: a seeded knapsack and the forced configuration.
-- Output: assertions over results and raised errors.
+- Input: temporary parameter files, knapsack callbacks and evaluation caps.
+- Output: assertions on witnesses, objective-call counts, stop reasons and errors.
 """
 
 from __future__ import annotations
 
 import numpy as np
 import pytest
-import rko_solver.solver as solver_module
+from collections.abc import Callable
 from pathlib import Path
 from rko_solver import RKO
 from rko_solver import Callbacks
+from rko_solver import RKOResult
 
-PROFITS = np.array([10 + (index * 37) % 91 for index in range(30)])
-WEIGHTS = np.array([5 + (index * 53) % 47 for index in range(30)])
+PROFITS = np.array([10, 47, 84, 30, 67, 13, 50, 87])
+WEIGHTS = np.array([5, 11, 17, 23, 29, 35, 41, 47])
+CAPACITY = 120
 
 
 def decode(keys: np.ndarray) -> np.ndarray:
-    """Select items whose key exceeds one half.
+    """Convert random keys to a knapsack selection.
 
     Args:
-        keys (np.ndarray): Random keys.
+        keys (np.ndarray): Random keys in item order.
 
     Returns:
-        np.ndarray: Boolean selection.
+        np.ndarray: Boolean mask selecting keys above one half.
     """
     return np.asarray(keys) > 0.5
 
 
 def cost(selection: np.ndarray) -> float:
-    """Score a selection with a penalized negative profit.
+    """Score a selection with negative profit and an excess-weight penalty.
 
     Args:
-        selection (np.ndarray): Boolean selection.
+        selection (np.ndarray): Boolean item mask.
 
     Returns:
-        float: Cost to minimize.
+        float: Penalized cost to minimize.
     """
-    chosen = np.asarray(selection)
-    return float(1000 * max(0, int(chosen @ WEIGHTS) - 300) - int(chosen @ PROFITS))
+    return float(1000 * max(0, int(selection @ WEIGHTS) - CAPACITY) - int(selection @ PROFITS))
 
 
-def force_adjacent(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Load the packaged configuration with the adjacent action space.
+@pytest.fixture
+def params_dir(tmp_path: Path) -> Path:
+    """Create a small adaptive grid with a singleton and invalid combinations.
 
     Args:
-        monkeypatch (pytest.MonkeyPatch): Scope the configuration override to the test.
-    """
-    load = solver_module.load_config
-
-    def forced(params_dir: Path | None = None) -> dict[str, object]:
-        """Return the packaged configuration with `action_space` set to `adjacent`.
-
-        Args:
-            params_dir (Path | None): Parameter directory.
-
-        Returns:
-            dict[str, object]: Raw configuration.
-        """
-        raw = load(params_dir)
-        run = raw["run"]
-        assert isinstance(run, dict)
-        run["action_space"] = "adjacent"
-        return raw
-
-    monkeypatch.setattr(solver_module, "load_config", forced)
-
-
-def solve(engine: str) -> tuple[float, list[float]]:
-    """Solve the knapsack adaptively with the adjacent policy.
-
-    Args:
-        engine (str): Engine name.
+        tmp_path (Path): Temporary test directory.
 
     Returns:
-        tuple[float, list[float]]: Reported cost and keys.
+        Path: Directory containing the algorithm parameters.
+
+    Raises:
+        OSError: If the parameter file cannot be written.
     """
-    solver = RKO(
-        Callbacks(decode, cost, len(PROFITS)),
-        algorithms=["GA"],
-        adaptation="adaptive",
-        max_evaluations=3000,
+    (tmp_path / "ils.toml").write_text(
+        "[offline]\nbeta_min = 0.10\nbeta_max = 0.20\n"
+        "[online]\nbeta_min = [0.10, 0.15, 0.20, 0.25]\nbeta_max = [0.20]\n",
+        encoding="utf-8",
+    )
+    return tmp_path
+
+
+def configure(params_dir: Path, action_space: str | None) -> None:
+    """Write the run configuration, omitting the policy when testing the default.
+
+    Args:
+        params_dir (Path): Temporary parameter directory.
+        action_space (str | None): Policy name, or None to omit the key.
+
+    Raises:
+        OSError: If the configuration file cannot be written.
+    """
+    policy = f'action_space = "{action_space}"\n' if action_space else ""
+    (params_dir / "config.toml").write_text(
+        "[run]\ncontrol = 1\npool_size = 3\nprogress_schedule = true\n"
+        f'{policy}[active_metaheuristics]\nlist = ["ILS"]\n',
+        encoding="utf-8",
+    )
+
+
+def solve(
+    params_dir: Path,
+    engine: str = "rust",
+    evaluations: int = 400,
+    objective: Callable[[np.ndarray], float] = cost,
+) -> RKOResult:
+    """Run one seeded adaptive knapsack search through the public entry point.
+
+    Args:
+        params_dir (Path): Parameter and run configuration directory.
+        engine (str): Engine to dispatch.
+        evaluations (int): Exact search evaluation cap.
+        objective (Callable[[np.ndarray], float]): Scoring callback.
+
+    Returns:
+        RKOResult: Solve result with the incumbent and evaluation metadata.
+
+    Raises:
+        ValueError: If the chosen engine does not support the action policy.
+        RuntimeError: If the objective callback signals a failure.
+    """
+    return RKO(
+        Callbacks(decode, objective, len(PROFITS)),
+        params_dir=params_dir,
+        max_evaluations=evaluations,
         random_state=3,
         engine=engine,
         execution="sequential" if engine == "python" else None,
         n_jobs=1 if engine == "rust" else None,
-    )
-    result = solver.solve(120.0)
-    return result.cost, list(result.keys)
+    ).solve(120.0)
 
 
+@pytest.mark.parametrize("evaluations", [2, 400], ids=["nested-budget", "adaptive-smoke"])
 def test_adjacent_rust_solve_is_reproducible_and_independently_scored(
-    monkeypatch: pytest.MonkeyPatch,
+    params_dir: Path, evaluations: int
 ) -> None:
-    """Reproduce the adjacent search and confirm its objective by independent scoring.
+    """Check nested and whole-solve work caps, replay and the knapsack witness.
 
     Args:
-        monkeypatch (pytest.MonkeyPatch): Configuration override fixture.
+        params_dir (Path): Temporary parameter directory.
+        evaluations (int): Cap applied inside initial local search or later adaptive search.
     """
-    force_adjacent(monkeypatch)
-    first_cost, first_keys = solve("rust")
-    second_cost, second_keys = solve("rust")
-    assert first_cost == second_cost
-    assert first_keys == second_keys
-    assert cost(decode(np.asarray(first_keys))) == pytest.approx(first_cost)
+    configure(params_dir, "adjacent")
+    calls = 0
+
+    def counted(selection: np.ndarray) -> float:
+        """Count objective calls separately from the solver's reports.
+
+        Args:
+            selection (np.ndarray): Candidate item mask.
+
+        Returns:
+            float: Penalized cost to minimize.
+        """
+        nonlocal calls
+        calls += 1
+        return cost(selection)
+
+    first = solve(params_dir, evaluations=evaluations, objective=counted)
+    assert calls == first.n_evaluations == first.searches[0].n_evaluations == evaluations
+    assert first.stop_reason == "max_evaluations"
+    second = solve(params_dir, evaluations=evaluations, objective=counted)
+    assert calls == 2 * evaluations
+    assert second.n_evaluations == evaluations
+    assert second.cost == first.cost
+    np.testing.assert_array_equal(second.keys, first.keys)
+    selected = [index for index, key in enumerate(first.keys) if key > 0.5]
+    assert sum(WEIGHTS[index] for index in selected) <= CAPACITY
+    assert first.cost == -sum(PROFITS[index] for index in selected)
 
 
-def test_adjacent_is_refused_by_the_python_engine(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_adjacent_rust_solve_stops_after_a_nested_callback_failure(params_dir: Path) -> None:
+    """Propagate a local-search failure without evaluating another candidate.
+
+    Args:
+        params_dir (Path): Temporary parameter directory.
+    """
+    configure(params_dir, "adjacent")
+    calls = 0
+
+    def fail_inside_local_search(selection: np.ndarray) -> float:
+        """Fail on the first nested objective call after initial scoring.
+
+        Args:
+            selection (np.ndarray): Candidate item mask.
+
+        Returns:
+            float: Penalized cost of candidates before the failure.
+
+        Raises:
+            RuntimeError: On the second evaluation, inside local search.
+        """
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise RuntimeError("nested objective failed")
+        return cost(selection)
+
+    with pytest.raises(RuntimeError, match="nested objective failed"):
+        solve(params_dir, objective=fail_inside_local_search)
+    assert calls == 2
+
+
+def test_omitted_action_space_matches_explicit_unrestricted(params_dir: Path) -> None:
+    """Replay the same search with omitted and explicit legacy policy settings.
+
+    Args:
+        params_dir (Path): Temporary parameter directory.
+    """
+    configure(params_dir, None)
+    default = solve(params_dir)
+    configure(params_dir, "unrestricted")
+    explicit = solve(params_dir)
+    assert default.n_evaluations == explicit.n_evaluations == 400
+    assert default.cost == explicit.cost
+    np.testing.assert_array_equal(default.keys, explicit.keys)
+
+
+def test_adjacent_is_refused_by_the_python_engine(params_dir: Path) -> None:
     """Refuse the adjacent policy on the Python engine instead of falling back.
 
     Args:
-        monkeypatch (pytest.MonkeyPatch): Configuration override fixture.
+        params_dir (Path): Temporary parameter directory.
     """
-    force_adjacent(monkeypatch)
+    configure(params_dir, "adjacent")
     with pytest.raises(ValueError, match="supported only by engine='rust'"):
-        solve("python")
+        solve(params_dir, engine="python")
