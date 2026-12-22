@@ -34,6 +34,11 @@ action_space = "unrestricted"
 # and engine="rust".
 binary_epoch_reward = false
 
+# false (default) keeps the earlier Q-learning epsilon schedule. true drives epsilon from each
+# epoch's best-cost improvement (starts at 0.95, decays by at most 10% per improving epoch, floor
+# 0.1). Experimental and unqualified: requires control = 1, engine="rust", progress_schedule = false.
+improvement_schedule = false
+
 [active_metaheuristics]
 # Algorithms dispatched through the explicitly selected engine.
 # Remove or comment out entries to disable individual algorithms.

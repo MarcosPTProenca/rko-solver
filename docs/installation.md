@@ -104,11 +104,16 @@ Documentation tools are separate from runtime extras. Preview with
 
 ## Platforms, C++ and free threading
 
-The regular release policy covers Linux x86_64/aarch64, Windows x86_64/ARM64 and
-macOS x86_64/arm64. Its `cp312-abi3` tag uses the stable application binary
+The regular release policy covers Linux x86_64/aarch64 and Windows x86_64/ARM64. No hosted
+macOS wheel is published. Its `cp312-abi3` tag uses the stable application binary
 interface; it is **not** a promise that the same artifact works on free-threaded
 CPython. Other systems may need a source build and are not certified by that
 platform matrix.
+
+**macOS (arm64 or x86_64):** install from the source distribution, which compiles the engine
+with a Rust toolchain (the C++ reference engine is included only with `RKO_BUILD_CPP=1`). A
+checkout works too: `uv sync --locked` compiles the engine locally. Hosted CI does not run on
+macOS, so these paths are checked only by the maintainer on a local machine.
 
 Linux release artifacts include the optional C++ reference engine. Source builds
 require explicit `RKO_BUILD_CPP=1` to include it; non-Linux release artifacts do

@@ -107,7 +107,11 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
                 }
             }
             temperature *= alpha;
-            adapter.finish(adapter.reward(previous_best, candidate_cost));
+            adapter.finish(
+                adapter.reward(previous_best, candidate_cost),
+                previous_best,
+                best_cost,
+            );
         }
     }
 }
