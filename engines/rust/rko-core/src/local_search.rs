@@ -21,10 +21,7 @@
 //! 3. Descent: run the first untried neighborhood on a copy, adopt it only if it improves.
 //!
 //! Important criteria:
-//! - Cost per sweep is `O(n^2)` (swap, exhaustive), `O(min(n^2, 20 n))` (swap, sampled),
-//!   `O(n)` (mirror) and `O(18 n)` (Farey) evaluations.
-//! - The sampled swap policy draws distinct pairs without replacement with Floyd's algorithm,
-//!   a bounded number of draws and `O(20 n)` memory; pair counts at most `20 n` are exhaustive.
+//! - Evaluations per sweep: `O(n^2)` (swap, `O(20 n)` sampled), `O(n)` (mirror), `O(18 n)` (Farey).
 //! - The incumbent cost is supplied by the caller and never re-evaluated.
 //!
 //! Inputs/Outputs:
@@ -35,127 +32,13 @@ use crate::operators::{NelderMead, PoolPolicy};
 use crate::pool::Pool;
 use crate::rng::Rng;
 use crate::search::{Search, Stop};
-use std::collections::HashSet;
-use std::str::FromStr;
+pub use crate::swap_pairs::SwapNeighborhood;
 
 /// Interval boundaries of the Farey discretization.
 pub const FAREY: [f64; 19] = [
     0.00, 0.142_857, 0.166_667, 0.20, 0.25, 0.285_714, 0.333_333, 0.40, 0.428_571, 0.50, 0.571_429,
     0.60, 0.666_667, 0.714_286, 0.75, 0.80, 0.833_333, 0.857_143, 1.0,
 ];
-
-/// Swap candidates per key when the sampled swap neighborhood caps the pair count.
-const SWAP_SAMPLE_PER_KEY: u64 = 20;
-
-/// Pair-selection policy of the swap sweep.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum SwapNeighborhood {
-    /// Every coordinate pair, the legacy quadratic sweep.
-    #[default]
-    Exhaustive,
-    /// At most `min(n(n-1)/2, 20n)` distinct pairs drawn uniformly without replacement.
-    Sampled,
-}
-
-impl SwapNeighborhood {
-    /// Returns the name accepted by `FromStr`.
-    #[must_use]
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Exhaustive => "exhaustive",
-            Self::Sampled => "sampled",
-        }
-    }
-}
-
-impl FromStr for SwapNeighborhood {
-    type Err = String;
-
-    /// Parses `exhaustive` or `sampled`.
-    ///
-    /// # Arguments
-    ///
-    /// * `value` - The policy name.
-    ///
-    /// # Returns
-    ///
-    /// The matching `SwapNeighborhood`.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error message naming the value when it is neither policy.
-    fn from_str(value: &str) -> Result<Self, Self::Err> {
-        match value {
-            "exhaustive" => Ok(Self::Exhaustive),
-            "sampled" => Ok(Self::Sampled),
-            other => Err(format!("unknown swap neighborhood: {other}")),
-        }
-    }
-}
-
-/// Number of pairs of `n` keys, `n(n-1)/2`.
-#[inline]
-fn pair_total(n: usize) -> u64 {
-    let n = n as u64;
-    n * n.saturating_sub(1) / 2
-}
-
-/// Maps a row-major upper-triangle index to its `(i, j)` pair with `i < j < n`.
-///
-/// Binary-searches the row whose first index does not exceed `index`, in `O(log n)`.
-#[inline]
-fn pair_at(n: usize, index: u64) -> (usize, usize) {
-    let row_start = |row: usize| {
-        let row = row as u64;
-        row * (2 * n as u64 - row - 1) / 2
-    };
-    let (mut low, mut high) = (0, n - 2);
-    while low < high {
-        let mid = (low + high).div_ceil(2);
-        if row_start(mid) <= index {
-            low = mid;
-        } else {
-            high = mid - 1;
-        }
-    }
-    let column = low + 1 + usize::try_from(index - row_start(low)).unwrap_or(usize::MAX);
-    (low, column)
-}
-
-/// Fills `out` with the sorted row-major indices of the swap pairs to evaluate.
-///
-/// Uses all `n(n-1)/2` pairs (drawing no random numbers) when that count is at most
-/// `20n`; otherwise draws exactly `20n` distinct pairs with Floyd's algorithm, which
-/// needs `O(20n)` memory and a bounded number of draws, and sorts them so the sweep order
-/// depends only on the seed.
-///
-/// # Arguments
-///
-/// * `n` - Number of keys, at least two for a non-empty pair space.
-/// * `rng` - Generator consumed only when sampling.
-/// * `out` - Buffer receiving the pair indices; cleared first.
-#[inline]
-fn pair_sample(n: usize, rng: &mut Rng, out: &mut Vec<u64>) {
-    out.clear();
-    let total = pair_total(n);
-    let cap = total.min(SWAP_SAMPLE_PER_KEY * n as u64);
-    if cap == total {
-        out.extend(0..total);
-        return;
-    }
-    let mut chosen = HashSet::with_capacity(usize::try_from(cap).unwrap_or(usize::MAX));
-    for j in total - cap..total {
-        let draw = rng.below(usize::try_from(j + 1).unwrap_or(usize::MAX)) as u64;
-        let pick = if chosen.insert(draw) {
-            draw
-        } else {
-            chosen.insert(j);
-            j
-        };
-        out.push(pick);
-    }
-    out.sort_unstable();
-}
 
 const SWAP: u8 = 0;
 const MIRROR: u8 = 1;
@@ -224,7 +107,6 @@ pub struct LocalSearch {
     rows: Vec<f64>,
     costs: Vec<f64>,
     changes: Vec<Changes>,
-    pairs: Vec<u64>,
     nelder_mead: NelderMead,
 }
 
@@ -383,26 +265,9 @@ impl LocalSearch {
         }
         self.shuffled_order(n, rng);
         let order = std::mem::take(&mut self.order);
-        let result = match search.swap_neighborhood() {
-            SwapNeighborhood::Exhaustive => {
-                let mut pairs = (0..n - 1).flat_map(|i| (i + 1..n).map(move |j| (i, j)));
-                let mut moves = std::iter::from_fn(|| {
-                    pairs.next().map(|(i, j)| Move::Swap(order[i], order[j]))
-                });
-                self.sweep(keys, cost, strategy, search, &mut moves)
-            }
-            SwapNeighborhood::Sampled => {
-                let mut sample = std::mem::take(&mut self.pairs);
-                pair_sample(n, rng, &mut sample);
-                let mut moves = sample.iter().map(|&index| {
-                    let (i, j) = pair_at(n, index);
-                    Move::Swap(order[i], order[j])
-                });
-                let result = self.sweep(keys, cost, strategy, search, &mut moves);
-                self.pairs = sample;
-                result
-            }
-        };
+        let pairs = crate::swap_pairs::pair_source(search.swap_neighborhood(), n, rng);
+        let mut moves = pairs.map(|(i, j)| Move::Swap(order[i], order[j]));
+        let result = self.sweep(keys, cost, strategy, search, &mut moves);
         self.order = order;
         result
     }
@@ -736,79 +601,5 @@ mod tests {
         let mut local = LocalSearch::new();
         let outcome = local.swap(&mut keys, first, 2, &mut search, &mut rng);
         assert_eq!(outcome, Err(Stop::TimeLimit));
-    }
-
-    #[test]
-    fn pair_index_decoding_is_a_bijection_onto_upper_triangle() {
-        for n in 2..=9 {
-            let total = (n * (n - 1) / 2) as u64;
-            let mut seen = std::collections::HashSet::new();
-            for index in 0..total {
-                let (i, j) = pair_at(n, index);
-                assert!(i < j && j < n, "pair ({i}, {j}) out of range for n={n}");
-                assert!(seen.insert((i, j)), "duplicate pair for n={n}");
-            }
-            assert_eq!(seen.len() as u64, total);
-        }
-    }
-
-    #[test]
-    fn small_instances_sample_every_pair_without_drawing_random_numbers() {
-        for n in [2, 3, 5, 41] {
-            let mut out = Vec::new();
-            let mut rng = Rng::new(9);
-            let mut reference = Rng::new(9);
-            pair_sample(n, &mut rng, &mut out);
-            let total = (n * (n - 1) / 2) as u64;
-            assert_eq!(out, (0..total).collect::<Vec<u64>>());
-            assert_eq!(rng.next_u64(), reference.next_u64(), "rng untouched");
-        }
-    }
-
-    #[test]
-    fn large_instances_draw_capped_distinct_sorted_pairs_reproducibly() {
-        let n = 1000;
-        let mut first = Vec::new();
-        let mut second = Vec::new();
-        pair_sample(n, &mut Rng::new(7), &mut first);
-        pair_sample(n, &mut Rng::new(7), &mut second);
-        assert_eq!(first.len(), 20 * n);
-        assert!(
-            first.windows(2).all(|pair| pair[0] < pair[1]),
-            "sorted and distinct"
-        );
-        assert_eq!(first, second, "same seed, same sample");
-        let total = (n * (n - 1) / 2) as u64;
-        assert!(first.iter().all(|&index| index < total));
-    }
-
-    #[test]
-    fn sampled_swap_sweep_evaluates_only_the_capped_pairs() {
-        let n = 100;
-        let profits: Vec<i64> = (0..n).map(|index| 5 + (index as i64 * 17) % 23).collect();
-        let weights: Vec<i64> = (0..n).map(|index| 3 + (index as i64 * 11) % 19).collect();
-        let problem = Knapsack::new(&profits, &weights, 400);
-        let cancel = AtomicBool::new(false);
-        let mut spent = Vec::new();
-        for mode in [SwapNeighborhood::Exhaustive, SwapNeighborhood::Sampled] {
-            let now = Instant::now();
-            let mut search = Search::new(&problem, &cancel, now, now + Duration::from_secs(30), 0)
-                .with_swap_neighborhood(mode);
-            let mut rng = Rng::new(4);
-            let mut keys = vec![0.0; n];
-            random_keys(&mut keys, &mut rng);
-            let start = search.eval(&keys).unwrap();
-            let before = search.evaluations();
-            let mut local = LocalSearch::new();
-            local
-                .swap(&mut keys, start, 1, &mut search, &mut rng)
-                .unwrap();
-            spent.push(search.evaluations() - before);
-        }
-        assert_eq!(
-            spent,
-            vec![4950, 2000],
-            "exhaustive n(n-1)/2, sampled min(n(n-1)/2, 20n)"
-        );
     }
 }

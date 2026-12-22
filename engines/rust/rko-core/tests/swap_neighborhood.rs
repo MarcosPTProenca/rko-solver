@@ -32,6 +32,7 @@ use rko_core::config::Config;
 use rko_core::engine::run_portfolio;
 use rko_core::local_search::{LocalSearch, SwapNeighborhood};
 use rko_core::mh::{Algorithm, Spec};
+use rko_core::operators::random_keys;
 use rko_core::problem::{Knapsack, Problem};
 use rko_core::qlearning::ActionSpace;
 use rko_core::rng::Rng;
@@ -131,4 +132,35 @@ fn sampled_policy_parses_only_its_two_names() {
     assert!("Sampled".parse::<SwapNeighborhood>().is_err());
     assert!("uniform".parse::<SwapNeighborhood>().is_err());
     assert_eq!(SwapNeighborhood::Sampled.as_str(), "sampled");
+}
+
+/// Sampled sweep stops at the capped pair count, the exhaustive sweep at `n(n-1)/2`.
+#[test]
+fn sampled_swap_sweep_evaluates_only_the_capped_pairs() {
+    let n = 100;
+    let profits: Vec<i64> = (0..n).map(|index| 5 + (index as i64 * 17) % 23).collect();
+    let weights: Vec<i64> = (0..n).map(|index| 3 + (index as i64 * 11) % 19).collect();
+    let problem = Knapsack::new(&profits, &weights, 400);
+    let cancel = AtomicBool::new(false);
+    let mut spent = Vec::new();
+    for mode in [SwapNeighborhood::Exhaustive, SwapNeighborhood::Sampled] {
+        let now = Instant::now();
+        let mut search = Search::new(&problem, &cancel, now, now + Duration::from_secs(30), 0)
+            .with_swap_neighborhood(mode);
+        let mut rng = Rng::new(4);
+        let mut keys = vec![0.0; n];
+        random_keys(&mut keys, &mut rng);
+        let start = search.eval(&keys).unwrap();
+        let before = search.evaluations();
+        let mut local = LocalSearch::new();
+        local
+            .swap(&mut keys, start, 1, &mut search, &mut rng)
+            .unwrap();
+        spent.push(search.evaluations() - before);
+    }
+    assert_eq!(
+        spent,
+        vec![4950, 2000],
+        "exhaustive n(n-1)/2, sampled min(n(n-1)/2, 20n)"
+    );
 }

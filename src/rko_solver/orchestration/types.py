@@ -458,6 +458,7 @@ class RunConfig:
     nelder_mead_budget: int = 0
     improvement_schedule: bool = False
     instance_counts: tuple[int, ...] = ()
+    swap_neighborhood: str = "exhaustive"
 
     def instance_multiplicities(self) -> tuple[int, ...]:
         """Return the number of independent instances of each selected algorithm.
@@ -482,8 +483,6 @@ class RunConfig:
             )
             for ordinal in range(1, count + 1)
         )
-
-    swap_neighborhood: str = "exhaustive"
 
 
 class NativeProblem(Protocol):

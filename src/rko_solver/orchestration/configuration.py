@@ -264,7 +264,7 @@ def _require_swap_neighborhood(run_section: dict[str, object]) -> str:
         ValueError: If the setting is neither `exhaustive` nor `sampled`.
     """
     policy = run_section.get("swap_neighborhood", "exhaustive")
-    if policy in ("exhaustive", "sampled"):
+    if isinstance(policy, str) and policy in ("exhaustive", "sampled"):
         return policy
     raise ValueError("'run.swap_neighborhood' must be 'exhaustive' or 'sampled'.")
 
