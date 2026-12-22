@@ -168,7 +168,6 @@ def write_binary_settings(directory: Path) -> None:
         directory (Path): Directory that receives the packaged parameters and `config.toml`.
     """
     shutil.copytree(default_params_dir(), directory, dirs_exist_ok=True)
-    shutil.copytree(default_params_dir(), directory, dirs_exist_ok=True)
     (directory / "config.toml").write_text(
         "[run]\ncontrol = 1\npool_size = 4\nbinary_epoch_reward = true\n"
         '[active_metaheuristics]\nlist = ["ILS"]\n',
