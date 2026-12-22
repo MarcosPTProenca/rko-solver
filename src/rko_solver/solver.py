@@ -529,7 +529,7 @@ class RKO:
                     self.params_dir,
                     (hyperparameters or {}).get(name),
                 )
-                mh.progress_schedule = config.progress_schedule
+                mh.schedule_config = config
                 metaheuristics.append(mh)
         if execution == "process":
             return run_processes(
