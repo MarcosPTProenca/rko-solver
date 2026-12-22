@@ -230,6 +230,36 @@ def _require_binary_epoch_reward(run_section: dict[str, object], control: int) -
     return enabled
 
 
+def _require_improvement_schedule(
+    run_section: dict[str, object], control: int, progress_schedule: bool
+) -> bool:
+    """Validate the improvement schedule flag and its adaptive and progress-schedule constraints.
+
+    Args:
+        run_section (dict[str, object]): Parsed run settings.
+        control (int): Validated control mode, 0 offline or 1 adaptive.
+        progress_schedule (bool): Validated progress schedule flag.
+
+    Returns:
+        bool: Validated flag; ``False`` when the setting is absent.
+
+    Raises:
+        ValueError: If the value is not a boolean, is enabled without adaptive control, or is
+            enabled together with ``progress_schedule``.
+    """
+    enabled = run_section.get("improvement_schedule", False)
+    if type(enabled) is not bool:
+        raise ValueError("'run.improvement_schedule' must be a boolean.")
+    if enabled and control != 1:
+        raise ValueError("'run.improvement_schedule = true' requires adaptive control.")
+    if enabled and progress_schedule:
+        raise ValueError(
+            "'run.improvement_schedule = true' cannot be combined with "
+            "'run.progress_schedule = true'."
+        )
+    return enabled
+
+
 def parse_run_config(cfg: dict[str, object]) -> RunConfig:
     """Validate and normalize run configuration loaded from ``config.toml``."""
     try:
@@ -254,6 +284,7 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         "nelder_mead_budget",
         "shake_moves",
         "binary_epoch_reward",
+        "improvement_schedule",
     }
     if unsupported:
         raise ValueError(f"Unsupported run settings: {', '.join(sorted(unsupported))}")
@@ -300,4 +331,5 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         nelder_mead_budget=_require_nelder_mead_budget(run_section),
         shake_moves=_require_shake_moves(run_section),
         binary_epoch_reward=_require_binary_epoch_reward(run_section, control),
+        improvement_schedule=_require_improvement_schedule(run_section, control, progress_schedule),
     )

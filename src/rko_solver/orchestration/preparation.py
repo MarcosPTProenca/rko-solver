@@ -153,6 +153,10 @@ class SolverPreparation:
             raise ValueError("Experimental pool_replacement is supported only by engine='rust'.")
         if run_section.get("binary_epoch_reward", False):
             raise ValueError("Experimental binary_epoch_reward is supported only by engine='rust'.")
+        if run_section.get("improvement_schedule", False):
+            raise ValueError(
+                "Experimental improvement_schedule is supported only by engine='rust'."
+            )
         if run_section.get("nelder_mead_budget", 0) != 0:
             raise ValueError("Experimental nelder_mead_budget is supported only by engine='rust'.")
         if run_section.get("shake_moves", "classic") != "classic":

@@ -175,6 +175,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
         current.rank(p);
         let leader = current.order[0];
         let leader_cost = current.costs[leader];
+        let epoch_best = best_cost;
         let improved = leader_cost < best_cost;
         if improved {
             best_cost = leader_cost;
@@ -184,6 +185,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
         }
 
         if let (Some(controller), Some(timing)) = (controller.as_mut(), schedule) {
+            controller.observe_epoch(epoch_best, best_cost);
             let reward = if improved {
                 1.0
             } else {

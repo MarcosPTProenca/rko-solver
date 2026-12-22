@@ -150,10 +150,14 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
         if global_cost < previous_global {
             context.pool.insert(global_cost, &global, context.source);
         }
-        adapter.finish(if improved {
-            1.0
-        } else {
-            adapter.reward(global_cost, best_of_generation)
-        });
+        adapter.finish(
+            if improved {
+                1.0
+            } else {
+                adapter.reward(global_cost, best_of_generation)
+            },
+            previous_global,
+            global_cost,
+        );
     }
 }

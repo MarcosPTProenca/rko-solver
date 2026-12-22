@@ -41,6 +41,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
         adapter.begin(context);
         let k_max = adapter.params()[0] as usize;
         let beta_min = adapter.params()[1];
+        let epoch_best = best_cost;
         let mut improved = false;
         let mut k = 1_usize;
         while k <= k_max {
@@ -73,10 +74,14 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
                 k += 1;
             }
         }
-        adapter.finish(if improved {
-            1.0
-        } else {
-            adapter.reward(best_cost, current_cost)
-        });
+        adapter.finish(
+            if improved {
+                1.0
+            } else {
+                adapter.reward(best_cost, current_cost)
+            },
+            epoch_best,
+            best_cost,
+        );
     }
 }

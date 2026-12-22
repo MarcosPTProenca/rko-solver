@@ -21,6 +21,10 @@
 //!   improvement of the algorithm-local best at its start, and 0 otherwise.
 //! - The default (`progress_schedule` false) is the legacy whole-second window and the fixed
 //!   reward scale of 1; the progress schedule, scale-free reward and binary reward are opt-in.
+//! - Opt-in `improvement_schedule` drives epsilon from the epochs instead of the clock: it starts
+//!   at 0.95 and each epoch that strictly improves the best cost multiplies it by `1 - delta`,
+//!   where `delta` is the relative best improvement capped at 0.1; epsilon never drops below 0.1.
+//!   The learning factor keeps the progress decay; restart counters and rewards are untouched.
 //!
 //! Flow (pseudocode):
 //! 1. Build states and their actions from the filtered grid (all pairs, or grid neighbours).
@@ -48,6 +52,12 @@ mod adjacent;
 pub use adjacent::GraphStats;
 
 const RESTART_WINDOWS: f64 = 10.0;
+
+/// Epsilon ceiling of the improvement schedule before any epoch is observed.
+pub const IMPROVEMENT_START_EPSILON: f64 = 0.95;
+
+/// Largest relative best improvement that one epoch can contribute to the improvement schedule.
+pub const IMPROVEMENT_DELTA_CAP: f64 = 0.1;
 
 /// Smallest cost scale used as a divisor by the scale-free reward.
 pub const REWARD_SCALE_FLOOR: f64 = f64::MIN_POSITIVE;
@@ -102,6 +112,8 @@ pub struct QLearning {
     window: usize,
     progress_schedule: bool,
     binary_reward: bool,
+    improvement_schedule: bool,
+    improvement_epsilon: f64,
 }
 
 impl QLearning {
@@ -189,6 +201,8 @@ impl QLearning {
             window: ((horizon * 0.1) as usize).max(1),
             progress_schedule: false,
             binary_reward: false,
+            improvement_schedule: false,
+            improvement_epsilon: IMPROVEMENT_START_EPSILON,
         }
     }
 
@@ -210,7 +224,8 @@ impl QLearning {
         .map_err(|_| Stop::InvalidCost)?;
         Ok(controller
             .with_progress_schedule(context.progress_schedule)
-            .with_binary_reward(context.binary_epoch_reward))
+            .with_binary_reward(context.binary_epoch_reward)
+            .with_improvement_schedule(context.improvement_schedule))
     }
 
     /// Selects the progress schedule and scale-free reward; false keeps the legacy mode.
@@ -225,6 +240,41 @@ impl QLearning {
     pub fn with_binary_reward(mut self, binary_reward: bool) -> Self {
         self.binary_reward = binary_reward;
         self
+    }
+
+    /// Selects the improvement-driven epsilon; false keeps the clock-based or progress schedule.
+    #[must_use]
+    pub fn with_improvement_schedule(mut self, improvement_schedule: bool) -> Self {
+        self.improvement_schedule = improvement_schedule;
+        self
+    }
+
+    /// Records one epoch of the improvement schedule and decays epsilon when the best improved.
+    ///
+    /// The decay is `epsilon := max(epsilon_min, epsilon * (1 - delta))`, where `delta` is the
+    /// relative improvement `(previous - candidate) / |previous|` capped at `IMPROVEMENT_DELTA_CAP`.
+    /// A previous cost below `REWARD_SCALE_FLOOR` in magnitude has no relative scale and uses the
+    /// cap. Equal or worse costs and nonfinite values leave epsilon unchanged; so does any call
+    /// while the improvement schedule is off.
+    ///
+    /// # Arguments
+    ///
+    /// * `previous_best` - Best cost held at the start of the epoch.
+    /// * `candidate` - Best cost held at the end of the epoch.
+    pub fn observe_epoch(&mut self, previous_best: f64, candidate: f64) {
+        if !self.improvement_schedule
+            || !previous_best.is_finite()
+            || !candidate.is_finite()
+            || candidate >= previous_best
+        {
+            return;
+        }
+        let delta = if previous_best.abs() < REWARD_SCALE_FLOOR {
+            IMPROVEMENT_DELTA_CAP
+        } else {
+            ((previous_best - candidate) / previous_best.abs()).min(IMPROVEMENT_DELTA_CAP)
+        };
+        self.improvement_epsilon = (self.improvement_epsilon * (1.0 - delta)).max(self.epsilon_min);
     }
 
     /// Number of states.
@@ -257,6 +307,13 @@ impl QLearning {
     /// * `elapsed` - Seconds since the search started; used only by the legacy schedule.
     /// * `progress` - Search progress in `[0, 1]`; values outside are clamped.
     pub fn schedule_at(&mut self, elapsed: f64, progress: f64) -> Schedule {
+        if self.improvement_schedule {
+            return Schedule {
+                epsilon: self.improvement_epsilon,
+                learning: 1.0 - 0.9 * progress.clamp(0.0, 1.0),
+                discount: 0.8,
+            };
+        }
         if !self.progress_schedule {
             return self.legacy_schedule(elapsed);
         }
@@ -569,5 +626,114 @@ mod tests {
         assert_eq!(binary.reward(1.0, 1.5), 0.0);
         assert_eq!(binary.reward(1.0, 0.5), 1.0);
         assert_eq!(binary.reward(1.0, 1.0), 0.0);
+    }
+
+    fn improvement_controller(horizon: f64) -> QLearning {
+        let mut rng = Rng::new(5);
+        let states = QLearning::grid_states(&axes(), |_| true);
+        QLearning::new(states, horizon, &mut rng)
+            .unwrap()
+            .with_improvement_schedule(true)
+    }
+
+    #[test]
+    fn improvement_schedule_starts_at_the_documented_ceiling() {
+        let mut controller = improvement_controller(10.0);
+        assert!((controller.schedule_at(0.0, 0.0).epsilon - 0.95).abs() < 1e-12);
+    }
+
+    #[test]
+    fn improvement_schedule_table_driven_epoch_trajectories() {
+        let cases = [
+            (10.0, 9.0, 0.855),
+            (10.0, 9.5, 0.9025),
+            (10.0, 1.0, 0.855),
+            (10.0, 10.0, 0.95),
+            (10.0, 12.0, 0.95),
+            (-10.0, -11.0, 0.855),
+            (-10.0, -10.5, 0.9025),
+            (0.0, -1.0, 0.855),
+            (0.0, 1.0, 0.95),
+            (1e308, -1e308, 0.855),
+        ];
+        for (previous, candidate, expected) in cases {
+            let mut controller = improvement_controller(10.0);
+            controller.observe_epoch(previous, candidate);
+            let epsilon = controller.schedule_at(0.0, 0.0).epsilon;
+            assert!(
+                (epsilon - expected).abs() < 1e-9,
+                "{previous} -> {candidate}: {epsilon}"
+            );
+        }
+    }
+
+    #[test]
+    fn improvement_schedule_compounds_and_never_falls_below_the_floor() {
+        let mut controller = improvement_controller(10.0);
+        let mut previous = 10.0;
+        let mut last = 0.95;
+        for _ in 0..200 {
+            let candidate = previous - 1.0;
+            controller.observe_epoch(previous, candidate);
+            previous = candidate;
+            let epsilon = controller.schedule_at(0.0, 0.0).epsilon;
+            assert!(epsilon <= last && epsilon >= 0.1);
+            last = epsilon;
+        }
+        assert!((last - 0.1).abs() < 1e-12);
+    }
+
+    #[test]
+    fn improvement_schedule_ignores_nonfinite_pairs() {
+        let mut controller = improvement_controller(10.0);
+        controller.observe_epoch(f64::NAN, 1.0);
+        controller.observe_epoch(10.0, f64::INFINITY);
+        controller.observe_epoch(f64::NEG_INFINITY, 1.0);
+        let epsilon = controller.schedule_at(0.0, 0.0).epsilon;
+        assert!(epsilon.is_finite());
+        assert!((epsilon - 0.95).abs() < 1e-12);
+    }
+
+    #[test]
+    fn improvement_schedule_keeps_linear_learning_decay_and_discount() {
+        let mut controller = improvement_controller(10.0);
+        controller.observe_epoch(10.0, 9.0);
+        let late = controller.schedule_at(0.0, 0.95);
+        assert!((late.learning - 0.145).abs() < 1e-9);
+        assert_eq!(late.discount, 0.8);
+        assert!((controller.schedule_at(0.0, 7.0).learning - 0.1).abs() < 1e-12);
+    }
+
+    #[test]
+    fn improvement_schedule_leaves_the_reward_policy_unchanged() {
+        let mut controller = improvement_controller(10.0);
+        controller.observe_epoch(10.0, 1.0);
+        assert_eq!(
+            controller.reward(0.0, 0.5),
+            QLearning::relative_reward(0.0, 0.5)
+        );
+    }
+
+    #[test]
+    fn default_schedule_ignores_epoch_observations() {
+        let mut rng = Rng::new(5);
+        let states = QLearning::grid_states(&axes(), |_| true);
+        let mut controller = QLearning::new(states, 10.0, &mut rng).unwrap();
+        let before = controller.schedule_at(0.0, 0.0).epsilon;
+        controller.observe_epoch(10.0, 9.0);
+        assert_eq!(controller.schedule_at(0.0, 0.0).epsilon, before);
+    }
+
+    #[test]
+    fn improvement_schedule_branch_selection_is_seed_deterministic() {
+        let draw = |seed: u64| -> Vec<usize> {
+            let mut rng = Rng::new(seed);
+            let controller = improvement_controller(10.0);
+            (0..50)
+                .map(|_| controller.choose_action(0, 0.1, &mut rng))
+                .collect()
+        };
+        assert_eq!(draw(9), draw(9));
+        assert!(draw(9).iter().all(|&action| action < 4));
     }
 }

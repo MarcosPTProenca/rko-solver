@@ -188,6 +188,10 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   qualification is tracked in issue 279 (issue 233). The Python, C++ and automatic
   engines reject a positive value. The low-level native `run` accepts it as the seventh element
   of `flags`, where `0` disables it.
+- The low-level `flags` tuple accepts an optional eighth element, the boolean improvement schedule
+  (`improvement_schedule`, false by default). It requires adaptive control and is refused with
+  `progress_schedule`, by offline portfolios, and by the Python, C++ and automatic engines; see
+  [Improvement schedule](parameters.md#improvement-schedule-experimental).
 - The cosine rule follows `UpdatePoolSolutions` in `Program/src/lib/Method.h` of the
   owner-supplied MIT-licensed RKO 3.0 C++ archive (SHA-256
   `878e6d5d968f9deafc541e1a4f6e205960ae17ba1107d071144a8888d3fe3e96`).

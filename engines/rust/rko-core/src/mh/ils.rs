@@ -59,16 +59,21 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
             context.pool,
             context.rng,
         )?;
+        let epoch_best = best_cost;
         let improved = cost < best_cost;
         if improved {
             best_cost = cost;
             best.copy_from_slice(&candidate);
             context.pool.insert(best_cost, &best, context.source);
         }
-        adapter.finish(if improved {
-            1.0
-        } else {
-            adapter.reward(best_cost, cost)
-        });
+        adapter.finish(
+            if improved {
+                1.0
+            } else {
+                adapter.reward(best_cost, cost)
+            },
+            epoch_best,
+            best_cost,
+        );
     }
 }

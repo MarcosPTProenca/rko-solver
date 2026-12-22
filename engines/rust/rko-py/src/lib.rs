@@ -528,6 +528,7 @@ fn run<'py>(
         binary_epoch_reward,
         shake_moves,
         nelder_mead_budget,
+        improvement_schedule,
     ) = parse_flags(flags)?;
     let config = Config {
         time_limit,
@@ -540,6 +541,7 @@ fn run<'py>(
         max_evaluations,
         progress_schedule,
         binary_epoch_reward,
+        improvement_schedule,
         sa_t0_auto: false,
         initial_keys: initial_keys.unwrap_or_default(),
         pool_replacement: pool_replacement
