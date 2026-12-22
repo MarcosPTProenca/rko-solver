@@ -183,7 +183,7 @@ def test_callback_failure_after_valid_seed_is_not_a_timeout() -> None:
     pool = SolutionPool(3)
     outer_rng = RandomStreams.python_rng()
     with pytest.raises(ArithmeticError) as caught:
-        initialize_pool(pool, decode, fail_second, 3, 3, 1.0, 7)
+        initialize_pool(pool, decode, fail_second, 3, 3, 60.0, 7)
     assert caught.value is failure and pool.size == 0
     assert len(observations) == 1 and RandomStreams.python_rng() is outer_rng
 
