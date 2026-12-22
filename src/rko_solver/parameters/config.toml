@@ -14,6 +14,10 @@ pool_replacement = "current"
 # max_evaluations. 0 keeps the legacy unbounded call. Experimental; Rust engine only.
 nelder_mead_budget = 0
 shake_moves = "classic"
+
+# PSO position boundary: "reject" (default, legacy) refuses proposals outside [0, 1); "reflect"
+# folds them back into [0, 1). Experimental; Rust engine only and requires a PSO search.
+boundary = "reject"
 prefill_pool = false
 
 # false keeps the earlier Q-learning schedule (whole-second epsilon windows) and

@@ -5,8 +5,9 @@
 //!
 //! Technical approach:
 //! - Velocity update `w * (v + c1 r1 (pbest - x) + c2 r2 (gbest - x))` with per-gene
-//!   uniform `r1, r2`; a proposed position outside `[0, 1)` is rejected and the
-//!   velocity is zeroed.
+//!   uniform `r1, r2`; the proposed position goes through the context's `Boundary`: `Reject`
+//!   (default) zeroes the velocity and keeps the position, `Reflect` folds the position into
+//!   `[0, 1)` and keeps the velocity.
 //! - Each generation also refines one random personal best with Nelder-Mead.
 //! - Optional Q-learning adapts `(p_size, c1, c2, w)`; the swarm grows with random
 //!   particles or is truncated.
@@ -107,11 +108,12 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
                         + c1 * r1 * (own_best[gene] - position[gene])
                         + c2 * r2 * (global[gene] - position[gene]));
                 let proposed = position[gene] + updated;
-                if (0.0..1.0).contains(&proposed) {
-                    position[gene] = proposed;
-                    velocity[gene] = updated;
-                } else {
-                    velocity[gene] = 0.0;
+                match context.boundary.apply(proposed) {
+                    Some(key) => {
+                        position[gene] = key;
+                        velocity[gene] = updated;
+                    }
+                    None => velocity[gene] = 0.0,
                 }
             }
             let cost = context.search.eval(&positions[range.clone()])?;

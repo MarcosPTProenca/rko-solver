@@ -433,6 +433,9 @@ class RunConfig:
         nelder_mead_budget (int): Evaluations allowed per cooperative (elite-pool) Nelder-Mead
             call, nested under the global `max_evaluations`; `0` (default) keeps the legacy
             unbounded call. Requires the Rust engine.
+        boundary (str): `reject` (default) refuses PSO position proposals outside `[0, 1)`;
+            `reflect` folds them back into `[0, 1)`. `reflect` requires the Rust engine and a PSO
+            search in the portfolio.
     """
 
     control: int
@@ -445,6 +448,7 @@ class RunConfig:
     shake_moves: str = "classic"
     binary_epoch_reward: bool = False
     nelder_mead_budget: int = 0
+    boundary: str = "reject"
 
 
 class NativeProblem(Protocol):

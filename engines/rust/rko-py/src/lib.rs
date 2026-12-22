@@ -528,6 +528,7 @@ fn run<'py>(
         binary_epoch_reward,
         shake_moves,
         nelder_mead_budget,
+        boundary,
     ) = parse_flags(flags)?;
     let config = Config {
         time_limit,
@@ -551,6 +552,9 @@ fn run<'py>(
         nelder_mead_budget: (nelder_mead_budget > 0).then_some(nelder_mead_budget),
         shake_moves: shake_moves
             .parse::<rko_core::operators::ShakeMoves>()
+            .map_err(PyValueError::new_err)?,
+        boundary: boundary
+            .parse::<rko_core::boundary::Boundary>()
             .map_err(PyValueError::new_err)?,
         ..Config::default()
     };

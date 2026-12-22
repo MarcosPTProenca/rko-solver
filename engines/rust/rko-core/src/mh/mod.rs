@@ -39,6 +39,7 @@ pub mod sa;
 pub mod sa_temperature;
 pub mod vns;
 
+use crate::boundary::Boundary;
 use crate::operators::Shaker;
 use crate::pool::Pool;
 use crate::qlearning::{ActionSpace, QLearning, Schedule};
@@ -164,6 +165,8 @@ pub struct Context<'a, 'b> {
     pub sa_t0_auto: bool,
     /// Shaker of this search, shared by ILS, VNS, SA and the SA temperature probe.
     pub shaker: Shaker,
+    /// Boundary policy applied to PSO position proposals.
+    pub boundary: Boundary,
 }
 
 impl Algorithm {

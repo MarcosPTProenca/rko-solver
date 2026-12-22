@@ -21,6 +21,7 @@
 //! - Input: a `Config`.
 //! - Output: `Ok(())` or `EngineError::Invalid` naming the offending setting.
 
+use crate::boundary::Boundary;
 use crate::engine::EngineError;
 use crate::mh::{Algorithm, Spec};
 use crate::operators::ShakeMoves;
@@ -78,6 +79,9 @@ pub struct Config {
     pub nelder_mead_budget: Option<u64>,
     /// Elementary shaking move set; `Classic` keeps the original four moves.
     pub shake_moves: ShakeMoves,
+    /// Boundary policy for PSO position proposals; `Reject` keeps the legacy test, `Reflect`
+    /// requires a PSO search in the portfolio.
+    pub boundary: Boundary,
 }
 
 impl Default for Config {
@@ -101,6 +105,7 @@ impl Default for Config {
             prefill_collision_retries: 1,
             nelder_mead_budget: None,
             shake_moves: ShakeMoves::Classic,
+            boundary: Boundary::Reject,
         }
     }
 }
@@ -123,6 +128,13 @@ impl Config {
         if self.binary_epoch_reward && !specs.iter().any(|spec| spec.adaptive) {
             return Err(EngineError::Invalid(
                 "binary epoch reward requires at least one adaptive search".to_owned(),
+            ));
+        }
+        if self.boundary == Boundary::Reflect
+            && !specs.iter().any(|spec| spec.algorithm == Algorithm::Pso)
+        {
+            return Err(EngineError::Invalid(
+                "boundary reflect requires a PSO search".to_owned(),
             ));
         }
         Ok(())

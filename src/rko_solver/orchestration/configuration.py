@@ -209,6 +209,24 @@ def _require_shake_moves(run_section: dict[str, object]) -> str:
     raise ValueError(message)
 
 
+def _require_boundary(run_section: dict[str, object]) -> str:
+    """Validate the PSO boundary policy and preserve the `reject` default.
+
+    Args:
+        run_section (dict[str, object]): Parsed run settings.
+
+    Returns:
+        str: Validated policy name, `reject` or `reflect`.
+
+    Raises:
+        ValueError: If the setting is neither `reject` nor `reflect`.
+    """
+    policy = run_section.get("boundary", "reject")
+    if policy in ("reject", "reflect"):
+        return policy
+    raise ValueError("'run.boundary' must be 'reject' or 'reflect'.")
+
+
 def _require_binary_epoch_reward(run_section: dict[str, object], control: int) -> bool:
     """Validate the binary epoch reward flag and require adaptive control when it is enabled.
 
@@ -254,6 +272,7 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         "nelder_mead_budget",
         "shake_moves",
         "binary_epoch_reward",
+        "boundary",
     }
     if unsupported:
         raise ValueError(f"Unsupported run settings: {', '.join(sorted(unsupported))}")
@@ -300,4 +319,5 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         nelder_mead_budget=_require_nelder_mead_budget(run_section),
         shake_moves=_require_shake_moves(run_section),
         binary_epoch_reward=_require_binary_epoch_reward(run_section, control),
+        boundary=_require_boundary(run_section),
     )
