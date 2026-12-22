@@ -144,15 +144,19 @@ class SolverPreparation:
             run_section (dict[str, Any]): Parsed `[run]` settings.
 
         Raises:
-            ValueError: If `pool_replacement`, `binary_epoch_reward`, a non-default
-                `shake_moves` or a positive `nelder_mead_budget` is enabled for a non-Rust engine.
+            ValueError: If `pool_replacement`, a non-default `shake_moves`, a positive
+                `nelder_mead_budget` or `improvement_schedule` is enabled for a non-Rust engine,
+                or `binary_epoch_reward` is enabled for `cpp` or `auto`.
         """
         if engine == "rust":
             return
         if run_section.get("pool_replacement", "current") != "current":
             raise ValueError("Experimental pool_replacement is supported only by engine='rust'.")
-        if run_section.get("binary_epoch_reward", False):
-            raise ValueError("Experimental binary_epoch_reward is supported only by engine='rust'.")
+        if engine in ("cpp", "auto") and run_section.get("binary_epoch_reward", False):
+            raise ValueError(
+                "Experimental binary_epoch_reward is supported only by engine='rust' and "
+                "engine='python'."
+            )
         if run_section.get("improvement_schedule", False):
             raise ValueError(
                 "Experimental improvement_schedule is supported only by engine='rust'."

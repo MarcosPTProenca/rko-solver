@@ -13,6 +13,8 @@ Technical approach:
   share of the time horizon and the share of the evaluation limit, so the schedule has the
   same shape for any horizon and for runs bounded only by evaluations.
 - Reward a strict improvement with 1 and penalize a deterioration by its relative size.
+- The opt-in binary epoch reward replaces both rewards with 1 for a strict improvement and 0
+  otherwise, mirroring `QLearning::binary_epoch_reward` of the Rust engine.
 
 Flow (pseudocode):
 1. Build feasible states and actions.
@@ -102,6 +104,8 @@ class QLearningController:
       ti (int): Whole-second epsilon window; used only by the legacy schedule.
       progress_schedule (bool): Use the progress-driven schedule and scale-free reward;
         false keeps the earlier whole-second schedule and fixed-scale reward.
+      binary_epoch_reward (bool): Reward 1 for a strict improvement and 0 otherwise; takes
+        precedence over the progress and relative rewards.
     """
 
     def __init__(
@@ -137,6 +141,7 @@ class QLearningController:
         self.max_time = max_time
         self.ti = max(1, int(max_time * 0.1))
         self.progress_schedule = False
+        self.binary_epoch_reward = False
 
     @staticmethod
     def _create_states(
@@ -303,6 +308,24 @@ class QLearningController:
         return epsilon, lf, df, self.restart_epsilon, self.epsilon_max, self.ti
 
     @staticmethod
+    def binary_reward(previous_best: float, candidate: float) -> float:
+        """Reward a strict improvement with 1 and every other outcome with 0.
+
+        Args:
+            previous_best (float): Finite incumbent before the transition.
+            candidate (float): Finite objective produced by the transition.
+
+        Returns:
+            float: One when the candidate strictly improves the incumbent, otherwise zero.
+
+        Raises:
+            ValueError: If either objective is nonfinite.
+        """
+        if not math.isfinite(previous_best) or not math.isfinite(candidate):
+            raise ValueError("Adaptive rewards require finite objective values.")
+        return 1.0 if candidate < previous_best else 0.0
+
+    @staticmethod
     def progress_reward(previous_best: float, candidate: float) -> float:
         """Reward strict improvement and penalize deterioration by its relative size.
 
@@ -358,12 +381,15 @@ class QLearningController:
             candidate (float): Finite objective produced by the transition.
 
         Returns:
-            float: `progress_reward` when the progress schedule is active, otherwise
+            float: `binary_reward` when the binary epoch reward is active, otherwise
+                `progress_reward` when the progress schedule is active, otherwise
                 `relative_reward`.
 
         Raises:
             ValueError: If either objective is nonfinite.
         """
+        if self.binary_epoch_reward:
+            return self.binary_reward(previous_best, candidate)
         if self.progress_schedule:
             return self.progress_reward(previous_best, candidate)
         return self.relative_reward(previous_best, candidate)
