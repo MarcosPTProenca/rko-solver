@@ -85,7 +85,7 @@ EXHAUSTIVE = (False, False, "current", "keep", False, "classic", 0, False, "exha
 def test_unknown_swap_neighborhood_is_rejected_before_any_search() -> None:
     """A swap neighborhood name outside exhaustive and sampled raises ValueError."""
     with pytest.raises(ValueError, match="unknown swap neighborhood"):
-        run_ils((False, False, "current", "keep", False, "classic", 0, "uniform"))
+        run_ils((False, False, "current", "keep", False, "classic", 0, False, "uniform"))
 
 
 def test_sampled_policy_runs_to_the_evaluation_budget() -> None:
