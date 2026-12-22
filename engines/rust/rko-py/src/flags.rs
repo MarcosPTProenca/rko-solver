@@ -60,7 +60,15 @@ pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags
     let (binary, shake, budget, swap) = read_tail(&tuple)?;
     let improvement = field(&tuple, 7, false)?;
     Ok((
-        prefill, progress, policy, collision, binary, shake, budget, improvement, swap,
+        prefill,
+        progress,
+        policy,
+        collision,
+        binary,
+        shake,
+        budget,
+        improvement,
+        swap,
     ))
 }
 
