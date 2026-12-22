@@ -15,7 +15,7 @@
 //! Flow (pseudocode):
 //! 1. A missing flags argument yields the defaults.
 //! 2. Reject any value that is not a tuple, and any tuple outside two to nine elements.
-//! 3. Read positions 0 to 6 with their defaults and return the flags tuple.
+//! 3. Read positions 0 to 8 with their defaults and return the flags tuple.
 //!
 //! Important criteria:
 //! - Shorter tuples keep the defaults, so existing callers are unaffected.
@@ -29,7 +29,7 @@ use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 
-/// Parsed run flags as `(prefill, progress_schedule, policy, collision, binary_epoch_reward, shake, nelder_mead_budget)`.
+/// Parsed run flags as `(prefill, progress_schedule, policy, collision, binary_epoch_reward, shake, nelder_mead_budget, blend_kernel, blend_mutation_rate)`.
 pub(crate) type RunFlags = (bool, bool, String, String, bool, String, u64, String, f64);
 
 /// Parses run flags: `(prefill, progress_schedule)`, optionally followed by a replacement
