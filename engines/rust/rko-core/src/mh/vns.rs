@@ -23,7 +23,7 @@
 
 use super::{Adapter, Context, Spec};
 use crate::local_search::LocalSearch;
-use crate::operators::{PoolPolicy, random_keys, shake};
+use crate::operators::{PoolPolicy, random_keys};
 use crate::search::Stop;
 
 /// Runs VNS until the search budget ends.
@@ -41,14 +41,16 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
         adapter.begin(context);
         let k_max = adapter.params()[0] as usize;
         let beta_min = adapter.params()[1];
-        let mut improved = false;
+        let epoch_best = best_cost;
         let mut k = 1_usize;
         while k <= k_max {
             let beta = context
                 .rng
                 .uniform(k as f64 * beta_min, (k + 1) as f64 * beta_min);
             candidate.copy_from_slice(&current);
-            shake(&mut candidate, beta, beta, context.rng);
+            context
+                .shaker
+                .shake(&mut candidate, beta, beta, context.rng);
             let start = context.search.eval(&candidate)?;
             let cost = local.rvnd(
                 &mut candidate,
@@ -64,17 +66,12 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
                 if current_cost < best_cost {
                     best_cost = current_cost;
                     k = 1;
-                    improved = true;
                     context.pool.insert(best_cost, &current, context.source);
                 }
             } else {
                 k += 1;
             }
         }
-        adapter.finish(if improved {
-            1.0
-        } else {
-            adapter.reward(best_cost, current_cost)
-        });
+        adapter.finish_epoch(epoch_best, best_cost, current_cost);
     }
 }

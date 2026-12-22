@@ -32,12 +32,14 @@ mod decoder;
 mod decoder_parse;
 mod decoder_parse_data;
 mod decoder_parse_predicates;
+mod flags;
 mod math_model;
 mod program_ir;
 mod spec;
 
 use compiled::{CompiledAdapter, CompiledProblem};
 use decoder::CompiledDecoderProblem;
+use flags::parse_flags;
 use math_model::CompiledMathModelProblem;
 use numpy::{PyArray1, PyArrayMethods, PyReadonlyArray1};
 use program_ir::CompiledDecoderProgramProblem;
@@ -256,27 +258,6 @@ impl Problem for CallbackAdapter<'_> {
     }
 }
 
-/// Parses run flags: `(prefill, progress_schedule)`, optionally with a third policy name.
-///
-/// # Arguments
-///
-/// * `flags` - Tuple of two or three elements, or `None` for the defaults.
-///
-/// Returns `(prefill, progress_schedule, policy_name)`; the policy defaults to `current`.
-///
-/// # Errors
-///
-/// Returns a PyO3 `TypeError` when the tuple matches neither shape.
-fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<(bool, bool, String)> {
-    let Some(flags) = flags else {
-        return Ok((false, false, "current".to_owned()));
-    };
-    match flags.extract::<(bool, bool)>() {
-        Ok((prefill, progress)) => Ok((prefill, progress, "current".to_owned())),
-        Err(_) => flags.extract::<(bool, bool, String)>(),
-    }
-}
-
 fn initialization_to_dict<'py>(
     py: Python<'py>,
     init: &rko_core::engine::Initialization,
@@ -286,6 +267,8 @@ fn initialization_to_dict<'py>(
     entry.set_item("evaluations", init.evaluations)?;
     entry.set_item("elapsed", init.elapsed)?;
     entry.set_item("pool_len", init.pool_len)?;
+    entry.set_item("collisions", init.collisions)?;
+    entry.set_item("collision_evaluations", init.collision_evaluations)?;
     Ok(entry)
 }
 
@@ -537,7 +520,17 @@ fn run<'py>(
 ) -> PyResult<Bound<'py, PyDict>> {
     let py = problem.py();
     let specs = parse_specs(specs)?;
-    let (prefill, progress_schedule, pool_replacement) = parse_flags(flags)?;
+    let (
+        prefill,
+        progress_schedule,
+        pool_replacement,
+        prefill_collision,
+        binary_epoch_reward,
+        shake_moves,
+        nelder_mead_budget,
+        improvement_schedule,
+        swap_neighborhood,
+    ) = parse_flags(flags)?;
     let config = Config {
         time_limit,
         seed,
@@ -548,11 +541,24 @@ fn run<'py>(
         prefill,
         max_evaluations,
         progress_schedule,
+        binary_epoch_reward,
+        improvement_schedule,
         sa_t0_auto: false,
         initial_keys: initial_keys.unwrap_or_default(),
         pool_replacement: pool_replacement
             .parse::<rko_core::pool::ReplacementPolicy>()
             .map_err(PyValueError::new_err)?,
+        prefill_collision: prefill_collision
+            .parse::<rko_core::seeding::PrefillCollision>()
+            .map_err(PyValueError::new_err)?,
+        nelder_mead_budget: (nelder_mead_budget > 0).then_some(nelder_mead_budget),
+        swap_neighborhood: swap_neighborhood
+            .parse::<rko_core::local_search::SwapNeighborhood>()
+            .map_err(PyValueError::new_err)?,
+        shake_moves: shake_moves
+            .parse::<rko_core::operators::ShakeMoves>()
+            .map_err(PyValueError::new_err)?,
+        ..Config::default()
     };
     dispatch_problem(py, problem, engine, &specs, &config)
 }

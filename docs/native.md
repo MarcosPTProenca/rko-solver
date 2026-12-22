@@ -166,14 +166,79 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   score only the rows that fit; the time limit can stop a search before it reaches the cap.
 - `prefill_pool=True` fills the pool with `pool_size` random evaluated vectors first and
   reports it as `PoolInitializationMetadata`; the default stays off.
-- Elite replacement is opt-in through the third element of the native `run` flags tuple,
-  `(prefill, progress_schedule, pool_replacement)`:
-  `"current"` (default; evicts the worst entry), `"rank"` (evicts the worst candidate of
-  the worse half by normalized cost rank) and `"rank_cosine"` (averages that rank with the
-  min-max rescaled cosine similarity of the key vectors, the RKO 3.0 rule). Other names are
-  rejected. Cosine compares key-vector direction, not decoded-solution similarity, and this
-  option is experimental: its benefit has not been measured, so it is not a recommended
-  default.
+- With `RKO(..., engine="rust", params_dir=...)`, set `pool_replacement = "rank_cosine"`
+  in the `[run]` table of `config.toml`. Omit it or use `"current"` for the
+  default (evict the worst entry). `"rank"` is the rank-only comparison: it also evicts
+  the worst entry. `"rank_cosine"` combines the normalized cost rank and cosine
+  similarity with equal weights. The Python, C++ and automatic engines reject the
+  experimental policies. The low-level native `run` continues to accept the policy
+  as the third element of `flags`; older two-element tuples still use `"current"`.
+- The low-level `flags` tuple accepts an optional fifth element, the boolean binary epoch reward
+  (`binary_epoch_reward`, false by default). It is refused for offline portfolios and by the
+  Python, C++ and automatic engines; see [Binary epoch reward](parameters.md#binary-epoch-reward-experimental).
+- With `RKO(..., engine="rust", params_dir=...)`, set `nelder_mead_budget = N` (a positive
+  integer) in the `[run]` table of `config.toml` to cap each cooperative Nelder-Mead call at
+  `N` completed evaluations. Cooperative calls are those that take their simplex vertices from
+  the shared elite pool, made by SA, LNS, GA, PSO and VNS. The cap is nested under
+  `max_evaluations`: a call stops before any evaluation that would exceed it, and the search
+  still stops at the global limit. A capped call returns the best point it has evaluated
+  and never writes the pool or the incumbent directly. Random-pool Nelder-Mead (BRKGA,
+  BRKGA-CS, ILS, GRASP and their RVND calls) is unaffected. The default `0` keeps the legacy
+  unbounded call. The option is experimental and makes no performance or quality claim;
+  qualification is tracked in issue 279 (issue 233). The Python, C++ and automatic
+  engines reject a positive value. The low-level native `run` accepts it as the seventh element
+  of `flags`, where `0` disables it.
+- Independent instances (experimental, Rust engine only): `algorithms=["SA:2", "ILS"]`, or
+  `list = ["SA:2", "ILS"]` in `[active_metaheuristics]`, runs two independent SA searches and one
+  ILS. `NAME:K` accepts K from 1 to 8, and a run holds at most 32 instances. A bare name keeps one
+  search, and listing the same name twice is still rejected. Each instance has the stable identity
+  `NAME#K` in `RKOResult.searches[*].worker`, its own derived seed, Q-learning controller, scratch
+  and incumbent; the elite pool is shared. `time_limit` is one shared deadline, while
+  `max_evaluations` caps each instance separately, as it does for every algorithm, so total work
+  can reach K times the cap. The global best is the best incumbent across instances and the pool.
+  The Python, C++ and automatic engines reject K > 1. The default configuration is unchanged.
+  Experimental and unqualified: no speed or quality claim; qualification is tracked in issue 279
+  ([#279](https://github.com/MarcosPTProenca/rko-solver/issues/279), issue 244).
+- The low-level `flags` tuple accepts an optional eighth element, the boolean improvement schedule
+  (`improvement_schedule`, false by default). It requires adaptive control and is refused with
+  `progress_schedule`, by offline portfolios, and by the Python, C++ and automatic engines; see
+  [Improvement schedule](parameters.md#improvement-schedule-experimental).
+- With `RKO(..., engine="rust", params_dir=...)`, set `swap_neighborhood = "sampled"` in the
+  `[run]` table of `config.toml` (Rust engine only; the native `run` takes it as the ninth
+  element of `flags`) to bound the swap sweep. The default `"exhaustive"` enumerates all
+  `n(n-1)/2` coordinate pairs, as before. The sampled policy evaluates
+  `min(n(n-1)/2, 20n)` distinct pairs: when the full count is not larger than `20n`, every pair
+  is evaluated exactly as in the exhaustive sweep; otherwise the pairs are drawn uniformly
+  without replacement (Floyd's algorithm, memory `O(20n)`, bounded draws) and swept in
+  ascending index order, so a fixed seed and one worker reproduce the run. The cap nests under
+  `max_evaluations` like the other budgets. The option is **experimental and unqualified**:
+  it makes no speed or quality claim, and its scientific comparison against the exhaustive
+  sweep is deferred to issue 279 (issue 235). Other engines reject `"sampled"`.
+- The cosine rule follows `UpdatePoolSolutions` in `Program/src/lib/Method.h` of the
+  owner-supplied MIT-licensed RKO 3.0 C++ archive (SHA-256
+  `878e6d5d968f9deafc541e1a4f6e205960ae17ba1107d071144a8888d3fe3e96`).
+  It protects the upper half, considers only entries strictly worse than the
+  proposed candidate, rescales cosine among eligible entries and breaks score ties
+  by first eligible position. A zero-norm key has cosine zero; equal similarities
+  give every eligible entry the same similarity term. Unlike the reference's
+  near-equal-cost deduplication, Rust retains distinct keys with equal cost when
+  they meet the admission rule. It rejects non-finite objectives and keeps pool
+  snapshots consistent without calling the decoder under the lock.
+- Cosine compares key direction, not decoded solutions. The policy is **experimental
+  and unqualified**. No speed, quality or diversity benefit has been established.
+  See [pool qualification (#274)](https://github.com/MarcosPTProenca/rko-solver/issues/274)
+  and [RKO 3.0 qualification (#279)](https://github.com/MarcosPTProenca/rko-solver/issues/279).
+- Set `shake_moves = "rank_block:<keys>"` in the `[run]` table of `config.toml` (Rust engine
+  only; the native `run` takes it as the sixth element of `flags`) to add a fifth shaking
+  move to ILS, VNS, SA and the SA temperature probe. The move reverses the keys of `<keys>`
+  consecutive sorted ranks, ordered by ascending key with ties broken by gene index. The
+  block must have from 2 to the problem dimension keys; other sizes are rejected before
+  the search starts. The move is drawn uniformly with the four classic moves, and
+  intensity keeps the classic formula. The default `"classic"` keeps the original four
+  moves and random stream. The option is **experimental and unqualified**: this change
+  does not verify its fidelity against the owner-supplied RKO 3.0 `Shaking` source, and
+  no speed or quality benefit has been established. See
+  [RKO 3.0 qualification (#279)](https://github.com/MarcosPTProenca/rko-solver/issues/279).
 - Nelder-Mead takes its two pool vertices from the best pool entries for SA, GA, LNS, PSO
   and VNS (and may return one of them when better than the incumbent), and from two
   random entries for BRKGA, BRKGA-CS, GRASP and ILS. The choice came from a Knapsack plus

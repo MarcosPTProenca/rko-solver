@@ -54,10 +54,24 @@ position up or down in its sorted list of distinct values. Infeasible positions 
 if the next value makes the state infeasible, that move does not exist. Every state therefore has at
 most `2m + 1` actions for `m` parameters, and isolated states can only stay.
 
-The option is experimental and opt-in. It requires `adaptation = "adaptive"` (`control = 1`), the
-Rust engine (`engine="rust"`), and it does not change rewards, epsilon, learning rates, discount or
-Q-table persistence. The Python and C++ engines reject `adjacent` instead of falling back. Its
-benefit is not established. At an equal budget of 100000 evaluations (15 test instances, 10 paired
+To opt in, set `action_space = "adjacent"` under `[run]` in your parameter directory's
+`config.toml` and pass the directory as `params_dir` to `RKO`. Use adaptive control
+(`adaptation="adaptive"` or `control = 1`) with the Rust engine (`engine="rust"`).
+The Python and C++ engines reject this option instead of falling back. The option does not
+change rewards, epsilon, learning rates, discount or Q-table persistence.
+
+The transition sets match `CreateStates` in `Program/src/lib/ql/QLearning.h` from the
+owner-supplied RKO C++ 3.0 reference recorded in
+[issue #240](https://github.com/MarcosPTProenca/rko-solver/issues/240) on a sorted, distinct,
+fully feasible grid. The reference enumerates the full product in the supplied axis order
+and inserts stay first, then the previous and next position per axis. The Rust policy
+normalizes values, filters unavailable neighbors, and sorts targets by existing state
+identifier. This preserves the filtered state order without accepting infeasible settings;
+it does not promise an identical seeded trajectory to the reference.
+
+The policy is experimental and unqualified; see
+[issue #279](https://github.com/MarcosPTProenca/rko-solver/issues/279) for deferred qualification.
+At an equal budget of 100000 evaluations (15 test instances, 10 paired
 replicates per family, gate margin 0.02 with a 0.05 floor), `adjacent` did not beat `unrestricted` on
 knapsack, rastrigin-100 or rastrigin-300, and it did not pass the non-inferiority gate on any of them.
 At a 2 s time budget (alone on the host, 6 CPUs against 10 engine threads, so timings are noisy),
@@ -225,3 +239,49 @@ with your actual decoder rather than assuming larger means better.
 Inspect `result.searches[0].parameters` and `.parameter_grid` for validated initial
 settings and adaptive axes. They are snapshots, not final parameters or a history
 of Q-learning state transitions. See [result accounting](usage.md#result-accounting-and-configuration-snapshots).
+
+## Binary epoch reward (experimental)
+
+`[run] binary_epoch_reward = true` replaces the penalty of an adaptive epoch with a binary reward:
+1 when the algorithm's own best strictly improves on the best it held at the start of the epoch,
+and 0 otherwise. Worse and equal candidates both earn 0. The default is `false`, which keeps the
+magnitude reward of the active schedule.
+
+- The comparison uses only the algorithm-local best. Improvements that other searches publish to
+  the shared elite pool never change it, so they earn no credit.
+- Each epoch is credited at most once, and the credit is applied after the epoch's outcome is
+  observed. An epoch interrupted by the evaluation budget, the time limit or cancellation before
+  its outcome is observed is not credited.
+- The flag is independent of `progress_schedule`: it changes only the reward, not the epsilon or
+  learning schedule.
+- It requires `control = 1`, the Rust engine and at least one adaptive search. Other engines and
+  offline configurations reject it instead of falling back.
+
+This option is experimental. It carries no performance or solution-quality claim; its scientific
+qualification is tracked in issue 279 (implementation issue 241).
+
+## Improvement schedule (experimental)
+
+`[run] improvement_schedule = true` drives the adaptive epsilon from each epoch's best-cost change
+instead of the whole-second windows or the progress cosine. Epsilon starts at 0.95. After an
+adaptive epoch whose best cost strictly improves on the best it held at the epoch start, epsilon
+becomes `max(0.1, epsilon * (1 - delta))`, where `delta` is the relative improvement
+`(previous - candidate) / |previous|` capped at 0.1. A zero previous cost has no relative scale and
+uses the cap. Equal and worse epochs leave epsilon unchanged, and epsilon never falls below 0.1.
+
+- The learning factor is `1 - 0.9 * progress` and the discount factor is 0.8, as in the progress
+  schedule.
+- The reward is independent: `binary_epoch_reward` and the magnitude reward keep their meaning, and
+  the cosine restart counter and the algorithms' own restart rules are not changed.
+- It requires `control = 1`, the Rust engine and at least one adaptive search. It cannot be
+  combined with `progress_schedule = true`; that pair, offline configurations and other engines are
+  rejected instead of falling back. The default `false` keeps the earlier schedule.
+
+Cancellation: `run_portfolio` creates its own cancel flag, so a caller cannot cancel it through the
+public entry point. The schedule's stop behavior is tested through the per-worker path, with a
+caller-owned `Search` cancel flag, which proves the run stops and keeps a witnessed incumbent. The
+public-API cancellation is a stated limitation and is not covered.
+
+This option is experimental and unqualified. It carries no performance or solution-quality claim.
+The implementation is tracked in issue 242; scientific qualification against the time, progress and
+fixed-schedule baselines is tracked in issue 279.

@@ -8,6 +8,16 @@ control = 1
 
 # Number of elite solutions retained in the shared pool
 pool_size = 10
+pool_replacement = "current"
+
+# Evaluations allowed per cooperative (elite-pool) Nelder-Mead call, nested under
+# max_evaluations. 0 keeps the legacy unbounded call. Experimental; Rust engine only.
+nelder_mead_budget = 0
+shake_moves = "classic"
+
+# `exhaustive` keeps the full pair enumeration of the swap sweep; `sampled` evaluates at most
+# min(n(n-1)/2, 20n) distinct pairs drawn without replacement. Experimental; Rust engine only.
+swap_neighborhood = "exhaustive"
 prefill_pool = false
 
 # false keeps the earlier Q-learning schedule (whole-second epsilon windows) and
@@ -18,6 +28,16 @@ progress_schedule = false
 # "adjacent" links each state only to itself and to the states one sorted grid step away on
 # one parameter; infeasible grid positions are never skipped. Requires control = 1 and engine="rust".
 action_space = "unrestricted"
+
+# false (default) keeps the magnitude reward. true rewards an adaptive epoch 1 only for a strict
+# improvement of the algorithm-local best at its start, and 0 otherwise. Requires control = 1
+# and engine="rust".
+binary_epoch_reward = false
+
+# false (default) keeps the earlier Q-learning epsilon schedule. true drives epsilon from each
+# epoch's best-cost improvement (starts at 0.95, decays by at most 10% per improving epoch, floor
+# 0.1). Experimental and unqualified: requires control = 1, engine="rust", progress_schedule = false.
+improvement_schedule = false
 
 [active_metaheuristics]
 # Algorithms dispatched through the explicitly selected engine.

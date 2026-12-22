@@ -46,6 +46,10 @@ pub struct Initialization {
     pub elapsed: f64,
     /// Pool occupancy afterwards.
     pub pool_len: usize,
+    /// Equal-cost prefill pairs and their re-evaluations under `V3Perturb` (zero under `Keep`).
+    pub collisions: usize,
+    /// Re-evaluations spent resolving prefill collisions; part of `evaluations`.
+    pub collision_evaluations: u64,
 }
 
 /// Outcome of one search.
@@ -126,8 +130,7 @@ impl std::error::Error for EngineError {}
 ///
 /// # Errors
 ///
-/// Returns `EngineError::Invalid` for a malformed configuration or key row and
-/// `EngineError::InvalidCost` when a seeded or searched candidate has a non-finite objective.
+/// `Invalid` for a malformed configuration or key row; `InvalidCost` for a non-finite cost.
 pub fn run_portfolio(
     problem: &dyn Problem,
     specs: &[Spec],
@@ -139,14 +142,7 @@ pub fn run_portfolio(
         ));
     }
     config.validate_for(problem.dimension())?;
-    for spec in specs {
-        spec.validate().map_err(EngineError::Invalid)?;
-        if config.sa_t0_auto && spec.algorithm == crate::mh::Algorithm::Sa && spec.adaptive {
-            return Err(EngineError::Invalid(
-                "temperature calibration requires offline SA".to_owned(),
-            ));
-        }
-    }
+    config.validate_portfolio(specs)?;
     let workers = config.threads.unwrap_or(specs.len()).clamp(1, specs.len());
     let overall_started = Instant::now();
     let pool = Pool::with_policy(config.pool_size, config.pool_replacement);
@@ -180,7 +176,9 @@ pub fn run_portfolio(
                                 search_deadline,
                                 config.history_limit,
                             )
-                            .with_max_evaluations(config.max_evaluations.unwrap_or(u64::MAX));
+                            .with_max_evaluations(config.max_evaluations.unwrap_or(u64::MAX))
+                            .with_nelder_mead_budget(config.nelder_mead_budget)
+                            .with_swap_neighborhood(config.swap_neighborhood);
                             let spec = &specs[index];
                             let mut context = Context {
                                 search: &mut search,
@@ -189,12 +187,12 @@ pub fn run_portfolio(
                                 source: index,
                                 strategy: config.ls_strategy,
                                 progress_schedule: config.progress_schedule,
+                                binary_epoch_reward: config.binary_epoch_reward,
+                                improvement_schedule: config.improvement_schedule,
                                 sa_t0_auto: config.sa_t0_auto,
+                                shaker: crate::operators::Shaker::new(config.shake_moves),
                             };
-                            let stop = match spec.run(&mut context) {
-                                Err(stop) => stop,
-                                Ok(()) => Stop::TimeLimit,
-                            };
+                            let stop = spec.run(&mut context).err().unwrap_or(Stop::TimeLimit);
                             if stop == Stop::InvalidCost {
                                 failure
                                     .lock()

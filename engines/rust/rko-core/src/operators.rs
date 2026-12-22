@@ -9,7 +9,9 @@
 //!   test and bit zero drives the 50% parent choice, halving RNG calls while keeping
 //!   both decisions independent and uniform.
 //! - Shaking applies `floor(n * U(beta_min, beta_max)) + 1` elementary moves chosen
-//!   uniformly among random-reset, mirror, swap and neighbor-swap.
+//!   uniformly among random-reset, mirror, swap and neighbor-swap. The opt-in
+//!   `ShakeMoves::RankBlockReversal` adds a fifth move that reverses the keys of a
+//!   contiguous block of sorted ranks (ascending `(key, index)` order).
 //! - Nelder-Mead treats three keys vectors as a simplex and uses blending as its
 //!   centroid/reflection/expansion/contraction/shrink moves, with all points held in
 //!   a fixed arena reused across calls.
@@ -23,6 +25,8 @@
 //! Important criteria:
 //! - Keys stay in `[0, 1)`; complement moves are clamped to 0.9999999.
 //! - Pool elites reuse their stored cost and are not re-evaluated.
+//! - A cooperative call under `Search::nelder_mead_budget` never scores more vectors than its
+//!   budget; it ends early with its best evaluated point, and the parent search limit still applies.
 //!
 //! Inputs/Outputs:
 //! - Input: key slices, cost, a `Search`, the shared `Pool` and an `Rng`.
@@ -31,6 +35,8 @@
 use crate::pool::Pool;
 use crate::rng::Rng;
 use crate::search::{Search, Stop};
+
+pub use crate::shaking::{ShakeMoves, Shaker, reverse_sorted_block, shake};
 
 /// Writes a uniform-crossover child with 2% mutation into `out`.
 ///
@@ -60,41 +66,6 @@ pub fn blend(parent_a: &[f64], parent_b: &[f64], complement: bool, out: &mut [f6
 pub fn random_keys(out: &mut [f64], rng: &mut Rng) {
     for slot in out {
         *slot = rng.f64();
-    }
-}
-
-/// Perturbs `keys` in place with randomly chosen elementary moves.
-pub fn shake(keys: &mut [f64], beta_min: f64, beta_max: f64, rng: &mut Rng) {
-    let n = keys.len();
-    if n == 0 {
-        return;
-    }
-    let intensity = (n as f64 * rng.uniform(beta_min, beta_max)) as usize + 1;
-    for _ in 0..intensity {
-        match rng.range_inclusive(1, 4) {
-            1 => {
-                let index = rng.below(n);
-                keys[index] = rng.f64();
-            }
-            2 => {
-                let index = rng.below(n);
-                keys[index] = if keys[index] > 0.0001 {
-                    1.0 - keys[index]
-                } else {
-                    0.9999
-                };
-            }
-            3 if n >= 2 => {
-                let first = rng.below(n);
-                let second = rng.below(n);
-                keys.swap(first, second);
-            }
-            4 if n >= 2 => {
-                let index = rng.below(n - 1);
-                keys.swap(index, index + 1);
-            }
-            _ => {}
-        }
     }
 }
 
@@ -132,6 +103,21 @@ pub enum PoolPolicy {
     Elite,
 }
 
+/// Why a Nelder-Mead step stopped: the parent search ended, or the call's own budget ran out.
+#[derive(Debug)]
+enum Halt {
+    /// The parent search refused an evaluation; the error is propagated to the caller.
+    Stop(Stop),
+    /// The per-call budget would be exceeded; the call returns its best evaluated point.
+    Budget,
+}
+
+impl From<Stop> for Halt {
+    fn from(stop: Stop) -> Self {
+        Self::Stop(stop)
+    }
+}
+
 /// Reusable Nelder-Mead local search over random keys.
 #[derive(Clone, Debug)]
 pub struct NelderMead {
@@ -139,6 +125,7 @@ pub struct NelderMead {
     policy: PoolPolicy,
     rows: Vec<f64>,
     costs: Vec<f64>,
+    ends_at: u64,
 }
 
 impl Default for NelderMead {
@@ -156,6 +143,7 @@ impl NelderMead {
             policy,
             rows: Vec::new(),
             costs: Vec::new(),
+            ends_at: u64::MAX,
         }
     }
 
@@ -202,20 +190,30 @@ impl NelderMead {
         }
     }
 
+    fn charge(&self, search: &Search<'_>, count: u64) -> Result<(), Halt> {
+        if search.evaluations().saturating_add(count) > self.ends_at {
+            Err(Halt::Budget)
+        } else {
+            Ok(())
+        }
+    }
+
     fn evaluate(
         &mut self,
         destination: usize,
         search: &mut Search<'_>,
         improved: &mut bool,
         improved_origin: &mut bool,
-    ) -> Result<f64, Stop> {
+    ) -> Result<f64, Halt> {
+        self.charge(search, 1)?;
         let cost = search.eval(&self.points[destination].keys)?;
         self.points[destination].cost = cost;
         self.consider(destination, improved, improved_origin);
         Ok(cost)
     }
 
-    fn evaluate_slots(&mut self, slots: &[usize], search: &mut Search<'_>) -> Result<(), Stop> {
+    fn evaluate_slots(&mut self, slots: &[usize], search: &mut Search<'_>) -> Result<(), Halt> {
+        self.charge(search, u64::try_from(slots.len()).unwrap_or(u64::MAX))?;
         self.rows.clear();
         for &slot in slots {
             self.rows.extend_from_slice(&self.points[slot].keys);
@@ -234,7 +232,7 @@ impl NelderMead {
         rng: &mut Rng,
         improved: &mut bool,
         improved_origin: &mut bool,
-    ) -> Result<(), Stop> {
+    ) -> Result<(), Halt> {
         let mut shrink = false;
         self.make(X0, X3, XR, true, rng);
         let reflected = self.evaluate(XR, search, improved, improved_origin)?;
@@ -282,7 +280,7 @@ impl NelderMead {
         rng: &mut Rng,
         improved: &mut bool,
         improved_origin: &mut bool,
-    ) -> Result<(), Stop> {
+    ) -> Result<(), Halt> {
         self.make(X0, X3, XR, true, rng);
         self.make(XR, X0, XE, true, rng);
         self.make(XR, X0, XC, false, rng);
@@ -340,10 +338,33 @@ impl NelderMead {
         rng: &mut Rng,
     ) -> Result<f64, Stop> {
         let n = keys.len();
-        let max_iter = ((n as f64 * (-2.0_f64).exp()) as usize).max(1);
         let origin_cost = cost;
+        self.ends_at = match (self.policy, search.nelder_mead_budget()) {
+            (PoolPolicy::Elite, Some(budget)) => search.evaluations().saturating_add(budget),
+            _ => u64::MAX,
+        };
         self.points[X1].copy_from(keys, cost);
         self.points[BEST].copy_from(keys, cost);
+        match self.descend(n, origin_cost, search, pool, rng) {
+            Ok(()) | Err(Halt::Budget) => {}
+            Err(Halt::Stop(stop)) => return Err(stop),
+        }
+        if self.points[BEST].cost < origin_cost {
+            keys.copy_from_slice(&self.points[BEST].keys);
+            Ok(self.points[BEST].cost)
+        } else {
+            Ok(origin_cost)
+        }
+    }
+
+    /// Samples or draws the two non-best simplex vertices and copies improving elites to BEST.
+    fn seed_simplex(
+        &mut self,
+        n: usize,
+        search: &mut Search<'_>,
+        pool: &Pool,
+        rng: &mut Rng,
+    ) -> Result<(), Halt> {
         let (head, tail) = self.points.split_at_mut(X3);
         let (second, third) = (&mut head[X2], &mut tail[0]);
         let sampled = if self.policy == PoolPolicy::Elite {
@@ -356,56 +377,84 @@ impl NelderMead {
                 second.cost = second_cost;
                 third.cost = third_cost;
             }
-            None => {
-                for point in [&mut *second, &mut *third] {
-                    point.keys.resize(n, 0.0);
-                    random_keys(&mut point.keys, rng);
-                }
-                self.evaluate_slots(&[X2, X3], search)?;
-            }
+            None => self.draw_random_pair(n, search, rng)?,
         }
         if self.policy == PoolPolicy::Elite {
-            for slot in [X2, X3] {
-                if self.points[slot].cost < self.points[BEST].cost {
-                    let (arena, best) = self.points.split_at_mut(BEST);
-                    best[0].copy_from(&arena[slot].keys, arena[slot].cost);
-                }
+            self.promote_elites();
+        }
+        Ok(())
+    }
+
+    /// Fills the two non-best simplex vertices with random keys and evaluates them.
+    fn draw_random_pair(
+        &mut self,
+        n: usize,
+        search: &mut Search<'_>,
+        rng: &mut Rng,
+    ) -> Result<(), Halt> {
+        for slot in [X2, X3] {
+            self.points[slot].keys.resize(n, 0.0);
+            random_keys(&mut self.points[slot].keys, rng);
+        }
+        self.evaluate_slots(&[X2, X3], search)
+    }
+
+    /// Copies each non-best simplex vertex into BEST when it beats the current best cost.
+    fn promote_elites(&mut self) {
+        for slot in [X2, X3] {
+            if self.points[slot].cost < self.points[BEST].cost {
+                let (arena, best) = self.points.split_at_mut(BEST);
+                best[0].copy_from(&arena[slot].keys, arena[slot].cost);
             }
         }
-        self.sort_simplex();
+    }
 
-        let mut improved = false;
-        let mut improved_origin = self.points[BEST].cost < origin_cost;
-        self.make(X1, X2, X0, false, rng);
-        self.evaluate(X0, search, &mut improved, &mut improved_origin)?;
-
+    /// Runs reflection steps until `max_iter` consecutive steps bring no improvement.
+    fn iterate(
+        &mut self,
+        max_iter: usize,
+        search: &mut Search<'_>,
+        rng: &mut Rng,
+        improved: &mut bool,
+        improved_origin: &mut bool,
+    ) -> Result<(), Halt> {
         let batched = search.batch_size() > 1;
         let mut iterations = 1;
         while iterations <= max_iter {
             if batched {
-                self.step_batched(search, rng, &mut improved, &mut improved_origin)?;
+                self.step_batched(search, rng, improved, improved_origin)?;
             } else {
-                self.step_scalar(search, rng, &mut improved, &mut improved_origin)?;
+                self.step_scalar(search, rng, improved, improved_origin)?;
             }
-
             self.sort_simplex();
             self.make(X1, X2, X0, false, rng);
-            self.evaluate(X0, search, &mut improved, &mut improved_origin)?;
-
-            if improved {
-                improved = false;
+            self.evaluate(X0, search, improved, improved_origin)?;
+            if *improved {
+                *improved = false;
                 iterations = 0;
             } else {
                 iterations += 1;
             }
         }
+        Ok(())
+    }
 
-        if improved_origin && self.points[BEST].cost < origin_cost {
-            keys.copy_from_slice(&self.points[BEST].keys);
-            Ok(self.points[BEST].cost)
-        } else {
-            Ok(origin_cost)
-        }
+    fn descend(
+        &mut self,
+        n: usize,
+        origin_cost: f64,
+        search: &mut Search<'_>,
+        pool: &Pool,
+        rng: &mut Rng,
+    ) -> Result<(), Halt> {
+        let max_iter = ((n as f64 * (-2.0_f64).exp()) as usize).max(1);
+        self.seed_simplex(n, search, pool, rng)?;
+        self.sort_simplex();
+        let mut improved = false;
+        let mut improved_origin = self.points[BEST].cost < origin_cost;
+        self.make(X1, X2, X0, false, rng);
+        self.evaluate(X0, search, &mut improved, &mut improved_origin)?;
+        self.iterate(max_iter, search, rng, &mut improved, &mut improved_origin)
     }
 }
 

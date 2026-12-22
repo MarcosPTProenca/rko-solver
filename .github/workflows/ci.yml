@@ -119,8 +119,7 @@ jobs:
         run: uv run --locked python -m benchmarks.runtime.performance_profile --dimension 4 --evaluations 8 --profile
       - name: Bounded decision recording fixed-work smoke
         run: uv run --locked python -m benchmarks.runtime.decision_traces --evaluations 20 --dimension 8 --repeats 1
-      - name: Native-thread launch smoke (skipped on macOS, whose Accelerate BLAS threadpoolctl cannot identify)
-        if: runner.os != 'macOS'
+      - name: Native-thread launch smoke
         run: uv run --locked --with threadpoolctl==3.7.0 python -m benchmarks.runtime.native_threads --repeats 1 --dimension 8 --evaluations 2 --workers 1
       - name: IPR fixed-work diagnostic smoke
         run: uv run --locked python -m benchmarks.algorithms.ipr_diagnosis --evaluations 64 --seeds 1 --dimension 20
@@ -140,23 +139,6 @@ jobs:
     if: always()
     needs: [changes, quality]
     runs-on: ubuntu-latest
-    steps:
-      - name: Require the complete quality matrix
-        shell: bash
-        env:
-          CHANGES_RESULT: ${{ needs.changes.result }}
-          QUALITY_MATRIX_RESULT: ${{ needs.quality.result }}
-        run: |
-          echo "Scope result: $CHANGES_RESULT"
-          echo "Quality matrix result: $QUALITY_MATRIX_RESULT"
-          test "$CHANGES_RESULT" = success
-          case "$QUALITY_MATRIX_RESULT" in success | skipped) ;; *) exit 1 ;; esac
-
-  quality-macos-required:
-    name: quality (macos-latest)
-    if: always()
-    needs: [changes, quality]
-    runs-on: macos-latest
     steps:
       - name: Require the complete quality matrix
         shell: bash

@@ -87,6 +87,43 @@ pub fn run_portfolio(
         spec.validate().map_err(EngineError::Invalid)?;
     }
     config.validate_for(problem.dimension())?;
+    validate_reference_settings(config)?;
+    if problem.dimension() < 10 && specs.iter().any(|spec| spec.algorithm == Algorithm::Ipr) {
+        return Err(EngineError::Invalid(
+            "the C++ reference's IPR needs at least 10 keys: its block size is dimension / 10 and \
+             it divides by zero below that"
+                .to_owned(),
+        ));
+    }
+    imp::run(problem, specs, config)
+}
+
+/// Rejects runtime settings the C++ reference cannot honor.
+///
+/// # Errors
+///
+/// Returns `EngineError::Invalid` when a setting is outside the reference engine's support.
+fn validate_reference_settings(config: &Config) -> Result<(), EngineError> {
+    if config.pool_replacement != rko_core::pool::ReplacementPolicy::Current {
+        return Err(EngineError::Invalid(
+            "experimental pool_replacement is supported only by the Rust engine".to_owned(),
+        ));
+    }
+    if config.binary_epoch_reward {
+        return Err(EngineError::Invalid(
+            "experimental binary_epoch_reward is supported only by the Rust engine".to_owned(),
+        ));
+    }
+    if config.improvement_schedule {
+        return Err(EngineError::Invalid(
+            "experimental improvement_schedule is supported only by the Rust engine".to_owned(),
+        ));
+    }
+    if config.nelder_mead_budget.is_some() {
+        return Err(EngineError::Invalid(
+            "experimental nelder_mead_budget is supported only by the Rust engine".to_owned(),
+        ));
+    }
     if !(config.time_limit.is_finite() && config.time_limit >= 0.05) {
         return Err(EngineError::Invalid(
             "the C++ engine needs a time_limit of at least 0.05 seconds".to_owned(),
@@ -103,14 +140,7 @@ pub fn run_portfolio(
             "the C++ engine needs pool_size of at least 2".to_owned(),
         ));
     }
-    if problem.dimension() < 10 && specs.iter().any(|spec| spec.algorithm == Algorithm::Ipr) {
-        return Err(EngineError::Invalid(
-            "the C++ reference's IPR needs at least 10 keys: its block size is dimension / 10 and \
-             it divides by zero below that"
-                .to_owned(),
-        ));
-    }
-    imp::run(problem, specs, config)
+    Ok(())
 }
 
 #[cfg(not(rko_cpp))]
@@ -175,16 +205,8 @@ mod tests {
         let config = Config {
             time_limit: 1.0,
             seed: 1,
-            sa_t0_auto: false,
             pool_size: 4,
-            threads: None,
-            history_limit: 0,
-            ls_strategy: 1,
-            prefill: false,
-            max_evaluations: None,
-            progress_schedule: false,
-            initial_keys: Vec::new(),
-            pool_replacement: rko_core::pool::ReplacementPolicy::Current,
+            ..Config::default()
         };
         assert!(!available());
         assert!(matches!(
@@ -230,6 +252,7 @@ mod tests {
             progress_schedule: false,
             initial_keys: Vec::new(),
             pool_replacement: rko_core::pool::ReplacementPolicy::Current,
+            ..Config::default()
         }
     }
 

@@ -34,14 +34,6 @@ jobs:
             label: windows-arm64
             manylinux: "off"
             cpp: ""
-          - os: macos-latest
-            label: macos-arm64
-            manylinux: "off"
-            cpp: ""
-          - os: macos-15-intel
-            label: macos-x86_64
-            manylinux: "off"
-            cpp: ""
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -105,12 +97,6 @@ jobs:
             cpp: ""
           - os: windows-11-arm
             label: windows-arm64
-            cpp: ""
-          - os: macos-latest
-            label: macos-arm64
-            cpp: ""
-          - os: macos-15-intel
-            label: macos-x86_64
             cpp: ""
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15

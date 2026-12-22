@@ -28,7 +28,7 @@
 
 use super::sa_temperature::{SaTemperature, TARGET_ACCEPTANCE};
 use super::{Context, Spec};
-use crate::operators::{NelderMead, PoolPolicy, random_keys, shake};
+use crate::operators::{NelderMead, PoolPolicy, random_keys};
 use crate::qlearning::QLearning;
 use crate::search::Stop;
 
@@ -115,6 +115,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
     let mut best_cost = current_cost;
     let mut searcher = NelderMead::new(PoolPolicy::Elite);
     let mut reannealing = false;
+    let shaker = &mut context.shaker;
     loop {
         context.search.check()?;
         let mut temperature = params.t0 * RESTART_SCALE[usize::from(reannealing)];
@@ -131,13 +132,13 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
                 params = Parameters::from(&controller.state(next_state).parameters);
                 schedule = Some(timing);
             }
+            let betas = (params.beta_min, params.beta_max);
             let mut level_best = f64::INFINITY;
             let mut steps = 0;
             if capacity <= 1 {
                 while steps < params.sa_max {
                     steps += 1;
-                    neighbor.copy_from_slice(&keys);
-                    shake(&mut neighbor, params.beta_min, params.beta_max, context.rng);
+                    shaker.shake_from(&keys, &mut neighbor, betas, context.rng);
                     let cost = context.search.eval(&neighbor)?;
                     level_best = level_best.min(cost);
                     let delta = cost - current_cost;
@@ -156,12 +157,8 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
             } else {
                 while steps < params.sa_max {
                     let count = block.min(params.sa_max - steps).min(capacity);
-                    rows.clear();
                     rows.resize(count * n, 0.0);
-                    for row in rows.chunks_exact_mut(n) {
-                        row.copy_from_slice(&keys);
-                        shake(row, params.beta_min, params.beta_max, context.rng);
-                    }
+                    shaker.shake_rows(&keys, &mut rows, betas, context.rng);
                     row_costs.resize(count, 0.0);
                     context.search.eval_rows(&rows, &mut row_costs)?;
                     let mut accepted = None;
@@ -206,6 +203,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
             if let (Some(controller), Some(timing)) = (controller.as_mut(), schedule)
                 && steps > 0
             {
+                controller.observe_epoch(previous_best, best_cost);
                 let reward = if best_cost < previous_best {
                     1.0
                 } else {

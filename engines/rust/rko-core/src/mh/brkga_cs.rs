@@ -151,6 +151,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
     let mut refined = vec![0.0; n];
     loop {
         adapter.begin(context);
+        let epoch_best = best_cost;
         let (pe, pm, rhoe) = {
             let params = adapter.params();
             p = {
@@ -271,11 +272,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
         } else {
             best_cost
         };
-        adapter.finish(if improved {
-            1.0
-        } else {
-            adapter.reward(best_cost, offspring_best)
-        });
+        adapter.finish_epoch(epoch_best, best_cost, offspring_best);
     }
 }
 

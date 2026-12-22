@@ -22,10 +22,10 @@ when choosing documentation for an existing package.
 The release policy requires **one CPython 3.12 abi3
 wheel per platform plus the sdist**: Linux x86_64 and aarch64 (`manylinux_2_28`, with
 the optional C++ reference engine and its OpenMP runtime bundled), Windows x86_64 and
-ARM64, and macOS arm64 and x86_64. Core is NumPy-only; reports are optional. The
+ARM64. No hosted macOS wheel is built or published. Core is NumPy-only; reports are optional. The
 compiled engine is part of every wheel, but `engine="rust"` and `engine="cpp"`
 stay opt-in and the default engine and execution do not change. Platforms without a
-wheel (musl Linux, 32-bit systems, other architectures) install from the sdist, which
+wheel (macOS, musl Linux, 32-bit systems, other architectures) install from the sdist, which
 needs a Rust toolchain. Free-threaded CPython 3.14 is checked on Linux by installing the
 sdist, not by reusing the regular `abi3` wheel. The complete installed-package smoke runs
 canonical Python sequential/thread/process and Rust built-in/callback/block solves; it fails
@@ -35,7 +35,7 @@ CPython 3.12, 3.13 and 3.14 are tested in CI; metadata's >=3.12 does not establi
 that every future Python release is tested. Python versions older than 3.12 are not supported.
 
 The validator admits exactly that set: the wheel tags must be `cp312-abi3` for one
-of the six platforms, each wheel must contain the compiled module, only the Linux
+of the four hosted platforms, each wheel must contain the compiled module, only the Linux
 wheels may bundle shared libraries (the OpenMP runtime), and the sdist must carry the
 Cargo workspace needed to build. Third-party Rust crate notices
 (`engines/THIRD_PARTY_LICENSES.txt`, checked against `Cargo.lock` in CI), the vendored
@@ -84,8 +84,8 @@ uv run --locked --group release pytest tests/test_release.py -q
 uv run --locked python tools/third_party_licenses.py --check
 ```
 
-The six platform wheels can only be produced by the **Wheels** workflow (maturin,
-manylinux container, Windows and macOS runners); a payload is created only from all of
+The four platform wheels can only be produced by the **Wheels** workflow (maturin,
+manylinux container and Windows runners); a payload is created only from all of
 them plus the sdist, so `create` runs in **Distribution checks**. To rehearse by hand,
 download the `wheel-*` and `sdist` artifacts of a successful run into `release/dist`
 (an empty directory) and run:
@@ -106,14 +106,19 @@ than the expected engine module and the Linux OpenMP runtime, and checks platfor
 metadata, resources and license bytes. These technical checks do not replace
 human secret/provenance review.
 
-The **Distribution checks** workflow builds the six wheels and the sdist once (the
+The **Distribution checks** workflow builds the four wheels and the sdist once (the
 **Wheels** workflow), assembles them on Ubuntu and retains one immutable
-`release-candidate` artifact with the seven files, manifest and SHA256SUMS. A runner of
+`release-candidate` artifact with the five files, manifest and SHA256SUMS. A runner of
 each platform (including the hosted ARM runners) installs the sdist and its own wheel
 outside the checkout, with core and report extras, without editable imports or
 PYTHONPATH; the Linux wheels also run a C++ engine check. Installing an sdist naturally compiles a
 temporary installation wheel; it does not replace the publication payload.
 Existing independent quality builds are not publication artifacts.
+
+macOS has no hosted wheel, so no macOS runner is scheduled by CI, the Wheels workflow or
+Distribution checks. A macOS-tagged wheel is rejected as an unsupported platform tag. Adding
+macOS wheels requires a reviewed change to this policy, the validator, the Wheels matrix and
+the installed matrix, together with a fresh release candidate.
 
 After the reviewed candidate is merged to protected main, the owner creates the
 matching immutable tag (currently `v0.3.0a4`). No tag is created by these tools.

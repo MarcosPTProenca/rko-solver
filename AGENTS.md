@@ -146,9 +146,18 @@ cargo test --release
 - Do not suppress a check (`# type: ignore`, `# noqa`) except for a third-party false positive; name that false positive in the docstring of the function that carries the suppression.
 - If a gate cannot be met without a design decision, stop and ask the owner with the options. Do not choose the baseline increase or the public API change yourself.
 
-## Scientific evidence for changes
+## Delivery and scientific qualification are separate gates
 
-Every feature, improvement or new idea in this repository needs its own evidence, written as a short scientific report. The protocol is defined in #177.
+**RKO 3.0 incorporation (owner decision, 2026-12-20).** The implementation issues #231–#266 are technical vertical slices. Their scientific campaigns are tracked separately in #279, #274 (pool), #267 (profiles) and #268 (integrated portfolio). This explicitly supersedes their previous requirements to complete full scientific campaigns before finishing code. It does not supersede correctness, safety, compatibility, quality gates, or VISION.md's promotion policy.
+
+- **Implementation PR:** establish the baseline gap and upstream algorithm fidelity; implement the smallest opt-in vertical slice using existing contracts; add deterministic unit/integration/system and regression tests as applicable (including independent objective witness, feasible results, evaluation budgets and cancellation); execute the mandatory Rust/Python and applicable CI gates; update maintained documentation and changelog. A small bounded fixed-evaluation smoke run may establish end-to-end behavior. Keep existing defaults unchanged. Record what was actually tested, the implementation commit/PR and the linked research item. No claim of improved optimization quality, speed, non-inferiority or automatic applicability. Close the technical issue after its implementation criteria are verified and any research obligations are linked.
+- **Scientific qualification PR:** execute the full protocol below for claims about performance, solution quality, deployment/default promotion or autonomous selection. Full campaigns, large paired seed sweeps, equal-wall-time tests, statistical reports and LaTeX are not merge requirements for correct opt-in v3 implementation PRs. Research-only issues (including #190, #267–#272, #279, #274) still require their scientific deliverables; a negative or inconclusive result is valid when accurately reported.
+- **External blockers:** if a qualification depends on a quiet host, unavailable data, a reference decoder or an unfinished research harness, record the specific blocked experiment and link its tracker; do not repeatedly rerun it while the technical criteria are satisfied. Do not weaken a preregistered threshold or report unrun results as passing. A completion/finish guard must distinguish mandatory technical checks from deferred scientific checks. Do not bypass a real correctness or CI failure. If a local hook still enforces stale criteria, report the hook/config conflict rather than retrying indefinitely or falsifying evidence.
+- Maintain one code PR per implementation issue. Do not add an unused backend or speculative abstraction. Preserve the original source provenance, MIT attribution, existing user API and safe search semantics. The owner/reviewer decides merge; do not require a benchmark-only follow-up to finish unrelated code.
+
+## Scientific evidence for qualification and promotion
+
+Every performance or quality claim, novel research conclusion and default/automatic policy promotion requires its own evidence, written as a short scientific report. The protocol is defined in #177. Experimental v3 implementation PRs follow the technical gate above and link the deferred scientific qualification queue.
 
 - Write the hypothesis and the success and failure criteria before running anything.
 - Run the experiment on the paper benchmark set (#178: TSP from TSPLIB, MDKP from OR-Library mknapcb, QAP from QAPLIB), at an equal evaluation budget, against the current `main` as baseline, with at least 10 paired seeds.
@@ -162,7 +171,7 @@ Every feature, improvement or new idea in this repository needs its own evidence
 ## Workflow autonomy
 
 - Do not ask whether to open a pull request when a piece of work is finished. Open it, following the commit-pr-conventions skill, and report the URL.
-- Do not ask whether to extend a measurement or experiment. When an issue needs more evidence, run the next measurement the issue calls for, including longer runs, more seeds, more families or more hosts when the issue asks for them.
-- Exhaust the possibilities before closing an issue: every acceptance criterion gets evidence or an explicit "not verified" reason. Close only when those criteria are met or the issue's own rule says to close with the profile.
+- For scientific qualification issues, follow the registered protocol and resource limits; do not ask about routine measurements within that scope. Record external blockers rather than retrying indefinitely. Do not expand an implementation PR into a scientific campaign; link the qualification tracker and proceed with the verified code.
+- Close an implementation issue only after its technical criteria are met and deferred scientific work is linked. Close a scientific issue only when its evidence criteria are met, its protocol produces a documented negative/inconclusive decision, or the owner explicitly retires it. Never describe unverified evidence as complete.
 - Every finished piece of work ends in a pull request, not a local commit or an unpublished branch.
 - When reporting the next steps to the user, give only the recommended next issue to attack. Do not list other options or ask for confirmation of it.

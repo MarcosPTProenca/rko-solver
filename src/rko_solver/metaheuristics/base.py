@@ -32,6 +32,7 @@ from ..components.solution_pool import ElitePool
 from abc import ABC
 from abc import abstractmethod
 from collections.abc import Callable
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Protocol
@@ -148,7 +149,9 @@ class MetaheuristicBase(ABC):
         self._cancelled: threading.Event | None = None
         self._search_metadata: SearchMetadata | None = None
         self._evaluation_share: Callable[[], float] | None = None
-        self.progress_schedule = False
+        self.schedule_config: Any = SimpleNamespace(
+            progress_schedule=False, binary_epoch_reward=False
+        )
 
     @abstractmethod
     def solve(self, limit_time: float) -> tuple[list[object], list[float], float]:
@@ -236,7 +239,8 @@ class MetaheuristicBase(ABC):
             max_time=max_time,
             state_filter=state_filter,
         )
-        ql.progress_schedule = self.progress_schedule
+        ql.progress_schedule = self.schedule_config.progress_schedule
+        ql.binary_epoch_reward = self.schedule_config.binary_epoch_reward
         return ql
 
     def time_limit_reached(self, limit_time: float) -> bool:

@@ -288,6 +288,8 @@ pub(super) fn run(
             evaluations: initialization.evaluations,
             elapsed: initialization.elapsed,
             pool_len: config.pool_size,
+            collisions: 0,
+            collision_evaluations: 0,
         }),
     })
 }

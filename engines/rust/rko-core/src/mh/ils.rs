@@ -22,7 +22,7 @@
 
 use super::{Adapter, Context, Spec};
 use crate::local_search::LocalSearch;
-use crate::operators::{random_keys, shake};
+use crate::operators::random_keys;
 use crate::search::Stop;
 
 /// Runs ILS until the search budget ends.
@@ -47,7 +47,9 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
         adapter.begin(context);
         let (beta_min, beta_max) = (adapter.params()[0], adapter.params()[1]);
         candidate.copy_from_slice(&best);
-        shake(&mut candidate, beta_min, beta_max, context.rng);
+        context
+            .shaker
+            .shake(&mut candidate, beta_min, beta_max, context.rng);
         let start = context.search.eval(&candidate)?;
         let cost = local.rvnd(
             &mut candidate,
@@ -57,16 +59,13 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
             context.pool,
             context.rng,
         )?;
+        let epoch_best = best_cost;
         let improved = cost < best_cost;
         if improved {
             best_cost = cost;
             best.copy_from_slice(&candidate);
             context.pool.insert(best_cost, &best, context.source);
         }
-        adapter.finish(if improved {
-            1.0
-        } else {
-            adapter.reward(best_cost, cost)
-        });
+        adapter.finish_epoch(epoch_best, best_cost, cost);
     }
 }

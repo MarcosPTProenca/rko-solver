@@ -99,27 +99,28 @@ fn zero_norm_candidate_key_scores_as_neutral_similarity() {
         &[
             (1.0, [5.0, 5.0]),
             (2.0, [6.0, 6.0]),
-            (3.0, [0.0, 0.0]),
-            (4.0, [0.0, 0.0]),
+            (3.0, [1.0, 0.0]),
+            (4.0, [0.0, 1.0]),
         ],
     );
-    assert_eq!(pool.insert(2.5, &[2.0, 0.0], 1), (true, false));
+    assert_eq!(pool.len(), pool.capacity());
+    assert_eq!(pool.insert(2.5, &[0.0, 0.0], 1), (true, false));
     assert_eq!(costs(&pool), vec![1.0, 2.0, 2.5, 3.0]);
 }
 
+/// Distinct equal-cost keys keep their arrival order and do not displace the incumbent.
 #[test]
-fn zero_norm_candidate_key_is_never_nan() {
+fn equal_cost_keys_are_distinct_and_keep_the_incumbent() {
     let pool = filled(
         ReplacementPolicy::RankCosine,
-        &[
-            (1.0, [5.0, 5.0]),
-            (2.0, [6.0, 6.0]),
-            (3.0, [0.0, 0.0]),
-            (4.0, [0.0, 0.0]),
-        ],
+        &[(1.0, [0.1, 0.0]), (2.0, [0.2, 0.0]), (3.0, [0.3, 0.0])],
     );
-    assert_eq!(pool.insert(0.0, &[0.0, 0.0], 1), (true, true));
-    assert!(costs(&pool).iter().all(|cost| cost.is_finite()));
+    assert_eq!(pool.insert(1.0, &[0.0, 0.1], 1), (true, false));
+    let entries = pool.top(3);
+    assert_eq!(entries[0].keys, [0.1, 0.0]);
+    assert_eq!(entries[1].keys, [0.0, 0.1]);
+    assert_eq!(entries[1].cost, 1.0);
+    assert_eq!(pool.insert(2.0, &[0.0, 0.2], 1), (false, false));
 }
 
 #[test]
@@ -212,22 +213,33 @@ fn parses_policy_names_and_rejects_unknown_ones() {
     assert!("fallback".parse::<ReplacementPolicy>().is_err());
 }
 
+/// Concurrent publishers expose sorted, valid key/cost snapshots and retain a strict best.
 #[test]
 fn concurrent_rank_cosine_inserts_preserve_invariants() {
     let pool = Pool::with_policy(10, ReplacementPolicy::RankCosine);
+    assert_eq!(pool.insert(0.0, &[0.0, 0.5], 0), (true, true));
     std::thread::scope(|scope| {
         for thread in 0..4_u32 {
             let pool = &pool;
             scope.spawn(move || {
                 let mut rng = Rng::new(u64::from(thread));
-                for _ in 0..2_000 {
-                    let key = [rng.f64(), rng.f64()];
-                    pool.insert(key[0], &key, thread as usize);
+                for _ in 0..32 {
+                    for _ in 0..64 {
+                        let key = [rng.f64(), rng.f64()];
+                        pool.insert(key[0], &key, thread as usize);
+                    }
+                    let entries = pool.top(100);
+                    assert!(entries.len() <= 10);
+                    assert_eq!(entries[0].keys, [0.0, 0.5]);
+                    assert!(entries.windows(2).all(|pair| pair[0].cost <= pair[1].cost));
+                    assert!(
+                        entries
+                            .iter()
+                            .all(|entry| entry.cost.to_bits() == entry.keys[0].to_bits())
+                    );
                 }
             });
         }
     });
-    let entries = pool.top(100);
-    assert_eq!(entries.len(), 10);
-    assert!(entries.windows(2).all(|pair| pair[0].cost <= pair[1].cost));
+    assert_eq!(pool.len(), 10);
 }

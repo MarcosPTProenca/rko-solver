@@ -113,7 +113,7 @@ def test_site_links_reject_missing_assets_and_root_escapes(tmp_path: Path, link:
 
 @pytest.mark.parametrize(
     "expected",
-    ["[source installation guide](installation.md)", "Ubuntu, Windows and macOS"],
+    ["[source installation guide](installation.md)", "Functional checks cover Ubuntu and Windows"],
 )
 def test_development_banner_uses_current_guidance(expected: str) -> None:
     """Keep shared installation links and platform wording aligned with maintained guides.

@@ -22,13 +22,19 @@
 //! - Output: `Ok(())` or `EngineError::Invalid` naming the offending setting.
 
 use crate::engine::EngineError;
-use crate::seeding::Seeding;
+use crate::local_search::SwapNeighborhood;
+use crate::mh::{Algorithm, Spec};
+use crate::operators::ShakeMoves;
+use crate::seeding::{PrefillCollision, Seeding};
 
 /// Largest accepted time limit in seconds (one year).
 pub const MAX_TIME_LIMIT: f64 = 31_536_000.0;
 
 /// Largest accepted elite pool capacity.
 pub const MAX_POOL_SIZE: usize = 1_000_000;
+
+/// Largest accepted number of re-evaluations per colliding prefill vector.
+pub const MAX_COLLISION_RETRIES: usize = 10;
 
 /// Portfolio execution settings.
 #[derive(Clone, Debug)]
@@ -53,12 +59,31 @@ pub struct Config {
     /// Use the progress-driven Q-learning schedule and scale-free reward; false keeps the
     /// legacy whole-second windows and fixed reward scale of 1.
     pub progress_schedule: bool,
+    /// Reward each adaptive epoch 1 for a strict improvement of the algorithm-local best at its
+    /// start and 0 otherwise; false keeps the magnitude reward. Requires an adaptive search.
+    pub binary_epoch_reward: bool,
+    /// Drive adaptive epsilon from the best-cost improvement of each epoch instead of the clock;
+    /// false keeps the earlier schedule. Requires an adaptive search and excludes `progress_schedule`.
+    pub improvement_schedule: bool,
     /// Repository-only offline SA calibration experiment; no Python option exposes this.
     pub sa_t0_auto: bool,
     /// Caller-supplied key rows evaluated once and offered to the pool before the searches.
     pub initial_keys: Vec<Vec<f64>>,
     /// Elite replacement policy; `Current` keeps the original eviction of the worst entry.
     pub pool_replacement: crate::pool::ReplacementPolicy,
+    /// Collision handling of the prefill; `Keep` is the default. `V3Perturb` requires `prefill`.
+    pub prefill_collision: PrefillCollision,
+    /// Largest absolute cost difference treated as a collision by `V3Perturb`; zero by default.
+    pub prefill_cost_tolerance: f64,
+    /// Re-evaluations allowed per colliding prefill vector, from 1 to `MAX_COLLISION_RETRIES`.
+    pub prefill_collision_retries: usize,
+    /// Evaluations allowed per cooperative (elite-pool) Nelder-Mead call; `None` is the legacy
+    /// unbounded call. Each search applies it separately under its global evaluation limit.
+    pub nelder_mead_budget: Option<u64>,
+    /// Pair policy of the swap sweep; `Exhaustive` is the legacy full enumeration.
+    pub swap_neighborhood: SwapNeighborhood,
+    /// Elementary shaking move set; `Classic` keeps the original four moves.
+    pub shake_moves: ShakeMoves,
 }
 
 impl Default for Config {
@@ -74,13 +99,73 @@ impl Default for Config {
             prefill: false,
             max_evaluations: None,
             progress_schedule: false,
+            binary_epoch_reward: false,
+            improvement_schedule: false,
             initial_keys: Vec::new(),
             pool_replacement: crate::pool::ReplacementPolicy::Current,
+            prefill_collision: PrefillCollision::Keep,
+            prefill_cost_tolerance: 0.0,
+            prefill_collision_retries: 1,
+            nelder_mead_budget: None,
+            swap_neighborhood: SwapNeighborhood::Exhaustive,
+            shake_moves: ShakeMoves::Classic,
         }
     }
 }
 
 impl Config {
+    /// Checks that the algorithm specifications are compatible with these settings.
+    ///
+    /// # Arguments
+    ///
+    /// * `specs` - Algorithm specifications the run will execute.
+    ///
+    /// # Errors
+    ///
+    /// Returns `EngineError::Invalid` for a malformed specification, temperature calibration on
+    /// an adaptive SA, or a binary epoch reward without any adaptive search.
+    pub(crate) fn validate_portfolio(&self, specs: &[Spec]) -> Result<(), EngineError> {
+        for spec in specs {
+            self.validate_spec(spec)?;
+        }
+        if self.binary_epoch_reward && !specs.iter().any(|spec| spec.adaptive) {
+            return Err(EngineError::Invalid(
+                "binary epoch reward requires at least one adaptive search".to_owned(),
+            ));
+        }
+        if self.improvement_schedule && !specs.iter().any(|spec| spec.adaptive) {
+            return Err(EngineError::Invalid(
+                "improvement schedule requires at least one adaptive search".to_owned(),
+            ));
+        }
+        if self.improvement_schedule && self.progress_schedule {
+            return Err(EngineError::Invalid(
+                "improvement schedule cannot be combined with progress_schedule".to_owned(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Checks one algorithm specification against these settings.
+    ///
+    /// # Arguments
+    ///
+    /// * `spec` - Algorithm specification to check.
+    ///
+    /// # Errors
+    ///
+    /// Returns `EngineError::Invalid` for a malformed specification or temperature calibration
+    /// requested for an adaptive SA.
+    fn validate_spec(&self, spec: &Spec) -> Result<(), EngineError> {
+        spec.validate().map_err(EngineError::Invalid)?;
+        if self.sa_t0_auto && spec.algorithm == Algorithm::Sa && spec.adaptive {
+            return Err(EngineError::Invalid(
+                "temperature calibration requires offline SA".to_owned(),
+            ));
+        }
+        Ok(())
+    }
+
     /// Checks the settings and the caller-supplied key rows against the problem dimension.
     ///
     /// # Arguments
@@ -92,6 +177,13 @@ impl Config {
     /// Returns `EngineError::Invalid` for any rejected setting or malformed key row.
     pub fn validate_for(&self, dimension: usize) -> Result<(), EngineError> {
         self.validate()?;
+        if let ShakeMoves::RankBlockReversal { changed_keys } = self.shake_moves
+            && !(2..=dimension).contains(&changed_keys)
+        {
+            return Err(EngineError::Invalid(format!(
+                "shake_moves rank_block requires from 2 to {dimension} changed keys, got {changed_keys}"
+            )));
+        }
         Seeding::validate(&self.initial_keys, dimension)
     }
 
@@ -100,8 +192,8 @@ impl Config {
     /// # Errors
     ///
     /// Returns `EngineError::Invalid` when the time limit is not in `(0, MAX_TIME_LIMIT]`, the
-    /// local-search strategy is not 1 or 2, the pool size is not in `1..=MAX_POOL_SIZE` or the
-    /// evaluation limit is zero.
+    /// local-search strategy is not 1 or 2, the pool size is not in `1..=MAX_POOL_SIZE`, the
+    /// evaluation limit is zero or the Nelder-Mead budget is zero.
     pub fn validate(&self) -> Result<(), EngineError> {
         let invalid = |message: &str| Err(EngineError::Invalid(message.to_owned()));
         if !(self.time_limit.is_finite()
@@ -116,8 +208,45 @@ impl Config {
         if !(1..=MAX_POOL_SIZE).contains(&self.pool_size) {
             return invalid("pool_size must be from 1 to 1000000");
         }
+        self.validate_budgets()?;
+        self.validate_prefill()
+    }
+
+    /// Checks the evaluation limit and the optional Nelder-Mead budget for zero values.
+    ///
+    /// # Errors
+    ///
+    /// Returns `EngineError::Invalid` when `max_evaluations` or `nelder_mead_budget` is zero.
+    fn validate_budgets(&self) -> Result<(), EngineError> {
         if self.max_evaluations == Some(0) {
-            return invalid("max_evaluations must be positive");
+            return Err(EngineError::Invalid(
+                "max_evaluations must be positive".to_owned(),
+            ));
+        }
+        if self.nelder_mead_budget == Some(0) {
+            return Err(EngineError::Invalid(
+                "nelder_mead_budget must be positive".to_owned(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Checks the prefill collision settings against each other and their bounds.
+    ///
+    /// # Errors
+    ///
+    /// Returns `EngineError::Invalid` when `V3Perturb` runs without `prefill`, the cost
+    /// tolerance is not finite and non-negative, or the retry count is outside `1..=10`.
+    fn validate_prefill(&self) -> Result<(), EngineError> {
+        let invalid = |message: &str| Err(EngineError::Invalid(message.to_owned()));
+        if self.prefill_collision == PrefillCollision::V3Perturb && !self.prefill {
+            return invalid("prefill_collision v3 requires prefill");
+        }
+        if !(self.prefill_cost_tolerance.is_finite() && self.prefill_cost_tolerance >= 0.0) {
+            return invalid("prefill_cost_tolerance must be finite and non-negative");
+        }
+        if !(1..=MAX_COLLISION_RETRIES).contains(&self.prefill_collision_retries) {
+            return invalid("prefill_collision_retries must be from 1 to 10");
         }
         Ok(())
     }
