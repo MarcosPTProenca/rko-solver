@@ -18,7 +18,8 @@ Important criteria:
 - Use the main guard and importable callbacks for Windows spawn.
 - This is an installation contract check, not an optimization-quality benchmark.
 - Spawned workers on a loaded runner can take longer than a few tens of milliseconds to start,
-  so portfolio searches use a budget that outlasts startup instead of the smallest valid one.
+  so portfolio searches use a wall-clock guard that outlasts startup and a per-algorithm
+  evaluation cap that bounds the work, keeping every functional assertion independent of speed.
 
 Inputs/Outputs:
 - Input: installed wheel or sdist and its runtime dependencies.
@@ -51,6 +52,8 @@ from rko_solver.problems import Knapsack
 from rko_solver.reporting import OptimizationReport
 
 SEARCH_SECONDS = 0.25
+PORTFOLIO_SECONDS = 5.0
+PORTFOLIO_EVALUATIONS = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -174,6 +177,68 @@ def _check_free_threading() -> None:
         and getattr(sys, "_is_gil_enabled", lambda: True)()
     ):
         raise RuntimeError("Free-threaded installation enabled the global interpreter lock.")
+
+
+def _check_portfolio_searches() -> None:
+    """Verify automatic and multi-algorithm portfolio searches under a bounded budget.
+
+    Raises:
+        AssertionError: If portfolio assignment, reports, recomputed costs or pickling fail.
+    """
+    automatic = RKO(
+        decode,
+        objective,
+        64,
+        algorithms=["MultiStart", "PSO"],
+        control=0,
+        hyperparameters={"PSO": {"p_size": 4}},
+        max_evaluations=PORTFOLIO_EVALUATIONS,
+        random_state=42,
+    ).solve(PORTFOLIO_SECONDS)
+    assert automatic.n_jobs is None
+    assert automatic.available_cpus == ProcessAssignments.available_cpus()
+    assert automatic.n_workers == min(2, automatic.available_cpus)
+    assert [report.algorithm for report in automatic.searches] == ["MultiStart", "PSO"]
+    assert np.isclose(automatic.cost, objective(np.asarray(automatic.keys)))
+    assert pickle.loads(pickle.dumps(automatic)) == automatic
+    uneven = RKO(
+        decode,
+        objective,
+        16,
+        algorithms=["MultiStart", "PSO", "GA"],
+        control=0,
+        hyperparameters={"PSO": {"p_size": 4}, "GA": {"size_pop": 12}},
+        execution="process",
+        n_jobs=2,
+        max_evaluations=PORTFOLIO_EVALUATIONS,
+        random_state=42,
+    ).solve(PORTFOLIO_SECONDS)
+    assert uneven.n_workers == 2
+    assert [report.algorithm for report in uneven.searches] == ["MultiStart", "PSO", "GA"]
+    assert 0 < uneven.searches[0].time_limit <= PORTFOLIO_SECONDS / 2
+    assert 0 <= uneven.searches[1].time_limit <= PORTFOLIO_SECONDS
+    assert all(0 <= report.time_limit <= PORTFOLIO_SECONDS for report in uneven.searches)
+    assert uneven.n_evaluations == sum(report.n_evaluations for report in uneven.searches)
+    assert np.isclose(uneven.cost, objective(np.asarray(uneven.keys)))
+    assert pickle.loads(pickle.dumps(uneven)) == uneven
+    bounded = RKO(
+        decode,
+        objective,
+        64,
+        algorithms=["MultiStart", "IPR", "PSO"],
+        control=0,
+        hyperparameters={"PSO": {"p_size": 4}},
+        execution="process",
+        n_jobs=1,
+        max_evaluations=PORTFOLIO_EVALUATIONS,
+        random_state=42,
+    ).solve(PORTFOLIO_SECONDS)
+    assert len(bounded.keys) == 64
+    assert np.isclose(bounded.cost, objective(np.asarray(bounded.keys)))
+    assert bounded.n_workers == 1
+    assert [report.algorithm for report in bounded.searches] == ["MultiStart", "IPR", "PSO"]
+    assert bounded.n_evaluations == sum(report.n_evaluations for report in bounded.searches)
+    assert dict(bounded.searches[-1].parameters)["p_size"] == 4
 
 
 def _run_additional_smokes() -> None:
@@ -327,57 +392,7 @@ def main() -> None:
             report.n_evaluations for report in prefilled.searches
         )
         assert pickle.loads(pickle.dumps(prefilled)) == prefilled
-    automatic = RKO(
-        decode,
-        objective,
-        64,
-        algorithms=["MultiStart", "PSO"],
-        control=0,
-        hyperparameters={"PSO": {"p_size": 4}},
-        random_state=42,
-    ).solve(0.2)
-    assert automatic.n_jobs is None
-    assert automatic.available_cpus == ProcessAssignments.available_cpus()
-    assert automatic.n_workers == min(2, automatic.available_cpus)
-    assert [report.algorithm for report in automatic.searches] == ["MultiStart", "PSO"]
-    assert np.isclose(automatic.cost, objective(np.asarray(automatic.keys)))
-    assert pickle.loads(pickle.dumps(automatic)) == automatic
-    uneven = RKO(
-        decode,
-        objective,
-        16,
-        algorithms=["MultiStart", "PSO", "GA"],
-        control=0,
-        hyperparameters={"PSO": {"p_size": 4}, "GA": {"size_pop": 12}},
-        execution="process",
-        n_jobs=2,
-        random_state=42,
-    ).solve(0.2)
-    assert uneven.n_workers == 2
-    assert [report.algorithm for report in uneven.searches] == ["MultiStart", "PSO", "GA"]
-    assert 0 < uneven.searches[0].time_limit <= 0.1
-    assert 0 <= uneven.searches[1].time_limit <= 0.2
-    assert all(0 <= report.time_limit <= 0.2 for report in uneven.searches)
-    assert uneven.n_evaluations == sum(report.n_evaluations for report in uneven.searches)
-    assert np.isclose(uneven.cost, objective(np.asarray(uneven.keys)))
-    assert pickle.loads(pickle.dumps(uneven)) == uneven
-    bounded = RKO(
-        decode,
-        objective,
-        64,
-        algorithms=["MultiStart", "IPR", "PSO"],
-        control=0,
-        hyperparameters={"PSO": {"p_size": 4}},
-        execution="process",
-        n_jobs=1,
-        random_state=42,
-    ).solve(0.1)
-    assert len(bounded.keys) == 64
-    assert np.isclose(bounded.cost, objective(np.asarray(bounded.keys)))
-    assert bounded.n_workers == 1
-    assert [report.algorithm for report in bounded.searches] == ["MultiStart", "IPR", "PSO"]
-    assert bounded.n_evaluations == sum(report.n_evaluations for report in bounded.searches)
-    assert dict(bounded.searches[-1].parameters)["p_size"] == 4
+    _check_portfolio_searches()
     assert pickle.dumps((random.getstate(), np.random.get_state())) == global_rng
     problem = Scheduling((3, 2, 5, 1), (4, 6, 7, 3))
     for execution in ("sequential", "thread", "process"):
