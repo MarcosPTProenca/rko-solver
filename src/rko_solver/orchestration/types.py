@@ -482,6 +482,7 @@ class RunConfig:
             )
             for ordinal in range(1, count + 1)
         )
+
     swap_neighborhood: str = "exhaustive"
 
 
