@@ -187,6 +187,7 @@ pub fn run_portfolio(
                                 strategy: config.ls_strategy,
                                 progress_schedule: config.progress_schedule,
                                 binary_epoch_reward: config.binary_epoch_reward,
+                                improvement_schedule: config.improvement_schedule,
                                 pso_ring_topology: config.pso_ring_topology,
                                 sa_t0_auto: config.sa_t0_auto,
                                 shaker: crate::operators::Shaker::new(config.shake_moves),

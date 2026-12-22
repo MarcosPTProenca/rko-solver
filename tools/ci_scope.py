@@ -58,7 +58,7 @@ FULL_EXTRA_CELLS: Final[tuple[dict[str, object], ...]] = (
     {"os": "ubuntu-latest", "python-version": "3.13", "full": False},
     *(
         {"os": os_name, "python-version": version, "full": True}
-        for os_name in ("windows-latest", "macos-latest")
+        for os_name in ("windows-latest",)
         for version in ("3.13", "3.14")
     ),
 )
@@ -76,7 +76,7 @@ class Scope:
         python (bool): True when Python tests and lint jobs must run.
         interpreter (bool): True when the Ubuntu Python 3.14 cell must run.
         minimum (bool): True when the minimum NumPy and minimum Rust jobs must run.
-        platform (bool): True when Windows and macOS must run the full test suite.
+        platform (bool): True when Windows must run the full test suite.
         full (bool): True for scheduled runs, which run every cell and the full suite everywhere.
     """
 
@@ -95,11 +95,10 @@ class Scope:
         """
         if not self.python:
             return []
-        windows_macos_full = self.platform or self.full
+        windows_full = self.platform or self.full
         cells: list[dict[str, object]] = [
             {"os": "ubuntu-latest", "python-version": BASE_PYTHON, "full": False},
-            {"os": "windows-latest", "python-version": BASE_PYTHON, "full": windows_macos_full},
-            {"os": "macos-latest", "python-version": BASE_PYTHON, "full": windows_macos_full},
+            {"os": "windows-latest", "python-version": BASE_PYTHON, "full": windows_full},
         ]
         if self.interpreter or self.full:
             cells.append({"os": "ubuntu-latest", "python-version": "3.14", "full": False})

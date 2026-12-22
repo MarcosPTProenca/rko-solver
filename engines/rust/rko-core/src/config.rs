@@ -61,6 +61,9 @@ pub struct Config {
     /// Reward each adaptive epoch 1 for a strict improvement of the algorithm-local best at its
     /// start and 0 otherwise; false keeps the magnitude reward. Requires an adaptive search.
     pub binary_epoch_reward: bool,
+    /// Drive adaptive epsilon from the best-cost improvement of each epoch instead of the clock;
+    /// false keeps the earlier schedule. Requires an adaptive search and excludes `progress_schedule`.
+    pub improvement_schedule: bool,
     /// Repository-only offline SA calibration experiment; no Python option exposes this.
     pub sa_t0_auto: bool,
     /// Caller-supplied key rows evaluated once and offered to the pool before the searches.
@@ -97,6 +100,7 @@ impl Default for Config {
             max_evaluations: None,
             progress_schedule: false,
             binary_epoch_reward: false,
+            improvement_schedule: false,
             initial_keys: Vec::new(),
             pool_replacement: crate::pool::ReplacementPolicy::Current,
             prefill_collision: PrefillCollision::Keep,
@@ -132,6 +136,30 @@ impl Config {
         if self.pso_ring_topology && !specs.iter().any(|spec| spec.algorithm == Algorithm::Pso) {
             return Err(EngineError::Invalid(
                 "ring PSO topology requires a PSO search".to_owned(),
+            ));
+        }
+        self.validate_improvement_schedule(specs)
+    }
+
+    /// Checks that the improvement schedule has an adaptive search and no progress schedule.
+    ///
+    /// # Arguments
+    ///
+    /// * `specs` - Algorithm specifications the run will execute.
+    ///
+    /// # Errors
+    ///
+    /// Returns `EngineError::Invalid` when the improvement schedule is enabled without an
+    /// adaptive search, or together with the progress schedule.
+    fn validate_improvement_schedule(&self, specs: &[Spec]) -> Result<(), EngineError> {
+        if self.improvement_schedule && !specs.iter().any(|spec| spec.adaptive) {
+            return Err(EngineError::Invalid(
+                "improvement schedule requires at least one adaptive search".to_owned(),
+            ));
+        }
+        if self.improvement_schedule && self.progress_schedule {
+            return Err(EngineError::Invalid(
+                "improvement schedule cannot be combined with progress_schedule".to_owned(),
             ));
         }
         Ok(())

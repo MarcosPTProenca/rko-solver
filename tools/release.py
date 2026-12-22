@@ -75,8 +75,6 @@ class ReleaseManager:
         "linux-aarch64": re.compile(r"manylinux_\d+_\d+_aarch64"),
         "windows-x86_64": re.compile(r"win_amd64"),
         "windows-arm64": re.compile(r"win_arm64"),
-        "macos-arm64": re.compile(r"macosx_\d+_\d+_arm64"),
-        "macos-x86_64": re.compile(r"macosx_\d+_\d+_x86_64"),
     }
     native_modules = {
         name: "rko_solver/_native.pyd"
@@ -90,8 +88,6 @@ class ReleaseManager:
         ("Linux", "arm64"): "linux-aarch64",
         ("Windows", "AMD64"): "windows-x86_64",
         ("Windows", "ARM64"): "windows-arm64",
-        ("Darwin", "arm64"): "macos-arm64",
-        ("Darwin", "x86_64"): "macos-x86_64",
     }
     binary_suffix = re.compile(r"\.(so|pyd|dll|dylib)(\.|$)")
 

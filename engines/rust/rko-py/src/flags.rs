@@ -10,12 +10,12 @@
 //! - Element types are checked by extraction, so a wrong type is reported as a `TypeError`.
 //! - The fifth element is the binary epoch reward flag; the sixth is the shake move-set name;
 //!   the seventh is the cooperative Nelder-Mead evaluation budget, where `0` disables it; the
-//!   eighth is the PSO ring-topology flag.
+//!   eighth is the improvement schedule flag; the ninth is the PSO ring-topology flag.
 //!
 //! Flow (pseudocode):
 //! 1. A missing flags argument yields the defaults.
-//! 2. Reject any value that is not a tuple, and any tuple outside two to eight elements.
-//! 3. Read positions 0 to 7 with their defaults and return the flags tuple.
+//! 2. Reject any value that is not a tuple, and any tuple outside two to nine elements.
+//! 3. Read positions 0 to 8 with their defaults and return the flags tuple.
 //!
 //! Important criteria:
 //! - Shorter tuples keep the defaults, so existing callers are unaffected.
@@ -23,32 +23,33 @@
 //!
 //! Inputs/Outputs:
 //! - Input: an optional Python object holding the flags tuple.
-//! - Output: `(prefill, progress_schedule, policy, collision, binary_epoch_reward, shake, nelder_mead_budget, pso_ring_topology)`.
+//! - Output: `(prefill, progress_schedule, policy, collision, binary_epoch_reward, shake, nelder_mead_budget, improvement_schedule, pso_ring_topology)`.
 
 use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 
-/// Parsed run flags as `(prefill, progress_schedule, policy, collision, binary_epoch_reward, shake, nelder_mead_budget, pso_ring_topology)`.
-pub(crate) type RunFlags = (bool, bool, String, String, bool, String, u64, bool);
+/// Parsed run flags as `(prefill, progress_schedule, policy, collision, binary_epoch_reward, shake, nelder_mead_budget, improvement_schedule, pso_ring_topology)`.
+pub(crate) type RunFlags = (bool, bool, String, String, bool, String, u64, bool, bool);
 
 /// Parses run flags: `(prefill, progress_schedule)`, optionally followed by a replacement
 /// policy name, a prefill collision policy name, the binary epoch reward flag, a shake
-/// move-set name, the Nelder-Mead evaluation budget and the PSO ring-topology flag.
+/// move-set name, the Nelder-Mead evaluation budget, the improvement schedule flag and the PSO
+/// ring-topology flag.
 ///
 /// # Arguments
 ///
-/// * `flags` - Tuple of two to eight elements, or `None` for the defaults.
+/// * `flags` - Tuple of two to nine elements, or `None` for the defaults.
 ///
 /// # Returns
 ///
 /// The parsed `RunFlags`; the policy defaults to `current`, the collision policy to `keep`,
-/// the binary epoch reward to `false`, the shake set to `classic`, the budget to `0` and the
-/// ring topology to `false`.
+/// the binary epoch reward to `false`, the shake set to `classic`, the budget to `0`, the
+/// improvement schedule and the ring topology to `false`.
 ///
 /// # Errors
 ///
-/// Returns a PyO3 `TypeError` when the value is not a tuple, its length is outside two to eight,
+/// Returns a PyO3 `TypeError` when the value is not a tuple, its length is outside two to nine,
 /// or an element has the wrong type.
 pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags> {
     let Some(flags) = flags else {
@@ -56,9 +57,17 @@ pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags
     };
     let tuple = checked_tuple(flags)?;
     let (prefill, progress, policy, collision) = read_head(&tuple)?;
-    let (binary, shake, budget, ring) = read_tail(&tuple)?;
+    let (binary, shake, budget, improvement, ring) = read_tail(&tuple)?;
     Ok((
-        prefill, progress, policy, collision, binary, shake, budget, ring,
+        prefill,
+        progress,
+        policy,
+        collision,
+        binary,
+        shake,
+        budget,
+        improvement,
+        ring,
     ))
 }
 
@@ -84,7 +93,7 @@ fn read_head(tuple: &Bound<'_, PyTuple>) -> PyResult<(bool, bool, String, String
     ))
 }
 
-/// Reads the fifth to eighth flags positions, using their defaults when the tuple is shorter.
+/// Reads the fifth to ninth flags positions, using their defaults when the tuple is shorter.
 ///
 /// # Arguments
 ///
@@ -92,22 +101,23 @@ fn read_head(tuple: &Bound<'_, PyTuple>) -> PyResult<(bool, bool, String, String
 ///
 /// # Returns
 ///
-/// The binary epoch reward flag, the shake move-set name, the Nelder-Mead budget and the PSO
-/// ring-topology flag.
+/// The binary epoch reward flag, the shake move-set name, the Nelder-Mead budget, the
+/// improvement schedule flag and the PSO ring-topology flag.
 ///
 /// # Errors
 ///
 /// Returns a PyO3 `TypeError` when an element exists but has the wrong type.
-fn read_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<(bool, String, u64, bool)> {
+fn read_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<(bool, String, u64, bool, bool)> {
     Ok((
         field(tuple, 4, false)?,
         field(tuple, 5, "classic".to_owned())?,
         field(tuple, 6, 0_u64)?,
         field(tuple, 7, false)?,
+        field(tuple, 8, false)?,
     ))
 }
 
-/// Casts the flags value to a tuple and checks that it has two to eight elements.
+/// Casts the flags value to a tuple and checks that it has two to nine elements.
 ///
 /// # Arguments
 ///
@@ -119,14 +129,14 @@ fn read_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<(bool, String, u64, bool)> 
 ///
 /// # Errors
 ///
-/// Returns a PyO3 `TypeError` when the value is not a tuple or its length is outside two to eight.
+/// Returns a PyO3 `TypeError` when the value is not a tuple or its length is outside two to nine.
 fn checked_tuple<'py>(flags: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyTuple>> {
     let tuple = flags.cast::<PyTuple>()?.clone();
-    if (2..=8).contains(&tuple.len()) {
+    if (2..=9).contains(&tuple.len()) {
         Ok(tuple)
     } else {
         Err(PyTypeError::new_err(format!(
-            "run flags must be a tuple of 2 to 8 elements, got {}",
+            "run flags must be a tuple of 2 to 9 elements, got {}",
             tuple.len()
         )))
     }
@@ -167,7 +177,8 @@ where
 ///
 /// # Returns
 ///
-/// The `RunFlags` with the default policy, collision, reward, shake names, budget and topology.
+/// The `RunFlags` with the default policy, collision, reward, shake names, budget, improvement
+/// schedule and topology.
 fn defaults(prefill: bool, progress: bool) -> RunFlags {
     (
         prefill,
@@ -177,6 +188,7 @@ fn defaults(prefill: bool, progress: bool) -> RunFlags {
         false,
         "classic".to_owned(),
         0,
+        false,
         false,
     )
 }

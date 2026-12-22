@@ -430,6 +430,9 @@ class RunConfig:
         binary_epoch_reward (bool): Reward each adaptive epoch 1 for a strict improvement of the
             algorithm-local best at its start and 0 otherwise; requires adaptive control and the
             Rust engine. False (default) keeps the magnitude reward.
+        improvement_schedule (bool): Drive adaptive epsilon from each epoch's best-cost improvement
+            instead of the clock; requires adaptive control, excludes `progress_schedule` and
+            requires the Rust engine. False (default) keeps the earlier schedule.
         nelder_mead_budget (int): Evaluations allowed per cooperative (elite-pool) Nelder-Mead
             call, nested under the global `max_evaluations`; `0` (default) keeps the legacy
             unbounded call. Requires the Rust engine.
@@ -448,6 +451,7 @@ class RunConfig:
     shake_moves: str = "classic"
     binary_epoch_reward: bool = False
     nelder_mead_budget: int = 0
+    improvement_schedule: bool = False
     pso_ring_topology: bool = False
 
 

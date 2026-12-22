@@ -5,9 +5,14 @@ versions must be verified against their tag, manifest and package-index metadata
 
 ## Unreleased
 
+### Changed
+
+- CI, the Wheels workflow and Distribution checks no longer use hosted macOS runners. The quality matrix, wheel build and installed checks cover Linux and Windows only; the release inventory admits four platform wheels plus the sdist, and a macOS-tagged wheel is rejected. macOS installs from the sdist or a local build; see `docs/installation.md` (issue 296).
+
 ### Added
 
 - Experimental `[run] shake_moves = "rank_block:<keys>"` adds a sorted-rank block reversal as a fifth shaking move for the Rust engine's ILS, VNS, SA and SA temperature probe. The default `"classic"` keeps the original four moves; block sizes outside `2..=dimension` are rejected. No performance or solution-quality claim; qualification remains in issue 279 (issue 234).
+- Experimental `[run] improvement_schedule = true` (Rust engine, adaptive control only, incompatible with `progress_schedule`) drives the adaptive epsilon from each epoch's best-cost improvement: it starts at 0.95 and decays by at most 10% per improving epoch down to 0.1. The default remains `false`; it carries no performance claim and its qualification is tracked in issue 279 (issue 242).
 - Experimental `[run] binary_epoch_reward = true` (Rust engine, adaptive control only) rewards each adaptive epoch 1 for a strict improvement of the algorithm-local best at its start and 0 otherwise, instead of a penalty. The default remains `false`; it carries no performance claim and its qualification is tracked in issue 279 (issue 241).
 
 - Experimental `[run] pso_ring_topology = true` (Rust engine, requires a PSO search) replaces PSO's global-best social guidance by the best personal best of each particle's ring neighbourhood, wrapping at both ends. The default `false` keeps the global best; the option is unqualified and carries no performance or quality claim. Qualification remains in issue 279 (issue 259).

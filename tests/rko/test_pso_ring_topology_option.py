@@ -8,7 +8,7 @@ Objective:
 
 Technical approach:
 - Call the compiled `run` directly on a fixed Knapsack with one PSO search, comparing the
-  seven-element legacy flags with the eight-element form.
+  seven-element legacy flags with the nine-element form.
 - Parse run settings through `parse_run_config` and the public solver for refusal checks.
 
 Flow (pseudocode):
@@ -74,7 +74,7 @@ def run_search(flags: tuple, algorithm: str = "PSO") -> dict:
 
 def test_ring_flag_run_is_reproducible_and_exactly_budgeted() -> None:
     """Two seeded single-worker ring runs match and spend exactly the configured evaluations."""
-    flags = LEGACY_FLAGS + (True,)
+    flags = LEGACY_FLAGS + (False, True)
     first = run_search(flags)
     second = run_search(flags)
     assert first["reports"][0]["evaluations"] == MAX_EVALUATIONS
@@ -83,9 +83,9 @@ def test_ring_flag_run_is_reproducible_and_exactly_budgeted() -> None:
 
 
 def test_legacy_flag_shapes_keep_the_global_best_default() -> None:
-    """The seven-element flags and the explicit false flag give the same seeded run."""
+    """The seven-element flags and the explicit false flags give the same seeded run."""
     legacy = run_search(LEGACY_FLAGS)
-    explicit = run_search(LEGACY_FLAGS + (False,))
+    explicit = run_search(LEGACY_FLAGS + (False, False))
     assert legacy["cost"] == explicit["cost"]
     assert legacy["reports"][0]["evaluations"] == explicit["reports"][0]["evaluations"]
 
@@ -93,14 +93,14 @@ def test_legacy_flag_shapes_keep_the_global_best_default() -> None:
 def test_ring_flag_is_refused_without_a_pso_search() -> None:
     """A portfolio without PSO with the ring topology raises ValueError before searching."""
     with pytest.raises(ValueError, match="ring PSO topology"):
-        run_search(LEGACY_FLAGS + (True,), algorithm="ILS")
+        run_search(LEGACY_FLAGS + (False, True), algorithm="ILS")
 
 
 @pytest.mark.parametrize("value", ["yes", 1])
 def test_non_boolean_ring_flag_is_rejected_at_the_native_boundary(value: object) -> None:
-    """Only a real boolean eighth element is accepted as the ring topology flag."""
+    """Only a real boolean ninth element is accepted as the ring topology flag."""
     with pytest.raises(TypeError):
-        run_search(LEGACY_FLAGS + (value,))
+        run_search(LEGACY_FLAGS + (False, value))
 
 
 def test_config_default_is_the_global_best_topology() -> None:

@@ -160,6 +160,8 @@ pub struct Context<'a, 'b> {
     pub progress_schedule: bool,
     /// Reward each adaptive epoch 1 for a strict improvement of its start best and 0 otherwise.
     pub binary_epoch_reward: bool,
+    /// Drive adaptive epsilon from the epoch best-cost improvements instead of the clock.
+    pub improvement_schedule: bool,
     /// Social guidance of PSO: false keeps the global best; true uses the ring neighbourhood.
     pub pso_ring_topology: bool,
     /// Enable the repository-only offline SA temperature experiment.
@@ -385,9 +387,34 @@ impl Adapter {
         }
     }
 
-    /// Rewards the last action and moves to its target state; no-op when offline.
-    pub(crate) fn finish(&mut self, reward: f64) {
+    /// Finishes an epoch: reward 1 when the best strictly improved, else the relative reward of
+    /// the candidate against the final best, then `finish`.
+    ///
+    /// # Arguments
+    ///
+    /// * `previous_best` - Best cost held at the start of the epoch.
+    /// * `best` - Best cost held at the end of the epoch.
+    /// * `candidate` - Cost compared with `best` by the non-improving reward.
+    pub(crate) fn finish_epoch(&mut self, previous_best: f64, best: f64, candidate: f64) {
+        let reward = if best < previous_best {
+            1.0
+        } else {
+            self.reward(best, candidate)
+        };
+        self.finish(reward, previous_best, best);
+    }
+
+    /// Rewards the last action, records the epoch's best-cost change and moves to its target
+    /// state; no-op when offline.
+    ///
+    /// # Arguments
+    ///
+    /// * `reward` - Reward of the transition under the active reward mode.
+    /// * `previous_best` - Best cost held at the start of the epoch.
+    /// * `best` - Best cost held at the end of the epoch.
+    pub(crate) fn finish(&mut self, reward: f64, previous_best: f64, best: f64) {
         if let (Some(controller), Some(timing)) = (self.controller.as_mut(), self.schedule) {
+            controller.observe_epoch(previous_best, best);
             let next = controller.state(self.state).actions[self.action];
             controller.update(self.state, self.action, reward, timing);
             self.state = next;

@@ -185,6 +185,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
                 leader = index;
             }
         }
+        let epoch_best = best_cost;
         let improved = costs[leader] < best_cost;
         if improved {
             best_cost = costs[leader];
@@ -194,10 +195,6 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
                 context.source,
             );
         }
-        adapter.finish(if improved {
-            1.0
-        } else {
-            adapter.reward(best_cost, best_offspring)
-        });
+        adapter.finish_epoch(epoch_best, best_cost, best_offspring);
     }
 }
