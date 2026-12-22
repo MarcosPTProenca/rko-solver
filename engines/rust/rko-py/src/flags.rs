@@ -5,16 +5,17 @@
 //!   documented shorter shape working.
 //!
 //! Technical approach:
-//! - Require a tuple of two to seven elements and read each position with `field`, which
+//! - Require a tuple of two to eight elements and read each position with `field`, which
 //!   falls back to the default when the tuple is shorter than that position.
 //! - Element types are checked by extraction, so a wrong type is reported as a `TypeError`.
 //! - The fifth element is the binary epoch reward flag; the sixth is the shake move-set name;
-//!   the seventh is the cooperative Nelder-Mead evaluation budget, where `0` disables it.
+//!   the seventh is the cooperative Nelder-Mead evaluation budget, where `0` disables it; the
+//!   eighth is the improvement schedule flag.
 //!
 //! Flow (pseudocode):
 //! 1. A missing flags argument yields the defaults.
-//! 2. Reject any value that is not a tuple, and any tuple outside two to seven elements.
-//! 3. Read positions 0 to 6 with their defaults and return the flags tuple.
+//! 2. Reject any value that is not a tuple, and any tuple outside two to eight elements.
+//! 3. Read positions 0 to 7 with their defaults and return the flags tuple.
 //!
 //! Important criteria:
 //! - Shorter tuples keep the defaults, so existing callers are unaffected.
@@ -22,14 +23,14 @@
 //!
 //! Inputs/Outputs:
 //! - Input: an optional Python object holding the flags tuple.
-//! - Output: `(prefill, progress_schedule, policy, collision, binary_epoch_reward, shake, nelder_mead_budget)`.
+//! - Output: `(prefill, progress_schedule, policy, collision, binary_epoch_reward, shake, nelder_mead_budget, improvement_schedule)`.
 
 use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 
-/// Parsed run flags as `(prefill, progress_schedule, policy, collision, binary_epoch_reward, shake, nelder_mead_budget)`.
-pub(crate) type RunFlags = (bool, bool, String, String, bool, String, u64);
+/// Parsed run flags as `(prefill, progress_schedule, policy, collision, binary_epoch_reward, shake, nelder_mead_budget, improvement_schedule)`.
+pub(crate) type RunFlags = (bool, bool, String, String, bool, String, u64, bool);
 
 /// Parses run flags: `(prefill, progress_schedule)`, optionally followed by a replacement
 /// policy name, a prefill collision policy name, the binary epoch reward flag, a shake
@@ -37,7 +38,7 @@ pub(crate) type RunFlags = (bool, bool, String, String, bool, String, u64);
 ///
 /// # Arguments
 ///
-/// * `flags` - Tuple of two to seven elements, or `None` for the defaults.
+/// * `flags` - Tuple of two to eight elements, or `None` for the defaults.
 ///
 /// # Returns
 ///
@@ -46,7 +47,7 @@ pub(crate) type RunFlags = (bool, bool, String, String, bool, String, u64);
 ///
 /// # Errors
 ///
-/// Returns a PyO3 `TypeError` when the value is not a tuple, its length is outside two to seven,
+/// Returns a PyO3 `TypeError` when the value is not a tuple, its length is outside two to eight,
 /// or an element has the wrong type.
 pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags> {
     let Some(flags) = flags else {
@@ -55,7 +56,17 @@ pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags
     let tuple = checked_tuple(flags)?;
     let (prefill, progress, policy, collision) = read_head(&tuple)?;
     let (binary, shake, budget) = read_tail(&tuple)?;
-    Ok((prefill, progress, policy, collision, binary, shake, budget))
+    let improvement = field(&tuple, 7, false)?;
+    Ok((
+        prefill,
+        progress,
+        policy,
+        collision,
+        binary,
+        shake,
+        budget,
+        improvement,
+    ))
 }
 
 /// Reads the first four flags positions, using their defaults when the tuple is shorter.
@@ -101,7 +112,7 @@ fn read_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<(bool, String, u64)> {
     ))
 }
 
-/// Casts the flags value to a tuple and checks that it has two to seven elements.
+/// Casts the flags value to a tuple and checks that it has two to eight elements.
 ///
 /// # Arguments
 ///
@@ -113,14 +124,14 @@ fn read_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<(bool, String, u64)> {
 ///
 /// # Errors
 ///
-/// Returns a PyO3 `TypeError` when the value is not a tuple or its length is outside two to seven.
+/// Returns a PyO3 `TypeError` when the value is not a tuple or its length is outside two to eight.
 fn checked_tuple<'py>(flags: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyTuple>> {
     let tuple = flags.cast::<PyTuple>()?.clone();
-    if (2..=7).contains(&tuple.len()) {
+    if (2..=8).contains(&tuple.len()) {
         Ok(tuple)
     } else {
         Err(PyTypeError::new_err(format!(
-            "run flags must be a tuple of 2 to 7 elements, got {}",
+            "run flags must be a tuple of 2 to 8 elements, got {}",
             tuple.len()
         )))
     }
@@ -171,5 +182,6 @@ fn defaults(prefill: bool, progress: bool) -> RunFlags {
         false,
         "classic".to_owned(),
         0,
+        false,
     )
 }
