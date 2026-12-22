@@ -11,7 +11,7 @@ Technical approach:
 Flow (pseudocode):
 1. Read the required `run` and `active_metaheuristics` tables.
 2. Reject unsupported keys and normalize the adaptation mode.
-3. Validate pool capacity, algorithm names and duplicates.
+3. Validate pool capacity, algorithm names, instance multiplicities and duplicates.
 4. Return an immutable RunConfig for the orchestration layer.
 
 Important criteria:
@@ -43,6 +43,9 @@ from .types import RunConfig
 MH_ALIASES: dict[str, str] = {
     "GeneticAlgorithm": "GA",
 }
+
+MAX_INSTANCES_PER_ALGORITHM = 8
+MAX_TOTAL_INSTANCES = 32
 
 MH_SPECS: dict[str, MhSpec] = {
     "SA": MhSpec(
@@ -105,6 +108,45 @@ def canonical_mh_name(name: str) -> str:
     """Return the canonical metaheuristic name (resolving aliases)."""
     normalized = name.strip()
     return MH_ALIASES.get(normalized, normalized)
+
+
+def parse_mh_entry(entry: str) -> tuple[str, int]:
+    """Split one active-list entry into its canonical name and instance multiplicity.
+
+    Args:
+        entry (str): `NAME`, or `NAME:K` for K independent instances with K from 1 to
+            `MAX_INSTANCES_PER_ALGORITHM`.
+
+    Returns:
+        tuple[str, int]: Canonical algorithm name and its number of instances.
+
+    Raises:
+        ValueError: If the multiplicity is not a plain integer or is outside the per-algorithm cap.
+    """
+    name, separator, count_text = entry.partition(":")
+    if not separator:
+        return canonical_mh_name(name), 1
+    if not (count_text.isascii() and count_text.isdigit()):
+        raise ValueError(_multiplicity_message(entry))
+    count = int(count_text)
+    if not 1 <= count <= MAX_INSTANCES_PER_ALGORITHM:
+        raise ValueError(_multiplicity_message(entry))
+    return canonical_mh_name(name), count
+
+
+def _multiplicity_message(entry: str) -> str:
+    """Describe a rejected `NAME:K` entry with the accepted range.
+
+    Args:
+        entry (str): The entry that failed validation.
+
+    Returns:
+        str: Message naming the entry and the valid multiplicity range.
+    """
+    return (
+        f"Invalid metaheuristic entry {entry!r}: instance multiplicity must be an integer "
+        f"from 1 to {MAX_INSTANCES_PER_ALGORITHM}."
+    )
 
 
 def _require_bool(run_section: dict[str, object], key: str) -> bool:
@@ -260,6 +302,36 @@ def _require_improvement_schedule(
     return enabled
 
 
+def _parse_active_entries(active_raw: list[str]) -> tuple[tuple[str, ...], tuple[int, ...]]:
+    """Validate the active metaheuristic entries and split them into names and instance counts.
+
+    Args:
+        active_raw (list[str]): Validated string entries of ``active_metaheuristics.list``.
+
+    Returns:
+        tuple[tuple[str, ...], tuple[int, ...]]: Canonical names and their instance counts.
+
+    Raises:
+        ValueError: If a name repeats, the total instance count exceeds the cap, or a name is
+            unknown.
+    """
+    entries = [parse_mh_entry(name) for name in active_raw]
+    active = tuple(name for name, _ in entries)
+    if len(set(active)) != len(active):
+        raise ValueError(
+            "Duplicate metaheuristic names are not supported; use 'NAME:K' for K instances."
+        )
+    multiplicities = tuple(count for _, count in entries)
+    if sum(multiplicities) > MAX_TOTAL_INSTANCES:
+        raise ValueError(
+            f"Too many metaheuristic instances: the total cap is {MAX_TOTAL_INSTANCES}."
+        )
+    unknown = sorted(name for name in active if name not in MH_SPECS)
+    if unknown:
+        raise ValueError(f"Unknown metaheuristic names in config.toml: {', '.join(unknown)}")
+    return active, multiplicities
+
+
 def parse_run_config(cfg: dict[str, object]) -> RunConfig:
     """Validate and normalize run configuration loaded from ``config.toml``."""
     try:
@@ -313,17 +385,13 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
     prefill_pool = _require_bool(run_section, "prefill_pool")
     progress_schedule = _require_bool(run_section, "progress_schedule")
     action_space = _require_action_space(run_section, control)
-    active = tuple(canonical_mh_name(name) for name in active_raw)
-    if len(set(active)) != len(active):
-        raise ValueError("Duplicate metaheuristic names are not supported.")
-    unknown = sorted(name for name in active if name not in MH_SPECS)
-    if unknown:
-        raise ValueError(f"Unknown metaheuristic names in config.toml: {', '.join(unknown)}")
+    active, multiplicities = _parse_active_entries(active_raw)
 
     return RunConfig(
         control=control,
         pool_size=pool_size,
         active_metaheuristics=active,
+        instance_counts=multiplicities,
         prefill_pool=prefill_pool,
         progress_schedule=progress_schedule,
         action_space=action_space,
