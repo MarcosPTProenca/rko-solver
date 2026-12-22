@@ -217,15 +217,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
                 step /= 2.0;
             }
         }
-        adapter.finish(
-            if best_cost < previous_best {
-                1.0
-            } else {
-                adapter.reward(best_cost, current_cost)
-            },
-            previous_best,
-            best_cost,
-        );
+        adapter.finish_epoch(previous_best, best_cost, current_cost);
     }
 }
 

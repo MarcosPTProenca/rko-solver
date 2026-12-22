@@ -186,11 +186,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
 
         if let (Some(controller), Some(timing)) = (controller.as_mut(), schedule) {
             controller.observe_epoch(epoch_best, best_cost);
-            let reward = if improved {
-                1.0
-            } else {
-                controller.reward(best_cost, best_offspring)
-            };
+            let reward = controller.epoch_reward(epoch_best, best_cost, best_offspring);
             let following = controller.state(state).actions[action];
             controller.update(state, action, reward, timing);
             state = following;

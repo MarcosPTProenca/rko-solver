@@ -195,14 +195,6 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
                 context.source,
             );
         }
-        adapter.finish(
-            if improved {
-                1.0
-            } else {
-                adapter.reward(best_cost, best_offspring)
-            },
-            epoch_best,
-            best_cost,
-        );
+        adapter.finish_epoch(epoch_best, best_cost, best_offspring);
     }
 }

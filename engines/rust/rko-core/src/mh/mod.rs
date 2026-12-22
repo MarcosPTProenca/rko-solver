@@ -385,6 +385,23 @@ impl Adapter {
         }
     }
 
+    /// Finishes an epoch: reward 1 when the best strictly improved, else the relative reward of
+    /// the candidate against the final best, then `finish`.
+    ///
+    /// # Arguments
+    ///
+    /// * `previous_best` - Best cost held at the start of the epoch.
+    /// * `best` - Best cost held at the end of the epoch.
+    /// * `candidate` - Cost compared with `best` by the non-improving reward.
+    pub(crate) fn finish_epoch(&mut self, previous_best: f64, best: f64, candidate: f64) {
+        let reward = if best < previous_best {
+            1.0
+        } else {
+            self.reward(best, candidate)
+        };
+        self.finish(reward, previous_best, best);
+    }
+
     /// Rewards the last action, records the epoch's best-cost change and moves to its target
     /// state; no-op when offline.
     ///
