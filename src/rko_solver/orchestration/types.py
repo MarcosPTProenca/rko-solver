@@ -441,6 +441,9 @@ class RunConfig:
         nelder_mead_budget (int): Evaluations allowed per cooperative (elite-pool) Nelder-Mead
             call, nested under the global `max_evaluations`; `0` (default) keeps the legacy
             unbounded call. Requires the Rust engine.
+        swap_neighborhood (str): `exhaustive` (default) enumerates every coordinate pair in the
+            swap sweep; `sampled` evaluates at most `min(n(n-1)/2, 20n)` distinct pairs drawn
+            without replacement. Requires the Rust engine.
     """
 
     control: int
@@ -455,6 +458,7 @@ class RunConfig:
     nelder_mead_budget: int = 0
     improvement_schedule: bool = False
     instance_counts: tuple[int, ...] = ()
+    swap_neighborhood: str = "exhaustive"
 
     def instance_multiplicities(self) -> tuple[int, ...]:
         """Return the number of independent instances of each selected algorithm.

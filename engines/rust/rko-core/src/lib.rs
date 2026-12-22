@@ -38,4 +38,5 @@ pub mod rng;
 pub mod search;
 pub mod seeding;
 pub mod shaking;
+mod swap_pairs;
 pub mod tsp;

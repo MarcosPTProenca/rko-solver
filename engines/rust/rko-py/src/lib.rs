@@ -529,6 +529,7 @@ fn run<'py>(
         shake_moves,
         nelder_mead_budget,
         improvement_schedule,
+        swap_neighborhood,
     ) = parse_flags(flags)?;
     let config = Config {
         time_limit,
@@ -551,6 +552,9 @@ fn run<'py>(
             .parse::<rko_core::seeding::PrefillCollision>()
             .map_err(PyValueError::new_err)?,
         nelder_mead_budget: (nelder_mead_budget > 0).then_some(nelder_mead_budget),
+        swap_neighborhood: swap_neighborhood
+            .parse::<rko_core::local_search::SwapNeighborhood>()
+            .map_err(PyValueError::new_err)?,
         shake_moves: shake_moves
             .parse::<rko_core::operators::ShakeMoves>()
             .map_err(PyValueError::new_err)?,

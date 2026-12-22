@@ -251,6 +251,24 @@ def _require_shake_moves(run_section: dict[str, object]) -> str:
     raise ValueError(message)
 
 
+def _require_swap_neighborhood(run_section: dict[str, object]) -> str:
+    """Validate the swap neighborhood policy and preserve the exhaustive default.
+
+    Args:
+        run_section (dict[str, object]): Parsed run settings.
+
+    Returns:
+        str: Validated policy name, `exhaustive` or `sampled`.
+
+    Raises:
+        ValueError: If the setting is neither `exhaustive` nor `sampled`.
+    """
+    policy = run_section.get("swap_neighborhood", "exhaustive")
+    if isinstance(policy, str) and policy in ("exhaustive", "sampled"):
+        return policy
+    raise ValueError("'run.swap_neighborhood' must be 'exhaustive' or 'sampled'.")
+
+
 def _require_binary_epoch_reward(run_section: dict[str, object], control: int) -> bool:
     """Validate the binary epoch reward flag and require adaptive control when it is enabled.
 
@@ -355,6 +373,7 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         "pool_replacement",
         "nelder_mead_budget",
         "shake_moves",
+        "swap_neighborhood",
         "binary_epoch_reward",
         "improvement_schedule",
     }
@@ -398,6 +417,7 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         pool_replacement=_require_pool_replacement(run_section),
         nelder_mead_budget=_require_nelder_mead_budget(run_section),
         shake_moves=_require_shake_moves(run_section),
+        swap_neighborhood=_require_swap_neighborhood(run_section),
         binary_epoch_reward=_require_binary_epoch_reward(run_section, control),
         improvement_schedule=_require_improvement_schedule(run_section, control, progress_schedule),
     )

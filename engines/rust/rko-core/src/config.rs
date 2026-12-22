@@ -22,6 +22,7 @@
 //! - Output: `Ok(())` or `EngineError::Invalid` naming the offending setting.
 
 use crate::engine::EngineError;
+use crate::local_search::SwapNeighborhood;
 use crate::mh::{Algorithm, Spec};
 use crate::operators::ShakeMoves;
 use crate::seeding::{PrefillCollision, Seeding};
@@ -79,6 +80,8 @@ pub struct Config {
     /// Evaluations allowed per cooperative (elite-pool) Nelder-Mead call; `None` is the legacy
     /// unbounded call. Each search applies it separately under its global evaluation limit.
     pub nelder_mead_budget: Option<u64>,
+    /// Pair policy of the swap sweep; `Exhaustive` is the legacy full enumeration.
+    pub swap_neighborhood: SwapNeighborhood,
     /// Elementary shaking move set; `Classic` keeps the original four moves.
     pub shake_moves: ShakeMoves,
 }
@@ -104,6 +107,7 @@ impl Default for Config {
             prefill_cost_tolerance: 0.0,
             prefill_collision_retries: 1,
             nelder_mead_budget: None,
+            swap_neighborhood: SwapNeighborhood::Exhaustive,
             shake_moves: ShakeMoves::Classic,
         }
     }

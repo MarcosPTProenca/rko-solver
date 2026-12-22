@@ -269,6 +269,7 @@ class NativeRunner:
                 self.config.shake_moves,
                 self.config.nelder_mead_budget,
                 self.config.improvement_schedule,
+                self.config.swap_neighborhood,
             ),
             self.engine,
             max_evaluations=max_evaluations,

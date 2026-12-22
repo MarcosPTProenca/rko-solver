@@ -139,32 +139,51 @@ class SolverPreparation:
     def _reject_rust_only_options(engine: str, run_section: dict[str, Any]) -> None:
         """Refuse experimental Rust-only run options when another engine is requested.
 
+        Each option is checked against a table of rejection predicates and messages, so
+        adding a Rust-only option extends the table instead of the branch count.
+
         Args:
             engine (str): Requested execution engine name.
             run_section (dict[str, Any]): Parsed `[run]` settings.
 
         Raises:
             ValueError: If `pool_replacement`, a non-default `shake_moves`, a positive
-                `nelder_mead_budget` or `improvement_schedule` is enabled for a non-Rust engine,
-                or `binary_epoch_reward` is enabled for `cpp` or `auto`.
+                `nelder_mead_budget`, `improvement_schedule` or a sampled `swap_neighborhood`
+                is enabled for a non-Rust engine, or `binary_epoch_reward` is enabled for
+                `cpp` or `auto`.
         """
         if engine == "rust":
             return
-        if run_section.get("pool_replacement", "current") != "current":
-            raise ValueError("Experimental pool_replacement is supported only by engine='rust'.")
-        if engine in ("cpp", "auto") and run_section.get("binary_epoch_reward", False):
-            raise ValueError(
+        rejections = (
+            (
+                run_section.get("pool_replacement", "current") != "current",
+                "Experimental pool_replacement is supported only by engine='rust'.",
+            ),
+            (
+                engine in ("cpp", "auto") and run_section.get("binary_epoch_reward", False),
                 "Experimental binary_epoch_reward is supported only by engine='rust' and "
-                "engine='python'."
-            )
-        if run_section.get("improvement_schedule", False):
-            raise ValueError(
-                "Experimental improvement_schedule is supported only by engine='rust'."
-            )
-        if run_section.get("nelder_mead_budget", 0) != 0:
-            raise ValueError("Experimental nelder_mead_budget is supported only by engine='rust'.")
-        if run_section.get("shake_moves", "classic") != "classic":
-            raise ValueError("Experimental shake_moves is supported only by engine='rust'.")
+                "engine='python'.",
+            ),
+            (
+                run_section.get("improvement_schedule", False),
+                "Experimental improvement_schedule is supported only by engine='rust'.",
+            ),
+            (
+                run_section.get("nelder_mead_budget", 0) != 0,
+                "Experimental nelder_mead_budget is supported only by engine='rust'.",
+            ),
+            (
+                run_section.get("shake_moves", "classic") != "classic",
+                "Experimental shake_moves is supported only by engine='rust'.",
+            ),
+            (
+                run_section.get("swap_neighborhood", "exhaustive") != "exhaustive",
+                "Experimental swap_neighborhood is supported only by engine='rust'.",
+            ),
+        )
+        for rejected, message in rejections:
+            if rejected:
+                raise ValueError(message)
 
     def overrides(self, raw: dict[str, Any]) -> dict[str, Any]:
         """Apply invocation-owned portfolio overrides before driver-side parsing.

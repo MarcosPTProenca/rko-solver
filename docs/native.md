@@ -203,6 +203,17 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   (`improvement_schedule`, false by default). It requires adaptive control and is refused with
   `progress_schedule`, by offline portfolios, and by the Python, C++ and automatic engines; see
   [Improvement schedule](parameters.md#improvement-schedule-experimental).
+- With `RKO(..., engine="rust", params_dir=...)`, set `swap_neighborhood = "sampled"` in the
+  `[run]` table of `config.toml` (Rust engine only; the native `run` takes it as the ninth
+  element of `flags`) to bound the swap sweep. The default `"exhaustive"` enumerates all
+  `n(n-1)/2` coordinate pairs, as before. The sampled policy evaluates
+  `min(n(n-1)/2, 20n)` distinct pairs: when the full count is not larger than `20n`, every pair
+  is evaluated exactly as in the exhaustive sweep; otherwise the pairs are drawn uniformly
+  without replacement (Floyd's algorithm, memory `O(20n)`, bounded draws) and swept in
+  ascending index order, so a fixed seed and one worker reproduce the run. The cap nests under
+  `max_evaluations` like the other budgets. The option is **experimental and unqualified**:
+  it makes no speed or quality claim, and its scientific comparison against the exhaustive
+  sweep is deferred to issue 279 (issue 235). Other engines reject `"sampled"`.
 - The cosine rule follows `UpdatePoolSolutions` in `Program/src/lib/Method.h` of the
   owner-supplied MIT-licensed RKO 3.0 C++ archive (SHA-256
   `878e6d5d968f9deafc541e1a4f6e205960ae17ba1107d071144a8888d3fe3e96`).
