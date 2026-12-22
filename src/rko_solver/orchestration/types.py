@@ -433,6 +433,10 @@ class RunConfig:
         nelder_mead_budget (int): Evaluations allowed per cooperative (elite-pool) Nelder-Mead
             call, nested under the global `max_evaluations`; `0` (default) keeps the legacy
             unbounded call. Requires the Rust engine.
+        blend_kernel (str): `dense` (default) or `sparse`, the blending crossover kernel of
+            Nelder-Mead. Requires the Rust engine.
+        blend_mutation_rate (float): Per-gene mutation probability of the blending crossover
+            within `[0, 1]`; `0.02` (default) keeps the legacy rate. Requires the Rust engine.
     """
 
     control: int
@@ -445,6 +449,8 @@ class RunConfig:
     shake_moves: str = "classic"
     binary_epoch_reward: bool = False
     nelder_mead_budget: int = 0
+    blend_kernel: str = "dense"
+    blend_mutation_rate: float = 0.02
 
 
 class NativeProblem(Protocol):

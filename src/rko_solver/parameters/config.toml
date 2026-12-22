@@ -14,6 +14,12 @@ pool_replacement = "current"
 # max_evaluations. 0 keeps the legacy unbounded call. Experimental; Rust engine only.
 nelder_mead_budget = 0
 shake_moves = "classic"
+
+# Blending crossover of Nelder-Mead, experimental and Rust engine only. "dense" (default) draws
+# one word per gene; "sparse" draws geometric gaps between mutations. The rate is the per-gene
+# mutation probability, within [0, 1]; the default 0.02 is the legacy rate.
+blend_kernel = "dense"
+blend_mutation_rate = 0.02
 prefill_pool = false
 
 # false keeps the earlier Q-learning schedule (whole-second epsilon windows) and

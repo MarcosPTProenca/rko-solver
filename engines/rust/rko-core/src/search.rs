@@ -28,6 +28,7 @@
 //! - Input: a `Problem`, a duration or deadline and a shared cancel flag.
 //! - Output: costs, a best-so-far incumbent and bounded history samples.
 
+use crate::operators::BlendSettings;
 use crate::problem::{Incremental, Problem};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -96,6 +97,7 @@ pub struct Search<'a> {
     delta_evaluations: u64,
     max_evaluations: u64,
     nelder_mead_budget: Option<u64>,
+    blend: BlendSettings,
     best_cost: f64,
     best_keys: Vec<f64>,
     history_limit: usize,
@@ -127,6 +129,7 @@ impl<'a> Search<'a> {
             delta_evaluations: 0,
             max_evaluations: u64::MAX,
             nelder_mead_budget: None,
+            blend: BlendSettings::default(),
             best_cost: f64::INFINITY,
             best_keys: Vec::new(),
             history_limit,
@@ -160,6 +163,22 @@ impl<'a> Search<'a> {
     #[must_use]
     pub fn nelder_mead_budget(&self) -> Option<u64> {
         self.nelder_mead_budget
+    }
+
+    /// Sets the blending crossover kernel and mutation rate used by Nelder-Mead.
+    ///
+    /// The default keeps the legacy dense kernel at 2%.
+    #[must_use]
+    pub fn with_blend(mut self, blend: BlendSettings) -> Self {
+        self.blend = blend;
+        self
+    }
+
+    /// Blending crossover settings used by Nelder-Mead calls of this search.
+    #[inline]
+    #[must_use]
+    pub fn blend(&self) -> BlendSettings {
+        self.blend
     }
 
     /// Number of keys in the underlying problem.

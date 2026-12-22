@@ -23,7 +23,7 @@
 
 use crate::engine::EngineError;
 use crate::mh::{Algorithm, Spec};
-use crate::operators::ShakeMoves;
+use crate::operators::{BlendSettings, ShakeMoves};
 use crate::seeding::{PrefillCollision, Seeding};
 
 /// Largest accepted time limit in seconds (one year).
@@ -78,6 +78,9 @@ pub struct Config {
     pub nelder_mead_budget: Option<u64>,
     /// Elementary shaking move set; `Classic` keeps the original four moves.
     pub shake_moves: ShakeMoves,
+    /// Blending crossover kernel and mutation rate of Nelder-Mead; the default is the legacy
+    /// dense kernel at 2%. Rates outside `[0, 1]` or non-finite are rejected.
+    pub blend: BlendSettings,
 }
 
 impl Default for Config {
@@ -101,6 +104,7 @@ impl Default for Config {
             prefill_collision_retries: 1,
             nelder_mead_budget: None,
             shake_moves: ShakeMoves::Classic,
+            blend: BlendSettings::default(),
         }
     }
 }
@@ -191,6 +195,7 @@ impl Config {
             return invalid("pool_size must be from 1 to 1000000");
         }
         self.validate_budgets()?;
+        self.validate_blend()?;
         self.validate_prefill()
     }
 
@@ -211,6 +216,15 @@ impl Config {
             ));
         }
         Ok(())
+    }
+
+    /// Checks the blending mutation rate is finite and within `[0, 1]`.
+    ///
+    /// # Errors
+    ///
+    /// Returns `EngineError::Invalid` naming the rate when it is out of range.
+    fn validate_blend(&self) -> Result<(), EngineError> {
+        self.blend.validate().map_err(EngineError::Invalid)
     }
 
     /// Checks the prefill collision settings against each other and their bounds.

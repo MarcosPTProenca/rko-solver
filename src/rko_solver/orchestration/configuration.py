@@ -25,6 +25,7 @@ Inputs/Outputs:
 
 from __future__ import annotations
 
+import math
 from ..metaheuristics.brkga import BRKGA
 from ..metaheuristics.brkga_cs import BRKGA_CS
 from ..metaheuristics.ga import GeneticAlgorithm
@@ -187,6 +188,44 @@ def _require_nelder_mead_budget(run_section: dict[str, object]) -> int:
     return budget
 
 
+def _require_blend_kernel(run_section: dict[str, object]) -> str:
+    """Validate the blending kernel name and preserve the dense legacy default.
+
+    Args:
+        run_section (dict[str, object]): Parsed run settings.
+
+    Returns:
+        str: Validated kernel name, `dense` or `sparse`.
+
+    Raises:
+        ValueError: If the setting is neither `dense` nor `sparse`.
+    """
+    kernel = run_section.get("blend_kernel", "dense")
+    if not isinstance(kernel, str) or kernel not in ("dense", "sparse"):
+        raise ValueError("'run.blend_kernel' must be 'dense' or 'sparse'.")
+    return kernel
+
+
+def _require_blend_mutation_rate(run_section: dict[str, object]) -> float:
+    """Validate the blending mutation rate and preserve the 2% legacy default.
+
+    Args:
+        run_section (dict[str, object]): Parsed run settings.
+
+    Returns:
+        float: Per-gene mutation probability within `[0, 1]`.
+
+    Raises:
+        ValueError: If the value is not a finite real number within `[0, 1]`.
+    """
+    rate = run_section.get("blend_mutation_rate", 0.02)
+    if isinstance(rate, bool) or not isinstance(rate, (int, float)):
+        raise ValueError("'run.blend_mutation_rate' must be a number within [0, 1].")
+    if not math.isfinite(rate) or not 0.0 <= rate <= 1.0:
+        raise ValueError("'run.blend_mutation_rate' must be a number within [0, 1].")
+    return float(rate)
+
+
 def _require_shake_moves(run_section: dict[str, object]) -> str:
     """Validate the shaking move set and preserve the classic default.
 
@@ -253,6 +292,8 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         "pool_replacement",
         "nelder_mead_budget",
         "shake_moves",
+        "blend_kernel",
+        "blend_mutation_rate",
         "binary_epoch_reward",
     }
     if unsupported:
@@ -299,5 +340,7 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         pool_replacement=_require_pool_replacement(run_section),
         nelder_mead_budget=_require_nelder_mead_budget(run_section),
         shake_moves=_require_shake_moves(run_section),
+        blend_kernel=_require_blend_kernel(run_section),
+        blend_mutation_rate=_require_blend_mutation_rate(run_section),
         binary_epoch_reward=_require_binary_epoch_reward(run_section, control),
     )

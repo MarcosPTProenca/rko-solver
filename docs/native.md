@@ -213,6 +213,17 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   does not verify its fidelity against the owner-supplied RKO 3.0 `Shaking` source, and
   no speed or quality benefit has been established. See
   [RKO 3.0 qualification (#279)](https://github.com/MarcosPTProenca/rko-solver/issues/279).
+- Set `blend_kernel = "sparse"` and `blend_mutation_rate = <rate>` in the `[run]` table of
+  `config.toml` (Rust engine only; the native `run` takes them as the eighth and ninth
+  elements of `flags`) to change the blending crossover used by Nelder-Mead. The default
+  `"dense"` kernel draws one word per gene; `"sparse"` draws geometric gaps between
+  mutations and packs parent-choice bits. Both kernels mutate each gene independently with
+  the configured rate, which must lie in `[0, 1]`; the default is `0.02`, and `0` and `1`
+  mutate never and always. The sparse kernel consumes the random stream differently, so a
+  seeded trajectory is not bit-identical to the dense one. The option applies only to
+  blending calls, such as Nelder-Mead, and is **experimental and unqualified**: no speed or
+  quality benefit has been established, and no 1% versus 2% comparison is claimed. See
+  [RKO 3.0 qualification (#279)](https://github.com/MarcosPTProenca/rko-solver/issues/279).
 - Nelder-Mead takes its two pool vertices from the best pool entries for SA, GA, LNS, PSO
   and VNS (and may return one of them when better than the incumbent), and from two
   random entries for BRKGA, BRKGA-CS, GRASP and ILS. The choice came from a Knapsack plus

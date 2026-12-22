@@ -157,6 +157,10 @@ class SolverPreparation:
             raise ValueError("Experimental nelder_mead_budget is supported only by engine='rust'.")
         if run_section.get("shake_moves", "classic") != "classic":
             raise ValueError("Experimental shake_moves is supported only by engine='rust'.")
+        if run_section.get("blend_kernel", "dense") != "dense":
+            raise ValueError("Experimental blend_kernel is supported only by engine='rust'.")
+        if run_section.get("blend_mutation_rate", 0.02) != 0.02:
+            raise ValueError("Experimental blend_mutation_rate is supported only by engine='rust'.")
 
     def overrides(self, raw: dict[str, Any]) -> dict[str, Any]:
         """Apply invocation-owned portfolio overrides before driver-side parsing.

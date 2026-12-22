@@ -63,6 +63,9 @@ needs_cpp = pytest.mark.skipif(not native.cpp_available(), reason="built without
 ENGINES = ["python", "rust", pytest.param("cpp", marks=needs_cpp)]
 FILE_TO_NAME = {stem: name for name, stem in _NAME_TO_FILE.items()}
 REPEATABLE = ["python", "rust"]
+ENGINE_SCOPED = frozenset(
+    {"nelder_mead_budget", "shake_moves", "blend_kernel", "blend_mutation_rate"}
+)
 SCALE = max(1, int(os.environ.get("RKO_FUZZ_SCALE", "1")))
 FUZZ = {"deadline": None, "derandomize": True, "suppress_health_check": list(HealthCheck)}
 
@@ -409,7 +412,9 @@ def test_mutated_parameter_files_either_run_or_raise_value_error_on_every_engine
     """One wrong value in a packaged TOML file never causes anything but a clean `ValueError`.
 
     The Python and Rust engines must also agree on whether the file is acceptable, which proves
-    that both validate the same parameters before running.
+    that both validate the same parameters before running. The only exception is an engine-scoped
+    experimental key (`ENGINE_SCOPED`): the Python engine refuses any non-default value by design,
+    so Python may raise `ValueError` where Rust accepts the file. Any other disagreement fails.
 
     Args:
         name (str): Parameter file to mutate.
@@ -439,4 +444,11 @@ def test_mutated_parameter_files_either_run_or_raise_value_error_on_every_engine
             engine: outcome(engine, directory, source.stem, adaptation) for engine in REPEATABLE
         }
     assert set(outcomes.values()) <= {"ok", "ValueError"}, (key, literal, outcomes)
-    assert len(set(outcomes.values())) == 1, (key, literal, outcomes)
+    if key in ENGINE_SCOPED:
+        assert outcomes["python"] == "ValueError" or outcomes["python"] == outcomes["rust"], (
+            key,
+            literal,
+            outcomes,
+        )
+    else:
+        assert len(set(outcomes.values())) == 1, (key, literal, outcomes)

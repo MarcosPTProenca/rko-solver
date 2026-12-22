@@ -528,6 +528,8 @@ fn run<'py>(
         binary_epoch_reward,
         shake_moves,
         nelder_mead_budget,
+        blend_kernel,
+        blend_mutation_rate,
     ) = parse_flags(flags)?;
     let config = Config {
         time_limit,
@@ -552,6 +554,13 @@ fn run<'py>(
         shake_moves: shake_moves
             .parse::<rko_core::operators::ShakeMoves>()
             .map_err(PyValueError::new_err)?,
+        blend: rko_core::operators::BlendSettings::new(
+            blend_kernel
+                .parse::<rko_core::operators::BlendKernel>()
+                .map_err(PyValueError::new_err)?,
+            blend_mutation_rate,
+        )
+        .map_err(PyValueError::new_err)?,
         ..Config::default()
     };
     dispatch_problem(py, problem, engine, &specs, &config)

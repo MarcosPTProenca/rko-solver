@@ -7,6 +7,7 @@ versions must be verified against their tag, manifest and package-index metadata
 
 ### Added
 
+- Experimental `[run] blend_kernel = "sparse"` and `[run] blend_mutation_rate` select the blending crossover of Nelder-Mead for the Rust engine. `"sparse"` samples geometric gaps between mutations with packed parent-choice bits and realises the same independent per-gene mutation law as the default `"dense"` kernel; the rate is independent of the kernel and must lie in `[0, 1]`. The defaults `"dense"` and `0.02` keep the original crossover and random stream. No speed or solution-quality claim; qualification of the 1% versus 2% comparison remains in issue 279 (issue 238).
 - Experimental `[run] shake_moves = "rank_block:<keys>"` adds a sorted-rank block reversal as a fifth shaking move for the Rust engine's ILS, VNS, SA and SA temperature probe. The default `"classic"` keeps the original four moves; block sizes outside `2..=dimension` are rejected. No performance or solution-quality claim; qualification remains in issue 279 (issue 234).
 - Experimental `[run] binary_epoch_reward = true` (Rust engine, adaptive control only) rewards each adaptive epoch 1 for a strict improvement of the algorithm-local best at its start and 0 otherwise, instead of a penalty. The default remains `false`; it carries no performance claim and its qualification is tracked in issue 279 (issue 241).
 
