@@ -138,9 +138,11 @@ Thin extractors have local Ubuntu/WSL Python 3.14 tests against these exact rele
 
 The default installation still requires only NumPy. Frontend imports are lazy;
 using one frontend does not import the others. Extras pin the tested releases;
-wider version compatibility is not claimed. Ubuntu/Windows Python 3.14 CI covers
-each extra separately and all three together, but a configured job is not evidence
-that its hosted qualification has passed.
+wider version compatibility is not claimed. The hosted `model-frontends` job in the
+[CI workflow](https://github.com/MarcosPTProenca/rko-solver/blob/main/.github/workflows/ci.yml)
+runs Ubuntu and Windows with Python 3.12, covering each extra separately and all three
+together. A configured job is not evidence that its hosted qualification has passed for
+a given revision; read the run for the exact reviewed commit.
 
 To exercise the development integrations from this checkout:
 
@@ -332,7 +334,9 @@ cost remain model-dependent; this is not industrial certification.
 Local Linux/native-Windows tests, installed wheel/sdist smokes, restoration costs,
 archive/IPC measurements and ordinary-callback controls are recorded. Scheduling
 and Knapsack protection intervals remain inconclusive, not passed or confirmed
-regressions. Hosted CI, larger application/owner-sanitized model acceptance and
-release approval remain outstanding. See [current limitations](status.md).
+regressions. Hosted CI runs the `model-frontends` matrix on Ubuntu and Windows; hosted
+macOS jobs were removed in #297, so macOS is checked only by local maintainer runs.
+Larger application/owner-sanitized model acceptance and release approval remain
+outstanding. See [current limitations](status.md).
 Do not treat local integrations or published frontend wheels as proof of full release
 qualification, general feasibility guarantees or superiority over dedicated solvers.
