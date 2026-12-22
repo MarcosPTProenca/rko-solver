@@ -189,6 +189,26 @@ class NativeRunner:
                 templates.append(algorithm)
         return specs, templates
 
+    def _native_problem(
+        self,
+        native: ModuleType,
+        problem: NativeProblem | BatchObjective | tuple[DecoderFn, CostFn],
+    ) -> NativeProblem:
+        """Wrap a callback pair or block objective in its native problem class.
+
+        Args:
+            native (ModuleType): Loaded native extension module.
+            problem (NativeProblem | BatchObjective | tuple): Problem as supplied by the caller.
+
+        Returns:
+            NativeProblem: Native callback or batch problem, or the native problem unchanged.
+        """
+        if isinstance(problem, tuple):
+            return native.CallbackProblem(problem[0], problem[1], self.n_variables)
+        if isinstance(problem, BatchObjective):
+            return native.BatchProblem(problem.scores, self.n_variables, problem.batch_size)
+        return problem
+
     def run(
         self,
         problem: NativeProblem | BatchObjective | tuple[DecoderFn, CostFn],
@@ -225,10 +245,7 @@ class NativeRunner:
         """
         native = self.module()
         specs, templates = self.specs()
-        if isinstance(problem, tuple):
-            problem = native.CallbackProblem(problem[0], problem[1], self.n_variables)
-        elif isinstance(problem, BatchObjective):
-            problem = native.BatchProblem(problem.scores, self.n_variables, problem.batch_size)
+        problem = self._native_problem(native, problem)
         gil_bound = isinstance(problem, (native.CallbackProblem, native.BatchProblem))
         if workers is None and gil_bound and self.engine == "rust":
             gil_state = getattr(sys, "_is_gil_enabled", lambda: True)
@@ -251,6 +268,7 @@ class NativeRunner:
                 self.config.binary_epoch_reward,
                 self.config.shake_moves,
                 self.config.nelder_mead_budget,
+                self.config.improvement_schedule,
             ),
             self.engine,
             max_evaluations=max_evaluations,

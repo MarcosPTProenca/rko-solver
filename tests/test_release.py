@@ -81,8 +81,6 @@ def payload(tmp_path: Path) -> tuple[ReleaseManager, Path]:
         "manylinux_2_28_aarch64": ("rko_solver/_native.abi3.so", runtime),
         "win_amd64": ("rko_solver/_native.pyd", []),
         "win_arm64": ("rko_solver/_native.pyd", []),
-        "macosx_11_0_arm64": ("rko_solver/_native.abi3.so", []),
-        "macosx_10_12_x86_64": ("rko_solver/_native.abi3.so", []),
     }
     for tag, (module, libraries) in wheels.items():
         with ZipFile(dist / f"rko_solver-0.3.0a1-cp312-abi3-{tag}.whl", "w") as archive:
@@ -182,8 +180,6 @@ def test_exact_payload_survives_transfer_and_changed_bytes_fail(
     assert sorted(item["platform"] for item in manifest["files"]) == [
         "linux-aarch64",
         "linux-x86_64",
-        "macos-arm64",
-        "macos-x86_64",
         "sdist",
         "windows-arm64",
         "windows-x86_64",
@@ -337,15 +333,38 @@ def test_wheel_without_the_engine_module_fails(payload: tuple[ReleaseManager, Pa
         payload (tuple[ReleaseManager, Path]): Valid synthetic artifact set.
     """
     manager, directory = payload
-    macos = next((directory / "dist").glob("*macosx*.whl"))
-    with ZipFile(macos) as source, ZipFile(directory / "hollow.whl", "w") as target:
+    linux = next((directory / "dist").glob("*manylinux*x86_64.whl"))
+    with ZipFile(linux) as source, ZipFile(directory / "hollow.whl", "w") as target:
         for entry in source.infolist():
             if "_native" not in entry.filename:
                 target.writestr(entry, source.read(entry.filename))
-    macos.unlink()
-    (directory / "hollow.whl").rename(macos)
+    linux.unlink()
+    (directory / "hollow.whl").rename(linux)
     with pytest.raises(ValueError, match="compiled engine"):
         manager.create(directory)
+
+
+def test_macos_wheels_are_not_admitted_without_a_hosted_build(
+    payload: tuple[ReleaseManager, Path],
+) -> None:
+    """Reject a macOS-tagged wheel, because the hosted build set has no macOS platform.
+
+    Args:
+        payload (tuple[ReleaseManager, Path]): Valid synthetic artifact set.
+    """
+    manager, directory = payload
+    linux = next((directory / "dist").glob("*manylinux*x86_64.whl"))
+    linux.rename(linux.with_name("rko_solver-0.3.0a1-cp312-abi3-macosx_11_0_arm64.whl"))
+    with pytest.raises(ValueError, match="platform tag"):
+        manager.create(directory)
+
+
+def test_hosted_release_workflows_schedule_no_macos_runner() -> None:
+    """Keep hosted macOS runners out of quality, wheel, distribution and release workflows."""
+    root = Path(__file__).resolve().parents[1]
+    for name in ("ci.yml", "wheels.yml", "distributions.yml", "release.yml"):
+        text = (root / ".github" / "workflows" / name).read_text(encoding="utf-8").lower()
+        assert "macos" not in text, name
 
 
 def test_smoke_installs_only_this_runners_wheel_and_the_sdist(
@@ -366,8 +385,6 @@ def test_smoke_installs_only_this_runners_wheel_and_the_sdist(
         ("Linux", "aarch64", 5),
         ("Windows", "AMD64", 4),
         ("Windows", "ARM64", 4),
-        ("Darwin", "arm64", 4),
-        ("Darwin", "x86_64", 4),
     )
     for system, machine, expected in runners:
         run.reset_mock()
@@ -383,6 +400,11 @@ def test_smoke_installs_only_this_runners_wheel_and_the_sdist(
     monkeypatch.setattr("tools.release.platform.machine", lambda: "riscv64")
     with pytest.raises(ValueError, match="matches this runner"):
         manager.smoke(directory)
+    for machine in ("arm64", "x86_64"):
+        monkeypatch.setattr("tools.release.platform.system", lambda: "Darwin")
+        monkeypatch.setattr("tools.release.platform.machine", lambda machine=machine: machine)
+        with pytest.raises(ValueError, match="matches this runner"):
+            manager.smoke(directory)
 
 
 def test_manifest_identity_and_extra_artifacts_fail(payload: tuple[ReleaseManager, Path]) -> None:

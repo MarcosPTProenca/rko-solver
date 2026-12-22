@@ -203,6 +203,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
             if let (Some(controller), Some(timing)) = (controller.as_mut(), schedule)
                 && steps > 0
             {
+                controller.observe_epoch(previous_best, best_cost);
                 let reward = if best_cost < previous_best {
                     1.0
                 } else {

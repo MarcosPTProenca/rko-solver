@@ -272,6 +272,66 @@ def _require_binary_epoch_reward(run_section: dict[str, object], control: int) -
     return enabled
 
 
+def _require_improvement_schedule(
+    run_section: dict[str, object], control: int, progress_schedule: bool
+) -> bool:
+    """Validate the improvement schedule flag and its adaptive and progress-schedule constraints.
+
+    Args:
+        run_section (dict[str, object]): Parsed run settings.
+        control (int): Validated control mode, 0 offline or 1 adaptive.
+        progress_schedule (bool): Validated progress schedule flag.
+
+    Returns:
+        bool: Validated flag; ``False`` when the setting is absent.
+
+    Raises:
+        ValueError: If the value is not a boolean, is enabled without adaptive control, or is
+            enabled together with ``progress_schedule``.
+    """
+    enabled = run_section.get("improvement_schedule", False)
+    if type(enabled) is not bool:
+        raise ValueError("'run.improvement_schedule' must be a boolean.")
+    if enabled and control != 1:
+        raise ValueError("'run.improvement_schedule = true' requires adaptive control.")
+    if enabled and progress_schedule:
+        raise ValueError(
+            "'run.improvement_schedule = true' cannot be combined with "
+            "'run.progress_schedule = true'."
+        )
+    return enabled
+
+
+def _parse_active_entries(active_raw: list[str]) -> tuple[tuple[str, ...], tuple[int, ...]]:
+    """Validate the active metaheuristic entries and split them into names and instance counts.
+
+    Args:
+        active_raw (list[str]): Validated string entries of ``active_metaheuristics.list``.
+
+    Returns:
+        tuple[tuple[str, ...], tuple[int, ...]]: Canonical names and their instance counts.
+
+    Raises:
+        ValueError: If a name repeats, the total instance count exceeds the cap, or a name is
+            unknown.
+    """
+    entries = [parse_mh_entry(name) for name in active_raw]
+    active = tuple(name for name, _ in entries)
+    if len(set(active)) != len(active):
+        raise ValueError(
+            "Duplicate metaheuristic names are not supported; use 'NAME:K' for K instances."
+        )
+    multiplicities = tuple(count for _, count in entries)
+    if sum(multiplicities) > MAX_TOTAL_INSTANCES:
+        raise ValueError(
+            f"Too many metaheuristic instances: the total cap is {MAX_TOTAL_INSTANCES}."
+        )
+    unknown = sorted(name for name in active if name not in MH_SPECS)
+    if unknown:
+        raise ValueError(f"Unknown metaheuristic names in config.toml: {', '.join(unknown)}")
+    return active, multiplicities
+
+
 def parse_run_config(cfg: dict[str, object]) -> RunConfig:
     """Validate and normalize run configuration loaded from ``config.toml``."""
     try:
@@ -296,6 +356,7 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         "nelder_mead_budget",
         "shake_moves",
         "binary_epoch_reward",
+        "improvement_schedule",
     }
     if unsupported:
         raise ValueError(f"Unsupported run settings: {', '.join(sorted(unsupported))}")
@@ -324,20 +385,7 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
     prefill_pool = _require_bool(run_section, "prefill_pool")
     progress_schedule = _require_bool(run_section, "progress_schedule")
     action_space = _require_action_space(run_section, control)
-    entries = [parse_mh_entry(name) for name in active_raw]
-    active = tuple(name for name, _ in entries)
-    if len(set(active)) != len(active):
-        raise ValueError(
-            "Duplicate metaheuristic names are not supported; use 'NAME:K' for K instances."
-        )
-    multiplicities = tuple(count for _, count in entries)
-    if sum(multiplicities) > MAX_TOTAL_INSTANCES:
-        raise ValueError(
-            f"Too many metaheuristic instances: the total cap is {MAX_TOTAL_INSTANCES}."
-        )
-    unknown = sorted(name for name in active if name not in MH_SPECS)
-    if unknown:
-        raise ValueError(f"Unknown metaheuristic names in config.toml: {', '.join(unknown)}")
+    active, multiplicities = _parse_active_entries(active_raw)
 
     return RunConfig(
         control=control,
@@ -351,4 +399,5 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         nelder_mead_budget=_require_nelder_mead_budget(run_section),
         shake_moves=_require_shake_moves(run_section),
         binary_epoch_reward=_require_binary_epoch_reward(run_section, control),
+        improvement_schedule=_require_improvement_schedule(run_section, control, progress_schedule),
     )

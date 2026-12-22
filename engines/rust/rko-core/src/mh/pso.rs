@@ -92,7 +92,6 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
         }
 
         let mut best_of_generation = f64::INFINITY;
-        let mut improved = false;
         let previous_global = global_cost;
         for particle in 0..costs.len() {
             let range = particle * n..(particle + 1) * n;
@@ -124,7 +123,6 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
             if cost < global_cost {
                 global.copy_from_slice(&positions[range]);
                 global_cost = cost;
-                improved = true;
             }
         }
 
@@ -144,16 +142,11 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
             if refined_cost < global_cost {
                 global.copy_from_slice(&refined);
                 global_cost = refined_cost;
-                improved = true;
             }
         }
         if global_cost < previous_global {
             context.pool.insert(global_cost, &global, context.source);
         }
-        adapter.finish(if improved {
-            1.0
-        } else {
-            adapter.reward(global_cost, best_of_generation)
-        });
+        adapter.finish_epoch(previous_global, global_cost, best_of_generation);
     }
 }

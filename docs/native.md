@@ -199,6 +199,10 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   The Python, C++ and automatic engines reject K > 1. The default configuration is unchanged.
   Experimental and unqualified: no speed or quality claim; qualification is tracked in issue 279
   ([#279](https://github.com/MarcosPTProenca/rko-solver/issues/279), issue 244).
+- The low-level `flags` tuple accepts an optional eighth element, the boolean improvement schedule
+  (`improvement_schedule`, false by default). It requires adaptive control and is refused with
+  `progress_schedule`, by offline portfolios, and by the Python, C++ and automatic engines; see
+  [Improvement schedule](parameters.md#improvement-schedule-experimental).
 - The cosine rule follows `UpdatePoolSolutions` in `Program/src/lib/Method.h` of the
   owner-supplied MIT-licensed RKO 3.0 C++ archive (SHA-256
   `878e6d5d968f9deafc541e1a4f6e205960ae17ba1107d071144a8888d3fe3e96`).

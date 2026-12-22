@@ -102,8 +102,7 @@ class RKO:
         decoder (DecoderFn): Random-key decoder (identity for compiled problems).
         cost (CostFn): Objective applied to decoded candidates.
         n_variables (int): Positive key dimension.
-        algorithms (Sequence[str] | None): Selection overriding TOML defaults; `NAME:K` runs K
-            independent instances of NAME on engine='rust' (experimental).
+        algorithms (Sequence[str] | None): Selection overriding TOML defaults; NAME:K allowed.
         control (int | None): Legacy mode override; None leaves configuration in charge.
         adaptation (Adaptation | None): Readable fixed/adaptive mode override.
         pool_size (int | None): Shared elite capacity; None uses TOML defaults.
@@ -164,8 +163,7 @@ class RKO:
             n_variables (int | None): Positive key dimension; short form only.
             decoder (DecoderFn | None): Keyword spelling of the short form's decoder, so
                 `RKO(decoder=..., cost=..., n_variables=...)` keeps working.
-            algorithms (Sequence[str] | None): Portfolio overriding configuration; `NAME:K`
-                runs K independent instances of NAME on engine='rust' (experimental).
+            algorithms (Sequence[str] | None): Portfolio overriding configuration; NAME:K allowed.
             adaptation (Adaptation | None): "fixed" parameters chosen before the search
                 or "adaptive" Q-learning choices during it; None uses the configured
                 default. Prefer this readable name over the legacy integer code.
@@ -330,8 +328,7 @@ class RKO:
             print(
                 f"RKO START engine={self.engine}"
                 + (f" execution={execution}" if execution else "")
-                + " "
-                f"algorithms=[{', '.join(config.active_metaheuristics)}] "
+                + f" algorithms=[{', '.join(config.active_metaheuristics)}] "
                 f"search_budget={time_limit:g}s",
                 flush=True,
             )
