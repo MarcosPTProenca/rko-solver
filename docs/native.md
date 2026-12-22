@@ -176,6 +176,18 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
 - The low-level `flags` tuple accepts an optional fifth element, the boolean binary epoch reward
   (`binary_epoch_reward`, false by default). It is refused for offline portfolios and by the
   Python, C++ and automatic engines; see [Binary epoch reward](parameters.md#binary-epoch-reward-experimental).
+- With `RKO(..., engine="rust", params_dir=...)`, set `nelder_mead_budget = N` (a positive
+  integer) in the `[run]` table of `config.toml` to cap each cooperative Nelder-Mead call at
+  `N` completed evaluations. Cooperative calls are those that take their simplex vertices from
+  the shared elite pool, made by SA, LNS, GA, PSO and VNS. The cap is nested under
+  `max_evaluations`: a call stops before any evaluation that would exceed it, and the search
+  still stops at the global limit. A capped call returns the best point it has evaluated
+  and never writes the pool or the incumbent directly. Random-pool Nelder-Mead (BRKGA,
+  BRKGA-CS, ILS, GRASP and their RVND calls) is unaffected. The default `0` keeps the legacy
+  unbounded call. The option is experimental and makes no performance or quality claim;
+  qualification is tracked in issue 279 (issue 233). The Python, C++ and automatic
+  engines reject a positive value. The low-level native `run` accepts it as the seventh element
+  of `flags`, where `0` disables it.
 - The cosine rule follows `UpdatePoolSolutions` in `Program/src/lib/Method.h` of the
   owner-supplied MIT-licensed RKO 3.0 C++ archive (SHA-256
   `878e6d5d968f9deafc541e1a4f6e205960ae17ba1107d071144a8888d3fe3e96`).
@@ -191,7 +203,7 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   See [pool qualification (#274)](https://github.com/MarcosPTProenca/rko-solver/issues/274)
   and [RKO 3.0 qualification (#279)](https://github.com/MarcosPTProenca/rko-solver/issues/279).
 - Set `shake_moves = "rank_block:<keys>"` in the `[run]` table of `config.toml` (Rust engine
-  only; the native `run` takes it as the fifth element of `flags`) to add a fifth shaking
+  only; the native `run` takes it as the sixth element of `flags`) to add a fifth shaking
   move to ILS, VNS, SA and the SA temperature probe. The move reverses the keys of `<keys>`
   consecutive sorted ranks, ordered by ascending key with ties broken by gene index. The
   block must have from 2 to the problem dimension keys; other sizes are rejected before

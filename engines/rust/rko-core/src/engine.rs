@@ -176,7 +176,8 @@ pub fn run_portfolio(
                                 search_deadline,
                                 config.history_limit,
                             )
-                            .with_max_evaluations(config.max_evaluations.unwrap_or(u64::MAX));
+                            .with_max_evaluations(config.max_evaluations.unwrap_or(u64::MAX))
+                            .with_nelder_mead_budget(config.nelder_mead_budget);
                             let spec = &specs[index];
                             let mut context = Context {
                                 search: &mut search,

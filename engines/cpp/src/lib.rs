@@ -114,6 +114,11 @@ fn validate_reference_settings(config: &Config) -> Result<(), EngineError> {
             "experimental binary_epoch_reward is supported only by the Rust engine".to_owned(),
         ));
     }
+    if config.nelder_mead_budget.is_some() {
+        return Err(EngineError::Invalid(
+            "experimental nelder_mead_budget is supported only by the Rust engine".to_owned(),
+        ));
+    }
     if !(config.time_limit.is_finite() && config.time_limit >= 0.05) {
         return Err(EngineError::Invalid(
             "the C++ engine needs a time_limit of at least 0.05 seconds".to_owned(),

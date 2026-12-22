@@ -169,6 +169,24 @@ def _require_pool_replacement(run_section: dict[str, object]) -> str:
     return policy
 
 
+def _require_nelder_mead_budget(run_section: dict[str, object]) -> int:
+    """Validate the cooperative Nelder-Mead evaluation budget and preserve the legacy default.
+
+    Args:
+        run_section (dict[str, object]): Parsed run settings.
+
+    Returns:
+        int: Evaluations allowed per cooperative Nelder-Mead call; zero disables the option.
+
+    Raises:
+        ValueError: If the setting is not a non-negative integer.
+    """
+    budget = run_section.get("nelder_mead_budget", 0)
+    if isinstance(budget, bool) or not isinstance(budget, int) or budget < 0:
+        raise ValueError("'run.nelder_mead_budget' must be a non-negative integer; 0 disables it.")
+    return budget
+
+
 def _require_shake_moves(run_section: dict[str, object]) -> str:
     """Validate the shaking move set and preserve the classic default.
 
@@ -233,6 +251,7 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         "progress_schedule",
         "action_space",
         "pool_replacement",
+        "nelder_mead_budget",
         "shake_moves",
         "binary_epoch_reward",
     }
@@ -278,6 +297,7 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         progress_schedule=progress_schedule,
         action_space=action_space,
         pool_replacement=_require_pool_replacement(run_section),
+        nelder_mead_budget=_require_nelder_mead_budget(run_section),
         shake_moves=_require_shake_moves(run_section),
         binary_epoch_reward=_require_binary_epoch_reward(run_section, control),
     )
