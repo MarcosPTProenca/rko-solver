@@ -7,6 +7,7 @@ versions must be verified against their tag, manifest and package-index metadata
 
 ### Added
 
+- Experimental independent instances: `NAME:K` in `active_metaheuristics` (Rust engine only; K from 1 to 8, at most 32 instances per run) runs K searches of one metaheuristic with stable identities `NAME#K`, separate seeds, controllers and incumbents. Bare names and defaults are unchanged; the Python, C++ and automatic engines reject K > 1. No performance or quality claim; qualification is tracked in issue 279 (issue 244).
 - Experimental `[run] shake_moves = "rank_block:<keys>"` adds a sorted-rank block reversal as a fifth shaking move for the Rust engine's ILS, VNS, SA and SA temperature probe. The default `"classic"` keeps the original four moves; block sizes outside `2..=dimension` are rejected. No performance or solution-quality claim; qualification remains in issue 279 (issue 234).
 - Experimental `[run] binary_epoch_reward = true` (Rust engine, adaptive control only) rewards each adaptive epoch 1 for a strict improvement of the algorithm-local best at its start and 0 otherwise, instead of a penalty. The default remains `false`; it carries no performance claim and its qualification is tracked in issue 279 (issue 241).
 

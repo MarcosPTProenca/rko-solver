@@ -188,6 +188,17 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   qualification is tracked in issue 279 (issue 233). The Python, C++ and automatic
   engines reject a positive value. The low-level native `run` accepts it as the seventh element
   of `flags`, where `0` disables it.
+- Independent instances (experimental, Rust engine only): `algorithms=["SA:2", "ILS"]`, or
+  `list = ["SA:2", "ILS"]` in `[active_metaheuristics]`, runs two independent SA searches and one
+  ILS. `NAME:K` accepts K from 1 to 8, and a run holds at most 32 instances. A bare name keeps one
+  search, and listing the same name twice is still rejected. Each instance has the stable identity
+  `NAME#K` in `RKOResult.searches[*].worker`, its own derived seed, Q-learning controller, scratch
+  and incumbent; the elite pool is shared. `time_limit` is one shared deadline, while
+  `max_evaluations` caps each instance separately, as it does for every algorithm, so total work
+  can reach K times the cap. The global best is the best incumbent across instances and the pool.
+  The Python, C++ and automatic engines reject K > 1. The default configuration is unchanged.
+  Experimental and unqualified: no speed or quality claim; qualification is tracked in issue 279
+  ([#279](https://github.com/MarcosPTProenca/rko-solver/issues/279), issue 244).
 - The cosine rule follows `UpdatePoolSolutions` in `Program/src/lib/Method.h` of the
   owner-supplied MIT-licensed RKO 3.0 C++ archive (SHA-256
   `878e6d5d968f9deafc541e1a4f6e205960ae17ba1107d071144a8888d3fe3e96`).

@@ -102,7 +102,8 @@ class RKO:
         decoder (DecoderFn): Random-key decoder (identity for compiled problems).
         cost (CostFn): Objective applied to decoded candidates.
         n_variables (int): Positive key dimension.
-        algorithms (Sequence[str] | None): Selection overriding TOML defaults.
+        algorithms (Sequence[str] | None): Selection overriding TOML defaults; `NAME:K` runs K
+            independent instances of NAME on engine='rust' (experimental).
         control (int | None): Legacy mode override; None leaves configuration in charge.
         adaptation (Adaptation | None): Readable fixed/adaptive mode override.
         pool_size (int | None): Shared elite capacity; None uses TOML defaults.
@@ -163,7 +164,8 @@ class RKO:
             n_variables (int | None): Positive key dimension; short form only.
             decoder (DecoderFn | None): Keyword spelling of the short form's decoder, so
                 `RKO(decoder=..., cost=..., n_variables=...)` keeps working.
-            algorithms (Sequence[str] | None): Portfolio overriding configuration.
+            algorithms (Sequence[str] | None): Portfolio overriding configuration; `NAME:K`
+                runs K independent instances of NAME on engine='rust' (experimental).
             adaptation (Adaptation | None): "fixed" parameters chosen before the search
                 or "adaptive" Q-learning choices during it; None uses the configured
                 default. Prefer this readable name over the legacy integer code.
@@ -317,6 +319,7 @@ class RKO:
         preparation = SolverPreparation(self)
         execution = preparation.validate(time_limit)
         config = parse_run_config(preparation.overrides(load_config(self.params_dir)))
+        EngineSelection.check_multiplicity(self.engine, config.instance_multiplicities())
         if self.engine == "auto":
             return AutoRun.solve(self, time_limit, started)
         RunLimits.allocation("pool_size", config.pool_size, self.n_variables)

@@ -22,6 +22,8 @@ Important criteria:
 - Python callbacks serialize on the interpreter lock; native problems do not.
 - Pool prefill is a native random fill of `pool_size` evaluated vectors; live progress
   output is not supported by these engines.
+- Each `NAME:K` entry expands to K native searches. Every search keeps its own derived seed,
+  controller, scratch and incumbent; reports carry the stable identity `NAME#K`.
 
 Inputs/Outputs:
 - Input: validated run configuration, problem, time limit, seed and worker cap.
@@ -147,7 +149,11 @@ class NativeRunner:
         scratch = SolutionPool(capacity=1)
         specs: list[tuple[str, list[float], list[list[float]], bool, list[list[float]] | None]] = []
         templates: list[Any] = []
-        for name in self.config.active_metaheuristics:
+        for name, copies in zip(
+            self.config.active_metaheuristics,
+            self.config.instance_multiplicities(),
+            strict=True,
+        ):
             spec = MH_SPECS[name]
             algorithm = build_metaheuristic(
                 name,
@@ -178,8 +184,9 @@ class NativeRunner:
                     for state in product(*grid)
                     if feasible is None or feasible(list(state))
                 ]
-            specs.append((name, offline, states, adaptive, adjacent_axes))
-            templates.append(algorithm)
+            for _ in range(copies):
+                specs.append((name, offline, states, adaptive, adjacent_axes))
+                templates.append(algorithm)
         return specs, templates
 
     def run(
@@ -251,13 +258,17 @@ class NativeRunner:
         )
         self.workers = int(result["workers"])
         if search_metadata is not None:
-            for report, template in zip(result["reports"], templates, strict=True):
+            identities = [worker for _, worker in self.config.worker_identities()]
+            for report, template, worker in zip(
+                result["reports"], templates, identities, strict=True
+            ):
                 base = getattr(template, "_search_metadata", None) or SearchMetadata(
                     algorithm=report["algorithm"]
                 )
                 search_metadata.append(
                     dataclasses.replace(
                         base,
+                        worker=worker,
                         random_state=report["seed"],
                         n_evaluations=report["evaluations"],
                         delta_evaluations=report["delta_evaluations"],
