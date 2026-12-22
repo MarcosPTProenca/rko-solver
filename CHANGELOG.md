@@ -5,6 +5,10 @@ versions must be verified against their tag, manifest and package-index metadata
 
 ## Unreleased
 
+### Changed
+
+- CI, the Wheels workflow and Distribution checks no longer use hosted macOS runners. The quality matrix, wheel build and installed checks cover Linux and Windows only; the release inventory admits four platform wheels plus the sdist, and a macOS-tagged wheel is rejected. macOS installs from the sdist or a local build; see `docs/installation.md` (issue 296).
+
 ### Added
 
 - Experimental `[run] shake_moves = "rank_block:<keys>"` adds a sorted-rank block reversal as a fifth shaking move for the Rust engine's ILS, VNS, SA and SA temperature probe. The default `"classic"` keeps the original four moves; block sizes outside `2..=dimension` are rejected. No performance or solution-quality claim; qualification remains in issue 279 (issue 234).
