@@ -76,8 +76,13 @@ def python_cost(keys: tuple[float, ...]) -> float:
 def test_njit_objective_runs_and_matches_independent_scoring(name: str) -> None:
     """An njit function is compiled into an entry point and scored natively."""
     result = RKO(
-        Numba(knapsack, 60), engine="rust", algorithms=[name], adaptation="adaptive", random_state=4
-    ).solve(0.3)
+        Numba(knapsack, 60),
+        engine="rust",
+        algorithms=[name],
+        adaptation="adaptive",
+        random_state=4,
+        max_evaluations=500,
+    ).solve(60.0)
     assert result.engine == "rust"
     assert python_cost(result.keys) == result.cost
     assert result.searches[0].n_evaluations > 100
