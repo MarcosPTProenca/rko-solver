@@ -105,7 +105,7 @@ def test_empty_change_list_disables_python_jobs() -> None:
 
 
 def test_plain_source_change_adds_interpreter_cell_without_platform_suite() -> None:
-    """A source change adds the Ubuntu 3.14 cell but not the Windows and macOS suite."""
+    """A source change adds the Ubuntu 3.14 cell but not the Windows suite."""
     scope = classify(["src/rko_solver/metaheuristics/ils.py"])
     assert scope.python is True
     assert scope.interpreter is True
@@ -114,7 +114,6 @@ def test_plain_source_change_adds_interpreter_cell_without_platform_suite() -> N
     assert [(cell["os"], cell["python-version"]) for cell in scope.quality_matrix()] == [
         ("ubuntu-latest", "3.12"),
         ("windows-latest", "3.12"),
-        ("macos-latest", "3.12"),
         ("ubuntu-latest", "3.14"),
     ]
     assert all(cell["full"] is False for cell in scope.quality_matrix())
@@ -129,8 +128,8 @@ def test_test_only_change_skips_interpreter_cell() -> None:
 
 
 @pytest.mark.parametrize("path", PLATFORM_PATHS)
-def test_platform_sensitive_paths_enable_full_windows_and_macos(path: str) -> None:
-    """Each platform-sensitive path runs the full suite on Windows and macOS."""
+def test_platform_sensitive_paths_enable_full_windows(path: str) -> None:
+    """Each platform-sensitive path runs the full suite on Windows."""
     scope = classify([path])
     assert scope.platform is True
     non_linux = [cell for cell in scope.quality_matrix() if cell["os"] != "ubuntu-latest"]
@@ -163,11 +162,20 @@ def test_scheduled_run_selects_every_python_version_and_platform() -> None:
         ("windows-latest", "3.12"),
         ("windows-latest", "3.13"),
         ("windows-latest", "3.14"),
-        ("macos-latest", "3.12"),
-        ("macos-latest", "3.13"),
-        ("macos-latest", "3.14"),
     }
     assert all(cell["full"] is True for cell in matrix if cell["os"] != "ubuntu-latest")
+
+
+@pytest.mark.parametrize("event", ["pull_request", "push", "schedule", "workflow_dispatch"])
+def test_no_event_schedules_a_hosted_macos_cell(event: str) -> None:
+    """No event, path set or scope schedules a hosted macOS runner in the quality matrix.
+
+    Args:
+        event (str): GitHub event name whose scope is classified.
+    """
+    scopes = [full_scope(), decide(event, "abc", "def"), classify(["pyproject.toml"])]
+    for scope in scopes:
+        assert all("macos" not in str(cell["os"]) for cell in scope.quality_matrix())
 
 
 def test_unknown_base_selects_full_scope() -> None:
