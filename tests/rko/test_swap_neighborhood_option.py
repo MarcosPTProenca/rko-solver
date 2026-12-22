@@ -78,8 +78,8 @@ def run_ils(flags: tuple, seed: int = 5) -> dict:
     )
 
 
-SAMPLED = (False, False, "current", "keep", False, "classic", 0, "sampled")
-EXHAUSTIVE = (False, False, "current", "keep", False, "classic", 0, "exhaustive")
+SAMPLED = (False, False, "current", "keep", False, "classic", 0, False, "sampled")
+EXHAUSTIVE = (False, False, "current", "keep", False, "classic", 0, False, "exhaustive")
 
 
 def test_unknown_swap_neighborhood_is_rejected_before_any_search() -> None:
