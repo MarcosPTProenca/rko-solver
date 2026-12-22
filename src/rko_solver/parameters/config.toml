@@ -14,6 +14,11 @@ pool_replacement = "current"
 # max_evaluations. 0 keeps the legacy unbounded call. Experimental; Rust engine only.
 nelder_mead_budget = 0
 shake_moves = "classic"
+
+# false (default) keeps the global-best social term of PSO. true uses the best personal best of
+# each particle's ring neighbourhood (itself and both neighbours). Experimental; Rust engine only,
+# and it requires a PSO search.
+pso_ring_topology = false
 prefill_pool = false
 
 # false keeps the earlier Q-learning schedule (whole-second epsilon windows) and

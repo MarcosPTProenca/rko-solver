@@ -176,6 +176,18 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
 - The low-level `flags` tuple accepts an optional fifth element, the boolean binary epoch reward
   (`binary_epoch_reward`, false by default). It is refused for offline portfolios and by the
   Python, C++ and automatic engines; see [Binary epoch reward](parameters.md#binary-epoch-reward-experimental).
+- Set `pso_ring_topology = true` in the `[run]` table of `config.toml` (Rust engine only; the
+  native `run` takes it as the eighth element of `flags`) to replace PSO's global-best social
+  term by the best personal best of each particle's ring neighbourhood: the particle itself and
+  its left and right neighbours, wrapping at both ends. Ties keep the particle, then prefer the
+  left neighbour over the right one. The neighbourhood is read from the current personal bests at
+  each move, so no stale choice is kept; the global best is still tracked for the incumbent and
+  the pool. The option requires a PSO search in the portfolio and is refused otherwise. The
+  default `false` keeps the global best and the original velocity update. The option is
+  **experimental and unqualified**: this change does not verify its fidelity against the
+  owner-supplied RKO 3.0 `PSO` source, and no speed or quality benefit has been established.
+  See [RKO 3.0 qualification (#279)](https://github.com/MarcosPTProenca/rko-solver/issues/279)
+  and the ring topology issue (#259).
 - With `RKO(..., engine="rust", params_dir=...)`, set `nelder_mead_budget = N` (a positive
   integer) in the `[run]` table of `config.toml` to cap each cooperative Nelder-Mead call at
   `N` completed evaluations. Cooperative calls are those that take their simplex vertices from

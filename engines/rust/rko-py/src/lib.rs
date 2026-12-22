@@ -528,6 +528,7 @@ fn run<'py>(
         binary_epoch_reward,
         shake_moves,
         nelder_mead_budget,
+        pso_ring_topology,
     ) = parse_flags(flags)?;
     let config = Config {
         time_limit,
@@ -549,6 +550,7 @@ fn run<'py>(
             .parse::<rko_core::seeding::PrefillCollision>()
             .map_err(PyValueError::new_err)?,
         nelder_mead_budget: (nelder_mead_budget > 0).then_some(nelder_mead_budget),
+        pso_ring_topology,
         shake_moves: shake_moves
             .parse::<rko_core::operators::ShakeMoves>()
             .map_err(PyValueError::new_err)?,

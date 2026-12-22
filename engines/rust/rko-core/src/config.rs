@@ -78,6 +78,9 @@ pub struct Config {
     pub nelder_mead_budget: Option<u64>,
     /// Elementary shaking move set; `Classic` keeps the original four moves.
     pub shake_moves: ShakeMoves,
+    /// Social guidance of PSO: false keeps the global best; true uses the best personal best of
+    /// each particle's ring neighbourhood. Requires a PSO search.
+    pub pso_ring_topology: bool,
 }
 
 impl Default for Config {
@@ -101,6 +104,7 @@ impl Default for Config {
             prefill_collision_retries: 1,
             nelder_mead_budget: None,
             shake_moves: ShakeMoves::Classic,
+            pso_ring_topology: false,
         }
     }
 }
@@ -123,6 +127,11 @@ impl Config {
         if self.binary_epoch_reward && !specs.iter().any(|spec| spec.adaptive) {
             return Err(EngineError::Invalid(
                 "binary epoch reward requires at least one adaptive search".to_owned(),
+            ));
+        }
+        if self.pso_ring_topology && !specs.iter().any(|spec| spec.algorithm == Algorithm::Pso) {
+            return Err(EngineError::Invalid(
+                "ring PSO topology requires a PSO search".to_owned(),
             ));
         }
         Ok(())

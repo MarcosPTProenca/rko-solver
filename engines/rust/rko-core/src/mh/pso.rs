@@ -10,6 +10,10 @@
 //! - Each generation also refines one random personal best with Nelder-Mead.
 //! - Optional Q-learning adapts `(p_size, c1, c2, w)`; the swarm grows with random
 //!   particles or is truncated.
+//! - Opt-in ring topology replaces the global best in the social term by the best personal best
+//!   of the particle's ring neighbourhood (itself, left and right). The neighbourhood is read from
+//!   the current personal costs at each move, so no stale choice is kept; the global best is still
+//!   tracked for the incumbent and the pool.
 //!
 //! Flow (pseudocode):
 //! 1. Initialize positions and velocities uniformly and score the swarm.
@@ -27,6 +31,37 @@ use super::{Adapter, Context, Spec};
 use crate::local_search::LocalSearch;
 use crate::operators::{PoolPolicy, random_keys};
 use crate::search::Stop;
+
+/// Returns the particle with the lowest personal-best cost in the ring neighbourhood of one
+/// particle: the particle itself, then its left and right neighbours modulo the swarm size.
+///
+/// # Arguments
+///
+/// * `costs` - Current personal-best costs of the whole swarm.
+/// * `index` - Particle whose neighbourhood is evaluated, below `costs.len()`.
+///
+/// # Returns
+///
+/// The index of the best neighbour; a strictly lower cost is required to replace the current
+/// choice, so ties keep the particle itself, then the left neighbour, then the right one.
+///
+/// # Panics
+///
+/// Panics when `costs` is empty or `index` is out of range.
+#[must_use]
+pub fn ring_best_index(costs: &[f64], index: usize) -> usize {
+    let size = costs.len();
+    let left = (index + size - 1) % size;
+    let right = (index + 1) % size;
+    let mut best = index;
+    if costs[left] < costs[best] {
+        best = left;
+    }
+    if costs[right] < costs[best] {
+        best = right;
+    }
+    best
+}
 
 /// Runs PSO until the search budget ends.
 pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
@@ -99,13 +134,19 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
             let position = &mut positions[range.clone()];
             let velocity = &mut velocities[range.clone()];
             let own_best = &personal[range.clone()];
+            let social = if context.pso_ring_topology {
+                let neighbour = ring_best_index(&personal_costs, particle);
+                &personal[neighbour * n..(neighbour + 1) * n]
+            } else {
+                &global[..]
+            };
             for gene in 0..n {
                 let r1 = context.rng.f64();
                 let r2 = context.rng.f64();
                 let updated = inertia
                     * (velocity[gene]
                         + c1 * r1 * (own_best[gene] - position[gene])
-                        + c2 * r2 * (global[gene] - position[gene]));
+                        + c2 * r2 * (social[gene] - position[gene]));
                 let proposed = position[gene] + updated;
                 if (0.0..1.0).contains(&proposed) {
                     position[gene] = proposed;

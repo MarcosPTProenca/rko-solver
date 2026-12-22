@@ -433,6 +433,9 @@ class RunConfig:
         nelder_mead_budget (int): Evaluations allowed per cooperative (elite-pool) Nelder-Mead
             call, nested under the global `max_evaluations`; `0` (default) keeps the legacy
             unbounded call. Requires the Rust engine.
+        pso_ring_topology (bool): Use the best personal best of each particle's ring
+            neighbourhood as PSO social guidance instead of the global best; requires a PSO
+            search and the Rust engine. False (default) keeps the global best.
     """
 
     control: int
@@ -445,6 +448,7 @@ class RunConfig:
     shake_moves: str = "classic"
     binary_epoch_reward: bool = False
     nelder_mead_budget: int = 0
+    pso_ring_topology: bool = False
 
 
 class NativeProblem(Protocol):

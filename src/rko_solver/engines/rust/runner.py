@@ -244,6 +244,7 @@ class NativeRunner:
                 self.config.binary_epoch_reward,
                 self.config.shake_moves,
                 self.config.nelder_mead_budget,
+                self.config.pso_ring_topology,
             ),
             self.engine,
             max_evaluations=max_evaluations,
