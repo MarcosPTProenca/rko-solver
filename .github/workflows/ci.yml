@@ -152,23 +152,6 @@ jobs:
           test "$CHANGES_RESULT" = success
           case "$QUALITY_MATRIX_RESULT" in success | skipped) ;; *) exit 1 ;; esac
 
-  quality-macos-required:
-    name: quality (macos-latest)
-    if: always()
-    needs: [changes, quality]
-    runs-on: macos-latest
-    steps:
-      - name: Require the complete quality matrix
-        shell: bash
-        env:
-          CHANGES_RESULT: ${{ needs.changes.result }}
-          QUALITY_MATRIX_RESULT: ${{ needs.quality.result }}
-        run: |
-          echo "Scope result: $CHANGES_RESULT"
-          echo "Quality matrix result: $QUALITY_MATRIX_RESULT"
-          test "$CHANGES_RESULT" = success
-          case "$QUALITY_MATRIX_RESULT" in success | skipped) ;; *) exit 1 ;; esac
-
   quality-windows-required:
     name: quality (windows-latest)
     if: always()
