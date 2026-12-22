@@ -14,6 +14,10 @@ pool_replacement = "current"
 # max_evaluations. 0 keeps the legacy unbounded call. Experimental; Rust engine only.
 nelder_mead_budget = 0
 shake_moves = "classic"
+
+# `exhaustive` keeps the full pair enumeration of the swap sweep; `sampled` evaluates at most
+# min(n(n-1)/2, 20n) distinct pairs drawn without replacement. Experimental; Rust engine only.
+swap_neighborhood = "exhaustive"
 prefill_pool = false
 
 # false keeps the earlier Q-learning schedule (whole-second epsilon windows) and

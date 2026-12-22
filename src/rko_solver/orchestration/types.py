@@ -433,6 +433,9 @@ class RunConfig:
         nelder_mead_budget (int): Evaluations allowed per cooperative (elite-pool) Nelder-Mead
             call, nested under the global `max_evaluations`; `0` (default) keeps the legacy
             unbounded call. Requires the Rust engine.
+        swap_neighborhood (str): `exhaustive` (default) enumerates every coordinate pair in the
+            swap sweep; `sampled` evaluates at most `min(n(n-1)/2, 20n)` distinct pairs drawn
+            without replacement. Requires the Rust engine.
     """
 
     control: int
@@ -445,6 +448,7 @@ class RunConfig:
     shake_moves: str = "classic"
     binary_epoch_reward: bool = False
     nelder_mead_budget: int = 0
+    swap_neighborhood: str = "exhaustive"
 
 
 class NativeProblem(Protocol):
