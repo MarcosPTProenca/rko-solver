@@ -91,6 +91,9 @@ write through or keep the key array (it is a view of engine memory during the ca
 Compilation happens before the timed search. Numba is optional; select the `compiled`
 extra using [the installation workflow matching your source or package](installation.md#optional-features).
 
+For the recommended authoring pattern (typed `namedtuple` data, stable ties, separate decoder and cost,
+compilation cost and independent parity checks), see [Numba decoders and objectives](numba-decoders.md).
+
 If the decoder and objective are already separate `@njit` functions, pass the objective as
 `cost=`; they compile into one entry point, equal to `njit(lambda keys: cost(decode(keys)))`:
 
