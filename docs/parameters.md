@@ -191,6 +191,14 @@ The direct BRKGA-CS constructor also exposes `sigma=0.6`, a positive correlation
 threshold for community detection. It is not a configurable scalar in the
 high-level TOML/override schema; inspect the constructor for that advanced use.
 
+Two experimental Rust-only `[run]` options control BRKGA mating and adaptive resize independently:
+`brkga_parent_selection` (`"non_elite"` default, or `"mixed"` for RKO 3.0 mixed second-parent
+selection with distinct-parent enforcement and cost-ordered `rhoe` bias; requires a `BRKGA`
+search) and `brkga_population_growth` (`"random"` default, or `"offspring"` to fill new slots by
+crossover when adaptive resize increases `p`; requires adaptive control and a `BRKGA` search).
+Both are unqualified; see [native engine notes](native.md#behavior-to-know) and
+[issue #279](https://github.com/MarcosPTProenca/rko-solver/issues/279).
+
 ### GA — genetic algorithm
 
 | Key | Default | Valid domain | Meaning |

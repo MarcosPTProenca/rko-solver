@@ -504,6 +504,14 @@ class RunConfig:
         pool_credit (bool): `False` (default) records nothing; `True` records per-worker
             elite-pool publication counts and strict incumbent improvements. Requires the Rust
             engine. Attribution is bookkeeping only and makes no causal claim.
+        brkga_parent_selection (str): `non_elite` (default) keeps legacy elite plus strictly
+            non-elite BRKGA parent selection; `mixed` enables RKO 3.0 mixed second-parent
+            selection (non-elite half the time, otherwise any distinct parent, with the
+            lower-cost parent receiving `rhoe`). Requires a BRKGA search and the Rust engine.
+        brkga_population_growth (str): `random` (default) fills new chromosomes with uniform
+            random keys when adaptive BRKGA grows `p`; `offspring` generates them by crossover
+            from the existing population. Requires adaptive control, a BRKGA search and the
+            Rust engine.
     """
 
     control: int
@@ -539,6 +547,8 @@ class RunConfig:
     qtable_import: str = ""
     qtable_export_dir: str = ""
     pool_credit: bool = False
+    brkga_parent_selection: str = "non_elite"
+    brkga_population_growth: str = "random"
 
     def instance_multiplicities(self) -> tuple[int, ...]:
         """Return the number of independent instances of each selected algorithm.

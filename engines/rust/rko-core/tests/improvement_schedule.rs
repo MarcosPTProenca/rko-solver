@@ -200,6 +200,7 @@ fn schedule_run<'a>(
             grasp_construction: rko_core::mh::grasp_rcl::GraspConstruction::Legacy,
             brkga_cs_community: rko_core::mh::brkga_cs_community::CommunityRule::Legacy,
             relative_temperature: false,
+            brkga_options: rko_core::mh::brkga::BrkgaOptions::default(),
         };
         ils_spec(true).run(&mut context)
     };

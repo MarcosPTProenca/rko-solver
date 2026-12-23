@@ -292,6 +292,7 @@ mod tests {
             relative_temperature: false,
             brkga_cs_community: CommunityRule::V3,
             pso_stagnation_restart: false,
+            brkga_options: crate::mh::brkga::BrkgaOptions::default(),
         }
     }
 

@@ -191,6 +191,8 @@ pub struct Context<'a, 'b> {
     pub brkga_cs_community: brkga_cs_community::CommunityRule,
     /// Opt-in RKO 3.0 relative-temperature EMA Metropolis acceptance for SA and GRASP.
     pub relative_temperature: bool,
+    /// Opt-in RKO 3.0 BRKGA parent-selection and adaptive population-growth settings.
+    pub brkga_options: brkga::BrkgaOptions,
 }
 
 impl Context<'_, '_> {

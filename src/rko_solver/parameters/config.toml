@@ -88,6 +88,14 @@ qtable_export_dir = ""
 # false records nothing; true records per-worker elite-pool publications and incumbent
 # improvements (bookkeeping only, no causal claim). Experimental; Rust engine only.
 pool_credit = false
+# BRKGA second-parent policy: "non_elite" (default, legacy) draws from the non-elite set;
+# "mixed" draws non-elite half the time and any distinct parent otherwise, with the lower-cost
+# parent receiving rhoe (RKO 3.0 PUX). Experimental; Rust engine only and requires BRKGA.
+brkga_parent_selection = "non_elite"
+# BRKGA adaptive population growth: "random" (default, legacy) initializes new slots with
+# uniform random keys; "offspring" generates them by crossover from the current population
+# (RKO 3.0 UpdatePopSize). Experimental; Rust engine only and requires adaptive BRKGA.
+brkga_population_growth = "random"
 prefill_pool = false
 
 # false keeps the earlier Q-learning schedule (whole-second epsilon windows) and

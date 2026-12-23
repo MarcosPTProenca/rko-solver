@@ -113,6 +113,7 @@ fn make_context<'a, 'b>(
         grasp_construction: rko_core::mh::grasp_rcl::GraspConstruction::Legacy,
         relative_temperature: false,
         brkga_cs_community: rko_core::mh::brkga_cs_community::CommunityRule::Legacy,
+        brkga_options: rko_core::mh::brkga::BrkgaOptions::default(),
     }
 }
 

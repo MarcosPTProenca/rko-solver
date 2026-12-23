@@ -422,6 +422,27 @@ def _require_rvnd_max_sweeps(run_section: dict[str, object]) -> int:
     raise ValueError("'run.rvnd_max_sweeps' must be an integer between 0 and 10000; 0 disables it.")
 
 
+def _require_brkga_population_growth(run_section: dict[str, object], control: int) -> str:
+    """Validate the BRKGA population-growth policy and require adaptive control for `offspring`.
+
+    Args:
+        run_section (dict[str, object]): Parsed run settings.
+        control (int): Validated control mode, 0 offline or 1 adaptive.
+
+    Returns:
+        str: Validated growth policy, `random` or `offspring`.
+
+    Raises:
+        ValueError: If the value is unknown or `offspring` is requested without adaptive control.
+    """
+    policy = _require_choice(
+        run_section, "brkga_population_growth", "random", ("random", "offspring")
+    )
+    if policy == "offspring" and control != 1:
+        raise ValueError("'run.brkga_population_growth = \"offspring\"' requires adaptive control.")
+    return policy
+
+
 SUPPORTED_RUN_KEYS: frozenset[str] = frozenset(
     {
         "control",
@@ -454,6 +475,8 @@ SUPPORTED_RUN_KEYS: frozenset[str] = frozenset(
         "grasp_construction",
         "relative_temperature",
         "pool_credit",
+        "brkga_parent_selection",
+        "brkga_population_growth",
     }
 )
 
@@ -559,4 +582,8 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         relative_temperature=_require_bool(run_section, "relative_temperature"),
         **QTableOptions.settings(run_section),
         pool_credit=_require_bool(run_section, "pool_credit"),
+        brkga_parent_selection=_require_choice(
+            run_section, "brkga_parent_selection", "non_elite", ("non_elite", "mixed")
+        ),
+        brkga_population_growth=_require_brkga_population_growth(run_section, control),
     )

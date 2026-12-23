@@ -425,6 +425,18 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   established. See
   [RKO 3.0 qualification (#279)](https://github.com/MarcosPTProenca/rko-solver/issues/279)
   and [RVND orchestration (#237)](https://github.com/MarcosPTProenca/rko-solver/issues/237).
+- Set `brkga_parent_selection = "mixed"` and/or `brkga_population_growth = "offspring"` in the
+  `[run]` table of `config.toml` (Rust engine only; thirtieth and thirty-first elements of
+  `flags`) to independently enable RKO 3.0 BRKGA mixed second-parent selection (`PUX`: non-elite
+  half the time, otherwise any distinct parent, with the lower-cost parent receiving `rhoe`)
+  and offspring-based population growth (`UpdatePopSize`: new chromosomes created by crossover
+  from the existing population when adaptive resize increases `p`). `brkga_parent_selection = "mixed"`
+  requires a `BRKGA` search in the portfolio; `brkga_population_growth = "offspring"` requires an
+  adaptive `BRKGA` search. Defaults `"non_elite"` and `"random"` keep legacy behavior unchanged,
+  and non-Rust engines reject non-default values. Both options are **experimental and
+  unqualified**: no speed or quality benefit has been established. See
+  [RKO 3.0 qualification (#279)](https://github.com/MarcosPTProenca/rko-solver/issues/279)
+  (issue 256).
 - Nelder-Mead takes its two pool vertices from the best pool entries for SA, GA, LNS, PSO
   and VNS (and may return one of them when better than the incumbent), and from two
   random entries for BRKGA, BRKGA-CS, GRASP and ILS. The choice came from a Knapsack plus

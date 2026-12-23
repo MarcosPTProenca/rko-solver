@@ -280,6 +280,8 @@ class NativeRunner:
             self.config.rvnd_max_sweeps,
             self.config.rvnd_nelder_mead,
             self.config.pool_credit,
+            self.config.brkga_parent_selection,
+            self.config.brkga_population_growth,
         )
 
     def run(
