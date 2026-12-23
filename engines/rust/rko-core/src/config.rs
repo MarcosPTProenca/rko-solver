@@ -25,6 +25,7 @@ use crate::boundary::Boundary;
 use crate::engine::EngineError;
 use crate::local_search::SwapNeighborhood;
 use crate::mh::ils::IlsAcceptance;
+use crate::mh::vns::{MAX_VNS_INIT_STARTS, VnsOptions};
 use crate::mh::{Algorithm, Spec};
 use crate::operators::{BlendSettings, ShakeMoves};
 use crate::seeding::{PrefillCollision, Seeding};
@@ -97,6 +98,8 @@ pub struct Config {
     pub pso_ring_topology: bool,
     /// Acceptance policy for the ILS trajectory; `Strict` keeps legacy strict-improvement moves.
     pub ils_acceptance: IlsAcceptance,
+    /// Opt-in RKO 3.0 VNS initialization count and plateau acceptance settings.
+    pub vns_options: VnsOptions,
 }
 
 impl Default for Config {
@@ -126,6 +129,7 @@ impl Default for Config {
             boundary: Boundary::Reject,
             pso_ring_topology: false,
             ils_acceptance: IlsAcceptance::Strict,
+            vns_options: VnsOptions::default(),
         }
     }
 }
@@ -277,6 +281,11 @@ impl Config {
         if self.nelder_mead_budget == Some(0) {
             return Err(EngineError::Invalid(
                 "nelder_mead_budget must be positive".to_owned(),
+            ));
+        }
+        if !(1..=MAX_VNS_INIT_STARTS).contains(&self.vns_options.init_starts) {
+            return Err(EngineError::Invalid(
+                "vns_init_starts must be from 1 to 100".to_owned(),
             ));
         }
         Ok(())

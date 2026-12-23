@@ -241,6 +241,18 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   best and elite pool only ever accept strict improvements. The option is **experimental and
   unqualified**: it makes no speed or quality claim, and its scientific comparison against
   strict ILS is deferred to issue 279 (issue 265). Other engines reject `"stagnation_restart"`.
+- With `RKO(..., engine="rust", params_dir=...)`, two independent `[run]` options expose
+  RKO 3.0 VNS behavior (`Program/src/mh/VNS.h`, Rust engine only; native `run` accepts them
+  as the fourteenth and fifteenth elements of `flags`):
+  `vns_init_starts` (integer 1 to 100, default `1`; `10` matches RKO 3.0 best-of-10 random
+  initialization) evaluates that many random starts under the normal search budget and keeps
+  the best; `vns_plateau_acceptance` (boolean, default `false`) replaces the current solution
+  on equal-cost moves while advancing `k`, resets `k = 1` on any strict improvement over the
+  current solution, and clamps shaking intensity bounds `[k * beta_min, (k + 1) * beta_min]`
+  to `[0, 1]`. Defaults are unchanged, global-best and pool updates remain strict, and other
+  engines reject non-default values. Both options are **experimental and unqualified**: no
+  speed or quality claim is made, and scientific qualification is deferred to issue 279
+  (issue 266).
 - The cosine rule follows `UpdatePoolSolutions` in `Program/src/lib/Method.h` of the
   owner-supplied MIT-licensed RKO 3.0 C++ archive (SHA-256
   `878e6d5d968f9deafc541e1a4f6e205960ae17ba1107d071144a8888d3fe3e96`).

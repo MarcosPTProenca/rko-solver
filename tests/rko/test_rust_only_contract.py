@@ -58,6 +58,14 @@ CASES = [
         "fixed",
         id="ils_acceptance",
     ),
+    pytest.param("vns_init_starts", "10", 10, "fixed", id="vns_init_starts"),
+    pytest.param(
+        "vns_plateau_acceptance",
+        "true",
+        True,
+        "fixed",
+        id="vns_plateau_acceptance",
+    ),
     pytest.param("action_space", '"adjacent"', "adjacent", "adaptive", id="action_space"),
 ]
 

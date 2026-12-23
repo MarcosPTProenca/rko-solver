@@ -33,7 +33,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 use rko_core::operators::BlendSettings;
 
-/// Parsed run flags as `(prefill, progress_schedule, policy, collision, binary_epoch_reward, shake, nelder_mead_budget, improvement_schedule, swap_neighborhood, blend_settings, boundary, pso_ring_topology, ils_acceptance)`.
+/// Parsed run flags as `(prefill, progress_schedule, policy, collision, binary_epoch_reward, shake, nelder_mead_budget, improvement_schedule, swap_neighborhood, blend_settings, boundary, pso_ring_topology, ils_acceptance, vns_options)`.
 pub(crate) type RunFlags = (
     bool,
     bool,
@@ -48,6 +48,7 @@ pub(crate) type RunFlags = (
     rko_core::boundary::Boundary,
     bool,
     rko_core::mh::ils::IlsAcceptance,
+    rko_core::mh::vns::VnsOptions,
 );
 
 /// Parses run flags: `(prefill, progress_schedule)`, optionally followed by a replacement
@@ -77,6 +78,7 @@ pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags
     let (binary, shake, budget, swap) = read_tail(&tuple)?;
     let improvement = field(&tuple, 7, false)?;
     let (blend, boundary, ring, ils_acceptance) = read_experimental(&tuple)?;
+    let vns_options = read_vns_options(&tuple)?;
     Ok((
         prefill,
         progress,
@@ -91,6 +93,7 @@ pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags
         boundary,
         ring,
         ils_acceptance,
+        vns_options,
     ))
 }
 
@@ -150,6 +153,28 @@ fn read_experimental(
         .parse::<rko_core::mh::ils::IlsAcceptance>()
         .map_err(PyValueError::new_err)?;
     Ok((blend, boundary, ring, ils_acceptance))
+}
+
+/// Reads the fifteenth and sixteenth flags positions for VNS initialization and plateau mode.
+///
+/// # Arguments
+///
+/// * `tuple` - Validated flags tuple.
+///
+/// # Returns
+///
+/// The `VnsOptions` built from positions 14 and 15, defaulting to single start and strict mode.
+///
+/// # Errors
+///
+/// Returns a PyO3 `TypeError` when an element exists but has the wrong type.
+fn read_vns_options(tuple: &Bound<'_, PyTuple>) -> PyResult<rko_core::mh::vns::VnsOptions> {
+    let init_starts = field(tuple, 14, 1_usize)?;
+    let plateau_acceptance = field(tuple, 15, false)?;
+    Ok(rko_core::mh::vns::VnsOptions {
+        init_starts,
+        plateau_acceptance,
+    })
 }
 
 /// Reads the tenth and eleventh flags positions, using the dense kernel and the default rate
@@ -233,11 +258,11 @@ fn read_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<(bool, String, u64, String)
 /// Returns a PyO3 `TypeError` when the value is not a tuple or its length is outside two to thirteen.
 fn checked_tuple<'py>(flags: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyTuple>> {
     let tuple = flags.cast::<PyTuple>()?.clone();
-    if (2..=14).contains(&tuple.len()) {
+    if (2..=16).contains(&tuple.len()) {
         Ok(tuple)
     } else {
         Err(PyTypeError::new_err(format!(
-            "run flags must be a tuple of 2 to 14 elements, got {}",
+            "run flags must be a tuple of 2 to 16 elements, got {}",
             tuple.len()
         )))
     }
@@ -294,5 +319,6 @@ fn defaults(prefill: bool, progress: bool) -> RunFlags {
         rko_core::boundary::Boundary::Reject,
         false,
         rko_core::mh::ils::IlsAcceptance::Strict,
+        rko_core::mh::vns::VnsOptions::default(),
     )
 }

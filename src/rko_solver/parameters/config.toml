@@ -35,6 +35,13 @@ pso_ring_topology = false
 # local optimum after 10 consecutive non-improving iterations while preserving the global best.
 # Experimental; Rust engine only.
 ils_acceptance = "strict"
+# Random starts evaluated by VNS before the neighborhood loop (1 legacy, 10 in RKO 3.0).
+# Experimental; Rust engine only.
+vns_init_starts = 1
+
+# false keeps legacy strict VNS acceptance; true enables RKO 3.0 equal-cost plateau traversal,
+# strict-improvement k = 1 reset, and [0, 1] clamped intensities. Experimental; Rust engine only.
+vns_plateau_acceptance = false
 prefill_pool = false
 
 # false keeps the earlier Q-learning schedule (whole-second epsilon windows) and

@@ -227,6 +227,7 @@ fn cancellation_stops_stagnation_restart_cleanly() {
         shaker: rko_core::operators::Shaker::new(rko_core::operators::ShakeMoves::Classic),
         boundary: rko_core::boundary::Boundary::Reject,
         ils_acceptance: IlsAcceptance::StagnationRestart,
+        vns_options: rko_core::mh::vns::VnsOptions::default(),
     };
     let stop = ils_spec().run(&mut context);
     assert_eq!(stop, Err(Stop::Cancelled));
@@ -249,6 +250,7 @@ fn cancellation_stops_stagnation_restart_cleanly() {
         shaker: rko_core::operators::Shaker::new(rko_core::operators::ShakeMoves::Classic),
         boundary: rko_core::boundary::Boundary::Reject,
         ils_acceptance: IlsAcceptance::StagnationRestart,
+        vns_options: rko_core::mh::vns::VnsOptions::default(),
     };
     let stop_mid = ils_spec().run(&mut context_mid);
     assert_eq!(stop_mid, Err(Stop::MaxEvaluations));

@@ -443,6 +443,42 @@ def _require_ils_acceptance(run_section: dict[str, object]) -> str:
     raise ValueError("'run.ils_acceptance' must be 'strict' or 'stagnation_restart'.")
 
 
+def _require_vns_init_starts(run_section: dict[str, object]) -> int:
+    """Validate the VNS initial start count and preserve the single-start default.
+
+    Args:
+        run_section (dict[str, object]): Parsed run settings.
+
+    Returns:
+        int: Validated initial start count in `[1, 100]`.
+
+    Raises:
+        ValueError: If the setting is not a non-boolean integer in `[1, 100]`.
+    """
+    starts = run_section.get("vns_init_starts", 1)
+    if type(starts) is int and 1 <= starts <= 100:
+        return starts
+    raise ValueError("'run.vns_init_starts' must be an integer between 1 and 100.")
+
+
+def _require_vns_plateau_acceptance(run_section: dict[str, object]) -> bool:
+    """Validate the VNS equal-cost plateau traversal flag and preserve the strict default.
+
+    Args:
+        run_section (dict[str, object]): Parsed run settings.
+
+    Returns:
+        bool: Validated plateau traversal flag.
+
+    Raises:
+        ValueError: If the setting is not a boolean.
+    """
+    value = run_section.get("vns_plateau_acceptance", False)
+    if type(value) is bool:
+        return value
+    raise ValueError("'run.vns_plateau_acceptance' must be a boolean.")
+
+
 def parse_run_config(cfg: dict[str, object]) -> RunConfig:
     """Validate and normalize run configuration loaded from ``config.toml``."""
     try:
@@ -474,6 +510,8 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         "boundary",
         "pso_ring_topology",
         "ils_acceptance",
+        "vns_init_starts",
+        "vns_plateau_acceptance",
     }
     if unsupported:
         raise ValueError(f"Unsupported run settings: {', '.join(sorted(unsupported))}")
@@ -523,4 +561,6 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         boundary=_require_boundary(run_section),
         pso_ring_topology=_require_pso_ring_topology(run_section),
         ils_acceptance=_require_ils_acceptance(run_section),
+        vns_init_starts=_require_vns_init_starts(run_section),
+        vns_plateau_acceptance=_require_vns_plateau_acceptance(run_section),
     )

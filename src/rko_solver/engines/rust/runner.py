@@ -275,6 +275,8 @@ class NativeRunner:
                 self.config.boundary,
                 self.config.pso_ring_topology,
                 self.config.ils_acceptance,
+                self.config.vns_init_starts,
+                self.config.vns_plateau_acceptance,
             ),
             self.engine,
             max_evaluations=max_evaluations,
