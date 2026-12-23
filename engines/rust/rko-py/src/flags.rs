@@ -33,7 +33,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 use rko_core::operators::BlendSettings;
 
-/// Parsed run flags as `(prefill, progress_schedule, policy, collision, binary_epoch_reward, shake, nelder_mead_budget, improvement_schedule, swap_neighborhood, blend_settings, boundary, pso_ring_topology, ils_acceptance, vns_options, grasp_construction, pso_motion, chaos_local_search, relative_temperature)`.
+/// Parsed run flags as `(prefill, progress_schedule, policy, collision, binary_epoch_reward, shake, nelder_mead_budget, improvement_schedule, swap_neighborhood, blend_settings, boundary, pso_ring_topology, ils_acceptance, vns_options, grasp_construction, pso_motion, chaos_local_search, relative_temperature, brkga_cs_community)`.
 pub(crate) type RunFlags = (
     bool,
     bool,
@@ -53,6 +53,7 @@ pub(crate) type RunFlags = (
     rko_core::mh::pso::PsoMotionOptions,
     bool,
     bool,
+    rko_core::mh::brkga_cs_community::CommunityRule,
 );
 
 /// Parses run flags: `(prefill, progress_schedule)`, optionally followed by a replacement
@@ -84,6 +85,7 @@ pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags
     let (blend, boundary, ring, ils_acceptance) = read_experimental(&tuple)?;
     let (vns_options, grasp_construction, pso_motion, chaos_local_search, relative_temperature) =
         read_v3_tail(&tuple)?;
+    let brkga_cs_community = read_brkga_cs_community(&tuple)?;
     Ok((
         prefill,
         progress,
@@ -103,6 +105,7 @@ pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags
         pso_motion,
         chaos_local_search,
         relative_temperature,
+        brkga_cs_community,
     ))
 }
 
@@ -267,6 +270,28 @@ fn read_pso_motion(tuple: &Bound<'_, PyTuple>) -> PyResult<rko_core::mh::pso::Ps
     })
 }
 
+/// Reads the twenty-second flags position (index 21) for the BRKGA-CS community rule.
+///
+/// # Arguments
+///
+/// * `tuple` - Validated flags tuple.
+///
+/// # Returns
+///
+/// The parsed `CommunityRule`, defaulting to `Legacy` when absent.
+///
+/// # Errors
+///
+/// Returns a PyO3 `TypeError` when the element has the wrong type, or a PyO3 `ValueError`
+/// when the rule name is unknown.
+fn read_brkga_cs_community(
+    tuple: &Bound<'_, PyTuple>,
+) -> PyResult<rko_core::mh::brkga_cs_community::CommunityRule> {
+    field(tuple, 21, "legacy".to_owned())?
+        .parse::<rko_core::mh::brkga_cs_community::CommunityRule>()
+        .map_err(PyValueError::new_err)
+}
+
 /// Reads the tenth and eleventh flags positions, using the dense kernel and the default rate
 /// when the tuple is shorter.
 ///
@@ -348,11 +373,11 @@ fn read_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<(bool, String, u64, String)
 /// Returns a PyO3 `TypeError` when the value is not a tuple or its length is outside two to thirteen.
 fn checked_tuple<'py>(flags: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyTuple>> {
     let tuple = flags.cast::<PyTuple>()?.clone();
-    if (2..=21).contains(&tuple.len()) {
+    if (2..=22).contains(&tuple.len()) {
         Ok(tuple)
     } else {
         Err(PyTypeError::new_err(format!(
-            "run flags must be a tuple of 2 to 21 elements, got {}",
+            "run flags must be a tuple of 2 to 22 elements, got {}",
             tuple.len()
         )))
     }
@@ -414,5 +439,6 @@ fn defaults(prefill: bool, progress: bool) -> RunFlags {
         rko_core::mh::pso::PsoMotionOptions::default(),
         false,
         false,
+        rko_core::mh::brkga_cs_community::CommunityRule::Legacy,
     )
 }

@@ -24,6 +24,7 @@
 use crate::boundary::Boundary;
 use crate::engine::EngineError;
 use crate::local_search::SwapNeighborhood;
+use crate::mh::brkga_cs_community::CommunityRule;
 use crate::mh::grasp_rcl::GraspConstruction;
 use crate::mh::ils::IlsAcceptance;
 use crate::mh::pso::{PsoMotionOptions, PsoVelocityInit};
@@ -106,6 +107,8 @@ pub struct Config {
     pub ils_acceptance: IlsAcceptance,
     /// Opt-in RKO 3.0 VNS initialization count and plateau acceptance settings.
     pub vns_options: VnsOptions,
+    /// Community schedule of BRKGA-CS; `Legacy` preserves the existing refinement.
+    pub brkga_cs_community: CommunityRule,
     /// Construction policy for GRASP; `Legacy` preserves greedy 10%-sample construction.
     pub grasp_construction: GraspConstruction,
     /// Opt-in RKO 3.0 relative-temperature EMA Metropolis acceptance for SA and GRASP.
@@ -144,6 +147,7 @@ impl Default for Config {
             vns_options: VnsOptions::default(),
             grasp_construction: GraspConstruction::Legacy,
             relative_temperature: false,
+            brkga_cs_community: CommunityRule::Legacy,
         }
     }
 }
@@ -230,6 +234,9 @@ impl Config {
         let sa_or_grasp = specs
             .iter()
             .any(|spec| matches!(spec.algorithm, Algorithm::Sa | Algorithm::Grasp));
+        let brkga_cs = specs
+            .iter()
+            .any(|spec| spec.algorithm == Algorithm::BrkgaCs);
         let rules = [
             (
                 self.binary_epoch_reward && !adaptive,
@@ -242,6 +249,10 @@ impl Config {
             (
                 self.improvement_schedule && self.progress_schedule,
                 "improvement schedule cannot be combined with progress_schedule",
+            ),
+            (
+                self.brkga_cs_community == CommunityRule::V3 && !brkga_cs,
+                "BRKGA-CS community rule v3 requires a BRKGA_CS search",
             ),
         ];
         rules

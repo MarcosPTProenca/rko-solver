@@ -402,20 +402,8 @@ def _require_vns_init_starts(run_section: dict[str, object]) -> int:
     raise ValueError("'run.vns_init_starts' must be an integer between 1 and 100.")
 
 
-def parse_run_config(cfg: dict[str, object]) -> RunConfig:
-    """Validate and normalize run configuration loaded from ``config.toml``."""
-    try:
-        run_section = cfg["run"]
-        active_section = cfg["active_metaheuristics"]
-    except KeyError as exc:
-        raise ValueError("Invalid config.toml: missing required sections.") from exc
-
-    if not isinstance(run_section, dict) or not isinstance(active_section, dict):
-        raise ValueError(
-            "Invalid config.toml: sections 'run' and 'active_metaheuristics' must be tables."
-        )
-
-    unsupported = set(run_section) - {
+SUPPORTED_RUN_KEYS: frozenset[str] = frozenset(
+    {
         "control",
         "adaptation",
         "pool_size",
@@ -438,9 +426,27 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         "ils_acceptance",
         "vns_init_starts",
         "vns_plateau_acceptance",
+        "brkga_cs_community",
         "grasp_construction",
         "relative_temperature",
     }
+)
+
+
+def parse_run_config(cfg: dict[str, object]) -> RunConfig:
+    """Validate and normalize run configuration loaded from ``config.toml``."""
+    try:
+        run_section = cfg["run"]
+        active_section = cfg["active_metaheuristics"]
+    except KeyError as exc:
+        raise ValueError("Invalid config.toml: missing required sections.") from exc
+
+    if not isinstance(run_section, dict) or not isinstance(active_section, dict):
+        raise ValueError(
+            "Invalid config.toml: sections 'run' and 'active_metaheuristics' must be tables."
+        )
+
+    unsupported = set(run_section) - SUPPORTED_RUN_KEYS
     if unsupported:
         raise ValueError(f"Unsupported run settings: {', '.join(sorted(unsupported))}")
 
@@ -503,6 +509,9 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         ),
         vns_init_starts=_require_vns_init_starts(run_section),
         vns_plateau_acceptance=_require_bool(run_section, "vns_plateau_acceptance"),
+        brkga_cs_community=_require_choice(
+            run_section, "brkga_cs_community", "legacy", ("legacy", "v3")
+        ),
         grasp_construction=_require_choice(
             run_section, "grasp_construction", "legacy", ("legacy", "v3_rcl")
         ),

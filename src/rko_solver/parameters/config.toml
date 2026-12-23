@@ -53,6 +53,11 @@ vns_init_starts = 1
 # strict-improvement k = 1 reset, and [0, 1] clamped intensities. Experimental; Rust engine only.
 vns_plateau_acceptance = false
 # `legacy` keeps greedy 10%-sample GRASP construction; `v3_rcl` enables RKO 3.0 partial
+# `legacy` keeps the existing BRKGA-CS community schedule (every tenth stagnant generation, NM
+# beyond the first representative); `v3` runs the RKO 3.0 trigger (after an improvement or more
+# than ten stagnant generations) and refines only the first five representatives with RVND.
+# Experimental; Rust engine only and requires BRKGA_CS in the portfolio.
+brkga_cs_community = "legacy"
 # randomization, log-sized unfixed sampling, alpha-RCL selection, relative grid endpoint
 # tolerance and 10% construction subbudget. Experimental; Rust engine only.
 grasp_construction = "legacy"

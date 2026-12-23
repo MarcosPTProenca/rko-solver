@@ -35,6 +35,7 @@ mod decoder_parse_predicates;
 mod flags;
 mod math_model;
 mod program_ir;
+mod result_dict;
 mod spec;
 
 use compiled::{CompiledAdapter, CompiledProblem};
@@ -45,7 +46,8 @@ use numpy::{PyArray1, PyArrayMethods, PyReadonlyArray1};
 use program_ir::CompiledDecoderProgramProblem;
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
-use pyo3::types::{PyDict, PyList};
+use pyo3::types::PyDict;
+use result_dict::result_to_dict;
 use rko_core::engine::{Config, EngineError, PortfolioResult};
 use rko_core::mh::Spec;
 use rko_core::problem::{Knapsack, Problem};
@@ -256,54 +258,6 @@ impl Problem for CallbackAdapter<'_> {
     fn with_thread_context(&self, body: &mut dyn FnMut()) {
         Python::attach(|_| body());
     }
-}
-
-fn initialization_to_dict<'py>(
-    py: Python<'py>,
-    init: &rko_core::engine::Initialization,
-) -> PyResult<Bound<'py, PyDict>> {
-    let entry = PyDict::new(py);
-    entry.set_item("seed", init.seed)?;
-    entry.set_item("evaluations", init.evaluations)?;
-    entry.set_item("elapsed", init.elapsed)?;
-    entry.set_item("pool_len", init.pool_len)?;
-    entry.set_item("collisions", init.collisions)?;
-    entry.set_item("collision_evaluations", init.collision_evaluations)?;
-    Ok(entry)
-}
-
-fn result_to_dict<'py>(py: Python<'py>, result: &PortfolioResult) -> PyResult<Bound<'py, PyDict>> {
-    let output = PyDict::new(py);
-    output.set_item("keys", result.best_keys.clone())?;
-    output.set_item("cost", result.best_cost)?;
-    output.set_item("elapsed", result.elapsed)?;
-    output.set_item("workers", result.workers)?;
-    if let Some(init) = &result.initialization {
-        output.set_item("initialization", initialization_to_dict(py, init)?)?;
-    }
-    let reports = PyList::empty(py);
-    for report in &result.reports {
-        let entry = PyDict::new(py);
-        entry.set_item("algorithm", report.algorithm)?;
-        entry.set_item("seed", report.seed)?;
-        entry.set_item("evaluations", report.evaluations)?;
-        entry.set_item("delta_evaluations", report.delta_evaluations)?;
-        entry.set_item("elapsed", report.elapsed)?;
-        entry.set_item("budget", report.budget)?;
-        entry.set_item("stop", report.stop.label())?;
-        entry.set_item("best_cost", report.best_cost)?;
-        entry.set_item("best_keys", report.best_keys.clone())?;
-        let history: Vec<(f64, u64, f64)> = report
-            .history
-            .iter()
-            .map(|point| (point.elapsed, point.evaluations, point.cost))
-            .collect();
-        entry.set_item("history", history)?;
-        entry.set_item("history_observations", report.history_observations)?;
-        reports.append(entry)?;
-    }
-    output.set_item("reports", reports)?;
-    Ok(output)
 }
 
 fn engine_error(error: &EngineError) -> PyErr {
@@ -539,6 +493,7 @@ fn run<'py>(
         pso_motion,
         chaos_local_search,
         relative_temperature,
+        brkga_cs_community,
     ) = parse_flags(flags)?;
     let config = Config {
         time_limit,
@@ -564,6 +519,7 @@ fn run<'py>(
         boundary,
         pso_ring_topology,
         pso_motion,
+        brkga_cs_community,
         ils_acceptance,
         vns_options,
         grasp_construction,

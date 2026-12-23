@@ -230,6 +230,7 @@ fn cancellation_stops_stagnation_restart_cleanly() {
         ils_acceptance: IlsAcceptance::StagnationRestart,
         vns_options: rko_core::mh::vns::VnsOptions::default(),
         grasp_construction: rko_core::mh::grasp_rcl::GraspConstruction::Legacy,
+        brkga_cs_community: rko_core::mh::brkga_cs_community::CommunityRule::Legacy,
         relative_temperature: false,
     };
     let stop = ils_spec().run(&mut context);
@@ -255,6 +256,7 @@ fn cancellation_stops_stagnation_restart_cleanly() {
         boundary: rko_core::boundary::Boundary::Reject,
         ils_acceptance: IlsAcceptance::StagnationRestart,
         vns_options: rko_core::mh::vns::VnsOptions::default(),
+        brkga_cs_community: rko_core::mh::brkga_cs_community::CommunityRule::Legacy,
         grasp_construction: rko_core::mh::grasp_rcl::GraspConstruction::Legacy,
         relative_temperature: false,
     };

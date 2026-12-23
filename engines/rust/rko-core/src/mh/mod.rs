@@ -27,6 +27,9 @@
 
 pub mod brkga;
 pub mod brkga_cs;
+pub mod brkga_cs_community;
+mod community_clock;
+mod community_graph;
 pub mod ga;
 pub mod grasp;
 pub mod grasp_rcl;
@@ -180,6 +183,8 @@ pub struct Context<'a, 'b> {
     pub vns_options: vns::VnsOptions,
     /// Construction policy for GRASP; `Legacy` preserves greedy 10%-sample construction.
     pub grasp_construction: grasp_rcl::GraspConstruction,
+    /// Community schedule of BRKGA-CS; `Legacy` preserves the existing refinement.
+    pub brkga_cs_community: brkga_cs_community::CommunityRule,
     /// Opt-in RKO 3.0 relative-temperature EMA Metropolis acceptance for SA and GRASP.
     pub relative_temperature: bool,
 }

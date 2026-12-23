@@ -154,6 +154,7 @@ fn validation_rejects_relative_temperature_without_sa_or_grasp_and_with_sa_t0_au
 
     let no_sa_grasp = Config {
         relative_temperature: true,
+        brkga_cs_community: rko_core::mh::brkga_cs_community::CommunityRule::Legacy,
         ..Config::default()
     };
     match run_portfolio(&problem, &[ils_spec()], &no_sa_grasp) {
@@ -219,6 +220,7 @@ fn sa_and_grasp_run_deterministically_with_exact_budgets_and_cancellation() {
             vns_options: rko_core::mh::vns::VnsOptions::default(),
             grasp_construction: rko_core::mh::grasp_rcl::GraspConstruction::Legacy,
             relative_temperature: true,
+            brkga_cs_community: rko_core::mh::brkga_cs_community::CommunityRule::Legacy,
         };
         assert_eq!(spec.run(&mut context), Err(Stop::Cancelled));
         assert_eq!(search.evaluations(), 0);

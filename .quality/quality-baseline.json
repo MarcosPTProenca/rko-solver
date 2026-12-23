@@ -214,10 +214,6 @@
       "cyclomatic_complexity": 16,
       "nloc": 124
     },
-    "engines/rust/rko-core/src/mh/brkga_cs.rs::run": {
-      "cyclomatic_complexity": 27,
-      "nloc": 145
-    },
     "engines/rust/rko-core/src/mh/ga.rs::run": {
       "cyclomatic_complexity": 32,
       "nloc": 166

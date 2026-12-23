@@ -31,10 +31,6 @@
       "cognitive_complexity": 11,
       "too_many_lines": 122
     },
-    "engines/rust/rko-core/src/mh/brkga_cs.rs::run": {
-      "cognitive_complexity": 18,
-      "too_many_lines": 143
-    },
     "engines/rust/rko-core/src/mh/ga.rs::run": {
       "cognitive_complexity": 27,
       "too_many_lines": 164

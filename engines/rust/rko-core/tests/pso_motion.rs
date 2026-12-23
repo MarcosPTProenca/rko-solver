@@ -257,6 +257,7 @@ fn cancellation_stops_pso_with_v3_motion_cleanly() {
         ils_acceptance: rko_core::mh::ils::IlsAcceptance::Strict,
         vns_options: rko_core::mh::vns::VnsOptions::default(),
         grasp_construction: rko_core::mh::grasp_rcl::GraspConstruction::Legacy,
+        brkga_cs_community: rko_core::mh::brkga_cs_community::CommunityRule::Legacy,
         relative_temperature: false,
     };
     assert_eq!(pso_spec().run(&mut context), Err(Stop::Cancelled));
