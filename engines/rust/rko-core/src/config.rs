@@ -163,6 +163,35 @@ impl Config {
         }
     }
 
+    /// Returns the first PSO-specific portfolio rule violated by these settings.
+    fn pso_rule(&self, pso: bool) -> Option<&'static str> {
+        let rules = [
+            (
+                self.boundary == Boundary::Reflect && !pso,
+                "boundary reflect requires a PSO search",
+            ),
+            (
+                self.pso_ring_topology && !pso,
+                "ring PSO topology requires a PSO search",
+            ),
+            (
+                self.pso_motion.velocity_init == PsoVelocityInit::Symmetric && !pso,
+                "symmetric PSO velocity initialization requires a PSO search",
+            ),
+            (
+                self.pso_motion.reflect_velocity && !pso,
+                "reflected PSO velocity requires a PSO search",
+            ),
+            (
+                self.pso_motion.reflect_velocity && self.boundary != Boundary::Reflect,
+                "pso_reflect_velocity requires boundary = 'reflect'",
+            ),
+        ];
+        rules
+            .into_iter()
+            .find_map(|(violated, message)| violated.then_some(message))
+    }
+
     /// Returns the first cross-setting rule that the portfolio violates.
     ///
     /// # Arguments
@@ -188,30 +217,11 @@ impl Config {
                 self.improvement_schedule && self.progress_schedule,
                 "improvement schedule cannot be combined with progress_schedule",
             ),
-            (
-                self.boundary == Boundary::Reflect && !pso,
-                "boundary reflect requires a PSO search",
-            ),
-            (
-                self.pso_ring_topology && !pso,
-                "ring PSO topology requires a PSO search",
-            ),
-            (
-                self.pso_motion.velocity_init == PsoVelocityInit::Symmetric && !pso,
-                "symmetric PSO velocity initialization requires a PSO search",
-            ),
-            (
-                self.pso_motion.reflect_velocity && !pso,
-                "reflected PSO velocity requires a PSO search",
-            ),
-            (
-                self.pso_motion.reflect_velocity && self.boundary != Boundary::Reflect,
-                "pso_reflect_velocity requires boundary = 'reflect'",
-            ),
         ];
         rules
             .into_iter()
             .find_map(|(violated, message)| violated.then_some(message))
+            .or_else(|| self.pso_rule(pso))
     }
 
     /// Checks one algorithm specification against these settings.
