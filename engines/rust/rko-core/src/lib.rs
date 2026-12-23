@@ -23,6 +23,7 @@
 //! - Output: best random keys, their cost and per-search telemetry.
 
 pub mod bench;
+pub mod boundary;
 pub mod config;
 pub mod decoder;
 pub mod engine;
@@ -38,4 +39,5 @@ pub mod rng;
 pub mod search;
 pub mod seeding;
 pub mod shaking;
+mod swap_pairs;
 pub mod tsp;

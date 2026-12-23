@@ -177,7 +177,9 @@ pub fn run_portfolio(
                                 config.history_limit,
                             )
                             .with_max_evaluations(config.max_evaluations.unwrap_or(u64::MAX))
-                            .with_nelder_mead_budget(config.nelder_mead_budget);
+                            .with_nelder_mead_budget(config.nelder_mead_budget)
+                            .with_swap_neighborhood(config.swap_neighborhood)
+                            .with_blend(config.blend);
                             let spec = &specs[index];
                             let mut context = Context {
                                 search: &mut search,
@@ -191,6 +193,7 @@ pub fn run_portfolio(
                                 pso_ring_topology: config.pso_ring_topology,
                                 sa_t0_auto: config.sa_t0_auto,
                                 shaker: crate::operators::Shaker::new(config.shake_moves),
+                                boundary: config.boundary,
                             };
                             let stop = spec.run(&mut context).err().unwrap_or(Stop::TimeLimit);
                             if stop == Stop::InvalidCost {

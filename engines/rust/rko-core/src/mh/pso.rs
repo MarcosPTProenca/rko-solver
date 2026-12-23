@@ -5,8 +5,9 @@
 //!
 //! Technical approach:
 //! - Velocity update `w * (v + c1 r1 (pbest - x) + c2 r2 (gbest - x))` with per-gene
-//!   uniform `r1, r2`; a proposed position outside `[0, 1)` is rejected and the
-//!   velocity is zeroed.
+//!   uniform `r1, r2`; the proposed position goes through the context's `Boundary`: `Reject`
+//!   (default) zeroes the velocity and keeps the position, `Reflect` folds the position into
+//!   `[0, 1)` and keeps the velocity.
 //! - Each generation also refines one random personal best with Nelder-Mead.
 //! - Optional Q-learning adapts `(p_size, c1, c2, w)`; the swarm grows with random
 //!   particles or is truncated.
@@ -28,6 +29,7 @@
 //! - Output: `Result<(), Stop>`; the incumbent and pool carry the result.
 
 use super::{Adapter, Context, Spec};
+use crate::boundary::Boundary;
 use crate::local_search::LocalSearch;
 use crate::operators::{PoolPolicy, random_keys};
 use crate::rng::Rng;
@@ -102,17 +104,20 @@ fn social_attractor<'a>(
 /// * `velocity` - Particle velocity, replaced by the proposal or zeroed when it is rejected.
 /// * `own_best` - Particle personal-best position (cognitive attractor).
 /// * `social` - Social attractor, either the global best or the ring neighbourhood best.
-/// * `coefficients` - Update coefficients `[inertia, c1, c2]`.
+/// * `motion` - Coefficients `[inertia, c1, c2]` and the boundary policy.
 /// * `rng` - Random source drawing `r1` and `r2` for every gene.
 fn move_particle(
     position: &mut [f64],
     velocity: &mut [f64],
     own_best: &[f64],
     social: &[f64],
-    coefficients: [f64; 3],
+    motion: Motion,
     rng: &mut Rng,
 ) {
-    let [inertia, c1, c2] = coefficients;
+    let Motion {
+        coefficients: [inertia, c1, c2],
+        boundary,
+    } = motion;
     for gene in 0..position.len() {
         let r1 = rng.f64();
         let r2 = rng.f64();
@@ -121,13 +126,25 @@ fn move_particle(
                 + c1 * r1 * (own_best[gene] - position[gene])
                 + c2 * r2 * (social[gene] - position[gene]));
         let proposed = position[gene] + updated;
-        if (0.0..1.0).contains(&proposed) {
-            position[gene] = proposed;
-            velocity[gene] = updated;
-        } else {
-            velocity[gene] = 0.0;
+        match boundary.apply(proposed) {
+            Some(key) => {
+                position[gene] = key;
+                velocity[gene] = updated;
+            }
+            None => velocity[gene] = 0.0,
         }
     }
+}
+
+/// Per-generation update parameters shared by every particle move.
+///
+/// Fields:
+/// * `coefficients` - Update coefficients `[inertia, c1, c2]`.
+/// * `boundary` - Policy folding or rejecting each proposed coordinate.
+#[derive(Clone, Copy)]
+struct Motion {
+    coefficients: [f64; 3],
+    boundary: Boundary,
 }
 
 /// Runs PSO until the search budget ends.
@@ -212,7 +229,10 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
                 velocity,
                 own_best,
                 social,
-                [inertia, c1, c2],
+                Motion {
+                    coefficients: [inertia, c1, c2],
+                    boundary: context.boundary,
+                },
                 context.rng,
             );
             let cost = context.search.eval(&positions[range.clone()])?;

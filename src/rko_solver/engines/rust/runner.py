@@ -22,6 +22,8 @@ Important criteria:
 - Python callbacks serialize on the interpreter lock; native problems do not.
 - Pool prefill is a native random fill of `pool_size` evaluated vectors; live progress
   output is not supported by these engines.
+- Each `NAME:K` entry expands to K native searches. Every search keeps its own derived seed,
+  controller, scratch and incumbent; reports carry the stable identity `NAME#K`.
 
 Inputs/Outputs:
 - Input: validated run configuration, problem, time limit, seed and worker cap.
@@ -147,7 +149,11 @@ class NativeRunner:
         scratch = SolutionPool(capacity=1)
         specs: list[tuple[str, list[float], list[list[float]], bool, list[list[float]] | None]] = []
         templates: list[Any] = []
-        for name in self.config.active_metaheuristics:
+        for name, copies in zip(
+            self.config.active_metaheuristics,
+            self.config.instance_multiplicities(),
+            strict=True,
+        ):
             spec = MH_SPECS[name]
             algorithm = build_metaheuristic(
                 name,
@@ -178,9 +184,30 @@ class NativeRunner:
                     for state in product(*grid)
                     if feasible is None or feasible(list(state))
                 ]
-            specs.append((name, offline, states, adaptive, adjacent_axes))
-            templates.append(algorithm)
+            for _ in range(copies):
+                specs.append((name, offline, states, adaptive, adjacent_axes))
+                templates.append(algorithm)
         return specs, templates
+
+    def _native_problem(
+        self,
+        native: ModuleType,
+        problem: NativeProblem | BatchObjective | tuple[DecoderFn, CostFn],
+    ) -> NativeProblem:
+        """Wrap a callback pair or block objective in its native problem class.
+
+        Args:
+            native (ModuleType): Loaded native extension module.
+            problem (NativeProblem | BatchObjective | tuple): Problem as supplied by the caller.
+
+        Returns:
+            NativeProblem: Native callback or batch problem, or the native problem unchanged.
+        """
+        if isinstance(problem, tuple):
+            return native.CallbackProblem(problem[0], problem[1], self.n_variables)
+        if isinstance(problem, BatchObjective):
+            return native.BatchProblem(problem.scores, self.n_variables, problem.batch_size)
+        return problem
 
     def run(
         self,
@@ -218,10 +245,7 @@ class NativeRunner:
         """
         native = self.module()
         specs, templates = self.specs()
-        if isinstance(problem, tuple):
-            problem = native.CallbackProblem(problem[0], problem[1], self.n_variables)
-        elif isinstance(problem, BatchObjective):
-            problem = native.BatchProblem(problem.scores, self.n_variables, problem.batch_size)
+        problem = self._native_problem(native, problem)
         gil_bound = isinstance(problem, (native.CallbackProblem, native.BatchProblem))
         if workers is None and gil_bound and self.engine == "rust":
             gil_state = getattr(sys, "_is_gil_enabled", lambda: True)
@@ -245,6 +269,10 @@ class NativeRunner:
                 self.config.shake_moves,
                 self.config.nelder_mead_budget,
                 self.config.improvement_schedule,
+                self.config.swap_neighborhood,
+                self.config.blend_kernel,
+                self.config.blend_mutation_rate,
+                self.config.boundary,
                 self.config.pso_ring_topology,
             ),
             self.engine,
@@ -253,13 +281,17 @@ class NativeRunner:
         )
         self.workers = int(result["workers"])
         if search_metadata is not None:
-            for report, template in zip(result["reports"], templates, strict=True):
+            identities = [worker for _, worker in self.config.worker_identities()]
+            for report, template, worker in zip(
+                result["reports"], templates, identities, strict=True
+            ):
                 base = getattr(template, "_search_metadata", None) or SearchMetadata(
                     algorithm=report["algorithm"]
                 )
                 search_metadata.append(
                     dataclasses.replace(
                         base,
+                        worker=worker,
                         random_state=report["seed"],
                         n_evaluations=report["evaluations"],
                         delta_evaluations=report["delta_evaluations"],

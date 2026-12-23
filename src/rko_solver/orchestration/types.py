@@ -160,6 +160,8 @@ class SearchMetadata:
         history (tuple[HistoryPoint, ...]): Bounded incumbent samples in local search time.
         history_limit (int): Requested per-search cap; zero disables recording.
         history_observations (int): Samples observed before deterministic compaction.
+        worker (str | None): Stable instance identity `NAME#K` when the search ran on the Rust
+            engine; None for engines without independent-instance dispatch.
     """
 
     algorithm: str
@@ -183,6 +185,7 @@ class SearchMetadata:
     history: tuple[HistoryPoint, ...] = ()
     history_limit: int = 0
     history_observations: int = 0
+    worker: str | None = None
 
 
 @dataclass(frozen=True)
@@ -417,7 +420,9 @@ class RunConfig:
     Attributes:
         control (int): Offline or adaptive search control.
         pool_size (int): Shared elite capacity, also startup slot count when opted in.
-        active_metaheuristics (tuple[str, ...]): Canonical selected algorithm names.
+        active_metaheuristics (tuple[str, ...]): Canonical selected algorithm names, each once.
+        instance_counts (tuple[int, ...]): Independent instances per selected name, aligned with
+            `active_metaheuristics`; empty means one instance each.
         prefill_pool (bool): Enable a separately accounted reference-style prefix.
         progress_schedule (bool): Use the progress-driven Q-learning schedule and scale-free
             reward; false keeps the earlier whole-second schedule and fixed-scale reward.
@@ -436,6 +441,16 @@ class RunConfig:
         nelder_mead_budget (int): Evaluations allowed per cooperative (elite-pool) Nelder-Mead
             call, nested under the global `max_evaluations`; `0` (default) keeps the legacy
             unbounded call. Requires the Rust engine.
+        swap_neighborhood (str): `exhaustive` (default) enumerates every coordinate pair in the
+            swap sweep; `sampled` evaluates at most `min(n(n-1)/2, 20n)` distinct pairs drawn
+            without replacement. Requires the Rust engine.
+        blend_kernel (str): `dense` (default) or `sparse`, the blending crossover kernel of
+            Nelder-Mead. Requires the Rust engine.
+        blend_mutation_rate (float): Per-gene mutation probability of the blending crossover
+            within `[0, 1]`; `0.02` (default) keeps the legacy rate. Requires the Rust engine.
+        boundary (str): `reject` (default) refuses PSO position proposals outside `[0, 1)`;
+            `reflect` folds them back into `[0, 1)`. `reflect` requires the Rust engine and a PSO
+            search in the portfolio.
         pso_ring_topology (bool): Use the best personal best of each particle's ring
             neighbourhood as PSO social guidance instead of the global best; requires a PSO
             search and the Rust engine. False (default) keeps the global best.
@@ -452,7 +467,36 @@ class RunConfig:
     binary_epoch_reward: bool = False
     nelder_mead_budget: int = 0
     improvement_schedule: bool = False
+    instance_counts: tuple[int, ...] = ()
+    swap_neighborhood: str = "exhaustive"
+    blend_kernel: str = "dense"
+    blend_mutation_rate: float = 0.02
+    boundary: str = "reject"
     pso_ring_topology: bool = False
+
+    def instance_multiplicities(self) -> tuple[int, ...]:
+        """Return the number of independent instances of each selected algorithm.
+
+        Returns:
+            tuple[int, ...]: One positive count per entry of `active_metaheuristics`; one each
+                when no counts were recorded.
+        """
+        return self.instance_counts or (1,) * len(self.active_metaheuristics)
+
+    def worker_identities(self) -> tuple[tuple[str, str], ...]:
+        """List every search in dispatch order with its stable instance identity.
+
+        Returns:
+            tuple[tuple[str, str], ...]: Pairs of canonical algorithm name and `NAME#K` identity,
+                with K counting from 1 within each name.
+        """
+        return tuple(
+            (name, f"{name}#{ordinal}")
+            for name, count in zip(
+                self.active_metaheuristics, self.instance_multiplicities(), strict=True
+            )
+            for ordinal in range(1, count + 1)
+        )
 
 
 class NativeProblem(Protocol):

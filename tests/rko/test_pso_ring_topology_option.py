@@ -1,14 +1,14 @@
 """Contract tests for the opt-in ring-topology PSO option of the native `run` entry point.
 
 Objective:
-- Verify that the ring topology is accepted only as the eighth run flag, is reproducible under one
-  seeded worker and keeps the exact per-search evaluation budget.
+- Verify that the ring topology is accepted only as the thirteenth run flag, is reproducible
+  under one seeded worker and keeps the exact per-search evaluation budget.
 - Verify that a non-boolean value is rejected at the native boundary, that a portfolio without PSO
   is refused, that non-Rust engines refuse the option, and that the default remains global best.
 
 Technical approach:
 - Call the compiled `run` directly on a fixed Knapsack with one PSO search, comparing the
-  seven-element legacy flags with the nine-element form.
+  twelve-element legacy flags with the thirteen-element form.
 - Parse run settings through `parse_run_config` and the public solver for refusal checks.
 
 Flow (pseudocode):
@@ -38,7 +38,20 @@ WEIGHTS = [5 + (index * 53) % 47 for index in range(40)]
 CAPACITY = 400
 MAX_EVALUATIONS = 400
 PSO_OFFLINE = [12.0, 2.0, 2.0, 0.7]
-LEGACY_FLAGS = (False, True, "current", "keep", False, "classic", 0)
+LEGACY_FLAGS = (
+    False,
+    True,
+    "current",
+    "keep",
+    False,
+    "classic",
+    0,
+    False,
+    "exhaustive",
+    "dense",
+    0.02,
+    "reject",
+)
 
 
 def run_search(flags: tuple, algorithm: str = "PSO") -> dict:
@@ -74,7 +87,7 @@ def run_search(flags: tuple, algorithm: str = "PSO") -> dict:
 
 def test_ring_flag_run_is_reproducible_and_exactly_budgeted() -> None:
     """Two seeded single-worker ring runs match and spend exactly the configured evaluations."""
-    flags = LEGACY_FLAGS + (False, True)
+    flags = LEGACY_FLAGS + (True,)
     first = run_search(flags)
     second = run_search(flags)
     assert first["reports"][0]["evaluations"] == MAX_EVALUATIONS
@@ -83,9 +96,9 @@ def test_ring_flag_run_is_reproducible_and_exactly_budgeted() -> None:
 
 
 def test_legacy_flag_shapes_keep_the_global_best_default() -> None:
-    """The seven-element flags and the explicit false flags give the same seeded run."""
+    """The twelve-element flags and the explicit false flag give the same seeded run."""
     legacy = run_search(LEGACY_FLAGS)
-    explicit = run_search(LEGACY_FLAGS + (False, False))
+    explicit = run_search(LEGACY_FLAGS + (False,))
     assert legacy["cost"] == explicit["cost"]
     assert legacy["reports"][0]["evaluations"] == explicit["reports"][0]["evaluations"]
 
@@ -93,14 +106,14 @@ def test_legacy_flag_shapes_keep_the_global_best_default() -> None:
 def test_ring_flag_is_refused_without_a_pso_search() -> None:
     """A portfolio without PSO with the ring topology raises ValueError before searching."""
     with pytest.raises(ValueError, match="ring PSO topology"):
-        run_search(LEGACY_FLAGS + (False, True), algorithm="ILS")
+        run_search(LEGACY_FLAGS + (True,), algorithm="ILS")
 
 
 @pytest.mark.parametrize("value", ["yes", 1])
 def test_non_boolean_ring_flag_is_rejected_at_the_native_boundary(value: object) -> None:
-    """Only a real boolean ninth element is accepted as the ring topology flag."""
+    """Only a real boolean thirteenth element is accepted as the ring topology flag."""
     with pytest.raises(TypeError):
-        run_search(LEGACY_FLAGS + (False, value))
+        run_search(LEGACY_FLAGS + (value,))
 
 
 def test_config_default_is_the_global_best_topology() -> None:

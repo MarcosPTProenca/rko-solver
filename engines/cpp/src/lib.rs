@@ -124,9 +124,9 @@ fn validate_reference_settings(config: &Config) -> Result<(), EngineError> {
             "experimental nelder_mead_budget is supported only by the Rust engine".to_owned(),
         ));
     }
-    if config.pso_ring_topology {
+    if config.blend != rko_core::operators::BlendSettings::default() {
         return Err(EngineError::Invalid(
-            "experimental pso_ring_topology is supported only by the Rust engine".to_owned(),
+            "experimental blend settings are supported only by the Rust engine".to_owned(),
         ));
     }
     if !(config.time_limit.is_finite() && config.time_limit >= 0.05) {

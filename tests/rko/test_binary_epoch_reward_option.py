@@ -27,9 +27,12 @@ Inputs/Outputs:
 """
 
 import pytest
+import shutil
 from pathlib import Path
 from rko_solver import RKO
+from rko_solver.components.adaptive_control.q_learning import QLearningController
 from rko_solver.orchestration.configuration import parse_run_config
+from rko_solver.parameters.loader import default_params_dir
 
 native = pytest.importorskip("rko_solver._native")
 
@@ -158,19 +161,29 @@ def test_config_rejects_non_boolean_binary_reward() -> None:
         parse_run_config(raw)
 
 
-@pytest.mark.parametrize("engine", ["python", "cpp", "auto"])
+def write_binary_settings(directory: Path) -> None:
+    """Write a configuration that enables the binary reward with one adaptive ILS search.
+
+    Args:
+        directory (Path): Directory that receives the packaged parameters and `config.toml`.
+    """
+    shutil.copytree(default_params_dir(), directory, dirs_exist_ok=True)
+    (directory / "config.toml").write_text(
+        "[run]\ncontrol = 1\npool_size = 4\nbinary_epoch_reward = true\n"
+        '[active_metaheuristics]\nlist = ["ILS"]\n',
+        encoding="utf-8",
+    )
+
+
+@pytest.mark.parametrize("engine", ["cpp", "auto"])
 def test_public_solver_refuses_binary_reward_outside_rust(tmp_path: Path, engine: str) -> None:
-    """Reject the experimental reward for every engine other than Rust before solving.
+    """Reject the experimental reward for the engines that cannot implement it, before solving.
 
     Args:
         tmp_path (Path): Directory for temporary settings.
         engine (str): Requested engine without binary reward support.
     """
-    (tmp_path / "config.toml").write_text(
-        "[run]\ncontrol = 1\npool_size = 4\nbinary_epoch_reward = true\n"
-        '[active_metaheuristics]\nlist = ["ILS"]\n',
-        encoding="utf-8",
-    )
+    write_binary_settings(tmp_path)
     solver = RKO(
         lambda keys: keys,
         lambda point: float(sum(point)),
@@ -181,3 +194,63 @@ def test_public_solver_refuses_binary_reward_outside_rust(tmp_path: Path, engine
     )
     with pytest.raises(ValueError, match="binary_epoch_reward.*only.*rust"):
         solver.solve(1.0)
+
+
+def test_public_solver_accepts_binary_reward_on_the_python_engine(tmp_path: Path) -> None:
+    """The Python engine runs the binary reward and spends the configured evaluations.
+
+    Args:
+        tmp_path (Path): Directory for temporary settings.
+    """
+    write_binary_settings(tmp_path)
+    solver = RKO(
+        lambda keys: keys,
+        lambda point: float(sum(point)),
+        2,
+        engine="python",
+        execution="sequential",
+        params_dir=tmp_path,
+        max_evaluations=9,
+        random_state=1,
+    )
+    assert solver.solve(1.0).n_evaluations == 9
+
+
+def test_python_engine_feeds_the_binary_rule_to_the_controller(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The flag set on the run reaches the controller and selects the binary rule.
+
+    Args:
+        tmp_path (Path): Directory for temporary settings.
+        monkeypatch (pytest.MonkeyPatch): Fixture that wraps the binary rule with a counter.
+    """
+    calls: list[tuple[float, float]] = []
+    original = QLearningController.binary_reward
+
+    def counting(previous_best: float, candidate: float) -> float:
+        """Record one binary reward call and delegate to the original rule.
+
+        Args:
+            previous_best (float): Incumbent objective before the transition.
+            candidate (float): Objective produced by the transition.
+
+        Returns:
+            float: Binary reward from the original rule.
+        """
+        calls.append((previous_best, candidate))
+        return original(previous_best, candidate)
+
+    monkeypatch.setattr(QLearningController, "binary_reward", staticmethod(counting))
+    write_binary_settings(tmp_path)
+    RKO(
+        lambda keys: keys,
+        lambda point: float(sum(point)),
+        2,
+        engine="python",
+        execution="sequential",
+        params_dir=tmp_path,
+        max_evaluations=300,
+        random_state=1,
+    ).solve(1.0)
+    assert calls

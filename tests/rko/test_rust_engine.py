@@ -57,14 +57,19 @@ def test_builtin_problem_result_matches_independent_scoring() -> None:
     """Native results report an objective equal to Python's recomputation."""
     problem = native.KnapsackProblem(PROFITS, WEIGHTS, CAPACITY)
     result = RKO(
-        problem, engine="rust", algorithms=["BRKGA", "SA"], adaptation="adaptive", random_state=3
-    ).solve(0.3)
+        problem,
+        engine="rust",
+        algorithms=["BRKGA", "SA"],
+        adaptation="adaptive",
+        random_state=3,
+        max_evaluations=500,
+    ).solve(60.0)
     assert result.engine == "rust"
     assert python_cost(result.keys) == result.cost
     assert result.cost < -500
     assert result.n_workers == 2
     assert [report.algorithm for report in result.searches] == ["BRKGA", "SA"]
-    assert all(report.stop_reason == "time_limit" for report in result.searches)
+    assert all(report.stop_reason == "max_evaluations" for report in result.searches)
     assert all(report.n_evaluations > 100 for report in result.searches)
     assert all(report.random_state is not None for report in result.searches)
     assert problem.evaluate(list(result.keys)) == result.cost
