@@ -29,7 +29,7 @@ pub fn run(_spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
     let mut keys = vec![0.0; n];
     random_keys(&mut keys, context.rng);
     let mut best = context.search.eval(&keys)?;
-    context.pool.insert(best, &keys, context.source);
+    context.publish(best, &keys);
     let mut rows = vec![0.0; n * block];
     let mut costs = vec![0.0; block];
     loop {
@@ -38,9 +38,7 @@ pub fn run(_spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
         for (row, &cost) in costs.iter().enumerate() {
             if cost < best {
                 best = cost;
-                context
-                    .pool
-                    .insert(best, &rows[row * n..(row + 1) * n], context.source);
+                context.publish(best, &rows[row * n..(row + 1) * n]);
             }
         }
     }

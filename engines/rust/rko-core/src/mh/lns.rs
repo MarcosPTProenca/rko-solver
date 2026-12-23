@@ -44,7 +44,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
         context.rng,
     )?;
     let mut best_cost = current_cost;
-    context.pool.insert(best_cost, &current, context.source);
+    context.publish(best_cost, &current);
     let mut candidate = vec![0.0; n];
     let mut positions: Vec<usize> = (0..n).collect();
     let mut rows: Vec<f64> = Vec::new();
@@ -103,7 +103,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
                 current_cost = candidate_cost;
                 if current_cost < best_cost {
                     best_cost = current_cost;
-                    context.pool.insert(best_cost, &current, context.source);
+                    context.publish(best_cost, &current);
                 }
             }
             temperature *= alpha;

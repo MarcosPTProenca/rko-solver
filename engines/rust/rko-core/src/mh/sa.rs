@@ -79,7 +79,7 @@ impl Parameters {
     ) -> Result<(f64, f64), Stop> {
         random_keys(start, context.rng);
         let cost = context.search.eval(start)?;
-        context.pool.insert(cost, start, context.source);
+        context.publish(cost, start);
         if context.sa_t0_auto
             && let Some(temperature) = SaTemperature::new(TARGET_ACCEPTANCE).calibrate(
                 start,
@@ -158,7 +158,6 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
     let mut searcher = NelderMead::new(PoolPolicy::Elite);
     let mut reannealing = false;
     let mut scale = RelativeScale::new(SA_SCALE_MEMORY);
-    let shaker = &mut context.shaker;
     loop {
         context.search.check()?;
         let mut temperature = cycle_start_temperature(params.t0, cutoff, reannealing, relative);
@@ -181,7 +180,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
             if capacity <= 1 {
                 while steps < params.sa_max {
                     steps += 1;
-                    shaker.shake_from(&keys, &mut neighbor, betas, context.rng);
+                    context.shake_from(&keys, &mut neighbor, betas);
                     let cost = context.search.eval(&neighbor)?;
                     level_best = level_best.min(cost);
                     let delta = cost - current_cost;
@@ -190,7 +189,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
                         current_cost = cost;
                         if current_cost < best_cost {
                             best_cost = current_cost;
-                            context.pool.insert(best_cost, &keys, context.source);
+                            context.publish(best_cost, &keys);
                         }
                     }
                 }
@@ -198,7 +197,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
                 while steps < params.sa_max {
                     let count = block.min(params.sa_max - steps).min(capacity);
                     rows.resize(count * n, 0.0);
-                    shaker.shake_rows(&keys, &mut rows, betas, context.rng);
+                    context.shake_rows(&keys, &mut rows, betas);
                     row_costs.resize(count, 0.0);
                     context.search.eval_rows(&rows, &mut row_costs)?;
                     let mut accepted = None;
@@ -217,7 +216,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
                             current_cost = row_costs[row];
                             if current_cost < best_cost {
                                 best_cost = current_cost;
-                                context.pool.insert(best_cost, &keys, context.source);
+                                context.publish(best_cost, &keys);
                             }
                             block = (block / 2).max(2);
                         }
@@ -238,7 +237,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
                 best_cost = refined_cost;
                 keys.copy_from_slice(&refined);
                 current_cost = refined_cost;
-                context.pool.insert(best_cost, &keys, context.source);
+                context.publish(best_cost, &keys);
             }
             if let (Some(controller), Some(timing)) = (controller.as_mut(), schedule)
                 && steps > 0

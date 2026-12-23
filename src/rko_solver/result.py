@@ -28,6 +28,7 @@ from .orchestration.auto import AutoSelection
 from .orchestration.types import InitialKeysMetadata
 from .orchestration.types import PoolInitializationMetadata
 from .orchestration.types import SearchMetadata
+from .pool_credit import PoolCredit
 from .tracing import DecisionTrace
 from dataclasses import dataclass
 
@@ -62,6 +63,8 @@ class RKOResult:
         execution (str | None): Python scheduling, or None for native engines/direct evaluation.
         max_evaluations (int | None): Requested per-algorithm evaluation limit, if any.
         model (ModelResult | None): Separate model witnesses; None for ordinary callbacks.
+        pool_credit (PoolCredit | None): Opt-in elite-pool improvement credit of a Rust run;
+            None when `pool_credit` is disabled or the engine is not Rust.
     """
 
     keys: tuple[float, ...]
@@ -85,6 +88,7 @@ class RKOResult:
     execution: str | None = None
     max_evaluations: int | None = None
     model: ModelResult | None = None
+    pool_credit: PoolCredit | None = None
 
     @property
     def _startup_evaluations(self) -> int:

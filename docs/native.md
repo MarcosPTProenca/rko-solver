@@ -304,6 +304,30 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   The Q-table transport adapts the save and load of the RKO 3.0 reference (`Program/src/lib/ql/QLearning.h`,
   MIT); deviations are the versioned schema, strict validation, explicit paths instead of a
   compiled-in folder, and atomic exclusive writes.
+- With `RKO(..., engine="rust", params_dir=...)`, set `pool_credit = true` in the `[run]` table
+  of `config.toml` (Rust engine only; the native `run` takes it as the twenty-ninth element of
+  `flags`) to record elite-pool improvement credit. The public result exposes it as
+  `RKOResult.pool_credit`, a frozen `PoolCredit` (`None` when the option is off or the engine
+  is not Rust). Read it as follows:
+  - `pool_credit.workers`: one `PoolCreditWorker` per search, in portfolio order, with the same
+    `NAME#K` identity as `result.searches[i].worker`; fields `admitted` (pool publications),
+    `best_updates` (strict run-incumbent improvements), `gain` (summed decrease) and `share`
+    (fraction of `initial_best - final_best`, zero without improvement).
+  - `pool_credit.trajectory`: at most 4096 `PoolCreditEvent` records in the order the pool
+    recorded them, with `worker`, `evaluations` (that search's count), `elapsed_seconds` (seconds
+    since the run started, after the initial pool), and `prior_best` / `new_best`.
+    `trajectory_dropped` counts improvements omitted by the cap.
+  - `initial_best` is the incumbent of the initial pool; without an initial pool it is the first
+    admitted publication, which earns no gain. `final_best` is the best cost **published to the
+    elite pool**. `result.cost` can be lower: a search may improve locally and stop before it
+    publishes that point, so `final_best >= result.cost` and the two are not equal in general.
+  - `pool_credit.to_dict()` returns a JSON-compatible copy with the same values and order.
+
+  The default `false` changes nothing in the search. Other engines reject `true` before a search
+  starts. The record is bookkeeping only: it makes no causal claim, and the option is
+  **experimental and unqualified** (issue 245; reference `Program/src/lib/PoolCredit.h` of the
+  owner-supplied MIT-licensed RKO 3.0 archive). Failing callbacks stop the run and raise as
+  usual, and no partial credit is returned.
 - The cosine rule follows `UpdatePoolSolutions` in `Program/src/lib/Method.h` of the
   owner-supplied MIT-licensed RKO 3.0 C++ archive (SHA-256
   `878e6d5d968f9deafc541e1a4f6e205960ae17ba1107d071144a8888d3fe3e96`).

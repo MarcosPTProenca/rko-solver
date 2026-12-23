@@ -81,6 +81,7 @@ CASES = [
         id="pso_stagnation_restart",
     ),
     pytest.param("relative_temperature", "true", True, "fixed", id="relative_temperature"),
+    pytest.param("pool_credit", "true", True, "fixed", id="pool_credit"),
     pytest.param("action_space", '"adjacent"', "adjacent", "adaptive", id="action_space"),
 ]
 

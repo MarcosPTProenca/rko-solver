@@ -501,6 +501,9 @@ class RunConfig:
             algorithm; empty (default) is a cold start. Requires the Rust engine.
         qtable_export_dir (str): Directory that receives one snapshot file per adaptive search;
             empty (default) writes nothing. Requires the Rust engine.
+        pool_credit (bool): `False` (default) records nothing; `True` records per-worker
+            elite-pool publication counts and strict incumbent improvements. Requires the Rust
+            engine. Attribution is bookkeeping only and makes no causal claim.
     """
 
     control: int
@@ -535,6 +538,7 @@ class RunConfig:
     relative_temperature: bool = False
     qtable_import: str = ""
     qtable_export_dir: str = ""
+    pool_credit: bool = False
 
     def instance_multiplicities(self) -> tuple[int, ...]:
         """Return the number of independent instances of each selected algorithm.

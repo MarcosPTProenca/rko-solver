@@ -87,6 +87,7 @@ pub fn run_portfolio(
         spec.validate().map_err(EngineError::Invalid)?;
     }
     config.validate_for(problem.dimension())?;
+    reject_rust_only_credit(config)?;
     validate_reference_settings(config)?;
     validate_qtable_settings(config)?;
     if problem.dimension() < 10 && specs.iter().any(|spec| spec.algorithm == Algorithm::Ipr) {
@@ -113,6 +114,24 @@ fn validate_qtable_settings(config: &Config) -> Result<(), EngineError> {
         return Err(EngineError::Invalid(
             "experimental Q-table snapshots (qtable_import, qtable_export_dir) are supported only by the Rust engine"
                 .to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+/// Rejects the experimental elite-pool credit option, which only the Rust engine records.
+///
+/// # Arguments
+///
+/// * `config` - Engine configuration whose `pool_credit` flag is checked.
+///
+/// # Errors
+///
+/// Returns `EngineError::Invalid` when `pool_credit` is enabled.
+fn reject_rust_only_credit(config: &Config) -> Result<(), EngineError> {
+    if config.pool_credit {
+        return Err(EngineError::Invalid(
+            "experimental pool_credit is supported only by the Rust engine".to_owned(),
         ));
     }
     Ok(())
@@ -200,6 +219,20 @@ mod tests {
             reference_order(Algorithm::Sa, &values),
             vec![1000.0, 0.99, 0.01, 0.05, 1_000_000.0]
         );
+    }
+
+    #[test]
+    fn pool_credit_is_rejected_by_the_reference_settings() {
+        let config = Config {
+            pool_credit: true,
+            ..Config::default()
+        };
+        let error = reject_rust_only_credit(&config).unwrap_err();
+        assert!(matches!(
+            error,
+            EngineError::Invalid(ref message) if message.contains("pool_credit")
+        ));
+        assert!(reject_rust_only_credit(&Config::default()).is_ok());
     }
 
     #[test]

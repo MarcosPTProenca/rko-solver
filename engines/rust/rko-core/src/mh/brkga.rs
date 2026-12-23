@@ -87,9 +87,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
     )?;
     current.rank(params.p);
     let mut best_cost = current.costs[current.order[0]];
-    context
-        .pool
-        .insert(best_cost, current.ranked(0), context.source);
+    context.publish(best_cost, current.ranked(0));
 
     let mut searcher = NelderMead::default();
     let mut action = 0;
@@ -179,9 +177,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
         let improved = leader_cost < best_cost;
         if improved {
             best_cost = leader_cost;
-            context
-                .pool
-                .insert(best_cost, current.slot(leader), context.source);
+            context.publish(best_cost, current.slot(leader));
         }
 
         if let (Some(controller), Some(timing)) = (controller.as_mut(), schedule) {

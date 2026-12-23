@@ -36,13 +36,13 @@ pub fn run(_spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
     random_keys(&mut keys, context.rng);
     let cost = context.search.eval(&keys)?;
     if context.pool.len() < 2 {
-        context.pool.insert(cost, &keys, context.source);
+        context.publish(cost, &keys);
         let wanted = context.pool.capacity();
         while context.pool.len() < wanted {
             context.search.check()?;
             random_keys(&mut keys, context.rng);
             let seed_cost = context.search.eval(&keys)?;
-            context.pool.insert(seed_cost, &keys, context.source);
+            context.publish(seed_cost, &keys);
         }
     }
 
@@ -125,6 +125,6 @@ pub fn run(_spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
                 fixed[block] = true;
             }
         }
-        context.pool.insert(path_cost, &path_best, context.source);
+        context.publish(path_cost, &path_best);
     }
 }

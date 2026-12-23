@@ -31,10 +31,11 @@
 //! - Input: cost, key slice and a producing-algorithm index.
 //! - Output: admission flag, sampled pairs and the current best entry.
 
+use crate::pool_credit::{CreditReport, PoolCreditLedger, PublicationStamp};
 use crate::rng::Rng;
 use std::str::FromStr;
-use std::sync::RwLock;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, RwLock};
 
 /// Victim selection when a full pool admits a better candidate.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -94,6 +95,7 @@ pub struct Pool {
     policy: ReplacementPolicy,
     entries: RwLock<Vec<Entry>>,
     threshold_bits: AtomicU64,
+    credit: Option<Mutex<PoolCreditLedger>>,
 }
 
 impl Pool {
@@ -129,6 +131,7 @@ impl Pool {
             policy,
             entries: RwLock::new(Vec::with_capacity(capacity + 1)),
             threshold_bits: AtomicU64::new(f64::INFINITY.to_bits()),
+            credit: None,
         }
     }
 
@@ -168,6 +171,31 @@ impl Pool {
     ///
     /// `(admitted, new_best)`.
     pub fn insert(&self, cost: f64, keys: &[f64], source: usize) -> (bool, bool) {
+        self.insert_stamped(cost, keys, source, PublicationStamp::default())
+    }
+
+    /// Offers a candidate with the publishing search's stamp; behaves like `insert`.
+    ///
+    /// When credit recording is enabled, an admitted candidate is also recorded in the
+    /// ledger while the write lock is held, so ledger order equals pool order.
+    ///
+    /// # Arguments
+    ///
+    /// * `cost` - Objective value; non-finite values are rejected.
+    /// * `keys` - Random keys of the candidate.
+    /// * `source` - Index of the producing algorithm, also used as the worker index.
+    /// * `stamp` - Evaluations and elapsed seconds of the publishing search.
+    ///
+    /// # Returns
+    ///
+    /// `(admitted, new_best)`.
+    pub fn insert_stamped(
+        &self,
+        cost: f64,
+        keys: &[f64],
+        source: usize,
+        stamp: PublicationStamp,
+    ) -> (bool, bool) {
         if !cost.is_finite() || cost >= f64::from_bits(self.threshold_bits.load(Ordering::Relaxed))
         {
             return (false, false);
@@ -203,7 +231,48 @@ impl Pool {
         };
         self.threshold_bits
             .store(threshold.to_bits(), Ordering::Relaxed);
+        if let Some(ledger) = &self.credit {
+            ledger
+                .lock()
+                .expect("credit lock poisoned")
+                .record(source, cost, stamp);
+        }
         (true, new_best)
+    }
+
+    /// Starts recording improvement credit for the given workers.
+    ///
+    /// The baseline is the current best entry, so publications already in the pool (the
+    /// initial pool) receive no credit. Call before the searches share the pool.
+    ///
+    /// # Arguments
+    ///
+    /// * `algorithms` - Algorithm label of each worker, indexed by the `source` argument.
+    pub fn enable_credit(&mut self, algorithms: &[&'static str]) {
+        let initial = self.best().map(|entry| entry.cost);
+        self.credit = Some(Mutex::new(PoolCreditLedger::new(algorithms, initial)));
+    }
+
+    /// Whether admitted candidates are recorded in a credit ledger.
+    ///
+    /// # Returns
+    ///
+    /// `true` after `enable_credit`.
+    #[must_use]
+    pub fn records_credit(&self) -> bool {
+        self.credit.is_some()
+    }
+
+    /// Snapshot of the credit ledger, when recording is enabled.
+    ///
+    /// # Returns
+    ///
+    /// `Some(report)` after `enable_credit`, otherwise `None`.
+    #[must_use]
+    pub fn credit_report(&self) -> Option<CreditReport> {
+        self.credit
+            .as_ref()
+            .map(|ledger| ledger.lock().expect("credit lock poisoned").report())
     }
 
     /// Chooses the index of the entry to evict from a full, sorted pool.

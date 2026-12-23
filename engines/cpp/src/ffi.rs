@@ -284,6 +284,7 @@ pub(super) fn run(
         reports: search_reports,
         elapsed: started.elapsed().as_secs_f64(),
         workers: specs.len(),
+        pool_credit: None,
         initialization: Some(Initialization {
             seed: config.seed,
             evaluations: initialization.evaluations,

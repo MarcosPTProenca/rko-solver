@@ -123,6 +123,8 @@ pub struct Config {
     pub qtable_import: Option<Arc<QTableSnapshot>>,
     /// `true` captures the final Q-table of every adaptive search into its report.
     pub qtable_export: bool,
+    /// Opt-in per-worker elite-pool improvement credit; `false` records nothing.
+    pub pool_credit: bool,
 }
 
 impl Default for Config {
@@ -162,6 +164,7 @@ impl Default for Config {
             brkga_cs_community: CommunityRule::Legacy,
             qtable_import: None,
             qtable_export: false,
+            pool_credit: false,
         }
     }
 }

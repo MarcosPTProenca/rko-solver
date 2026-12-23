@@ -47,6 +47,7 @@ pub mod vns;
 use crate::boundary::Boundary;
 use crate::operators::Shaker;
 use crate::pool::Pool;
+use crate::pool_credit::PublicationStamp;
 use crate::qlearning::{ActionSpace, ExportedController, QLearning, Schedule};
 use crate::rng::Rng;
 use crate::search::{Search, Stop};
@@ -190,6 +191,55 @@ pub struct Context<'a, 'b> {
     pub brkga_cs_community: brkga_cs_community::CommunityRule,
     /// Opt-in RKO 3.0 relative-temperature EMA Metropolis acceptance for SA and GRASP.
     pub relative_temperature: bool,
+}
+
+impl Context<'_, '_> {
+    /// Shakes `source` into `out` with the context's shaker and private random stream.
+    ///
+    /// # Arguments
+    ///
+    /// * `source` - Keys to perturb.
+    /// * `out` - Destination buffer, overwritten with the shaken keys.
+    /// * `betas` - Lower and upper shaking intensity bounds.
+    pub fn shake_from(&mut self, source: &[f64], out: &mut [f64], betas: (f64, f64)) {
+        self.shaker.shake_from(source, out, betas, self.rng);
+    }
+
+    /// Shakes `source` into each consecutive row of `rows` with the context's shaker.
+    ///
+    /// # Arguments
+    ///
+    /// * `source` - Keys to perturb; its length is the row width.
+    /// * `rows` - Flat row-major destination, a whole number of rows long.
+    /// * `betas` - Lower and upper shaking intensity bounds.
+    pub fn shake_rows(&mut self, source: &[f64], rows: &mut [f64], betas: (f64, f64)) {
+        self.shaker.shake_rows(source, rows, betas, self.rng);
+    }
+
+    /// Offers a verified candidate to the shared pool, stamped with this search's clock.
+    ///
+    /// The clock is read only when the pool records credit, so the default path performs
+    /// no clock read beyond `Pool::insert_stamped`.
+    ///
+    /// # Arguments
+    ///
+    /// * `cost` - Objective value of the candidate; non-finite values are rejected.
+    /// * `keys` - Random keys of the candidate.
+    ///
+    /// # Returns
+    ///
+    /// `(admitted, new_best)` as reported by `Pool::insert_stamped`.
+    pub fn publish(&self, cost: f64, keys: &[f64]) -> (bool, bool) {
+        let stamp = if self.pool.records_credit() {
+            PublicationStamp {
+                evaluations: self.search.evaluations(),
+                elapsed: self.search.run_elapsed(),
+            }
+        } else {
+            PublicationStamp::default()
+        };
+        self.pool.insert_stamped(cost, keys, self.source, stamp)
+    }
 }
 
 impl Algorithm {
