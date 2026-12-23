@@ -243,6 +243,43 @@ class NativeRunner:
         if self.config.qtable_export_dir:
             QTableFiles.write_exports(self.config.qtable_export_dir, reports)
 
+    def _run_flags(self) -> tuple[object, ...]:
+        """Build the positional flags tuple expected by `rko_solver._native.run`.
+
+        Returns:
+            tuple[object, ...]: Positional run flags matching the native ABI order.
+        """
+        return (
+            self.config.prefill_pool,
+            self.config.progress_schedule,
+            self.config.pool_replacement,
+            "keep",
+            self.config.binary_epoch_reward,
+            self.config.shake_moves,
+            self.config.nelder_mead_budget,
+            self.config.improvement_schedule,
+            self.config.swap_neighborhood,
+            self.config.blend_kernel,
+            self.config.blend_mutation_rate,
+            self.config.boundary,
+            self.config.pso_ring_topology,
+            self.config.ils_acceptance,
+            self.config.vns_init_starts,
+            self.config.vns_plateau_acceptance,
+            self.config.grasp_construction,
+            self.config.pso_velocity_init,
+            self.config.pso_reflect_velocity,
+            self.config.chaos_local_search,
+            self.config.relative_temperature,
+            self.config.brkga_cs_community,
+            self._qtable_import_text(),
+            bool(self.config.qtable_export_dir),
+            self.config.pso_stagnation_restart,
+            self.config.rvnd_order,
+            self.config.rvnd_max_sweeps,
+            self.config.rvnd_nelder_mead,
+        )
+
     def run(
         self,
         problem: NativeProblem | BatchObjective | tuple[DecoderFn, CostFn],
@@ -295,33 +332,7 @@ class NativeRunner:
             workers,
             history_limit,
             1,
-            (
-                self.config.prefill_pool,
-                self.config.progress_schedule,
-                self.config.pool_replacement,
-                "keep",
-                self.config.binary_epoch_reward,
-                self.config.shake_moves,
-                self.config.nelder_mead_budget,
-                self.config.improvement_schedule,
-                self.config.swap_neighborhood,
-                self.config.blend_kernel,
-                self.config.blend_mutation_rate,
-                self.config.boundary,
-                self.config.pso_ring_topology,
-                self.config.ils_acceptance,
-                self.config.vns_init_starts,
-                self.config.vns_plateau_acceptance,
-                self.config.grasp_construction,
-                self.config.pso_velocity_init,
-                self.config.pso_reflect_velocity,
-                self.config.chaos_local_search,
-                self.config.relative_temperature,
-                self.config.brkga_cs_community,
-                self._qtable_import_text(),
-                bool(self.config.qtable_export_dir),
-                self.config.pso_stagnation_restart,
-            ),
+            self._run_flags(),
             self.engine,
             max_evaluations=max_evaluations,
             initial_keys=self.initial_keys.keys.tolist(),

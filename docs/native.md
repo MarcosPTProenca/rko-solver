@@ -388,6 +388,19 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   unchanged. This option is **experimental and unqualified**: no speed or quality benefit has
   been established. See
   [RKO 3.0 qualification (#279)](https://github.com/MarcosPTProenca/rko-solver/issues/279).
+- Set `rvnd_order = "random"`, `rvnd_max_sweeps = N` (1 to 10000; 20 in RKO 3.0) and/or
+  `rvnd_nelder_mead = false` in the `[run]` table of `config.toml` (Rust engine only;
+  twenty-sixth, twenty-seventh and twenty-eighth elements of `flags`) to ablate RKO 3.0 `RVND`
+  orchestration independently of `chaos_local_search`: uniform random selection among untried
+  neighborhoods with full-list refresh on strict improvement, an explicit per-call sweep cap,
+  and omitting inline Nelder-Mead. Combining `rvnd_order = "random"`, `rvnd_max_sweeps = 20`,
+  `rvnd_nelder_mead = false` and `chaos_local_search = true` matches the RKO 3.0 `RVND`
+  structure. Defaults (`"fixed"`, `0`, `true`) keep the legacy cheap-first order, unbounded
+  sweeps and inline Nelder-Mead unchanged, and other engines reject non-default values. These
+  options are **experimental and unqualified**: no speed or quality benefit has been
+  established. See
+  [RKO 3.0 qualification (#279)](https://github.com/MarcosPTProenca/rko-solver/issues/279)
+  and [RVND orchestration (#237)](https://github.com/MarcosPTProenca/rko-solver/issues/237).
 - Nelder-Mead takes its two pool vertices from the best pool entries for SA, GA, LNS, PSO
   and VNS (and may return one of them when better than the incumbent), and from two
   random entries for BRKGA, BRKGA-CS, GRASP and ILS. The choice came from a Knapsack plus

@@ -111,7 +111,7 @@ def test_improvement_schedule_is_refused_with_the_progress_schedule() -> None:
 
 
 def test_oversized_flags_are_rejected() -> None:
-    """Flags longer than twenty-five positions are rejected at the native boundary."""
+    """Flags longer than the twenty-eight documented positions are rejected natively."""
     flags = (
         False,
         False,
@@ -138,9 +138,12 @@ def test_oversized_flags_are_rejected() -> None:
         "",
         False,
         False,
+        "fixed",
+        0,
+        True,
         False,
     )
-    with pytest.raises(TypeError, match="2 to 25"):
+    with pytest.raises(TypeError, match="2 to 28"):
         run_ils(flags)
 
 

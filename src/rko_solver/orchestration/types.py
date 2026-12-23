@@ -447,6 +447,13 @@ class RunConfig:
         chaos_local_search (bool): Include the opt-in RKO 3.0 Lorenz/logistic chaotic
             neighborhood (`ChaosLS`, `18n` cap) in RVND. False (default) keeps the legacy four
             neighborhoods. Requires the Rust engine.
+        rvnd_order (str): `fixed` (default) visits untried RVND neighborhoods in cheap-first
+            order; `random` draws the next untried neighborhood uniformly at random and refreshes
+            the active list on every strict improvement (RKO 3.0 `RVND`). Requires the Rust engine.
+        rvnd_max_sweeps (int): Maximum neighborhood sweeps per RVND call (`0` default keeps
+            unbounded sweeps; `1` to `10000`, `20` in RKO 3.0). Requires the Rust engine.
+        rvnd_nelder_mead (bool): `True` (default) includes Nelder-Mead inline in RVND; `False`
+            omits inline Nelder-Mead (RKO 3.0 `RVND`). Requires the Rust engine.
         blend_kernel (str): `dense` (default) or `sparse`, the blending crossover kernel of
             Nelder-Mead. Requires the Rust engine.
         blend_mutation_rate (float): Per-gene mutation probability of the blending crossover
@@ -510,6 +517,9 @@ class RunConfig:
     instance_counts: tuple[int, ...] = ()
     swap_neighborhood: str = "exhaustive"
     chaos_local_search: bool = False
+    rvnd_order: str = "fixed"
+    rvnd_max_sweeps: int = 0
+    rvnd_nelder_mead: bool = True
     blend_kernel: str = "dense"
     blend_mutation_rate: float = 0.02
     brkga_cs_community: str = "legacy"

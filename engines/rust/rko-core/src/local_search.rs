@@ -9,11 +9,11 @@
 //!   improving move immediately and continues from it (reverting rejected moves in
 //!   place); strategy 2 scores every move against a fixed base and applies only the
 //!   best one at the end.
-//! - The descent tries the four neighborhoods in the fixed order mirror, Farey,
+//! - The default descent tries the four neighborhoods in the fixed order mirror, Farey,
 //!   Nelder-Mead, swap, returning to the first after every improvement and finishing when
-//!   all four fail in a row. The reference picks the next neighborhood at random; the
-//!   fixed order puts the `O(n^2)` swap sweep last and reached better optima with fewer
-//!   evaluations in the study that chose it.
+//!   all four fail in a row. Opt-in `RvndOptions` additionally allows randomized untried
+//!   neighborhood selection, an explicit sweep cap, and omitting inline Nelder-Mead to
+//!   ablate RKO 3.0 `RVND` orchestration independently of `chaos_local_search`.
 //!
 //! Flow (pseudocode):
 //! 1. Shuffle the visiting order.
@@ -45,8 +45,111 @@ const MIRROR: u8 = 1;
 const NELDER_MEAD: u8 = 2;
 const FAREY_SWEEP: u8 = 3;
 const CHAOS: u8 = 4;
-const NEIGHBORHOOD_ORDER: [u8; 4] = [MIRROR, FAREY_SWEEP, NELDER_MEAD, SWAP];
-const NEIGHBORHOOD_ORDER_WITH_CHAOS: [u8; 5] = [MIRROR, FAREY_SWEEP, NELDER_MEAD, SWAP, CHAOS];
+
+/// Largest accepted per-call RVND sweep cap.
+pub const MAX_RVND_MAX_SWEEPS: usize = 10_000;
+
+/// Neighborhood selection order used by RVND.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RvndOrder {
+    /// Fixed cheap-first order: mirror, Farey, optional Nelder-Mead, swap, optional chaos.
+    #[default]
+    Fixed,
+    /// Uniform random draw without replacement among untried neighborhoods, refreshed on
+    /// every strict improvement (RKO 3.0 `RVND`).
+    Random,
+}
+
+impl std::str::FromStr for RvndOrder {
+    type Err = String;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value {
+            "fixed" => Ok(Self::Fixed),
+            "random" => Ok(Self::Random),
+            other => Err(format!(
+                "unknown rvnd_order '{other}'; expected 'fixed' or 'random'"
+            )),
+        }
+    }
+}
+
+/// Opt-in RVND orchestration settings for neighborhood order, sweep cap and inline Nelder-Mead.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RvndOptions {
+    /// Order in which untried neighborhoods are chosen (`Fixed` default, `Random` for RKO 3.0).
+    pub order: RvndOrder,
+    /// Maximum neighborhood sweeps per RVND call (`None` default, `Some(20)` in RKO 3.0).
+    pub max_sweeps: Option<usize>,
+    /// Whether Nelder-Mead is included inline inside RVND (`true` default, `false` in RKO 3.0).
+    pub include_nelder_mead: bool,
+}
+
+impl Default for RvndOptions {
+    fn default() -> Self {
+        Self {
+            order: RvndOrder::Fixed,
+            max_sweeps: None,
+            include_nelder_mead: true,
+        }
+    }
+}
+
+/// Stack-allocated active and remaining neighborhood list for one RVND call.
+struct NeighborhoodList {
+    all: [u8; 5],
+    all_len: usize,
+    remaining: [u8; 5],
+    remaining_len: usize,
+}
+
+impl NeighborhoodList {
+    fn new(include_nelder_mead: bool, include_chaos: bool) -> Self {
+        let mut all = [0_u8; 5];
+        let mut len = 0;
+        all[len] = MIRROR;
+        len += 1;
+        all[len] = FAREY_SWEEP;
+        len += 1;
+        if include_nelder_mead {
+            all[len] = NELDER_MEAD;
+            len += 1;
+        }
+        all[len] = SWAP;
+        len += 1;
+        if include_chaos {
+            all[len] = CHAOS;
+            len += 1;
+        }
+        Self {
+            all,
+            all_len: len,
+            remaining: all,
+            remaining_len: len,
+        }
+    }
+
+    fn reset(&mut self) {
+        self.remaining = self.all;
+        self.remaining_len = self.all_len;
+    }
+
+    fn pick(&self, order: RvndOrder, rng: &mut Rng) -> Option<(usize, u8)> {
+        if self.remaining_len == 0 {
+            return None;
+        }
+        let pos = match order {
+            RvndOrder::Fixed => 0,
+            RvndOrder::Random => rng.below(self.remaining_len),
+        };
+        Some((pos, self.remaining[pos]))
+    }
+
+    fn remove(&mut self, pos: usize) {
+        self.remaining.copy_within(pos + 1..self.remaining_len, pos);
+        self.remaining_len -= 1;
+    }
+}
 
 /// Flips one key about 0.5, guarding values at the lower boundary.
 #[inline]
@@ -354,7 +457,7 @@ impl LocalSearch {
 }
 
 impl LocalSearch {
-    /// Variable neighborhood descent over mirror, Farey, Nelder-Mead, swap (and opt-in chaos).
+    /// Variable neighborhood descent over mirror, Farey, optional Nelder-Mead, swap and opt-in chaos.
     pub fn rvnd(
         &mut self,
         keys: &mut [f64],
@@ -365,30 +468,32 @@ impl LocalSearch {
         rng: &mut Rng,
     ) -> Result<f64, Stop> {
         let mut current_cost = cost;
-        let order: &[u8] = if search.chaos_local_search() {
-            &NEIGHBORHOOD_ORDER_WITH_CHAOS
-        } else {
-            &NEIGHBORHOOD_ORDER
-        };
+        let options = search.rvnd_options();
+        let mut list =
+            NeighborhoodList::new(options.include_nelder_mead, search.chaos_local_search());
         let mut env = DescentEnv {
             strategy,
             search,
             pool,
             rng,
         };
-        let mut failed = [false; 5];
+        let mut sweeps = 0_usize;
         let mut candidate = std::mem::take(&mut self.candidate);
         let result = (|| {
-            while let Some(kind) = order.iter().copied().find(|k| !failed[usize::from(*k)]) {
+            while options.max_sweeps.is_none_or(|limit| sweeps < limit) {
+                let Some((pos, kind)) = list.pick(options.order, env.rng) else {
+                    break;
+                };
+                sweeps += 1;
                 candidate.clear();
                 candidate.extend_from_slice(keys);
                 let value = self.run_neighborhood(kind, &mut candidate, current_cost, &mut env)?;
                 if value < current_cost {
                     keys.copy_from_slice(&candidate);
                     current_cost = value;
-                    failed = [false; 5];
+                    list.reset();
                 } else {
-                    failed[usize::from(kind)] = true;
+                    list.remove(pos);
                 }
             }
             Ok(current_cost)

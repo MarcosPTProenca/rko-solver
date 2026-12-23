@@ -291,3 +291,24 @@ public-API cancellation is a stated limitation and is not covered.
 This option is experimental and unqualified. It carries no performance or solution-quality claim.
 The implementation is tracked in issue 242; scientific qualification against the time, progress and
 fixed-schedule baselines is tracked in issue 279.
+
+## RVND orchestration (experimental)
+
+By default the Rust engine runs RVND in a fixed cheap-first order (`mirror`, `Farey`,
+`Nelder-Mead`, `swap`), resetting to the first neighborhood after each strict improvement and
+continuing until all active neighborhoods fail in a row. Three `[run]` options let you ablate
+RKO 3.0 `RVND` orchestration independently of `[run] chaos_local_search`:
+
+- `rvnd_order`: `"fixed"` (default) or `"random"`. Under `"random"`, each step draws the next
+  untried neighborhood uniformly without replacement, refreshes the active list after a strict
+  improvement and removes a non-improving neighborhood.
+- `rvnd_max_sweeps`: integer from `0` to `10000` (`0` default keeps unbounded sweeps; `20`
+  matches RKO 3.0 `numLS * 5` for four neighborhoods). Stops the RVND call after at most that
+  many neighborhood sweeps while preserving the best solution found.
+- `rvnd_nelder_mead`: boolean (`true` default keeps Nelder-Mead inline inside RVND; `false`
+  omits inline Nelder-Mead so RVND runs only over swap, mirror, Farey and optional chaos).
+
+All three options require `engine="rust"`; `python`, `cpp` and `auto` engines reject non-default
+values instead of falling back. These options are **experimental and unqualified**: no performance
+or solution-quality claim is made; implementation is tracked in issue 237 and scientific
+qualification in issue 279.

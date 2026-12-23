@@ -52,6 +52,9 @@ CASES = [
     pytest.param("improvement_schedule", "true", True, "adaptive", id="improvement_schedule"),
     pytest.param("swap_neighborhood", '"sampled"', "sampled", "fixed", id="swap_neighborhood"),
     pytest.param("chaos_local_search", "true", True, "fixed", id="chaos_local_search"),
+    pytest.param("rvnd_order", '"random"', "random", "fixed", id="rvnd_order"),
+    pytest.param("rvnd_max_sweeps", "20", 20, "fixed", id="rvnd_max_sweeps"),
+    pytest.param("rvnd_nelder_mead", "false", False, "fixed", id="rvnd_nelder_mead"),
     pytest.param(
         "ils_acceptance",
         '"stagnation_restart"',
