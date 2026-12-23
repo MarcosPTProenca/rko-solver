@@ -177,7 +177,9 @@ pub fn run_portfolio(
                                 config.history_limit,
                             )
                             .with_max_evaluations(config.max_evaluations.unwrap_or(u64::MAX))
-                            .with_nelder_mead_budget(config.nelder_mead_budget);
+                            .with_nelder_mead_budget(config.nelder_mead_budget)
+                            .with_swap_neighborhood(config.swap_neighborhood)
+                            .with_blend(config.blend);
                             let spec = &specs[index];
                             let mut context = Context {
                                 search: &mut search,
@@ -187,6 +189,7 @@ pub fn run_portfolio(
                                 strategy: config.ls_strategy,
                                 progress_schedule: config.progress_schedule,
                                 binary_epoch_reward: config.binary_epoch_reward,
+                                improvement_schedule: config.improvement_schedule,
                                 sa_t0_auto: config.sa_t0_auto,
                                 shaker: crate::operators::Shaker::new(config.shake_moves),
                                 boundary: config.boundary,

@@ -15,6 +15,14 @@ pool_replacement = "current"
 nelder_mead_budget = 0
 shake_moves = "classic"
 
+# `exhaustive` keeps the full pair enumeration of the swap sweep; `sampled` evaluates at most
+# min(n(n-1)/2, 20n) distinct pairs drawn without replacement. Experimental; Rust engine only.
+swap_neighborhood = "exhaustive"
+# Blending crossover of Nelder-Mead, experimental and Rust engine only. "dense" (default) draws
+# one word per gene; "sparse" draws geometric gaps between mutations. The rate is the per-gene
+# mutation probability, within [0, 1]; the default 0.02 is the legacy rate.
+blend_kernel = "dense"
+blend_mutation_rate = 0.02
 # PSO position boundary: "reject" (default, legacy) refuses proposals outside [0, 1); "reflect"
 # folds them back into [0, 1). Experimental; Rust engine only and requires a PSO search.
 boundary = "reject"
@@ -33,6 +41,11 @@ action_space = "unrestricted"
 # improvement of the algorithm-local best at its start, and 0 otherwise. Requires control = 1
 # and engine="rust".
 binary_epoch_reward = false
+
+# false (default) keeps the earlier Q-learning epsilon schedule. true drives epsilon from each
+# epoch's best-cost improvement (starts at 0.95, decays by at most 10% per improving epoch, floor
+# 0.1). Experimental and unqualified: requires control = 1, engine="rust", progress_schedule = false.
+improvement_schedule = false
 
 [active_metaheuristics]
 # Algorithms dispatched through the explicitly selected engine.

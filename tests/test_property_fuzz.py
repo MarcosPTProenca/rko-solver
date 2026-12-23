@@ -63,6 +63,18 @@ needs_cpp = pytest.mark.skipif(not native.cpp_available(), reason="built without
 ENGINES = ["python", "rust", pytest.param("cpp", marks=needs_cpp)]
 FILE_TO_NAME = {stem: name for name, stem in _NAME_TO_FILE.items()}
 REPEATABLE = ["python", "rust"]
+RUST_ONLY_KEYS = frozenset(
+    {
+        "action_space",
+        "blend_kernel",
+        "blend_mutation_rate",
+        "improvement_schedule",
+        "nelder_mead_budget",
+        "pool_replacement",
+        "shake_moves",
+        "swap_neighborhood",
+    }
+)
 SCALE = max(1, int(os.environ.get("RKO_FUZZ_SCALE", "1")))
 FUZZ = {"deadline": None, "derandomize": True, "suppress_health_check": list(HealthCheck)}
 
@@ -396,6 +408,26 @@ def outcome(engine: str, directory: Path, stem: str, adaptation: str) -> str:
     return "ok"
 
 
+def agrees(key: str, outcomes: dict[str, str]) -> bool:
+    """Decide whether the per-engine outcomes of one mutated key form an accepted pair.
+
+    Shared keys must produce the same outcome on every repeatable engine. A Rust-only key may
+    be refused by the Python engine with `ValueError` while the Rust engine accepts the same
+    literal, as `preparation.py` documents; every other divergence is a failure.
+
+    Args:
+        key (str): Parameter key that was overwritten.
+        outcomes (dict[str, str]): Outcome label per repeatable engine.
+
+    Returns:
+        bool: True when the outcomes are equal, or when `key` is Rust-only and only the Python
+            engine refused it.
+    """
+    if len(set(outcomes.values())) == 1:
+        return True
+    return key in RUST_ONLY_KEYS and outcomes == {"python": "ValueError", "rust": "ok"}
+
+
 @settings(max_examples=150 * SCALE, **FUZZ)
 @given(
     name=st.sampled_from(sorted(FILES)),
@@ -409,7 +441,8 @@ def test_mutated_parameter_files_either_run_or_raise_value_error_on_every_engine
     """One wrong value in a packaged TOML file never causes anything but a clean `ValueError`.
 
     The Python and Rust engines must also agree on whether the file is acceptable, which proves
-    that both validate the same parameters before running.
+    that both validate the same parameters before running. A Rust-only option may be refused by
+    Python and accepted by Rust; `agrees` allows only that pair for those keys.
 
     Args:
         name (str): Parameter file to mutate.
@@ -439,4 +472,4 @@ def test_mutated_parameter_files_either_run_or_raise_value_error_on_every_engine
             engine: outcome(engine, directory, source.stem, adaptation) for engine in REPEATABLE
         }
     assert set(outcomes.values()) <= {"ok", "ValueError"}, (key, literal, outcomes)
-    assert len(set(outcomes.values())) == 1, (key, literal, outcomes)
+    assert agrees(key, outcomes), (key, literal, outcomes)

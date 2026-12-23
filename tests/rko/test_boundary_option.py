@@ -81,21 +81,64 @@ def run_pso(flags: tuple | None, specs: list | None = None, seed: int = 5) -> di
 def test_omitted_flag_and_explicit_reject_give_the_same_result() -> None:
     """The default boundary keeps the legacy PSO trajectory for a fixed seed."""
     omitted = run_pso(None)
-    explicit = run_pso((False, False, "current", "keep", False, "classic", 0, "reject"))
+    explicit = run_pso(
+        (
+            False,
+            False,
+            "current",
+            "keep",
+            False,
+            "classic",
+            0,
+            False,
+            "exhaustive",
+            "dense",
+            0.02,
+            "reject",
+        )
+    )
     assert omitted["cost"] == explicit["cost"]
     assert omitted["reports"][0]["evaluations"] == explicit["reports"][0]["evaluations"]
 
 
 def test_reflect_runs_pso_to_the_evaluation_budget() -> None:
     """A reflected PSO search completes and respects the per-search evaluation cap."""
-    result = run_pso((False, False, "current", "keep", False, "classic", 0, "reflect"))
+    result = run_pso(
+        (
+            False,
+            False,
+            "current",
+            "keep",
+            False,
+            "classic",
+            0,
+            False,
+            "exhaustive",
+            "dense",
+            0.02,
+            "reflect",
+        )
+    )
     assert result["reports"][0]["evaluations"] == MAX_EVALUATIONS
     assert isinstance(result["cost"], float)
 
 
 def test_reflect_is_reproducible_for_a_fixed_seed() -> None:
     """Two reflected runs with the same seed report the same cost and evaluation count."""
-    flags = (False, False, "current", "keep", False, "classic", 0, "reflect")
+    flags = (
+        False,
+        False,
+        "current",
+        "keep",
+        False,
+        "classic",
+        0,
+        False,
+        "exhaustive",
+        "dense",
+        0.02,
+        "reflect",
+    )
     first = run_pso(flags, seed=11)
     second = run_pso(flags, seed=11)
     assert first["cost"] == second["cost"]
@@ -105,20 +148,67 @@ def test_reflect_is_reproducible_for_a_fixed_seed() -> None:
 def test_unknown_boundary_name_is_rejected_before_any_search() -> None:
     """A boundary name other than `reject` or `reflect` raises ValueError."""
     with pytest.raises(ValueError, match="boundary"):
-        run_pso((False, False, "current", "keep", False, "classic", 0, "clamp"))
+        run_pso(
+            (
+                False,
+                False,
+                "current",
+                "keep",
+                False,
+                "classic",
+                0,
+                False,
+                "exhaustive",
+                "dense",
+                0.02,
+                "clamp",
+            )
+        )
 
 
 def test_reflect_without_a_pso_search_is_refused() -> None:
     """Reflection needs a PSO search, so an ILS-only portfolio raises ValueError."""
     ils = [("ILS", [0.1, 0.3], [], False)]
     with pytest.raises(ValueError, match="boundary reflect requires a PSO search"):
-        run_pso((False, False, "current", "keep", False, "classic", 0, "reflect"), specs=ils)
+        run_pso(
+            (
+                False,
+                False,
+                "current",
+                "keep",
+                False,
+                "classic",
+                0,
+                False,
+                "exhaustive",
+                "dense",
+                0.02,
+                "reflect",
+            ),
+            specs=ils,
+        )
 
 
-def test_flags_tuple_longer_than_eight_is_rejected() -> None:
-    """A nine-element flags tuple raises TypeError at the native boundary."""
-    with pytest.raises(TypeError, match="2 to 8 elements"):
-        run_pso((False, False, "current", "keep", False, "classic", 0, "reject", 0))
+def test_flags_tuple_longer_than_twelve_is_rejected() -> None:
+    """A thirteen-element flags tuple raises TypeError at the native boundary."""
+    with pytest.raises(TypeError, match="2 to 12 elements"):
+        run_pso(
+            (
+                False,
+                False,
+                "current",
+                "keep",
+                False,
+                "classic",
+                0,
+                False,
+                "exhaustive",
+                "dense",
+                0.02,
+                "reject",
+                0,
+            )
+        )
 
 
 def parsed_run_config(boundary: object) -> RunConfig:

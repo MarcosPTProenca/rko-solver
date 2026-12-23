@@ -91,6 +91,9 @@ write through or keep the key array (it is a view of engine memory during the ca
 Compilation happens before the timed search. Numba is optional; select the `compiled`
 extra using [the installation workflow matching your source or package](installation.md#optional-features).
 
+For the recommended authoring pattern (typed `namedtuple` data, stable ties, separate decoder and cost,
+compilation cost and independent parity checks), see [Numba decoders and objectives](numba-decoders.md).
+
 If the decoder and objective are already separate `@njit` functions, pass the objective as
 `cost=`; they compile into one entry point, equal to `njit(lambda keys: cost(decode(keys)))`:
 
@@ -188,6 +191,32 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   qualification is tracked in issue 279 (issue 233). The Python, C++ and automatic
   engines reject a positive value. The low-level native `run` accepts it as the seventh element
   of `flags`, where `0` disables it.
+- Independent instances (experimental, Rust engine only): `algorithms=["SA:2", "ILS"]`, or
+  `list = ["SA:2", "ILS"]` in `[active_metaheuristics]`, runs two independent SA searches and one
+  ILS. `NAME:K` accepts K from 1 to 8, and a run holds at most 32 instances. A bare name keeps one
+  search, and listing the same name twice is still rejected. Each instance has the stable identity
+  `NAME#K` in `RKOResult.searches[*].worker`, its own derived seed, Q-learning controller, scratch
+  and incumbent; the elite pool is shared. `time_limit` is one shared deadline, while
+  `max_evaluations` caps each instance separately, as it does for every algorithm, so total work
+  can reach K times the cap. The global best is the best incumbent across instances and the pool.
+  The Python, C++ and automatic engines reject K > 1. The default configuration is unchanged.
+  Experimental and unqualified: no speed or quality claim; qualification is tracked in issue 279
+  ([#279](https://github.com/MarcosPTProenca/rko-solver/issues/279), issue 244).
+- The low-level `flags` tuple accepts an optional eighth element, the boolean improvement schedule
+  (`improvement_schedule`, false by default). It requires adaptive control and is refused with
+  `progress_schedule`, by offline portfolios, and by the Python, C++ and automatic engines; see
+  [Improvement schedule](parameters.md#improvement-schedule-experimental).
+- With `RKO(..., engine="rust", params_dir=...)`, set `swap_neighborhood = "sampled"` in the
+  `[run]` table of `config.toml` (Rust engine only; the native `run` takes it as the ninth
+  element of `flags`) to bound the swap sweep. The default `"exhaustive"` enumerates all
+  `n(n-1)/2` coordinate pairs, as before. The sampled policy evaluates
+  `min(n(n-1)/2, 20n)` distinct pairs: when the full count is not larger than `20n`, every pair
+  is evaluated exactly as in the exhaustive sweep; otherwise the pairs are drawn uniformly
+  without replacement (Floyd's algorithm, memory `O(20n)`, bounded draws) and swept in
+  ascending index order, so a fixed seed and one worker reproduce the run. The cap nests under
+  `max_evaluations` like the other budgets. The option is **experimental and unqualified**:
+  it makes no speed or quality claim, and its scientific comparison against the exhaustive
+  sweep is deferred to issue 279 (issue 235). Other engines reject `"sampled"`.
 - The cosine rule follows `UpdatePoolSolutions` in `Program/src/lib/Method.h` of the
   owner-supplied MIT-licensed RKO 3.0 C++ archive (SHA-256
   `878e6d5d968f9deafc541e1a4f6e205960ae17ba1107d071144a8888d3fe3e96`).
@@ -213,8 +242,19 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   does not verify its fidelity against the owner-supplied RKO 3.0 `Shaking` source, and
   no speed or quality benefit has been established. See
   [RKO 3.0 qualification (#279)](https://github.com/MarcosPTProenca/rko-solver/issues/279).
+- Set `blend_kernel = "sparse"` and `blend_mutation_rate = <rate>` in the `[run]` table of
+  `config.toml` (Rust engine only; the native `run` takes them as the tenth and
+  eleventh elements of `flags`) to change the blending crossover used by Nelder-Mead. The default
+  `"dense"` kernel draws one word per gene; `"sparse"` draws geometric gaps between
+  mutations and packs parent-choice bits. Both kernels mutate each gene independently with
+  the configured rate, which must lie in `[0, 1]`; the default is `0.02`, and `0` and `1`
+  mutate never and always. The sparse kernel consumes the random stream differently, so a
+  seeded trajectory is not bit-identical to the dense one. The option applies only to
+  blending calls, such as Nelder-Mead, and is **experimental and unqualified**: no speed or
+  quality benefit has been established, and no 1% versus 2% comparison is claimed. See
+  [RKO 3.0 qualification (#279)](https://github.com/MarcosPTProenca/rko-solver/issues/279).
 - Set `boundary = "reflect"` in the `[run]` table of `config.toml` (Rust engine only; the
-  native `run` takes it as the eighth element of `flags`) to fold a PSO position proposal
+  native `run` takes it as the twelfth element of `flags`) to fold a PSO position proposal
   outside `[0, 1)` back into the interval by reflection across the walls. The fold has period
   2 with a strict upper bound below one, and non-finite proposals are refused. The default
   `"reject"` keeps the legacy rule, which keeps the position and zeroes the velocity. The

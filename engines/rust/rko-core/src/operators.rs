@@ -5,9 +5,10 @@
 //!   owned buffers so hot loops never allocate.
 //!
 //! Technical approach:
-//! - Blending draws one 64-bit word per gene: the high 53 bits drive the 2% mutation
-//!   test and bit zero drives the 50% parent choice, halving RNG calls while keeping
-//!   both decisions independent and uniform.
+//! - Blending defaults to the dense kernel: one 64-bit word per gene, whose high 53 bits drive
+//!   the 2% mutation test and whose bit zero drives the 50% parent choice. The opt-in sparse
+//!   kernel samples geometric gaps between mutations and packs parent-choice bits, so both
+//!   kernels realise the same independent Bernoulli mutation law and fair parent choice.
 //! - Shaking applies `floor(n * U(beta_min, beta_max)) + 1` elementary moves chosen
 //!   uniformly among random-reset, mirror, swap and neighbor-swap. The opt-in
 //!   `ShakeMoves::RankBlockReversal` adds a fifth move that reverses the keys of a
@@ -38,28 +39,9 @@ use crate::search::{Search, Stop};
 
 pub use crate::shaking::{ShakeMoves, Shaker, reverse_sorted_block, shake};
 
-/// Writes a uniform-crossover child with 2% mutation into `out`.
-///
-/// When `complement` is true, genes inherited from `parent_b` are replaced by
-/// `clamp(1 - gene, 0, 0.9999999)`.
-#[inline]
-pub fn blend(parent_a: &[f64], parent_b: &[f64], complement: bool, out: &mut [f64], rng: &mut Rng) {
-    debug_assert_eq!(parent_a.len(), parent_b.len());
-    debug_assert_eq!(parent_a.len(), out.len());
-    for ((slot, &gene_a), &gene_b) in out.iter_mut().zip(parent_a).zip(parent_b) {
-        let word = rng.next_u64();
-        if Rng::unit_from_word(word) < 0.02 {
-            *slot = rng.f64();
-        } else {
-            let from_b = if complement {
-                (1.0 - gene_b).clamp(0.0, 0.999_999_9)
-            } else {
-                gene_b
-            };
-            *slot = if word & 1 == 0 { gene_a } else { from_b };
-        }
-    }
-}
+mod blend;
+
+pub use blend::{BlendKernel, BlendSettings, DEFAULT_BLEND_MUTATION_RATE, blend, blend_with};
 
 /// Fills `out` with independent uniform keys.
 #[inline]
@@ -123,6 +105,7 @@ impl From<Stop> for Halt {
 pub struct NelderMead {
     points: [Point; 9],
     policy: PoolPolicy,
+    blend: BlendSettings,
     rows: Vec<f64>,
     costs: Vec<f64>,
     ends_at: u64,
@@ -141,6 +124,7 @@ impl NelderMead {
         Self {
             points: Default::default(),
             policy,
+            blend: BlendSettings::default(),
             rows: Vec::new(),
             costs: Vec::new(),
             ends_at: u64::MAX,
@@ -169,12 +153,13 @@ impl NelderMead {
     ) {
         let mut out = std::mem::take(&mut self.points[destination].keys);
         out.resize(self.points[first].keys.len(), 0.0);
-        blend(
+        blend_with(
             &self.points[first].keys,
             &self.points[second].keys,
             complement,
             &mut out,
             rng,
+            self.blend,
         );
         self.points[destination].keys = out;
     }
@@ -339,6 +324,7 @@ impl NelderMead {
     ) -> Result<f64, Stop> {
         let n = keys.len();
         let origin_cost = cost;
+        self.blend = search.blend();
         self.ends_at = match (self.policy, search.nelder_mead_budget()) {
             (PoolPolicy::Elite, Some(budget)) => search.evaluations().saturating_add(budget),
             _ => u64::MAX,

@@ -13,7 +13,8 @@ Flow (pseudocode):
 1. Choose per-family identifiers from the split's seed, excluding calibration ids for the test
    split.
 2. For Knapsack, download and hash the KPLIB file and read its exact optimum.
-3. For Rastrigin, write the shifted instance and compile its objective; the optimum is zero.
+3. For Rastrigin, Ackley and Rosenbrock, write the shifted instance and compile its objective;
+   the optimum is zero, and the score is the independent NumPy value for the landscapes.
 
 Important criteria:
 - The test and calibration splits never share a KPLIB id.
@@ -36,6 +37,8 @@ from benchmarks.engines.cpp_python_knapsack import KPLIB_RAW
 from benchmarks.engines.cpp_python_knapsack import KPLIB_REVISION
 from benchmarks.engines.gate_support import ConfigOverrides
 from benchmarks.problems import combinatorial
+from benchmarks.problems.continuous import OPTIMUM
+from benchmarks.problems.continuous import ContinuousLandscape
 from benchmarks.problems.knapsack_utils import exact_profit
 from benchmarks.problems.numeric import rastrigin_objectives
 from collections.abc import Callable
@@ -54,6 +57,19 @@ CONFIRMATION_SEED = 20261121
 CONFIRMATION_POOL = 20
 CALIBRATION_POOL = 20
 RASTRIGIN_DIMENSIONS = (100, 300)
+ACKLEY_DIMENSIONS = (100, 300)
+ROSENBROCK_DIMENSIONS = (100, 300)
+CONTINUOUS_DIMENSIONS = {
+    "rastrigin": RASTRIGIN_DIMENSIONS,
+    "ackley": ACKLEY_DIMENSIONS,
+    "rosenbrock": ROSENBROCK_DIMENSIONS,
+}
+SHIFT_RANGES = {"rastrigin": (-2.0, 2.0), "ackley": (-2.0, 2.0), "rosenbrock": (-1.0, 1.0)}
+SPLIT_SEEDS = {
+    "calibration": CALIBRATION_SEED,
+    "test": TEST_SEED,
+    "confirmation": CONFIRMATION_SEED,
+}
 COMBINATORIAL_DEFAULTS = {"tsp": 100, "qap": 20, "mdkp": 250}
 COMBINATORIAL_MINIMUM = {"tsp": 3, "qap": 2, "mdkp": 2}
 EVALUATION_TIME_CAP = 600.0
@@ -119,7 +135,8 @@ class GateConfig:
     Attributes:
         candidate (str): Candidate `engine[/ALGO+ALGO]` spec.
         baseline (str | None): Baseline spec, a JSONL path, or None to only record the candidate.
-        families (Sequence[str]): `knapsack`, `rastrigin` (both sizes) or a sized family.
+        families (Sequence[str]): `knapsack`, `rastrigin`, `ackley`, `rosenbrock` (each at its
+            configured sizes), `tsp`, `qap`, `mdkp` (default sizes) or a sized family.
         budgets (Sequence[Budget]): Budgets to run.
         replicates (int): Replicates per instance and budget.
         output (Path): JSONL destination.
@@ -236,7 +253,8 @@ class GateInstances:
         """Yield the instances of one family lazily, so compiled objectives are released.
 
         Args:
-            family (str): `knapsack`, `rastrigin-100` or `rastrigin-300`.
+            family (str): `knapsack`, a configured `rastrigin`, `ackley` or `rosenbrock` size, or
+                a sized `tsp`, `qap` or `mdkp` family.
 
         Yields:
             GateInstance: One ready instance.
@@ -257,7 +275,7 @@ class GateInstances:
         """Build one instance of a sized family, dispatching on its kind.
 
         Args:
-            kind (str): `rastrigin`, `tsp`, `qap` or `mdkp`.
+            kind (str): `rastrigin`, `ackley`, `rosenbrock`, `tsp`, `qap` or `mdkp`.
             size (int): Dimension, cities, facilities or items.
             index (int): Instance number within the family.
 
@@ -266,6 +284,8 @@ class GateInstances:
         """
         if kind == "rastrigin":
             return self._rastrigin(size, index)
+        if kind in ("ackley", "rosenbrock"):
+            return self._landscape(kind, size, index)
         return self._combinatorial(kind, size, index)
 
     def _knapsack(self, kind: str, item_id: int) -> GateInstance:
@@ -318,6 +338,35 @@ class GateInstances:
             score,
         )
 
+    def _write_shifts(self, kind: str, dimension: int, index: int) -> Path:
+        """Draw and write the seeded shift vector of one continuous instance.
+
+        Rastrigin keeps its historical seed string so its inputs stay byte-identical; the other
+        landscapes include their kind in the seed so their shifts are independent of Rastrigin.
+
+        Args:
+            kind (str): `rastrigin`, `ackley` or `rosenbrock`.
+            dimension (int): Key count.
+            index (int): Instance number within the family.
+
+        Returns:
+            Path: File holding the dimension followed by one shift per line.
+
+        Raises:
+            OSError: If the instance file cannot be written.
+        """
+        seed = SPLIT_SEEDS[self.split]
+        label = f"{seed}:{dimension}:{index}"
+        if kind != "rastrigin":
+            label = f"{seed}:{kind}:{dimension}:{index}"
+        generator = random.Random(label)
+        low, high = SHIFT_RANGES[kind]
+        shifts = [round(generator.uniform(low, high), 3) for _ in range(dimension)]
+        path = self.cache_dir / f"gate-{kind}" / f"{self.split}-{dimension}-{index:02d}.txt"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("\n".join([str(dimension), *(repr(shift) for shift in shifts)]) + "\n")
+        return path
+
     def _rastrigin(self, dimension: int, index: int) -> GateInstance:
         """Write one shifted Rastrigin instance and build its compiled problem.
 
@@ -331,16 +380,7 @@ class GateInstances:
         Raises:
             OSError: If the instance file cannot be written.
         """
-        seed = {
-            "calibration": CALIBRATION_SEED,
-            "test": TEST_SEED,
-            "confirmation": CONFIRMATION_SEED,
-        }[self.split]
-        generator = random.Random(f"{seed}:{dimension}:{index}")
-        shifts = [round(generator.uniform(-2.0, 2.0), 3) for _ in range(dimension)]
-        path = self.cache_dir / "gate-rastrigin" / f"{self.split}-{dimension}-{index:02d}.txt"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("\n".join([str(dimension), *(repr(shift) for shift in shifts)]) + "\n")
+        path = self._write_shifts("rastrigin", dimension, index)
         size, compiled, _ = rastrigin_objectives(path)
 
         def score(keys: Sequence[float]) -> float:
@@ -361,6 +401,32 @@ class GateInstances:
             0.0,
             Numba(compiled, size),
             score,
+        )
+
+    def _landscape(self, kind: str, dimension: int, index: int) -> GateInstance:
+        """Write one shifted Ackley or Rosenbrock instance and build its compiled objective.
+
+        Args:
+            kind (str): `ackley` or `rosenbrock`.
+            dimension (int): Key count.
+            index (int): Instance number within the family.
+
+        Returns:
+            GateInstance: Numba problem with optimum zero, scored by the independent NumPy value.
+
+        Raises:
+            OSError: If the instance file cannot be written or read.
+            ValueError: If the written instance is malformed.
+        """
+        path = self._write_shifts(kind, dimension, index)
+        landscape = ContinuousLandscape.from_file(kind, path)
+        return GateInstance(
+            f"{kind}-{dimension}",
+            path.stem,
+            hashlib.sha256(path.read_bytes()).hexdigest(),
+            OPTIMUM,
+            Numba(landscape.compiled(), dimension),
+            landscape.value,
         )
 
     def _combinatorial(self, kind: str, size: int, index: int) -> GateInstance:
@@ -451,8 +517,8 @@ def _parse_sized(family: str) -> tuple[str, int]:
     """Split a sized family name into its kind and size.
 
     Args:
-        family (str): `rastrigin-<n>` for a configured dimension, or `tsp-<n>`, `qap-<n>`,
-            `mdkp-<n>` with a size at or above the kind's minimum.
+        family (str): `rastrigin-<n>`, `ackley-<n>` or `rosenbrock-<n>` for a configured dimension,
+            or `tsp-<n>`, `qap-<n>`, `mdkp-<n>` with a size at or above the kind's minimum.
 
     Returns:
         tuple[str, int]: Kind and size.
@@ -462,7 +528,11 @@ def _parse_sized(family: str) -> tuple[str, int]:
             outside the accepted range for its kind.
     """
     kind, _, size_text = family.partition("-")
-    if kind == "rastrigin" and size_text.isdigit() and int(size_text) in RASTRIGIN_DIMENSIONS:
+    if (
+        kind in CONTINUOUS_DIMENSIONS
+        and size_text.isdigit()
+        and int(size_text) in CONTINUOUS_DIMENSIONS[kind]
+    ):
         return kind, int(size_text)
     if (
         kind in COMBINATORIAL_MINIMUM
@@ -476,19 +546,20 @@ def _parse_sized(family: str) -> tuple[str, int]:
 def expand_families(families: Sequence[str]) -> tuple[str, ...]:
     """Expand group names into their sized families.
 
-    `rastrigin` expands to one family per configured dimension; `tsp`, `qap` and `mdkp` to their
-    default sizes. Sized names pass through unchanged.
+    `rastrigin`, `ackley` and `rosenbrock` expand to one family per configured dimension; `tsp`,
+    `qap` and `mdkp` to their default sizes. Sized names pass through unchanged.
 
     Args:
-        families (Sequence[str]): `knapsack`, `rastrigin`, `tsp`, `qap`, `mdkp` or a sized name.
+        families (Sequence[str]): `knapsack`, `rastrigin`, `ackley`, `rosenbrock`, `tsp`, `qap`,
+            `mdkp` or a sized name.
 
     Returns:
         tuple[str, ...]: Analysis families in order.
     """
     expanded: list[str] = []
     for family in families:
-        if family == "rastrigin":
-            expanded.extend(f"rastrigin-{dimension}" for dimension in RASTRIGIN_DIMENSIONS)
+        if family in CONTINUOUS_DIMENSIONS:
+            expanded.extend(f"{family}-{dimension}" for dimension in CONTINUOUS_DIMENSIONS[family])
         elif family in COMBINATORIAL_DEFAULTS:
             expanded.append(f"{family}-{COMBINATORIAL_DEFAULTS[family]}")
         else:

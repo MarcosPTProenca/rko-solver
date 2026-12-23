@@ -49,7 +49,7 @@ See the [complete data-loading tutorial](https://marcosptproenca.github.io/rko-s
 
 Requires **Python 3.12+** and [uv](https://docs.astral.sh/uv/). Source installs
 also need a [Rust toolchain](https://rustup.rs/) (the native extension builds
-from source). CI tests Python 3.12, 3.13 and 3.14 on Ubuntu, Windows and macOS (x86_64/ARM).
+from source). CI tests Python 3.12, 3.13 and 3.14 on Ubuntu and Windows; hosted macOS runners are not used, so macOS installs from the source distribution (see `docs/installation.md`).
 
 ```bash
 git clone https://github.com/MarcosPTProenca/rko-solver.git
