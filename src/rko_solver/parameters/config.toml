@@ -42,6 +42,10 @@ vns_init_starts = 1
 # false keeps legacy strict VNS acceptance; true enables RKO 3.0 equal-cost plateau traversal,
 # strict-improvement k = 1 reset, and [0, 1] clamped intensities. Experimental; Rust engine only.
 vns_plateau_acceptance = false
+# `legacy` keeps greedy 10%-sample GRASP construction; `v3_rcl` enables RKO 3.0 partial
+# randomization, log-sized unfixed sampling, alpha-RCL selection, relative grid endpoint
+# tolerance and 10% construction subbudget. Experimental; Rust engine only.
+grasp_construction = "legacy"
 prefill_pool = false
 
 # false keeps the earlier Q-learning schedule (whole-second epsilon windows) and

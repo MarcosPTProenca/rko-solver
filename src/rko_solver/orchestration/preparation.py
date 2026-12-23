@@ -209,6 +209,10 @@ class SolverPreparation:
                 bool(run_section.get("vns_plateau_acceptance", False)),
                 "Experimental vns_plateau_acceptance is supported only by engine='rust'.",
             ),
+            (
+                run_section.get("grasp_construction", "legacy") != "legacy",
+                "Experimental grasp_construction is supported only by engine='rust'.",
+            ),
         )
         for rejected, message in rejections:
             if rejected:

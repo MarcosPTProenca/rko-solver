@@ -163,17 +163,15 @@ pub fn run_portfolio(
                         for (position, &index) in assigned.iter().enumerate() {
                             let remaining_searches = (assigned.len() - position) as u32;
                             let now = Instant::now();
-                            let remaining = deadline.saturating_duration_since(now);
-                            let share = remaining / remaining_searches;
-                            let search_started = now;
-                            let search_deadline = now + share;
+                            let share =
+                                deadline.saturating_duration_since(now) / remaining_searches;
                             let seed = derive_seed(config.seed, index as u64);
                             let mut rng = Rng::new(seed);
                             let mut search = Search::new(
                                 problem,
                                 cancel,
-                                search_started,
-                                search_deadline,
+                                now,
+                                now + share,
                                 config.history_limit,
                             )
                             .with_max_evaluations(config.max_evaluations.unwrap_or(u64::MAX))
@@ -196,6 +194,7 @@ pub fn run_portfolio(
                                 boundary: config.boundary,
                                 ils_acceptance: config.ils_acceptance,
                                 vns_options: config.vns_options,
+                                grasp_construction: config.grasp_construction,
                             };
                             let stop = spec.run(&mut context).err().unwrap_or(Stop::TimeLimit);
                             if stop == Stop::InvalidCost {

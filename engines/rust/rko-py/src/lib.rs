@@ -535,6 +535,7 @@ fn run<'py>(
         pso_ring_topology,
         ils_acceptance,
         vns_options,
+        grasp_construction,
     ) = parse_flags(flags)?;
     let config = Config {
         time_limit,
@@ -550,24 +551,17 @@ fn run<'py>(
         improvement_schedule,
         sa_t0_auto: false,
         initial_keys: initial_keys.unwrap_or_default(),
-        pool_replacement: pool_replacement
-            .parse::<rko_core::pool::ReplacementPolicy>()
-            .map_err(PyValueError::new_err)?,
-        prefill_collision: prefill_collision
-            .parse::<rko_core::seeding::PrefillCollision>()
-            .map_err(PyValueError::new_err)?,
+        pool_replacement: pool_replacement.parse().map_err(PyValueError::new_err)?,
+        prefill_collision: prefill_collision.parse().map_err(PyValueError::new_err)?,
         nelder_mead_budget: (nelder_mead_budget > 0).then_some(nelder_mead_budget),
-        swap_neighborhood: swap_neighborhood
-            .parse::<rko_core::local_search::SwapNeighborhood>()
-            .map_err(PyValueError::new_err)?,
-        shake_moves: shake_moves
-            .parse::<rko_core::operators::ShakeMoves>()
-            .map_err(PyValueError::new_err)?,
+        swap_neighborhood: swap_neighborhood.parse().map_err(PyValueError::new_err)?,
+        shake_moves: shake_moves.parse().map_err(PyValueError::new_err)?,
         blend,
         boundary,
         pso_ring_topology,
         ils_acceptance,
         vns_options,
+        grasp_construction,
         ..Config::default()
     };
     dispatch_problem(py, problem, engine, &specs, &config)

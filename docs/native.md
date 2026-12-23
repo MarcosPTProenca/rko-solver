@@ -253,6 +253,18 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   engines reject non-default values. Both options are **experimental and unqualified**: no
   speed or quality claim is made, and scientific qualification is deferred to issue 279
   (issue 266).
+- With `RKO(..., engine="rust", params_dir=...)`, set `grasp_construction = "v3_rcl"` in the
+  `[run]` table of `config.toml` (Rust engine only; the native `run` takes it as the fourteenth
+  element of `flags`) to enable RKO 3.0 sampled RCL GRASP construction
+  (`Program/src/mh/GRASP.h`): partial randomization of `ceil(U(0.3, 0.7) * n)` keys before
+  each construction, `max(2, ceil(log2(max(2, n))))` unfixed candidates per step scored with
+  the existing logarithmic lattice line search, uniform selection from the restricted candidate
+  list `cost <= min + alpha * (max - min)` (`alpha` from online Q-learning or `U(0.1, 0.9)`
+  offline), relative grid endpoint tolerance `h >= he * (1 - 1e-6)`, and a 10% per-construction
+  time subbudget checked through `Search`. The default `"legacy"` keeps the greedy 10%-sample
+  construction unchanged, and other engines reject `"v3_rcl"`. The option is **experimental and
+  unqualified**: no speed or quality claim is made, and scientific qualification is deferred to
+  issue 279 (issue 264).
 - The cosine rule follows `UpdatePoolSolutions` in `Program/src/lib/Method.h` of the
   owner-supplied MIT-licensed RKO 3.0 C++ archive (SHA-256
   `878e6d5d968f9deafc541e1a4f6e205960ae17ba1107d071144a8888d3fe3e96`).

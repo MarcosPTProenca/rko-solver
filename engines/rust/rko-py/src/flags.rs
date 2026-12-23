@@ -33,7 +33,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 use rko_core::operators::BlendSettings;
 
-/// Parsed run flags as `(prefill, progress_schedule, policy, collision, binary_epoch_reward, shake, nelder_mead_budget, improvement_schedule, swap_neighborhood, blend_settings, boundary, pso_ring_topology, ils_acceptance, vns_options)`.
+/// Parsed run flags as `(prefill, progress_schedule, policy, collision, binary_epoch_reward, shake, nelder_mead_budget, improvement_schedule, swap_neighborhood, blend_settings, boundary, pso_ring_topology, ils_acceptance, vns_options, grasp_construction)`.
 pub(crate) type RunFlags = (
     bool,
     bool,
@@ -49,6 +49,7 @@ pub(crate) type RunFlags = (
     bool,
     rko_core::mh::ils::IlsAcceptance,
     rko_core::mh::vns::VnsOptions,
+    rko_core::mh::grasp_rcl::GraspConstruction,
 );
 
 /// Parses run flags: `(prefill, progress_schedule)`, optionally followed by a replacement
@@ -79,6 +80,7 @@ pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags
     let improvement = field(&tuple, 7, false)?;
     let (blend, boundary, ring, ils_acceptance) = read_experimental(&tuple)?;
     let vns_options = read_vns_options(&tuple)?;
+    let grasp_construction = read_grasp_construction(&tuple)?;
     Ok((
         prefill,
         progress,
@@ -94,6 +96,7 @@ pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags
         ring,
         ils_acceptance,
         vns_options,
+        grasp_construction,
     ))
 }
 
@@ -177,6 +180,28 @@ fn read_vns_options(tuple: &Bound<'_, PyTuple>) -> PyResult<rko_core::mh::vns::V
     })
 }
 
+/// Reads the seventeenth flags position for the GRASP construction policy.
+///
+/// # Arguments
+///
+/// * `tuple` - Validated flags tuple.
+///
+/// # Returns
+///
+/// The parsed `GraspConstruction`, defaulting to `Legacy` when absent.
+///
+/// # Errors
+///
+/// Returns a PyO3 `TypeError` when the element has the wrong type, or a PyO3 `ValueError`
+/// when the policy name is unknown.
+fn read_grasp_construction(
+    tuple: &Bound<'_, PyTuple>,
+) -> PyResult<rko_core::mh::grasp_rcl::GraspConstruction> {
+    field(tuple, 16, "legacy".to_owned())?
+        .parse::<rko_core::mh::grasp_rcl::GraspConstruction>()
+        .map_err(PyValueError::new_err)
+}
+
 /// Reads the tenth and eleventh flags positions, using the dense kernel and the default rate
 /// when the tuple is shorter.
 ///
@@ -258,11 +283,11 @@ fn read_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<(bool, String, u64, String)
 /// Returns a PyO3 `TypeError` when the value is not a tuple or its length is outside two to thirteen.
 fn checked_tuple<'py>(flags: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyTuple>> {
     let tuple = flags.cast::<PyTuple>()?.clone();
-    if (2..=16).contains(&tuple.len()) {
+    if (2..=17).contains(&tuple.len()) {
         Ok(tuple)
     } else {
         Err(PyTypeError::new_err(format!(
-            "run flags must be a tuple of 2 to 16 elements, got {}",
+            "run flags must be a tuple of 2 to 17 elements, got {}",
             tuple.len()
         )))
     }
@@ -320,5 +345,6 @@ fn defaults(prefill: bool, progress: bool) -> RunFlags {
         false,
         rko_core::mh::ils::IlsAcceptance::Strict,
         rko_core::mh::vns::VnsOptions::default(),
+        rko_core::mh::grasp_rcl::GraspConstruction::Legacy,
     )
 }
