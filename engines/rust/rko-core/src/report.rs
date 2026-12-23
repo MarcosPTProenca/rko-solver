@@ -98,7 +98,8 @@ impl SearchReport {
     ///
     /// # Arguments
     ///
-    /// * `search` - Finished search whose counters and incumbent are copied.
+    /// * `search` - Finished search; its history is closed with the final incumbent and its
+    ///   counters and incumbent are copied.
     /// * `index` - Position of the search in the submitted specs.
     /// * `seed` - Seed the search's random stream was derived from.
     /// * `algorithm` - Canonical algorithm label of the search.
@@ -109,12 +110,13 @@ impl SearchReport {
     /// The report, carrying the Q-table snapshot with provenance when one was published.
     #[must_use]
     pub fn from_search(
-        search: &Search<'_>,
+        search: &mut Search<'_>,
         index: usize,
         seed: u64,
         algorithm: &'static str,
         stop: Stop,
     ) -> Self {
+        search.finish_history();
         let qtable = search.qtable().take(Provenance {
             dimension: search.dimension(),
             seed,

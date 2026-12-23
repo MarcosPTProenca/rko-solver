@@ -135,9 +135,8 @@ pub fn run_portfolio(
                                     .get_or_insert(spec.algorithm.name());
                                 cancel.store(true, Ordering::Relaxed);
                             }
-                            search.finish_history();
                             reports.push(SearchReport::from_search(
-                                &search,
+                                &mut search,
                                 index,
                                 seed,
                                 spec.algorithm.name(),
