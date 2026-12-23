@@ -210,6 +210,7 @@ fn offline_and_adaptive_v3_rcl_respect_budget_witness_and_cancellation() {
         ils_acceptance: rko_core::mh::ils::IlsAcceptance::Strict,
         vns_options: rko_core::mh::vns::VnsOptions::default(),
         grasp_construction: GraspConstruction::V3Rcl,
+        relative_temperature: false,
     };
     assert_eq!(grasp_spec(false).run(&mut context), Err(Stop::Cancelled));
     assert_eq!(search.evaluations(), 0);

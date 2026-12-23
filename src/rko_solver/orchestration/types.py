@@ -478,6 +478,10 @@ class RunConfig:
             `v3_rcl` enables RKO 3.0 partial randomization, log-sized unfixed sampling,
             alpha-RCL selection, relative grid endpoint tolerance, and 10% construction
             subbudget. Requires the Rust engine.
+        relative_temperature (bool): `False` (default) keeps legacy absolute Metropolis acceptance
+            in SA and GRASP; `True` enables RKO 3.0 EMA-normalized relative-temperature acceptance
+            (SA `0.99/0.01`, cutoff `0.01`, reheat `0.5 * T0`; GRASP `0.9/0.1`, linear cooling
+            `1 - t/budget`). Requires an SA or GRASP search and the Rust engine.
     """
 
     control: int
@@ -504,6 +508,7 @@ class RunConfig:
     vns_init_starts: int = 1
     vns_plateau_acceptance: bool = False
     grasp_construction: str = "legacy"
+    relative_temperature: bool = False
 
     def instance_multiplicities(self) -> tuple[int, ...]:
         """Return the number of independent instances of each selected algorithm.

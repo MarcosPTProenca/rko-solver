@@ -252,6 +252,7 @@ fn reproducibility_witness_and_cancellation() {
         ils_acceptance: rko_core::mh::ils::IlsAcceptance::Strict,
         vns_options: v3,
         grasp_construction: rko_core::mh::grasp_rcl::GraspConstruction::Legacy,
+        relative_temperature: false,
     };
     assert_eq!(vns_spec(4.0, 0.1).run(&mut context), Err(Stop::Cancelled));
     assert_eq!(search.evaluations(), 0);

@@ -33,7 +33,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 use rko_core::operators::BlendSettings;
 
-/// Parsed run flags as `(prefill, progress_schedule, policy, collision, binary_epoch_reward, shake, nelder_mead_budget, improvement_schedule, swap_neighborhood, blend_settings, boundary, pso_ring_topology, ils_acceptance, vns_options, grasp_construction, pso_motion, chaos_local_search)`.
+/// Parsed run flags as `(prefill, progress_schedule, policy, collision, binary_epoch_reward, shake, nelder_mead_budget, improvement_schedule, swap_neighborhood, blend_settings, boundary, pso_ring_topology, ils_acceptance, vns_options, grasp_construction, pso_motion, chaos_local_search, relative_temperature)`.
 pub(crate) type RunFlags = (
     bool,
     bool,
@@ -51,6 +51,7 @@ pub(crate) type RunFlags = (
     rko_core::mh::vns::VnsOptions,
     rko_core::mh::grasp_rcl::GraspConstruction,
     rko_core::mh::pso::PsoMotionOptions,
+    bool,
     bool,
 );
 
@@ -81,7 +82,8 @@ pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags
     let (binary, shake, budget, swap) = read_tail(&tuple)?;
     let improvement = field(&tuple, 7, false)?;
     let (blend, boundary, ring, ils_acceptance) = read_experimental(&tuple)?;
-    let (vns_options, grasp_construction, pso_motion, chaos_local_search) = read_v3_tail(&tuple)?;
+    let (vns_options, grasp_construction, pso_motion, chaos_local_search, relative_temperature) =
+        read_v3_tail(&tuple)?;
     Ok((
         prefill,
         progress,
@@ -100,6 +102,7 @@ pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags
         grasp_construction,
         pso_motion,
         chaos_local_search,
+        relative_temperature,
     ))
 }
 
@@ -161,7 +164,8 @@ fn read_experimental(
     Ok((blend, boundary, ring, ils_acceptance))
 }
 
-/// Reads the v3 tail flags (positions 14 to 19): VNS, GRASP, PSO motion and chaos LS.
+/// Reads the v3 tail flags (positions 14 to 20): VNS, GRASP, PSO motion, chaos LS and relative
+/// temperature.
 ///
 /// # Arguments
 ///
@@ -169,8 +173,8 @@ fn read_experimental(
 ///
 /// # Returns
 ///
-/// `(vns_options, grasp_construction, pso_motion, chaos_local_search)` with defaults for omitted
-/// positions.
+/// `(vns_options, grasp_construction, pso_motion, chaos_local_search, relative_temperature)` with
+/// defaults for omitted positions.
 ///
 /// # Errors
 ///
@@ -182,12 +186,14 @@ fn read_v3_tail(
     rko_core::mh::grasp_rcl::GraspConstruction,
     rko_core::mh::pso::PsoMotionOptions,
     bool,
+    bool,
 )> {
     Ok((
         read_vns_options(tuple)?,
         read_grasp_construction(tuple)?,
         read_pso_motion(tuple)?,
         field(tuple, 19, false)?,
+        field(tuple, 20, false)?,
     ))
 }
 
@@ -342,11 +348,11 @@ fn read_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<(bool, String, u64, String)
 /// Returns a PyO3 `TypeError` when the value is not a tuple or its length is outside two to thirteen.
 fn checked_tuple<'py>(flags: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyTuple>> {
     let tuple = flags.cast::<PyTuple>()?.clone();
-    if (2..=20).contains(&tuple.len()) {
+    if (2..=21).contains(&tuple.len()) {
         Ok(tuple)
     } else {
         Err(PyTypeError::new_err(format!(
-            "run flags must be a tuple of 2 to 20 elements, got {}",
+            "run flags must be a tuple of 2 to 21 elements, got {}",
             tuple.len()
         )))
     }
@@ -406,6 +412,7 @@ fn defaults(prefill: bool, progress: bool) -> RunFlags {
         rko_core::mh::vns::VnsOptions::default(),
         rko_core::mh::grasp_rcl::GraspConstruction::Legacy,
         rko_core::mh::pso::PsoMotionOptions::default(),
+        false,
         false,
     )
 }

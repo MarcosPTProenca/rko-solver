@@ -439,6 +439,7 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         "vns_init_starts",
         "vns_plateau_acceptance",
         "grasp_construction",
+        "relative_temperature",
     }
     if unsupported:
         raise ValueError(f"Unsupported run settings: {', '.join(sorted(unsupported))}")
@@ -505,4 +506,5 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         grasp_construction=_require_choice(
             run_section, "grasp_construction", "legacy", ("legacy", "v3_rcl")
         ),
+        relative_temperature=_require_bool(run_section, "relative_temperature"),
     )

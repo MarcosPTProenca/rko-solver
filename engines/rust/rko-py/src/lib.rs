@@ -538,6 +538,7 @@ fn run<'py>(
         grasp_construction,
         pso_motion,
         chaos_local_search,
+        relative_temperature,
     ) = parse_flags(flags)?;
     let config = Config {
         time_limit,
@@ -566,6 +567,7 @@ fn run<'py>(
         ils_acceptance,
         vns_options,
         grasp_construction,
+        relative_temperature,
         ..Config::default()
     };
     dispatch_problem(py, problem, engine, &specs, &config)

@@ -76,6 +76,7 @@ RUST_ONLY_KEYS = frozenset(
         "pool_replacement",
         "pso_reflect_velocity",
         "pso_velocity_init",
+        "relative_temperature",
         "shake_moves",
         "swap_neighborhood",
         "vns_init_starts",

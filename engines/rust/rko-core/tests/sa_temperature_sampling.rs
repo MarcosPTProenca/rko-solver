@@ -68,6 +68,7 @@ fn sample(limit: u64, scale: f64) -> (Result<Option<f64>, Stop>, u64, f64) {
         ils_acceptance: rko_core::mh::ils::IlsAcceptance::Strict,
         vns_options: rko_core::mh::vns::VnsOptions::default(),
         grasp_construction: rko_core::mh::grasp_rcl::GraspConstruction::Legacy,
+        relative_temperature: false,
     };
     let result = SaTemperature::new(0.8).calibrate(
         &start,

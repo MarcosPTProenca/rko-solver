@@ -28,6 +28,7 @@
 //! - Output: `Result<(), Stop>`; the incumbent and pool carry the result.
 
 use super::grasp_rcl::{GraspConstruction, RclScratch, construct_v3, within_grid_end};
+use super::sa_temperature::{GRASP_SCALE_MEMORY, RelativeScale};
 use super::{Adapter, Context, Spec};
 use crate::local_search::LocalSearch;
 use crate::operators::random_keys;
@@ -188,6 +189,8 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
     let mut rcl_scratch = RclScratch::default();
     let budget = context.search.budget();
     let construction = context.grasp_construction;
+    let relative = context.relative_temperature;
+    let mut scale = RelativeScale::new(GRASP_SCALE_MEMORY);
 
     loop {
         let previous_best = best_cost;
@@ -241,6 +244,16 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
             if refined_cost < current_cost {
                 current.copy_from_slice(&candidate);
                 current_cost = refined_cost;
+            } else if relative {
+                let delta = refined_cost - current_cost;
+                scale.observe(delta);
+                let temperature = (1.0 - context.search.elapsed() / budget).max(0.0);
+                if temperature > 0.0
+                    && context.rng.f64() < scale.acceptance_probability(delta, temperature)
+                {
+                    current.copy_from_slice(&candidate);
+                    current_cost = refined_cost;
+                }
             } else {
                 let temperature = (100.0 - 100.0 * (context.search.elapsed() / budget)).max(1e-9);
                 let delta = refined_cost - current_cost;

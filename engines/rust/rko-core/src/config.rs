@@ -108,6 +108,8 @@ pub struct Config {
     pub vns_options: VnsOptions,
     /// Construction policy for GRASP; `Legacy` preserves greedy 10%-sample construction.
     pub grasp_construction: GraspConstruction,
+    /// Opt-in RKO 3.0 relative-temperature EMA Metropolis acceptance for SA and GRASP.
+    pub relative_temperature: bool,
 }
 
 impl Default for Config {
@@ -141,6 +143,7 @@ impl Default for Config {
             ils_acceptance: IlsAcceptance::Strict,
             vns_options: VnsOptions::default(),
             grasp_construction: GraspConstruction::Legacy,
+            relative_temperature: false,
         }
     }
 }
@@ -195,6 +198,23 @@ impl Config {
             .find_map(|(violated, message)| violated.then_some(message))
     }
 
+    /// Returns the first relative-temperature portfolio rule violated by these settings.
+    fn temperature_rule(&self, sa_or_grasp: bool) -> Option<&'static str> {
+        let rules = [
+            (
+                self.relative_temperature && !sa_or_grasp,
+                "relative_temperature requires an SA or GRASP search",
+            ),
+            (
+                self.relative_temperature && self.sa_t0_auto,
+                "relative_temperature cannot be combined with sa_t0_auto",
+            ),
+        ];
+        rules
+            .into_iter()
+            .find_map(|(violated, message)| violated.then_some(message))
+    }
+
     /// Returns the first cross-setting rule that the portfolio violates.
     ///
     /// # Arguments
@@ -207,6 +227,9 @@ impl Config {
     fn portfolio_rule(&self, specs: &[Spec]) -> Option<&'static str> {
         let adaptive = specs.iter().any(|spec| spec.adaptive);
         let pso = specs.iter().any(|spec| spec.algorithm == Algorithm::Pso);
+        let sa_or_grasp = specs
+            .iter()
+            .any(|spec| matches!(spec.algorithm, Algorithm::Sa | Algorithm::Grasp));
         let rules = [
             (
                 self.binary_epoch_reward && !adaptive,
@@ -225,6 +248,7 @@ impl Config {
             .into_iter()
             .find_map(|(violated, message)| violated.then_some(message))
             .or_else(|| self.pso_rule(pso))
+            .or_else(|| self.temperature_rule(sa_or_grasp))
     }
 
     /// Checks one algorithm specification against these settings.

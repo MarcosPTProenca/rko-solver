@@ -29,6 +29,126 @@ pub const SAMPLE_COUNT: usize = 32;
 /// Target acceptance probability for the repository-only offline experiment.
 pub const TARGET_ACCEPTANCE: f64 = 0.8;
 
+/// Dimensionless cooling cutoff of an RKO 3.0 relative-temperature SA cycle (`SA_T_MIN`).
+pub const SA_RELATIVE_T_MIN: f64 = 0.01;
+
+/// Exponential moving-average memory of `|deltaOFV|` in RKO 3.0 SA (`SA_SCALE_MEMORY`).
+pub const SA_SCALE_MEMORY: f64 = 0.99;
+
+/// Reannealing temperature multiplier of RKO 3.0 relative-temperature SA (`0.5 * T0`).
+pub const SA_RELATIVE_REHEAT: f64 = 0.5;
+
+/// Exponential moving-average memory of uphill `deltaOFV` in RKO 3.0 GRASP (`GRASP_SCALE_MEMORY`).
+pub const GRASP_SCALE_MEMORY: f64 = 0.9;
+
+/// Positive floor below which the tracked scale refuses uphill acceptance to avoid overflow.
+pub const RELATIVE_SCALE_FLOOR: f64 = f64::MIN_POSITIVE;
+
+/// Exponential moving average of recent objective differences for dimensionless Metropolis
+/// acceptance (`exp(-delta / (T * scale))`).
+///
+/// Shared by opt-in RKO 3.0 relative-temperature acceptance in SA (`memory = 0.99`, observing
+/// `|delta|`) and GRASP (`memory = 0.9`, observing positive uphill deltas).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RelativeScale {
+    memory: f64,
+    value: f64,
+}
+
+impl RelativeScale {
+    /// Creates an uninitialized scale tracker with the given EMA retention weight in `[0, 1]`.
+    ///
+    /// # Arguments
+    ///
+    /// * `memory` - Weight placed on the previous scale (e.g. `0.99` for SA, `0.9` for GRASP).
+    ///
+    /// # Returns
+    ///
+    /// A `RelativeScale` whose initial value is `0.0` until the first positive finite observation.
+    #[must_use]
+    pub fn new(memory: f64) -> Self {
+        Self {
+            memory: memory.clamp(0.0, 1.0),
+            value: 0.0,
+        }
+    }
+
+    /// Returns the current tracked scale (`0.0` before any positive finite observation).
+    #[inline]
+    #[must_use]
+    pub fn value(&self) -> f64 {
+        self.value
+    }
+
+    /// Incorporates one positive finite objective difference magnitude into the EMA.
+    ///
+    /// Zero, negative and non-finite magnitudes are ignored so the scale remains positive and
+    /// finite.
+    ///
+    /// # Arguments
+    ///
+    /// * `magnitude` - Non-negative cost difference magnitude (`|delta|` for SA, `delta` for GRASP).
+    pub fn observe(&mut self, magnitude: f64) {
+        if !magnitude.is_finite() || magnitude <= 0.0 {
+            return;
+        }
+        if self.value == 0.0 {
+            self.value = magnitude;
+        } else {
+            let updated = self.memory * self.value + (1.0 - self.memory) * magnitude;
+            self.value = if updated.is_finite() && updated > 0.0 {
+                updated
+            } else {
+                magnitude
+            };
+        }
+    }
+
+    /// Returns the finite positive product `temperature * scale`, or `None` if invalid.
+    fn valid_denominator(&self, temperature: f64) -> Option<f64> {
+        let valid = temperature.is_finite()
+            && temperature > 0.0
+            && self.value.is_finite()
+            && self.value > RELATIVE_SCALE_FLOOR;
+        valid.then_some(temperature * self.value)
+    }
+
+    /// Computes the dimensionless Metropolis acceptance probability `exp(-delta / (T * scale))`.
+    ///
+    /// Invariant under positive affine objective transformations `f'(x) = a * f(x) + b` (`a > 0`)
+    /// whenever the observed differences are scaled by the same `a`.
+    ///
+    /// # Arguments
+    ///
+    /// * `delta` - Candidate cost minus current cost.
+    /// * `temperature` - Dimensionless temperature `T`.
+    ///
+    /// # Returns
+    ///
+    /// A finite probability in `[0.0, 1.0]`.
+    #[must_use]
+    pub fn acceptance_probability(&self, delta: f64, temperature: f64) -> f64 {
+        if !delta.is_finite() {
+            return 0.0;
+        }
+        if delta <= 0.0 {
+            return 1.0;
+        }
+        let Some(denom) = self.valid_denominator(temperature) else {
+            return 0.0;
+        };
+        if denom.is_infinite() {
+            return 1.0;
+        }
+        let ratio = delta / denom;
+        if ratio.is_finite() {
+            (-ratio).exp().clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    }
+}
+
 /// Bounded empirical temperature estimator; no objective calls occur in the solve.
 pub struct SaTemperature {
     target: f64,

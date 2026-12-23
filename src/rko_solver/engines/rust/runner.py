@@ -281,6 +281,7 @@ class NativeRunner:
                 self.config.pso_velocity_init,
                 self.config.pso_reflect_velocity,
                 self.config.chaos_local_search,
+                self.config.relative_temperature,
             ),
             self.engine,
             max_evaluations=max_evaluations,
