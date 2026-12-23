@@ -156,98 +156,45 @@ class SolverPreparation:
         """
         if engine == "rust":
             return
-        rejections = (
-            (
-                run_section.get("pool_replacement", "current") != "current",
-                "Experimental pool_replacement is supported only by engine='rust'.",
-            ),
-            (
-                engine in ("cpp", "auto") and run_section.get("binary_epoch_reward", False),
+        if engine in ("cpp", "auto") and run_section.get("binary_epoch_reward", False):
+            raise ValueError(
                 "Experimental binary_epoch_reward is supported only by engine='rust' and "
-                "engine='python'.",
-            ),
-            (
-                run_section.get("improvement_schedule", False),
-                "Experimental improvement_schedule is supported only by engine='rust'.",
-            ),
-            (
-                run_section.get("nelder_mead_budget", 0) != 0,
-                "Experimental nelder_mead_budget is supported only by engine='rust'.",
-            ),
-            (
-                run_section.get("shake_moves", "classic") != "classic",
-                "Experimental shake_moves is supported only by engine='rust'.",
-            ),
-            (
-                run_section.get("swap_neighborhood", "exhaustive") != "exhaustive",
-                "Experimental swap_neighborhood is supported only by engine='rust'.",
-            ),
-            (
-                bool(run_section.get("chaos_local_search", False)),
-                "Experimental chaos_local_search is supported only by engine='rust'.",
-            ),
-            (
-                run_section.get("blend_kernel", "dense") != "dense",
-                "Experimental blend_kernel is supported only by engine='rust'.",
-            ),
-            (
-                run_section.get("blend_mutation_rate", 0.02) != 0.02,
-                "Experimental blend_mutation_rate is supported only by engine='rust'.",
-            ),
-            (
-                run_section.get("boundary", "reject") != "reject",
-                "Experimental boundary is supported only by engine='rust'.",
-            ),
-            (
-                run_section.get("pso_ring_topology", False),
-                "Experimental pso_ring_topology is supported only by engine='rust'.",
-            ),
-            (
-                run_section.get("pso_velocity_init", "unit") != "unit",
-                "Experimental pso_velocity_init is supported only by engine='rust'.",
-            ),
-            (
-                bool(run_section.get("pso_reflect_velocity", False)),
-                "Experimental pso_reflect_velocity is supported only by engine='rust'.",
-            ),
-            (
-                bool(run_section.get("pso_stagnation_restart", False)),
-                "Experimental pso_stagnation_restart is supported only by engine='rust'.",
-            ),
-            (
-                run_section.get("ils_acceptance", "strict") != "strict",
-                "Experimental ils_acceptance is supported only by engine='rust'.",
-            ),
-            (
-                run_section.get("vns_init_starts", 1) != 1,
-                "Experimental vns_init_starts is supported only by engine='rust'.",
-            ),
-            (
-                bool(run_section.get("vns_plateau_acceptance", False)),
-                "Experimental vns_plateau_acceptance is supported only by engine='rust'.",
-            ),
-            (
-                run_section.get("grasp_construction", "legacy") != "legacy",
-                "Experimental grasp_construction is supported only by engine='rust'.",
-            ),
-            (
-                bool(run_section.get("relative_temperature", False)),
-                "Experimental relative_temperature is supported only by engine='rust'.",
-            ),
-            (
-                run_section.get("brkga_cs_community", "legacy") != "legacy",
-                "Experimental brkga_cs_community is supported only by engine='rust'.",
-            ),
-            (
-                bool(run_section.get(QTableOptions.IMPORT_KEY, ""))
-                or bool(run_section.get(QTableOptions.EXPORT_KEY, "")),
+                "engine='python'."
+            )
+        if bool(run_section.get(QTableOptions.IMPORT_KEY, "")) or bool(
+            run_section.get(QTableOptions.EXPORT_KEY, "")
+        ):
+            raise ValueError(
                 "Experimental qtable_import and qtable_export_dir are supported only by "
-                "engine='rust'.",
-            ),
+                "engine='rust'."
+            )
+        defaults: tuple[tuple[str, object], ...] = (
+            ("pool_replacement", "current"),
+            ("improvement_schedule", False),
+            ("nelder_mead_budget", 0),
+            ("shake_moves", "classic"),
+            ("swap_neighborhood", "exhaustive"),
+            ("chaos_local_search", False),
+            ("rvnd_order", "fixed"),
+            ("rvnd_max_sweeps", 0),
+            ("rvnd_nelder_mead", True),
+            ("blend_kernel", "dense"),
+            ("blend_mutation_rate", 0.02),
+            ("boundary", "reject"),
+            ("pso_ring_topology", False),
+            ("pso_velocity_init", "unit"),
+            ("pso_reflect_velocity", False),
+            ("pso_stagnation_restart", False),
+            ("ils_acceptance", "strict"),
+            ("vns_init_starts", 1),
+            ("vns_plateau_acceptance", False),
+            ("grasp_construction", "legacy"),
+            ("relative_temperature", False),
+            ("brkga_cs_community", "legacy"),
         )
-        for rejected, message in rejections:
-            if rejected:
-                raise ValueError(message)
+        for key, default in defaults:
+            if run_section.get(key, default) != default:
+                raise ValueError(f"Experimental {key} is supported only by engine='rust'.")
 
     def overrides(self, raw: dict[str, Any]) -> dict[str, Any]:
         """Apply invocation-owned portfolio overrides before driver-side parsing.

@@ -23,7 +23,7 @@
 
 use crate::boundary::Boundary;
 use crate::engine::EngineError;
-use crate::local_search::SwapNeighborhood;
+use crate::local_search::{MAX_RVND_MAX_SWEEPS, RvndOptions, SwapNeighborhood};
 use crate::mh::brkga_cs_community::CommunityRule;
 use crate::mh::grasp_rcl::GraspConstruction;
 use crate::mh::ils::IlsAcceptance;
@@ -92,6 +92,8 @@ pub struct Config {
     pub swap_neighborhood: SwapNeighborhood,
     /// Include the opt-in RKO 3.0 Lorenz/logistic chaotic neighborhood in RVND.
     pub chaos_local_search: bool,
+    /// Opt-in RVND orchestration settings (order, sweep cap and inline Nelder-Mead).
+    pub rvnd_options: RvndOptions,
     /// Elementary shaking move set; `Classic` keeps the original four moves.
     pub shake_moves: ShakeMoves,
     /// Blending crossover kernel and mutation rate of Nelder-Mead; the default is the legacy
@@ -146,6 +148,7 @@ impl Default for Config {
             nelder_mead_budget: None,
             swap_neighborhood: SwapNeighborhood::Exhaustive,
             chaos_local_search: false,
+            rvnd_options: RvndOptions::default(),
             shake_moves: ShakeMoves::Classic,
             blend: BlendSettings::default(),
             boundary: Boundary::Reject,
@@ -398,6 +401,13 @@ impl Config {
             return Err(EngineError::Invalid(
                 "vns_init_starts must be from 1 to 100".to_owned(),
             ));
+        }
+        if let Some(limit) = self.rvnd_options.max_sweeps
+            && !(1..=MAX_RVND_MAX_SWEEPS).contains(&limit)
+        {
+            return Err(EngineError::Invalid(format!(
+                "rvnd_max_sweeps must be from 1 to {MAX_RVND_MAX_SWEEPS}"
+            )));
         }
         Ok(())
     }

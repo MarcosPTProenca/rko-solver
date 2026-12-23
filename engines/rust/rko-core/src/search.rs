@@ -28,64 +28,13 @@
 //! - Input: a `Problem`, a duration or deadline and a shared cancel flag.
 //! - Output: costs, a best-so-far incumbent and bounded history samples.
 
-use crate::local_search::SwapNeighborhood;
+use crate::local_search::{RvndOptions, SwapNeighborhood};
 use crate::operators::BlendSettings;
 use crate::problem::{Incremental, Problem};
 use crate::qlearning::QTableExchange;
+pub use crate::search_types::{AnnealingTrace, HistoryPoint, Stop};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
-
-/// Reason a search stopped before completing naturally.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Stop {
-    /// The wall-clock budget elapsed.
-    TimeLimit,
-    /// The configured number of evaluations was reached.
-    MaxEvaluations,
-    /// A peer failed or the caller requested cancellation.
-    Cancelled,
-    /// The objective returned a non-finite value.
-    InvalidCost,
-}
-
-impl Stop {
-    /// Stable machine-readable label.
-    #[must_use]
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::TimeLimit => "time_limit",
-            Self::MaxEvaluations => "max_evaluations",
-            Self::Cancelled => "cancelled",
-            Self::InvalidCost => "invalid_cost",
-        }
-    }
-}
-
-/// One retained incumbent observation.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct HistoryPoint {
-    /// Seconds since the search started.
-    pub elapsed: f64,
-    /// Completed evaluations at the observation.
-    pub evaluations: u64,
-    /// Best cost at the observation.
-    pub cost: f64,
-}
-
-/// Temperature schedule facts observed by one simulated-annealing search.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct AnnealingTrace {
-    /// Initial temperature used by the first level, after calibration or the fixed fallback.
-    pub t0: f64,
-    /// Temperature at which the run stops cooling.
-    pub cutoff: f64,
-    /// Temperature levels entered, across restarts.
-    pub levels: u64,
-    /// Whether the start temperature came from the sampled estimator.
-    pub calibrated: bool,
-    /// Largest and median sampled uphill cost difference behind the estimator, when sampled.
-    pub calibration: Option<(f64, f64)>,
-}
 
 /// Budget-aware evaluator and incumbent holder for one search.
 pub struct Search<'a> {
@@ -101,6 +50,7 @@ pub struct Search<'a> {
     nelder_mead_budget: Option<u64>,
     swap_neighborhood: SwapNeighborhood,
     chaos_local_search: bool,
+    rvnd_options: RvndOptions,
     blend: BlendSettings,
     best_cost: f64,
     best_keys: Vec<f64>,
@@ -136,6 +86,7 @@ impl<'a> Search<'a> {
             nelder_mead_budget: None,
             swap_neighborhood: SwapNeighborhood::Exhaustive,
             chaos_local_search: false,
+            rvnd_options: RvndOptions::default(),
             blend: BlendSettings::default(),
             best_cost: f64::INFINITY,
             best_keys: Vec::new(),
@@ -163,6 +114,7 @@ impl<'a> Search<'a> {
             .with_nelder_mead_budget(config.nelder_mead_budget)
             .with_swap_neighborhood(config.swap_neighborhood)
             .with_chaos_local_search(config.chaos_local_search)
+            .with_rvnd_options(config.rvnd_options)
             .with_blend(config.blend)
             .with_qtable(QTableExchange::from_config(config))
     }
@@ -217,6 +169,20 @@ impl<'a> Search<'a> {
     #[must_use]
     pub fn chaos_local_search(&self) -> bool {
         self.chaos_local_search
+    }
+
+    /// Configures RVND orchestration (neighborhood order, sweep cap and inline Nelder-Mead).
+    #[must_use]
+    pub fn with_rvnd_options(mut self, options: RvndOptions) -> Self {
+        self.rvnd_options = options;
+        self
+    }
+
+    /// RVND orchestration settings of this search.
+    #[inline]
+    #[must_use]
+    pub fn rvnd_options(&self) -> RvndOptions {
+        self.rvnd_options
     }
 
     /// Sets the blending crossover kernel and mutation rate used by Nelder-Mead.

@@ -39,6 +39,7 @@ pub mod qlearning;
 pub mod report;
 pub mod rng;
 pub mod search;
+mod search_types;
 pub mod seeding;
 pub mod shaking;
 mod swap_pairs;

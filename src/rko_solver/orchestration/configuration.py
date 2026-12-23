@@ -151,12 +151,13 @@ def _multiplicity_message(entry: str) -> str:
     )
 
 
-def _require_bool(run_section: dict[str, object], key: str) -> bool:
-    """Return a boolean run setting, defaulting to ``False`` when absent.
+def _require_bool(run_section: dict[str, object], key: str, default: bool = False) -> bool:
+    """Return a boolean run setting, defaulting to ``default`` when absent.
 
     Args:
         run_section (dict[str, object]): Parsed ``[run]`` table.
         key (str): Boolean setting name.
+        default (bool): Value returned when the setting is absent.
 
     Returns:
         bool: The validated value.
@@ -164,7 +165,7 @@ def _require_bool(run_section: dict[str, object], key: str) -> bool:
     Raises:
         ValueError: When the value is present but not a boolean.
     """
-    value = run_section.get(key, False)
+    value = run_section.get(key, default)
     if type(value) is not bool:
         raise ValueError(f"Invalid config.toml: 'run.{key}' must be a boolean.")
     return value
@@ -403,6 +404,24 @@ def _require_vns_init_starts(run_section: dict[str, object]) -> int:
     raise ValueError("'run.vns_init_starts' must be an integer between 1 and 100.")
 
 
+def _require_rvnd_max_sweeps(run_section: dict[str, object]) -> int:
+    """Validate the RVND sweep cap and preserve the legacy unbounded default.
+
+    Args:
+        run_section (dict[str, object]): Parsed run settings.
+
+    Returns:
+        int: Maximum neighborhood sweeps per RVND call; zero disables the cap.
+
+    Raises:
+        ValueError: If the setting is not a non-boolean integer in `[0, 10000]`.
+    """
+    cap = run_section.get("rvnd_max_sweeps", 0)
+    if type(cap) is int and 0 <= cap <= 10_000:
+        return cap
+    raise ValueError("'run.rvnd_max_sweeps' must be an integer between 0 and 10000; 0 disables it.")
+
+
 SUPPORTED_RUN_KEYS: frozenset[str] = frozenset(
     {
         "control",
@@ -416,6 +435,9 @@ SUPPORTED_RUN_KEYS: frozenset[str] = frozenset(
         "shake_moves",
         "swap_neighborhood",
         "chaos_local_search",
+        "rvnd_order",
+        "rvnd_max_sweeps",
+        "rvnd_nelder_mead",
         "blend_kernel",
         "blend_mutation_rate",
         "binary_epoch_reward",
@@ -508,6 +530,9 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
             run_section, "swap_neighborhood", "exhaustive", ("exhaustive", "sampled")
         ),
         chaos_local_search=_require_bool(run_section, "chaos_local_search"),
+        rvnd_order=_require_choice(run_section, "rvnd_order", "fixed", ("fixed", "random")),
+        rvnd_max_sweeps=_require_rvnd_max_sweeps(run_section),
+        rvnd_nelder_mead=_require_bool(run_section, "rvnd_nelder_mead", default=True),
         blend_kernel=_require_choice(run_section, "blend_kernel", "dense", ("dense", "sparse")),
         blend_mutation_rate=_require_blend_mutation_rate(run_section),
         binary_epoch_reward=_require_binary_epoch_reward(run_section, control),
