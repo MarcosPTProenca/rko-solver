@@ -82,6 +82,16 @@ CASES = [
     ),
     pytest.param("relative_temperature", "true", True, "fixed", id="relative_temperature"),
     pytest.param("pool_credit", "true", True, "fixed", id="pool_credit"),
+    pytest.param(
+        "brkga_parent_selection", '"mixed"', "mixed", "fixed", id="brkga_parent_selection"
+    ),
+    pytest.param(
+        "brkga_population_growth",
+        '"offspring"',
+        "offspring",
+        "adaptive",
+        id="brkga_population_growth",
+    ),
     pytest.param("action_space", '"adjacent"', "adjacent", "adaptive", id="action_space"),
 ]
 

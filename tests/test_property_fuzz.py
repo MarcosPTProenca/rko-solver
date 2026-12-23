@@ -69,6 +69,8 @@ RUST_ONLY_KEYS = frozenset(
         "blend_kernel",
         "blend_mutation_rate",
         "brkga_cs_community",
+        "brkga_parent_selection",
+        "brkga_population_growth",
         "chaos_local_search",
         "grasp_construction",
         "qtable_export_dir",

@@ -24,6 +24,7 @@
 use crate::boundary::Boundary;
 use crate::engine::EngineError;
 use crate::local_search::{MAX_RVND_MAX_SWEEPS, RvndOptions, SwapNeighborhood};
+use crate::mh::brkga::{BrkgaOptions, BrkgaParentSelection, BrkgaPopulationGrowth};
 use crate::mh::brkga_cs_community::CommunityRule;
 use crate::mh::grasp_rcl::GraspConstruction;
 use crate::mh::ils::IlsAcceptance;
@@ -125,6 +126,8 @@ pub struct Config {
     pub qtable_export: bool,
     /// Opt-in per-worker elite-pool improvement credit; `false` records nothing.
     pub pool_credit: bool,
+    /// Opt-in RKO 3.0 BRKGA parent-selection and adaptive population-growth settings.
+    pub brkga_options: BrkgaOptions,
 }
 
 impl Default for Config {
@@ -165,6 +168,7 @@ impl Default for Config {
             qtable_import: None,
             qtable_export: false,
             pool_credit: false,
+            brkga_options: BrkgaOptions::default(),
         }
     }
 }
@@ -240,6 +244,24 @@ impl Config {
             .find_map(|(violated, message)| violated.then_some(message))
     }
 
+    /// Returns the first BRKGA-specific portfolio rule violated by these settings.
+    fn brkga_rule(&self, brkga: bool, adaptive_brkga: bool) -> Option<&'static str> {
+        let rules = [
+            (
+                self.brkga_options.parent_selection == BrkgaParentSelection::Mixed && !brkga,
+                "mixed BRKGA parent selection requires a BRKGA search",
+            ),
+            (
+                self.brkga_options.population_growth == BrkgaPopulationGrowth::Offspring
+                    && !adaptive_brkga,
+                "offspring BRKGA population growth requires an adaptive BRKGA search",
+            ),
+        ];
+        rules
+            .into_iter()
+            .find_map(|(violated, message)| violated.then_some(message))
+    }
+
     /// Returns the first cross-setting rule that the portfolio violates.
     ///
     /// # Arguments
@@ -252,6 +274,10 @@ impl Config {
     fn portfolio_rule(&self, specs: &[Spec]) -> Option<&'static str> {
         let adaptive = specs.iter().any(|spec| spec.adaptive);
         let pso = specs.iter().any(|spec| spec.algorithm == Algorithm::Pso);
+        let brkga = specs.iter().any(|spec| spec.algorithm == Algorithm::Brkga);
+        let adaptive_brkga = specs
+            .iter()
+            .any(|spec| spec.algorithm == Algorithm::Brkga && spec.adaptive);
         let sa_or_grasp = specs
             .iter()
             .any(|spec| matches!(spec.algorithm, Algorithm::Sa | Algorithm::Grasp));
@@ -289,6 +315,7 @@ impl Config {
             .find_map(|(violated, message)| violated.then_some(message))
             .or_else(|| self.pso_rule(pso))
             .or_else(|| self.temperature_rule(sa_or_grasp))
+            .or_else(|| self.brkga_rule(brkga, adaptive_brkga))
     }
 
     /// Reports whether some adaptive search of the imported snapshot's algorithm is present.

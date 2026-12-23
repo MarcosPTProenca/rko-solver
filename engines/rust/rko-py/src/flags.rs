@@ -1,39 +1,37 @@
 //! Parsing of the positional run flags accepted by the native `run` entry point.
 //!
 //! Objective:
-//! - Turn the optional Python flags tuple into typed option values, keeping every
-//!   documented shorter shape working.
+//! - Turn the optional Python flags tuple into typed option values and apply them to `Config`,
+//!   keeping every documented shorter shape working.
 //!
 //! Technical approach:
-//! - Require a tuple of two to thirteen elements and read each position with `field`, which
+//! - Require a tuple of two to twenty-three elements and read each position with `field`, which
 //!   falls back to the default when the tuple is shorter than that position.
 //! - Element types are checked by extraction, so a wrong type is reported as a `TypeError`.
-//! - The fifth element is the binary epoch reward flag; the sixth is the shake move-set name;
-//!   the seventh is the cooperative Nelder-Mead evaluation budget, where `0` disables it; the
-//!   eighth is the improvement schedule flag; the ninth is the swap neighborhood name,
-//!   `exhaustive` or `sampled`; the tenth and eleventh are the blending kernel name and the
-//!   per-gene mutation rate; the twelfth is the PSO boundary policy, `reject` or `reflect`; the
-//!   thirteenth is the PSO ring-topology flag, where `false` keeps the global best.
+//! - Positions 21 and 22 hold the opt-in BRKGA parent-selection (`non_elite` or `mixed`) and
+//!   adaptive population-growth (`random` or `offspring`) policy names.
 //!
 //! Flow (pseudocode):
 //! 1. A missing flags argument yields the defaults.
-//! 2. Reject any value that is not a tuple, and any tuple outside two to thirteen elements.
-//! 3. Read positions 0 to 12 with their defaults and return the flags tuple.
+//! 2. Reject any value that is not a tuple, and any tuple outside two to twenty-three elements.
+//! 3. Read positions 0 to 22 with their defaults into `ParsedFlags` and apply them onto `Config`.
 //!
 //! Important criteria:
 //! - Shorter tuples keep the defaults, so existing callers are unaffected.
-//! - Name validation happens later, in the typed parsers of `lib.rs`.
+//! - String policy names are validated into typed `rko_core` enums before any search starts.
 //!
 //! Inputs/Outputs:
 //! - Input: an optional Python object holding the flags tuple.
-//! - Output: `(prefill, progress_schedule, policy, collision, binary_epoch_reward, shake, nelder_mead_budget, improvement_schedule, swap_neighborhood, blend_kernel, blend_mutation_rate, boundary, pso_ring_topology)`.
+//! - Output: `ParsedFlags` convertible into `rko_core::engine::Config`.
 
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
+use rko_core::engine::Config;
+use rko_core::mh::brkga::{BrkgaOptions, BrkgaParentSelection, BrkgaPopulationGrowth};
 use rko_core::operators::BlendSettings;
 
-/// Parsed run flags as `(prefill, progress_schedule, policy, collision, binary_epoch_reward, shake, nelder_mead_budget, improvement_schedule, swap_neighborhood, blend_settings, boundary, pso_ring_topology, ils_acceptance, vns_options, grasp_construction, pso_motion, chaos_local_search, relative_temperature, brkga_cs_community, qtable_import, qtable_export, pso_stagnation_restart, rvnd_options, pool_credit)`.
+/// Parsed run flags for `rko_core::engine::Config`.
 pub(crate) struct RunFlags {
     pub(crate) prefill: bool,
     pub(crate) progress_schedule: bool,
@@ -59,6 +57,7 @@ pub(crate) struct RunFlags {
     pub(crate) pso_stagnation_restart: bool,
     pub(crate) rvnd_options: rko_core::local_search::RvndOptions,
     pub(crate) pool_credit: bool,
+    pub(crate) brkga_options: BrkgaOptions,
 }
 
 impl RunFlags {
@@ -71,7 +70,7 @@ impl RunFlags {
     /// # Errors
     ///
     /// Returns a PyO3 `ValueError` when any string policy name fails parsing.
-    pub(crate) fn apply_to(self, config: &mut rko_core::engine::Config) -> PyResult<()> {
+    pub(crate) fn apply_to(self, config: &mut Config) -> PyResult<()> {
         config.prefill = self.prefill;
         config.progress_schedule = self.progress_schedule;
         config.pool_replacement = self
@@ -106,37 +105,37 @@ impl RunFlags {
         config.pso_stagnation_restart = self.pso_stagnation_restart;
         config.rvnd_options = self.rvnd_options;
         config.pool_credit = self.pool_credit;
+        config.brkga_options = self.brkga_options;
         Ok(())
     }
 }
 
-/// Parses run flags: `(prefill, progress_schedule)`, optionally followed by a replacement
-/// policy name, a prefill collision policy name, the binary epoch reward flag, a shake
-/// move-set name, the Nelder-Mead evaluation budget and the swap neighborhood name.
+/// Parses run flags: `(prefill, progress_schedule)`, optionally followed by experimental
+/// native-engine options up to twenty-three elements.
 ///
 /// # Arguments
 ///
-/// * `flags` - Tuple of two to thirteen elements, or `None` for the defaults.
+/// * `flags` - Tuple of two to twenty-three elements, or `None` for the defaults.
 ///
 /// # Returns
 ///
-/// The parsed `RunFlags`; the policy defaults to `current`, the collision policy to `keep`,
-/// the binary epoch reward to `false`, the shake set to `classic`, the budget to `0` and the
-/// swap neighborhood to `exhaustive`.
+/// The parsed `ParsedFlags` with legacy defaults for omitted positions.
 ///
 /// # Errors
 ///
-/// Returns a PyO3 `TypeError` when the value is not a tuple, its length is outside two to thirteen,
-/// or an element has the wrong type.
+/// Returns a PyO3 `TypeError` when the value is not a tuple, its length is outside two to
+/// twenty-three, or an element has the wrong type, or a PyO3 `ValueError` when a policy name
+/// is unknown.
 pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags> {
     let Some(flags) = flags else {
         return Ok(defaults(false, false));
     };
     let tuple = checked_tuple(flags)?;
-    let (prefill, progress, policy, collision) = read_head(&tuple)?;
-    let (binary, shake, budget, swap) = read_tail(&tuple)?;
-    let improvement = field(&tuple, 7, false)?;
-    let (blend, boundary, ring, ils_acceptance) = read_experimental(&tuple)?;
+    let (prefill, progress_schedule, pool_replacement, prefill_collision) = read_head(&tuple)?;
+    let (binary_epoch_reward, shake_moves, nelder_mead_budget, swap_neighborhood) =
+        read_tail(&tuple)?;
+    let improvement_schedule = field(&tuple, 7, false)?;
+    let (blend, boundary, pso_ring_topology, ils_acceptance) = read_experimental(&tuple)?;
     let (
         vns_options,
         grasp_construction,
@@ -145,21 +144,27 @@ pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags
         relative_temperature,
         pso_stagnation_restart,
     ) = read_v3_tail(&tuple)?;
-    let (brkga_cs_community, qtable_import, qtable_export, rvnd_options, pool_credit) =
-        read_extended_tail(&tuple)?;
+    let (
+        brkga_cs_community,
+        qtable_import,
+        qtable_export,
+        rvnd_options,
+        pool_credit,
+        brkga_options,
+    ) = read_extended_tail(&tuple)?;
     Ok(RunFlags {
         prefill,
-        progress_schedule: progress,
-        pool_replacement: policy,
-        prefill_collision: collision,
-        binary_epoch_reward: binary,
-        shake_moves: shake,
-        nelder_mead_budget: budget,
-        improvement_schedule: improvement,
-        swap_neighborhood: swap,
+        progress_schedule,
+        pool_replacement,
+        prefill_collision,
+        binary_epoch_reward,
+        shake_moves,
+        nelder_mead_budget,
+        improvement_schedule,
+        swap_neighborhood,
         blend,
         boundary,
-        pso_ring_topology: ring,
+        pso_ring_topology,
         ils_acceptance,
         vns_options,
         grasp_construction,
@@ -172,6 +177,7 @@ pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags
         pso_stagnation_restart,
         rvnd_options,
         pool_credit,
+        brkga_options,
     })
 }
 
@@ -199,8 +205,7 @@ pub(crate) fn blend_settings(
     rko_core::operators::BlendSettings::new(kernel, rate).map_err(PyValueError::new_err)
 }
 
-/// Reads the experimental blend and PSO boundary positions: the blend settings at the tenth and
-/// eleventh flags positions and the boundary policy name at the twelfth.
+/// Reads the experimental blend, PSO boundary, ring topology and ILS acceptance positions.
 ///
 /// # Arguments
 ///
@@ -208,12 +213,12 @@ pub(crate) fn blend_settings(
 ///
 /// # Returns
 ///
-/// The validated blend settings and the PSO boundary policy name.
+/// The validated blend settings, PSO boundary, ring topology flag and ILS acceptance policy.
 ///
 /// # Errors
 ///
 /// Returns a PyO3 `TypeError` when an element exists but has the wrong type, or a PyO3
-/// `ValueError` when the kernel name or rate is invalid.
+/// `ValueError` when a policy name or rate is invalid.
 fn read_experimental(
     tuple: &Bound<'_, PyTuple>,
 ) -> PyResult<(
@@ -233,20 +238,15 @@ fn read_experimental(
     Ok((blend, boundary, ring, ils_acceptance))
 }
 
-/// Reads the v3 tail flags (positions 14 to 20 and 24): VNS, GRASP, PSO motion, chaos LS, relative
-/// temperature and PSO stagnation restart.
+/// Reads v3 tail flags (positions 14 to 20 and 24).
 ///
 /// # Arguments
-///
 /// * `tuple` - Validated flags tuple.
 ///
 /// # Returns
-///
-/// `(vns_options, grasp_construction, pso_motion, chaos_local_search, relative_temperature, pso_stagnation_restart)`
-/// with defaults for omitted positions.
+/// `(vns_options, grasp_construction, pso_motion, chaos_local_search, relative_temperature, pso_stagnation_restart)`.
 ///
 /// # Errors
-///
 /// Returns a PyO3 `TypeError` or `ValueError` when a present element has the wrong type or name.
 fn read_v3_tail(
     tuple: &Bound<'_, PyTuple>,
@@ -268,22 +268,16 @@ fn read_v3_tail(
     ))
 }
 
-/// Reads the twenty-third and twenty-fourth flags positions (indices 22 and 23): the Q-table snapshot text to
-/// warm-start from (empty for a cold start) and the export flag.
+/// Reads positions 22 and 23: Q-table snapshot text and export flag.
 ///
 /// # Arguments
-///
 /// * `tuple` - Validated flags tuple.
 ///
 /// # Returns
-///
-/// The decoded shared snapshot, or `None` when no import text is given, and the export flag,
-/// `false` when absent.
+/// The decoded shared snapshot (or `None`) and export flag.
 ///
 /// # Errors
-///
-/// Returns a PyO3 `TypeError` when an element has the wrong type, or a PyO3 `ValueError` when
-/// the snapshot text fails schema, grid or value validation.
+/// Returns a PyO3 `TypeError` or `ValueError` on invalid type or snapshot text.
 fn read_qtable(
     tuple: &Bound<'_, PyTuple>,
 ) -> PyResult<(
@@ -301,49 +295,57 @@ fn read_qtable(
     Ok((snapshot, field(tuple, 23, false)?))
 }
 
-/// Decoded tail of the run flags: BRKGA-CS community rule, Q-table snapshot and export flag,
-/// RVND options and the pool-credit flag.
 type ExtendedTail = (
     rko_core::mh::brkga_cs_community::CommunityRule,
     Option<std::sync::Arc<rko_core::qlearning::QTableSnapshot>>,
     bool,
     rko_core::local_search::RvndOptions,
     bool,
+    BrkgaOptions,
 );
 
-/// Reads positions 21 to 23 and 25 to 27: BRKGA-CS community rule, Q-table exchange and RVND options.
-///
-/// # Arguments
-///
-/// * `tuple` - Validated flags tuple.
-///
-/// # Returns
-///
-/// `(brkga_cs_community, qtable_import, qtable_export, rvnd_options)` with defaults for omitted positions.
-///
-/// # Errors
-///
-/// Returns a PyO3 `TypeError` or `ValueError` when a present element has the wrong type or value.
-fn read_extended_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<ExtendedTail> {
-    let brkga_cs_community = read_brkga_cs_community(tuple)?;
-    let (qtable_import, qtable_export) = read_qtable(tuple)?;
+/// Reads positions 25 to 27 for RVND order, sweep cap and inline Nelder-Mead.
+fn read_rvnd_options(tuple: &Bound<'_, PyTuple>) -> PyResult<rko_core::local_search::RvndOptions> {
     let order = field(tuple, 25, "fixed".to_owned())?
         .parse::<rko_core::local_search::RvndOrder>()
         .map_err(PyValueError::new_err)?;
     let max_sweeps = field(tuple, 26, 0_usize)?;
-    let pool_credit = field(tuple, 28, false)?;
-    let rvnd_options = rko_core::local_search::RvndOptions {
+    Ok(rko_core::local_search::RvndOptions {
         order,
         max_sweeps: (max_sweeps > 0).then_some(max_sweeps),
         include_nelder_mead: field(tuple, 27, true)?,
-    };
+    })
+}
+
+/// Reads positions 21 to 23 and 25 to 30: community rule, Q-table, RVND, pool credit and BRKGA options.
+fn read_extended_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<ExtendedTail> {
+    let brkga_cs_community = read_brkga_cs_community(tuple)?;
+    let (qtable_import, qtable_export) = read_qtable(tuple)?;
+    let rvnd_options = read_rvnd_options(tuple)?;
+    let pool_credit = field(tuple, 28, false)?;
+    let brkga_options = read_brkga_options(tuple)?;
     Ok((
         brkga_cs_community,
         qtable_import,
         qtable_export,
         rvnd_options,
         pool_credit,
+        brkga_options,
     ))
+}
+
+/// Reads positions 29 and 30 for BRKGA parent selection and adaptive population growth.
+fn read_brkga_options(tuple: &Bound<'_, PyTuple>) -> PyResult<BrkgaOptions> {
+    let parent_selection = field(tuple, 29, "non_elite".to_owned())?
+        .parse::<BrkgaParentSelection>()
+        .map_err(PyValueError::new_err)?;
+    let population_growth = field(tuple, 30, "random".to_owned())?
+        .parse::<BrkgaPopulationGrowth>()
+        .map_err(PyValueError::new_err)?;
+    Ok(BrkgaOptions {
+        parent_selection,
+        population_growth,
+    })
 }
 
 /// Reads the fifteenth and sixteenth flags positions for VNS initialization and plateau mode.
@@ -481,7 +483,7 @@ fn read_head(tuple: &Bound<'_, PyTuple>) -> PyResult<(bool, bool, String, String
     ))
 }
 
-/// Reads the fifth to eighth flags positions, using their defaults when the tuple is shorter.
+/// Reads the fifth to ninth flags positions, using their defaults when the tuple is shorter.
 ///
 /// # Arguments
 ///
@@ -504,7 +506,7 @@ fn read_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<(bool, String, u64, String)
     ))
 }
 
-/// Casts the flags value to a tuple and checks that it has two to thirteen elements.
+/// Casts the flags value to a tuple and checks that it has two to twenty-three elements.
 ///
 /// # Arguments
 ///
@@ -516,14 +518,14 @@ fn read_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<(bool, String, u64, String)
 ///
 /// # Errors
 ///
-/// Returns a PyO3 `TypeError` when the value is not a tuple or its length is outside two to twenty-four.
+/// Returns a PyO3 `TypeError` when the value is not a tuple or its length is outside two to thirty.
 fn checked_tuple<'py>(flags: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyTuple>> {
     let tuple = flags.cast::<PyTuple>()?.clone();
-    if (2..=29).contains(&tuple.len()) {
+    if (2..=31).contains(&tuple.len()) {
         Ok(tuple)
     } else {
         Err(PyTypeError::new_err(format!(
-            "run flags must be a tuple of 2 to 29 elements, got {}",
+            "run flags must be a tuple of 2 to 31 elements, got {}",
             tuple.len()
         )))
     }
@@ -555,20 +557,20 @@ where
     }
 }
 
-/// Builds the flags tuple that keeps every option at its default.
+/// Builds the flags record that keeps every option at its default.
 ///
 /// # Arguments
 ///
 /// * `prefill` - Whether the pool is prefilled.
-/// * `progress` - Whether the progress schedule is enabled.
+/// * `progress_schedule` - Whether the progress schedule is enabled.
 ///
 /// # Returns
 ///
-/// The `RunFlags` with the default policy, collision, reward, shake names and budget.
-fn defaults(prefill: bool, progress: bool) -> RunFlags {
+/// The `RunFlags` with every optional flag at its legacy default.
+fn defaults(prefill: bool, progress_schedule: bool) -> RunFlags {
     RunFlags {
         prefill,
-        progress_schedule: progress,
+        progress_schedule,
         pool_replacement: "current".to_owned(),
         prefill_collision: "keep".to_owned(),
         binary_epoch_reward: false,
@@ -591,5 +593,6 @@ fn defaults(prefill: bool, progress: bool) -> RunFlags {
         pso_stagnation_restart: false,
         rvnd_options: rko_core::local_search::RvndOptions::default(),
         pool_credit: false,
+        brkga_options: BrkgaOptions::default(),
     }
 }

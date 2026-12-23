@@ -222,6 +222,7 @@ fn sa_and_grasp_run_deterministically_with_exact_budgets_and_cancellation() {
             grasp_construction: rko_core::mh::grasp_rcl::GraspConstruction::Legacy,
             relative_temperature: true,
             brkga_cs_community: rko_core::mh::brkga_cs_community::CommunityRule::Legacy,
+            brkga_options: rko_core::mh::brkga::BrkgaOptions::default(),
         };
         assert_eq!(spec.run(&mut context), Err(Stop::Cancelled));
         assert_eq!(search.evaluations(), 0);

@@ -71,6 +71,7 @@ fn sample(limit: u64, scale: f64) -> (Result<Option<f64>, Stop>, u64, f64) {
         grasp_construction: rko_core::mh::grasp_rcl::GraspConstruction::Legacy,
         brkga_cs_community: rko_core::mh::brkga_cs_community::CommunityRule::Legacy,
         relative_temperature: false,
+        brkga_options: rko_core::mh::brkga::BrkgaOptions::default(),
     };
     let result = SaTemperature::new(0.8).calibrate(
         &start,

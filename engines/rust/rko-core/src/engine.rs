@@ -91,6 +91,7 @@ fn build_context<'a, 'b>(
         grasp_construction: config.grasp_construction,
         relative_temperature: config.relative_temperature,
         brkga_cs_community: config.brkga_cs_community,
+        brkga_options: config.brkga_options,
     }
 }
 

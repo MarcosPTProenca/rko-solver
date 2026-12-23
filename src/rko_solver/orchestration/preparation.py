@@ -192,6 +192,8 @@ class SolverPreparation:
             ("relative_temperature", False),
             ("brkga_cs_community", "legacy"),
             ("pool_credit", False),
+            ("brkga_parent_selection", "non_elite"),
+            ("brkga_population_growth", "random"),
         )
         for key, default in defaults:
             if run_section.get(key, default) != default:
