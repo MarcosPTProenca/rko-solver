@@ -347,6 +347,24 @@ def _require_binary_epoch_reward(run_section: dict[str, object], control: int) -
     return enabled
 
 
+def _require_pso_ring_topology(run_section: dict[str, object]) -> bool:
+    """Validate the PSO ring-topology flag; the search portfolio is checked by the native engine.
+
+    Args:
+        run_section (dict[str, object]): Parsed run settings.
+
+    Returns:
+        bool: Validated flag; ``False`` when the setting is absent.
+
+    Raises:
+        ValueError: If the value is not a boolean.
+    """
+    enabled = run_section.get("pso_ring_topology", False)
+    if type(enabled) is not bool:
+        raise ValueError("'run.pso_ring_topology' must be a boolean.")
+    return enabled
+
+
 def _require_improvement_schedule(
     run_section: dict[str, object], control: int, progress_schedule: bool
 ) -> bool:
@@ -436,6 +454,7 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         "binary_epoch_reward",
         "improvement_schedule",
         "boundary",
+        "pso_ring_topology",
     }
     if unsupported:
         raise ValueError(f"Unsupported run settings: {', '.join(sorted(unsupported))}")
@@ -483,4 +502,5 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         binary_epoch_reward=_require_binary_epoch_reward(run_section, control),
         improvement_schedule=_require_improvement_schedule(run_section, control, progress_schedule),
         boundary=_require_boundary(run_section),
+        pso_ring_topology=_require_pso_ring_topology(run_section),
     )

@@ -150,7 +150,8 @@ class SolverPreparation:
             ValueError: If `pool_replacement`, a non-default `shake_moves`, a positive
                 `nelder_mead_budget`, `improvement_schedule` or a sampled `swap_neighborhood`
                 is enabled for a non-Rust engine, or `binary_epoch_reward` is enabled for
-                `cpp` or `auto`, or a non-default `boundary` is enabled for a non-Rust engine.
+                `cpp` or `auto`, a non-default `boundary` or `pso_ring_topology` is enabled for a
+                non-Rust engine.
         """
         if engine == "rust":
             return
@@ -191,6 +192,10 @@ class SolverPreparation:
             (
                 run_section.get("boundary", "reject") != "reject",
                 "Experimental boundary is supported only by engine='rust'.",
+            ),
+            (
+                run_section.get("pso_ring_topology", False),
+                "Experimental pso_ring_topology is supported only by engine='rust'.",
             ),
         )
         for rejected, message in rejections:

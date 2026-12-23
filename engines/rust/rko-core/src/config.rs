@@ -91,6 +91,9 @@ pub struct Config {
     /// Boundary policy for PSO position proposals; `Reject` keeps the legacy test, `Reflect`
     /// requires a PSO search in the portfolio.
     pub boundary: Boundary,
+    /// Social guidance of PSO: false keeps the global best; true uses the best personal best of
+    /// each particle's ring neighbourhood. Requires a PSO search.
+    pub pso_ring_topology: bool,
 }
 
 impl Default for Config {
@@ -118,6 +121,7 @@ impl Default for Config {
             shake_moves: ShakeMoves::Classic,
             blend: BlendSettings::default(),
             boundary: Boundary::Reject,
+            pso_ring_topology: false,
         }
     }
 }
@@ -171,6 +175,10 @@ impl Config {
             (
                 self.boundary == Boundary::Reflect && !pso,
                 "boundary reflect requires a PSO search",
+            ),
+            (
+                self.pso_ring_topology && !pso,
+                "ring PSO topology requires a PSO search",
             ),
         ];
         rules

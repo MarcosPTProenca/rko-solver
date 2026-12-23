@@ -26,6 +26,10 @@ blend_mutation_rate = 0.02
 # PSO position boundary: "reject" (default, legacy) refuses proposals outside [0, 1); "reflect"
 # folds them back into [0, 1). Experimental; Rust engine only and requires a PSO search.
 boundary = "reject"
+# false (default) keeps the global-best social term of PSO. true uses the best personal best of
+# each particle's ring neighbourhood (itself and both neighbours). Experimental; Rust engine only,
+# and it requires a PSO search.
+pso_ring_topology = false
 prefill_pool = false
 
 # false keeps the earlier Q-learning schedule (whole-second epsilon windows) and

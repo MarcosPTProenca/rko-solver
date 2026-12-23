@@ -189,9 +189,9 @@ def test_reflect_without_a_pso_search_is_refused() -> None:
         )
 
 
-def test_flags_tuple_longer_than_twelve_is_rejected() -> None:
-    """A thirteen-element flags tuple raises TypeError at the native boundary."""
-    with pytest.raises(TypeError, match="2 to 12 elements"):
+def test_flags_tuple_longer_than_thirteen_is_rejected() -> None:
+    """A fourteen-element flags tuple raises TypeError at the native boundary."""
+    with pytest.raises(TypeError, match="2 to 13 elements"):
         run_pso(
             (
                 False,
@@ -206,6 +206,7 @@ def test_flags_tuple_longer_than_twelve_is_rejected() -> None:
                 "dense",
                 0.02,
                 "reject",
+                0,
                 0,
             )
         )

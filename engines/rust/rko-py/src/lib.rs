@@ -532,6 +532,7 @@ fn run<'py>(
         swap_neighborhood,
         blend,
         boundary,
+        pso_ring_topology,
     ) = parse_flags(flags)?;
     let config = Config {
         time_limit,
@@ -562,6 +563,7 @@ fn run<'py>(
             .map_err(PyValueError::new_err)?,
         blend,
         boundary,
+        pso_ring_topology,
         ..Config::default()
     };
     dispatch_problem(py, problem, engine, &specs, &config)

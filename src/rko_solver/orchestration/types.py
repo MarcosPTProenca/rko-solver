@@ -451,6 +451,9 @@ class RunConfig:
         boundary (str): `reject` (default) refuses PSO position proposals outside `[0, 1)`;
             `reflect` folds them back into `[0, 1)`. `reflect` requires the Rust engine and a PSO
             search in the portfolio.
+        pso_ring_topology (bool): Use the best personal best of each particle's ring
+            neighbourhood as PSO social guidance instead of the global best; requires a PSO
+            search and the Rust engine. False (default) keeps the global best.
     """
 
     control: int
@@ -469,6 +472,7 @@ class RunConfig:
     blend_kernel: str = "dense"
     blend_mutation_rate: float = 0.02
     boundary: str = "reject"
+    pso_ring_topology: bool = False
 
     def instance_multiplicities(self) -> tuple[int, ...]:
         """Return the number of independent instances of each selected algorithm.

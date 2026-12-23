@@ -273,6 +273,7 @@ class NativeRunner:
                 self.config.blend_kernel,
                 self.config.blend_mutation_rate,
                 self.config.boundary,
+                self.config.pso_ring_topology,
             ),
             self.engine,
             max_evaluations=max_evaluations,

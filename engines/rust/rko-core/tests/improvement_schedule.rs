@@ -190,6 +190,7 @@ fn schedule_run<'a>(
             binary_epoch_reward: false,
             improvement_schedule: true,
             boundary: rko_core::boundary::Boundary::Reject,
+            pso_ring_topology: false,
             sa_t0_auto: false,
             shaker: rko_core::operators::Shaker::new(rko_core::operators::ShakeMoves::Classic),
         };
