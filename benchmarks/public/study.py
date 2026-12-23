@@ -1,7 +1,7 @@
 """Public-instance benchmark: run the solver arms on verified instances and append JSONL rows.
 
 Objective:
-- Measure how close each solver arm gets to the reference value of public TSP and knapsack
+- Measure how close each solver arm gets to the reference value of public TSP, knapsack and QAP
   instances, at fixed wall-clock budgets, over several seeds.
 
 Technical approach:
@@ -43,6 +43,7 @@ from .problems import KnapsackObjective
 from .problems import PublicProblem
 from .problems import TspObjective
 from .problems import identity
+from .qap import parse_qap
 from .sources import PublicSources
 from benchmarks.problems.knapsack_utils import exact_profit
 from collections.abc import Callable
@@ -67,7 +68,7 @@ SWAP_ARMS = {
     "rust-ILS+delta": ("rust", ("ILS",), None),
 }
 ALL_ARMS = {**ARMS, **SWAP_ARMS}
-FAMILIES = ("tsplib", "kplib", "orlib-mknap1", "orlib-mknapcb1")
+FAMILIES = ("tsplib", "kplib", "orlib-mknap1", "orlib-mknapcb1", "qaplib")
 ROW_FIELDS = (
     "family",
     "instance",
@@ -141,6 +142,8 @@ class PublicLoader:
             return PublicLoader._orlib(cache, "mknap1.txt", "orlib-mknap1", None)
         if family == "orlib-mknapcb1":
             return PublicLoader._orlib(cache, "mknapcb1.txt", "orlib-mknapcb1", MKNAPCB_LIMIT)
+        if family == "qaplib":
+            return PublicLoader._qaplib(cache)
         raise ValueError(f"Unknown family {family}.")
 
     @staticmethod
@@ -218,6 +221,27 @@ class PublicLoader:
         )
         chosen = instances if limit is None else instances[:limit]
         return [PublicProblem.from_mdkp(family, instance) for instance in chosen]
+
+    @staticmethod
+    def _qaplib(cache: Path) -> list[PublicProblem]:
+        """Load the pinned QAPLIB instances with their header reference values.
+
+        Args:
+            cache (Path): Verified cache root.
+
+        Returns:
+            list[PublicProblem]: One problem per catalog entry, in catalog order.
+
+        Raises:
+            ValueError: If verification or parsing fails.
+            OSError: If loading fails.
+        """
+        problems = []
+        for source in PublicSources.qap():
+            path = PublicSources.fetch(source, cache)
+            instance = parse_qap(path.read_text(encoding="utf-8"))
+            problems.append(PublicProblem.from_qap(source.relative, instance))
+        return problems
 
 
 class PublicStudy:
