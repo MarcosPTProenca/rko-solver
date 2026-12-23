@@ -21,6 +21,7 @@
 //! - Input: a `Config`.
 //! - Output: `Ok(())` or `EngineError::Invalid` naming the offending setting.
 
+use crate::boundary::Boundary;
 use crate::engine::EngineError;
 use crate::local_search::SwapNeighborhood;
 use crate::mh::{Algorithm, Spec};
@@ -87,6 +88,9 @@ pub struct Config {
     /// Blending crossover kernel and mutation rate of Nelder-Mead; the default is the legacy
     /// dense kernel at 2%. Rates outside `[0, 1]` or non-finite are rejected.
     pub blend: BlendSettings,
+    /// Boundary policy for PSO position proposals; `Reject` keeps the legacy test, `Reflect`
+    /// requires a PSO search in the portfolio.
+    pub boundary: Boundary,
 }
 
 impl Default for Config {
@@ -113,6 +117,7 @@ impl Default for Config {
             swap_neighborhood: SwapNeighborhood::Exhaustive,
             shake_moves: ShakeMoves::Classic,
             blend: BlendSettings::default(),
+            boundary: Boundary::Reject,
         }
     }
 }
@@ -132,22 +137,45 @@ impl Config {
         for spec in specs {
             self.validate_spec(spec)?;
         }
-        if self.binary_epoch_reward && !specs.iter().any(|spec| spec.adaptive) {
-            return Err(EngineError::Invalid(
-                "binary epoch reward requires at least one adaptive search".to_owned(),
-            ));
+        match self.portfolio_rule(specs) {
+            Some(message) => Err(EngineError::Invalid(message.to_owned())),
+            None => Ok(()),
         }
-        if self.improvement_schedule && !specs.iter().any(|spec| spec.adaptive) {
-            return Err(EngineError::Invalid(
-                "improvement schedule requires at least one adaptive search".to_owned(),
-            ));
-        }
-        if self.improvement_schedule && self.progress_schedule {
-            return Err(EngineError::Invalid(
-                "improvement schedule cannot be combined with progress_schedule".to_owned(),
-            ));
-        }
-        Ok(())
+    }
+
+    /// Returns the first cross-setting rule that the portfolio violates.
+    ///
+    /// # Arguments
+    ///
+    /// * `specs` - Algorithm specifications of the portfolio.
+    ///
+    /// # Returns
+    ///
+    /// The message of the first violated rule, or `None` when every rule holds.
+    fn portfolio_rule(&self, specs: &[Spec]) -> Option<&'static str> {
+        let adaptive = specs.iter().any(|spec| spec.adaptive);
+        let pso = specs.iter().any(|spec| spec.algorithm == Algorithm::Pso);
+        let rules = [
+            (
+                self.binary_epoch_reward && !adaptive,
+                "binary epoch reward requires at least one adaptive search",
+            ),
+            (
+                self.improvement_schedule && !adaptive,
+                "improvement schedule requires at least one adaptive search",
+            ),
+            (
+                self.improvement_schedule && self.progress_schedule,
+                "improvement schedule cannot be combined with progress_schedule",
+            ),
+            (
+                self.boundary == Boundary::Reflect && !pso,
+                "boundary reflect requires a PSO search",
+            ),
+        ];
+        rules
+            .into_iter()
+            .find_map(|(violated, message)| violated.then_some(message))
     }
 
     /// Checks one algorithm specification against these settings.
@@ -214,6 +242,15 @@ impl Config {
         self.validate_prefill()
     }
 
+    /// Checks that the time limit is finite, positive and at most the maximum.
+    ///
+    /// # Returns
+    ///
+    /// `true` when `time_limit` lies in `(0, MAX_TIME_LIMIT]`.
+    fn time_limit_is_valid(&self) -> bool {
+        self.time_limit.is_finite() && self.time_limit > 0.0 && self.time_limit <= MAX_TIME_LIMIT
+    }
+
     /// Checks the evaluation limit and the optional Nelder-Mead budget for zero values.
     ///
     /// # Errors
@@ -231,15 +268,6 @@ impl Config {
             ));
         }
         Ok(())
-    }
-
-    /// Checks that the time limit is finite, positive and at most the maximum.
-    ///
-    /// # Returns
-    ///
-    /// `true` when `time_limit` lies in `(0, MAX_TIME_LIMIT]`.
-    fn time_limit_is_valid(&self) -> bool {
-        self.time_limit.is_finite() && self.time_limit > 0.0 && self.time_limit <= MAX_TIME_LIMIT
     }
 
     /// Checks the blending mutation rate is finite and within `[0, 1]`.

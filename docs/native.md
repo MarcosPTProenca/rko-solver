@@ -253,6 +253,16 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   blending calls, such as Nelder-Mead, and is **experimental and unqualified**: no speed or
   quality benefit has been established, and no 1% versus 2% comparison is claimed. See
   [RKO 3.0 qualification (#279)](https://github.com/MarcosPTProenca/rko-solver/issues/279).
+- Set `boundary = "reflect"` in the `[run]` table of `config.toml` (Rust engine only; the
+  native `run` takes it as the twelfth element of `flags`) to fold a PSO position proposal
+  outside `[0, 1)` back into the interval by reflection across the walls. The fold has period
+  2 with a strict upper bound below one, and non-finite proposals are refused. The default
+  `"reject"` keeps the legacy rule, which keeps the position and zeroes the velocity. The
+  option requires a PSO search in the portfolio; other combinations are rejected before the
+  search starts. The reusable operator is `rko_core::boundary::reflect_unit`. The option is
+  **experimental and unqualified**: this change does not verify fidelity against the
+  owner-supplied RKO 3.0 source, and no speed or quality benefit has been established. See
+  [RKO 3.0 qualification (#279)](https://github.com/MarcosPTProenca/rko-solver/issues/279).
 - Nelder-Mead takes its two pool vertices from the best pool entries for SA, GA, LNS, PSO
   and VNS (and may return one of them when better than the incumbent), and from two
   random entries for BRKGA, BRKGA-CS, GRASP and ILS. The choice came from a Knapsack plus

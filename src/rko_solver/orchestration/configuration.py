@@ -308,6 +308,24 @@ def _require_swap_neighborhood(run_section: dict[str, object]) -> str:
     raise ValueError("'run.swap_neighborhood' must be 'exhaustive' or 'sampled'.")
 
 
+def _require_boundary(run_section: dict[str, object]) -> str:
+    """Validate the PSO boundary policy and preserve the `reject` default.
+
+    Args:
+        run_section (dict[str, object]): Parsed run settings.
+
+    Returns:
+        str: Validated policy name, `reject` or `reflect`.
+
+    Raises:
+        ValueError: If the setting is neither `reject` nor `reflect`.
+    """
+    policy = run_section.get("boundary", "reject")
+    if isinstance(policy, str) and policy in ("reject", "reflect"):
+        return policy
+    raise ValueError("'run.boundary' must be 'reject' or 'reflect'.")
+
+
 def _require_binary_epoch_reward(run_section: dict[str, object], control: int) -> bool:
     """Validate the binary epoch reward flag and require adaptive control when it is enabled.
 
@@ -417,6 +435,7 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         "blend_mutation_rate",
         "binary_epoch_reward",
         "improvement_schedule",
+        "boundary",
     }
     if unsupported:
         raise ValueError(f"Unsupported run settings: {', '.join(sorted(unsupported))}")
@@ -463,4 +482,5 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         blend_mutation_rate=_require_blend_mutation_rate(run_section),
         binary_epoch_reward=_require_binary_epoch_reward(run_section, control),
         improvement_schedule=_require_improvement_schedule(run_section, control, progress_schedule),
+        boundary=_require_boundary(run_section),
     )

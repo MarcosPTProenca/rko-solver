@@ -531,6 +531,7 @@ fn run<'py>(
         improvement_schedule,
         swap_neighborhood,
         blend,
+        boundary,
     ) = parse_flags(flags)?;
     let config = Config {
         time_limit,
@@ -560,6 +561,7 @@ fn run<'py>(
             .parse::<rko_core::operators::ShakeMoves>()
             .map_err(PyValueError::new_err)?,
         blend,
+        boundary,
         ..Config::default()
     };
     dispatch_problem(py, problem, engine, &specs, &config)

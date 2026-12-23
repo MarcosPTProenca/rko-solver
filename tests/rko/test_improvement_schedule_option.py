@@ -110,8 +110,8 @@ def test_improvement_schedule_is_refused_with_the_progress_schedule() -> None:
         run_ils(flags)
 
 
-def test_twelve_element_flags_are_rejected() -> None:
-    """Flags longer than the documented eleven positions are rejected at the native boundary."""
+def test_thirteen_element_flags_are_rejected() -> None:
+    """Flags longer than the documented twelve positions are rejected at the native boundary."""
     flags = (
         False,
         False,
@@ -125,8 +125,9 @@ def test_twelve_element_flags_are_rejected() -> None:
         "dense",
         0.02,
         "reject",
+        False,
     )
-    with pytest.raises(TypeError, match="2 to 11"):
+    with pytest.raises(TypeError, match="2 to 12"):
         run_ils(flags)
 
 

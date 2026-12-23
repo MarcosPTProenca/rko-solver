@@ -150,7 +150,7 @@ class SolverPreparation:
             ValueError: If `pool_replacement`, a non-default `shake_moves`, a positive
                 `nelder_mead_budget`, `improvement_schedule` or a sampled `swap_neighborhood`
                 is enabled for a non-Rust engine, or `binary_epoch_reward` is enabled for
-                `cpp` or `auto`.
+                `cpp` or `auto`, or a non-default `boundary` is enabled for a non-Rust engine.
         """
         if engine == "rust":
             return
@@ -187,6 +187,10 @@ class SolverPreparation:
             (
                 run_section.get("blend_mutation_rate", 0.02) != 0.02,
                 "Experimental blend_mutation_rate is supported only by engine='rust'.",
+            ),
+            (
+                run_section.get("boundary", "reject") != "reject",
+                "Experimental boundary is supported only by engine='rust'.",
             ),
         )
         for rejected, message in rejections:

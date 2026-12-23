@@ -272,6 +272,7 @@ class NativeRunner:
                 self.config.swap_neighborhood,
                 self.config.blend_kernel,
                 self.config.blend_mutation_rate,
+                self.config.boundary,
             ),
             self.engine,
             max_evaluations=max_evaluations,

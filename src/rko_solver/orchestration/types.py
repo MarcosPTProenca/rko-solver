@@ -448,6 +448,9 @@ class RunConfig:
             Nelder-Mead. Requires the Rust engine.
         blend_mutation_rate (float): Per-gene mutation probability of the blending crossover
             within `[0, 1]`; `0.02` (default) keeps the legacy rate. Requires the Rust engine.
+        boundary (str): `reject` (default) refuses PSO position proposals outside `[0, 1)`;
+            `reflect` folds them back into `[0, 1)`. `reflect` requires the Rust engine and a PSO
+            search in the portfolio.
     """
 
     control: int
@@ -465,6 +468,7 @@ class RunConfig:
     swap_neighborhood: str = "exhaustive"
     blend_kernel: str = "dense"
     blend_mutation_rate: float = 0.02
+    boundary: str = "reject"
 
     def instance_multiplicities(self) -> tuple[int, ...]:
         """Return the number of independent instances of each selected algorithm.
