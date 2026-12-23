@@ -327,8 +327,10 @@ failures are checked and any rollback failure is reported explicitly.
 
 The [practical model validation](model-validation.md) records 480 repaired runs
 and a separate 480-run same-source box control, independently checked across all
-three frontends. Exact-demand transportation found feasibility in60/60 repaired
-runs versus0/60 box runs at unchanged tolerances. Objective quality and repair
+three frontends. Exact-demand transportation found feasibility in 60/60 repaired
+runs versus 0/60 box runs at unchanged tolerances. That result applies only to the
+cited fixtures in `benchmarks/modeling/cases.py`; it does not establish feasibility for
+other exact-demand transportation instances. Objective quality and repair
 cost remain model-dependent; this is not industrial certification.
 
 Local Linux/native-Windows tests, installed wheel/sdist smokes, restoration costs,
