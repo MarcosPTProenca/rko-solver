@@ -257,6 +257,62 @@ struct Motion {
     reflect_velocity: bool,
 }
 
+/// Flat buffers holding the PSO swarm state.
+struct SwarmBuffers<'a> {
+    positions: &'a mut Vec<f64>,
+    velocities: &'a mut Vec<f64>,
+    personal: &'a mut Vec<f64>,
+    costs: &'a mut Vec<f64>,
+    personal_costs: &'a mut Vec<f64>,
+}
+
+/// Grows or truncates the PSO swarm buffers to match `swarm` particles.
+///
+/// # Arguments
+///
+/// * `buffers` - Mutable handles to the five flat swarm vectors.
+/// * `swarm` - Target particle count.
+/// * `context` - Search context supplying evaluation, RNG and velocity policy.
+///
+/// # Errors
+///
+/// Propagates `Stop` if evaluating a newly spawned particle hits the search budget.
+fn resize_swarm(
+    buffers: SwarmBuffers<'_>,
+    swarm: usize,
+    context: &mut Context<'_, '_>,
+) -> Result<(), Stop> {
+    let n = context.search.dimension();
+    let current = buffers.costs.len();
+    if current < swarm {
+        buffers.positions.resize(n * swarm, 0.0);
+        buffers.velocities.resize(n * swarm, 0.0);
+        buffers.personal.resize(n * swarm, 0.0);
+        buffers.costs.resize(swarm, 0.0);
+        buffers.personal_costs.resize(swarm, 0.0);
+        for particle in current..swarm {
+            let range = particle * n..(particle + 1) * n;
+            random_keys(&mut buffers.positions[range.clone()], context.rng);
+            init_velocities(
+                &mut buffers.velocities[range.clone()],
+                context.pso_motion.velocity_init,
+                context.rng,
+            );
+            let cost = context.search.eval(&buffers.positions[range.clone()])?;
+            buffers.costs[particle] = cost;
+            buffers.personal_costs[particle] = cost;
+            buffers.personal[range.clone()].copy_from_slice(&buffers.positions[range]);
+        }
+    } else if current > swarm {
+        buffers.positions.truncate(n * swarm);
+        buffers.velocities.truncate(n * swarm);
+        buffers.personal.truncate(n * swarm);
+        buffers.costs.truncate(swarm);
+        buffers.personal_costs.truncate(swarm);
+    }
+    Ok(())
+}
+
 /// Runs PSO until the search budget ends.
 pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
     let n = context.search.dimension();
@@ -299,33 +355,17 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
             (params[0] as usize, params[1], params[2], params[3])
         };
         if adapter.adaptive() {
-            let current = costs.len();
-            if current < swarm {
-                positions.resize(n * swarm, 0.0);
-                velocities.resize(n * swarm, 0.0);
-                personal.resize(n * swarm, 0.0);
-                costs.resize(swarm, 0.0);
-                personal_costs.resize(swarm, 0.0);
-                for particle in current..swarm {
-                    let range = particle * n..(particle + 1) * n;
-                    random_keys(&mut positions[range.clone()], context.rng);
-                    init_velocities(
-                        &mut velocities[range.clone()],
-                        context.pso_motion.velocity_init,
-                        context.rng,
-                    );
-                    let cost = context.search.eval(&positions[range.clone()])?;
-                    costs[particle] = cost;
-                    personal_costs[particle] = cost;
-                    personal[range.clone()].copy_from_slice(&positions[range]);
-                }
-            } else if current > swarm {
-                positions.truncate(n * swarm);
-                velocities.truncate(n * swarm);
-                personal.truncate(n * swarm);
-                costs.truncate(swarm);
-                personal_costs.truncate(swarm);
-            }
+            resize_swarm(
+                SwarmBuffers {
+                    positions: &mut positions,
+                    velocities: &mut velocities,
+                    personal: &mut personal,
+                    costs: &mut costs,
+                    personal_costs: &mut personal_costs,
+                },
+                swarm,
+                context,
+            )?;
         }
 
         let mut best_of_generation = f64::INFINITY;
