@@ -24,6 +24,7 @@
 
 pub mod bench;
 pub mod boundary;
+pub mod chaos_ls;
 pub mod config;
 pub mod decoder;
 pub mod engine;

@@ -44,7 +44,9 @@ const SWAP: u8 = 0;
 const MIRROR: u8 = 1;
 const NELDER_MEAD: u8 = 2;
 const FAREY_SWEEP: u8 = 3;
+const CHAOS: u8 = 4;
 const NEIGHBORHOOD_ORDER: [u8; 4] = [MIRROR, FAREY_SWEEP, NELDER_MEAD, SWAP];
+const NEIGHBORHOOD_ORDER_WITH_CHAOS: [u8; 5] = [MIRROR, FAREY_SWEEP, NELDER_MEAD, SWAP, CHAOS];
 
 /// Flips one key about 0.5, guarding values at the lower boundary.
 #[inline]
@@ -320,13 +322,39 @@ impl LocalSearch {
         self.order = order;
         result
     }
+}
 
-    /// Variable neighborhood descent over mirror, Farey, Nelder-Mead and swap, in that order.
-    ///
-    /// The reference draws the next neighborhood at random. A fixed order that leaves the
-    /// quadratic swap sweep last reached better local optima with fewer evaluations on
-    /// knapsack, tour and continuous problems (see the native study), so the cheap
-    /// neighborhoods run first and swap only when everything else has failed.
+/// Bundles shared search state passed to each RVND neighborhood sweep.
+struct DescentEnv<'a, 'b> {
+    strategy: u8,
+    search: &'a mut Search<'b>,
+    pool: &'a Pool,
+    rng: &'a mut Rng,
+}
+
+impl LocalSearch {
+    /// Dispatches one RVND neighborhood sweep onto `candidate`.
+    fn run_neighborhood(
+        &mut self,
+        kind: u8,
+        candidate: &mut [f64],
+        cost: f64,
+        env: &mut DescentEnv<'_, '_>,
+    ) -> Result<f64, Stop> {
+        match kind {
+            SWAP => self.swap(candidate, cost, env.strategy, env.search, env.rng),
+            MIRROR => self.mirror(candidate, cost, env.strategy, env.search, env.rng),
+            NELDER_MEAD => self
+                .nelder_mead
+                .run(candidate, cost, env.search, env.pool, env.rng),
+            CHAOS => crate::chaos_ls::chaos_ls(candidate, cost, env.strategy, env.search, env.rng),
+            _ => self.farey(candidate, cost, env.strategy, env.search, env.rng),
+        }
+    }
+}
+
+impl LocalSearch {
+    /// Variable neighborhood descent over mirror, Farey, Nelder-Mead, swap (and opt-in chaos).
     pub fn rvnd(
         &mut self,
         keys: &mut [f64],
@@ -337,29 +365,28 @@ impl LocalSearch {
         rng: &mut Rng,
     ) -> Result<f64, Stop> {
         let mut current_cost = cost;
-        let mut failed = [false; 4];
+        let order: &[u8] = if search.chaos_local_search() {
+            &NEIGHBORHOOD_ORDER_WITH_CHAOS
+        } else {
+            &NEIGHBORHOOD_ORDER
+        };
+        let mut env = DescentEnv {
+            strategy,
+            search,
+            pool,
+            rng,
+        };
+        let mut failed = [false; 5];
         let mut candidate = std::mem::take(&mut self.candidate);
         let result = (|| {
-            while let Some(kind) = NEIGHBORHOOD_ORDER
-                .iter()
-                .copied()
-                .find(|kind| !failed[usize::from(*kind)])
-            {
+            while let Some(kind) = order.iter().copied().find(|k| !failed[usize::from(*k)]) {
                 candidate.clear();
                 candidate.extend_from_slice(keys);
-                let value = match kind {
-                    SWAP => self.swap(&mut candidate, current_cost, strategy, search, rng)?,
-                    MIRROR => self.mirror(&mut candidate, current_cost, strategy, search, rng)?,
-                    NELDER_MEAD => {
-                        self.nelder_mead
-                            .run(&mut candidate, current_cost, search, pool, rng)?
-                    }
-                    _ => self.farey(&mut candidate, current_cost, strategy, search, rng)?,
-                };
+                let value = self.run_neighborhood(kind, &mut candidate, current_cost, &mut env)?;
                 if value < current_cost {
                     keys.copy_from_slice(&candidate);
                     current_cost = value;
-                    failed = [false; 4];
+                    failed = [false; 5];
                 } else {
                     failed[usize::from(kind)] = true;
                 }
@@ -372,234 +399,5 @@ impl LocalSearch {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::operators::random_keys;
-    use crate::problem::{Knapsack, Problem};
-    use std::sync::atomic::AtomicBool;
-    use std::time::{Duration, Instant};
-
-    fn problem() -> Knapsack {
-        let profits: Vec<i64> = (0..30).map(|index| 5 + (index * 17) % 23).collect();
-        let weights: Vec<i64> = (0..30).map(|index| 3 + (index * 11) % 19).collect();
-        Knapsack::new(&profits, &weights, 120)
-    }
-
-    fn run_sweep(
-        strategy: u8,
-        sweep: impl Fn(
-            &mut LocalSearch,
-            &mut [f64],
-            f64,
-            u8,
-            &mut Search<'_>,
-            &mut Rng,
-        ) -> Result<f64, Stop>,
-    ) {
-        let problem = problem();
-        let cancel = AtomicBool::new(false);
-        let now = Instant::now();
-        let mut search = Search::new(&problem, &cancel, now, now + Duration::from_secs(10), 0);
-        let mut rng = Rng::new(3);
-        let mut local = LocalSearch::new();
-        for _ in 0..5 {
-            let mut keys = vec![0.0; 30];
-            random_keys(&mut keys, &mut rng);
-            let before = problem.evaluate(&keys);
-            let after = sweep(
-                &mut local,
-                &mut keys,
-                before,
-                strategy,
-                &mut search,
-                &mut rng,
-            )
-            .unwrap();
-            assert!(after <= before);
-            assert_eq!(
-                after,
-                problem.evaluate(&keys),
-                "returned cost must match keys"
-            );
-            assert!(keys.iter().all(|key| (0.0..1.0).contains(key)));
-        }
-    }
-
-    #[test]
-    fn sweeps_return_consistent_costs_for_both_strategies() {
-        for strategy in [1, 2] {
-            run_sweep(strategy, |local, keys, cost, strategy, search, rng| {
-                local.swap(keys, cost, strategy, search, rng)
-            });
-            run_sweep(strategy, |local, keys, cost, strategy, search, rng| {
-                local.mirror(keys, cost, strategy, search, rng)
-            });
-            run_sweep(strategy, |local, keys, cost, strategy, search, rng| {
-                local.farey(keys, cost, strategy, search, rng)
-            });
-        }
-    }
-
-    #[test]
-    fn incremental_and_plain_evaluation_follow_identical_trajectories() {
-        use crate::problem::test_support::DeltaKnapsack;
-        let slow = problem();
-        let fast = DeltaKnapsack(slow.clone());
-        let cancel = AtomicBool::new(false);
-        for strategy in [1, 2] {
-            let mut outcomes = Vec::new();
-            for incremental in [true, false] {
-                let target: &dyn Problem = if incremental { &fast } else { &slow };
-                let now = Instant::now();
-                let mut search =
-                    Search::new(target, &cancel, now, now + Duration::from_secs(30), 0);
-                let pool = Pool::new(5);
-                let mut rng = Rng::new(21);
-                let mut local = LocalSearch::new();
-                let mut keys = vec![0.0; 30];
-                random_keys(&mut keys, &mut rng);
-                let start = search.eval(&keys).unwrap();
-                let cost = local
-                    .rvnd(&mut keys, start, strategy, &mut search, &pool, &mut rng)
-                    .unwrap();
-                assert_eq!(search.is_incremental(), incremental);
-                outcomes.push((keys, cost, search.evaluations()));
-            }
-            assert_eq!(outcomes[0], outcomes[1], "strategy {strategy}");
-        }
-    }
-
-    #[test]
-    fn batched_sweeps_reproduce_the_scalar_trajectory() {
-        use crate::problem::test_support::BatchKnapsack;
-        use std::sync::atomic::Ordering;
-        let scalar = problem();
-        let cancel = AtomicBool::new(false);
-        for strategy in [1, 2] {
-            for size in [2, 7, 64] {
-                for kind in 0..3 {
-                    let batched = BatchKnapsack::new(scalar.clone(), size);
-                    let mut outcomes = Vec::new();
-                    for use_batch in [false, true] {
-                        let target: &dyn Problem = if use_batch { &batched } else { &scalar };
-                        let now = Instant::now();
-                        let mut search =
-                            Search::new(target, &cancel, now, now + Duration::from_secs(30), 0);
-                        let mut rng = Rng::new(99 + kind);
-                        let mut local = LocalSearch::new();
-                        let mut keys = vec![0.0; 30];
-                        random_keys(&mut keys, &mut rng);
-                        let start = search.eval(&keys).unwrap();
-                        let cost = match kind {
-                            0 => local.swap(&mut keys, start, strategy, &mut search, &mut rng),
-                            1 => local.mirror(&mut keys, start, strategy, &mut search, &mut rng),
-                            _ => local.farey(&mut keys, start, strategy, &mut search, &mut rng),
-                        }
-                        .unwrap();
-                        outcomes.push((keys, cost, search.evaluations()));
-                    }
-                    assert_eq!(
-                        (&outcomes[0].0, outcomes[0].1),
-                        (&outcomes[1].0, outcomes[1].1),
-                        "kind {kind} strategy {strategy} block {size}"
-                    );
-                    assert!(outcomes[1].2 >= outcomes[0].2);
-                    if strategy == 2 {
-                        assert_eq!(outcomes[1].2, outcomes[0].2, "fixed base wastes nothing");
-                    }
-                    assert!(batched.calls.load(Ordering::Relaxed) > 0);
-                    assert!(
-                        batched.rows.load(Ordering::Relaxed)
-                            > batched.calls.load(Ordering::Relaxed)
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn descent_tries_cheap_neighborhoods_first_and_swap_last() {
-        use std::sync::Mutex;
-        struct Recorder {
-            seen: Mutex<Vec<Vec<f64>>>,
-        }
-        impl Problem for Recorder {
-            fn dimension(&self) -> usize {
-                6
-            }
-            fn evaluate(&self, keys: &[f64]) -> f64 {
-                self.seen.lock().unwrap().push(keys.to_vec());
-                1.0
-            }
-        }
-        let problem = Recorder {
-            seen: Mutex::new(Vec::new()),
-        };
-        let cancel = AtomicBool::new(false);
-        let now = Instant::now();
-        let mut search = Search::new(&problem, &cancel, now, now + Duration::from_secs(30), 0);
-        let pool = Pool::new(3);
-        let mut rng = Rng::new(5);
-        let mut local = LocalSearch::new();
-        let start = [0.2, 0.9, 0.4, 0.6, 0.1, 0.8];
-        let mut keys = start.to_vec();
-        let cost = local
-            .rvnd(&mut keys, 1.0, 1, &mut search, &pool, &mut rng)
-            .unwrap();
-        assert_eq!(cost, 1.0, "a flat objective never improves");
-        let seen = problem.seen.lock().unwrap();
-        let differs = |row: &Vec<f64>| row.iter().zip(&start).filter(|(a, b)| a != b).count();
-        for row in &seen[..6] {
-            assert_eq!(differs(row), 1, "mirror sweep first");
-            let changed = row.iter().zip(&start).find(|(a, b)| a != b).unwrap();
-            assert!((changed.0 - (1.0 - changed.1)).abs() < 1e-12);
-        }
-        assert!(
-            seen[6..6 + 6 * 18].iter().all(|row| differs(row) == 1),
-            "Farey sweep second"
-        );
-        let swap_rows = &seen[seen.len() - 15..];
-        assert!(
-            swap_rows.iter().all(|row| differs(row) == 2),
-            "swap sweep last"
-        );
-    }
-
-    #[test]
-    fn rvnd_reaches_local_optimum_for_all_neighborhoods() {
-        let problem = problem();
-        let cancel = AtomicBool::new(false);
-        let now = Instant::now();
-        let mut search = Search::new(&problem, &cancel, now, now + Duration::from_secs(30), 0);
-        let pool = Pool::new(5);
-        let mut rng = Rng::new(8);
-        let mut local = LocalSearch::new();
-        let mut keys = vec![0.0; 30];
-        random_keys(&mut keys, &mut rng);
-        let before = problem.evaluate(&keys);
-        let after = local
-            .rvnd(&mut keys, before, 1, &mut search, &pool, &mut rng)
-            .unwrap();
-        assert!(after < before);
-        assert_eq!(after, problem.evaluate(&keys));
-        let mut mirrored_keys = keys.clone();
-        let again = local
-            .mirror(&mut mirrored_keys, after, 2, &mut search, &mut rng)
-            .unwrap();
-        assert_eq!(again, after, "RVND result must be mirror-optimal");
-    }
-
-    #[test]
-    fn deadline_interrupts_a_long_sweep() {
-        let problem = Knapsack::new(&vec![5; 3000], &vec![3; 3000], 600);
-        let cancel = AtomicBool::new(false);
-        let now = Instant::now();
-        let mut search = Search::new(&problem, &cancel, now, now + Duration::from_millis(5), 0);
-        let mut rng = Rng::new(1);
-        let mut keys = vec![0.2; 3000];
-        let first = search.eval(&keys).unwrap();
-        let mut local = LocalSearch::new();
-        let outcome = local.swap(&mut keys, first, 2, &mut search, &mut rng);
-        assert_eq!(outcome, Err(Stop::TimeLimit));
-    }
-}
+#[path = "local_search_tests.rs"]
+mod tests;

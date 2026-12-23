@@ -51,6 +51,7 @@ CASES = [
     pytest.param("nelder_mead_budget", "0x10", 16, "fixed", id="nelder_mead_budget"),
     pytest.param("improvement_schedule", "true", True, "adaptive", id="improvement_schedule"),
     pytest.param("swap_neighborhood", '"sampled"', "sampled", "fixed", id="swap_neighborhood"),
+    pytest.param("chaos_local_search", "true", True, "fixed", id="chaos_local_search"),
     pytest.param(
         "ils_acceptance",
         '"stagnation_restart"',

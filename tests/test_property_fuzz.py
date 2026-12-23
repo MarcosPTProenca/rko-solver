@@ -68,6 +68,7 @@ RUST_ONLY_KEYS = frozenset(
         "action_space",
         "blend_kernel",
         "blend_mutation_rate",
+        "chaos_local_search",
         "grasp_construction",
         "ils_acceptance",
         "improvement_schedule",

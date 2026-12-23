@@ -99,6 +99,7 @@ pub struct Search<'a> {
     max_evaluations: u64,
     nelder_mead_budget: Option<u64>,
     swap_neighborhood: SwapNeighborhood,
+    chaos_local_search: bool,
     blend: BlendSettings,
     best_cost: f64,
     best_keys: Vec<f64>,
@@ -132,6 +133,7 @@ impl<'a> Search<'a> {
             max_evaluations: u64::MAX,
             nelder_mead_budget: None,
             swap_neighborhood: SwapNeighborhood::Exhaustive,
+            chaos_local_search: false,
             blend: BlendSettings::default(),
             best_cost: f64::INFINITY,
             best_keys: Vec::new(),
@@ -142,6 +144,23 @@ impl<'a> Search<'a> {
             annealing: None,
             calibration_sample: None,
         }
+    }
+
+    /// Creates a search configured from a portfolio `Config` with the given time window.
+    #[must_use]
+    pub fn from_config(
+        problem: &'a dyn Problem,
+        cancel: &'a AtomicBool,
+        started: Instant,
+        deadline: Instant,
+        config: &crate::config::Config,
+    ) -> Self {
+        Self::new(problem, cancel, started, deadline, config.history_limit)
+            .with_max_evaluations(config.max_evaluations.unwrap_or(u64::MAX))
+            .with_nelder_mead_budget(config.nelder_mead_budget)
+            .with_swap_neighborhood(config.swap_neighborhood)
+            .with_chaos_local_search(config.chaos_local_search)
+            .with_blend(config.blend)
     }
 
     /// Caps the completed evaluations of this search at `limit` (at least one).
@@ -180,6 +199,20 @@ impl<'a> Search<'a> {
     #[must_use]
     pub fn swap_neighborhood(&self) -> SwapNeighborhood {
         self.swap_neighborhood
+    }
+
+    /// Enables or disables the opt-in RKO 3.0 Lorenz/logistic chaotic neighborhood in RVND.
+    #[must_use]
+    pub fn with_chaos_local_search(mut self, enabled: bool) -> Self {
+        self.chaos_local_search = enabled;
+        self
+    }
+
+    /// Whether the opt-in RKO 3.0 chaotic neighborhood is included in RVND.
+    #[inline]
+    #[must_use]
+    pub fn chaos_local_search(&self) -> bool {
+        self.chaos_local_search
     }
 
     /// Sets the blending crossover kernel and mutation rate used by Nelder-Mead.

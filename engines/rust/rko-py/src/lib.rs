@@ -537,6 +537,7 @@ fn run<'py>(
         vns_options,
         grasp_construction,
         pso_motion,
+        chaos_local_search,
     ) = parse_flags(flags)?;
     let config = Config {
         time_limit,
@@ -556,6 +557,7 @@ fn run<'py>(
         prefill_collision: prefill_collision.parse().map_err(PyValueError::new_err)?,
         nelder_mead_budget: (nelder_mead_budget > 0).then_some(nelder_mead_budget),
         swap_neighborhood: swap_neighborhood.parse().map_err(PyValueError::new_err)?,
+        chaos_local_search,
         shake_moves: shake_moves.parse().map_err(PyValueError::new_err)?,
         blend,
         boundary,

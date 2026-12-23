@@ -426,6 +426,7 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         "nelder_mead_budget",
         "shake_moves",
         "swap_neighborhood",
+        "chaos_local_search",
         "blend_kernel",
         "blend_mutation_rate",
         "binary_epoch_reward",
@@ -485,6 +486,7 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         swap_neighborhood=_require_choice(
             run_section, "swap_neighborhood", "exhaustive", ("exhaustive", "sampled")
         ),
+        chaos_local_search=_require_bool(run_section, "chaos_local_search"),
         blend_kernel=_require_choice(run_section, "blend_kernel", "dense", ("dense", "sparse")),
         blend_mutation_rate=_require_blend_mutation_rate(run_section),
         binary_epoch_reward=_require_binary_epoch_reward(run_section, control),
