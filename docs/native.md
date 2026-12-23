@@ -265,6 +265,28 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   construction unchanged, and other engines reject `"v3_rcl"`. The option is **experimental and
   unqualified**: no speed or quality claim is made, and scientific qualification is deferred to
   issue 279 (issue 264).
+- With `RKO(..., engine="rust", params_dir=...)`, set `brkga_cs_community = "v3"` in the
+  `[run]` table of `config.toml` (Rust engine only, and the portfolio must contain `BRKGA_CS`;
+  the native `run` takes it as the twenty-second element of `flags`) to enable the RKO 3.0 community
+  schedule of BRKGA-CS (`Program/src/mh/BRKGA_CS.h`, MIT License, Chaves and Resende, read as a
+  reference). After each generation that strictly improves the best elite, or after more than
+  ten consecutive non-improving generations, the elites are clustered by the existing
+  correlation graph (an edge joins a pair with signed Pearson `r > sigma`, default `sigma = 0.6`,
+  weighted by `r`, as `IC()` in the reference) and label propagation (at most 100 passes), the
+  best-ranked member of each community is its representative, and RVND refines only the
+  first five representatives in rank order. Representatives beyond the fifth keep their keys
+  and cost, and the other elites are randomized gene by gene with probability `1 - rhoe` and
+  re-evaluated. Every evaluation and local search goes through `Search`, so the global budget and
+  cancellation apply unchanged. The default `"legacy"` keeps the existing schedule (every tenth
+  stagnant generation, Nelder-Mead beyond the first representative) and its random stream.
+  Deviations from the reference: ties in label propagation follow neighbour encounter order
+  instead of ascending label order; the elite count and offspring breeding keep the existing
+  floor rule and mutants instead of the reference's rounding and generation; and only the
+  leader of the population after the community step is published to the elite pool, whereas the
+  reference publishes each improvement made inside the step. The Q-learning reward uses the
+  offspring best measured before the step. The option
+  is **experimental and unqualified**: no speed or quality claim is made, and scientific
+  qualification is deferred to issue 279 (issue 258).
 - The cosine rule follows `UpdatePoolSolutions` in `Program/src/lib/Method.h` of the
   owner-supplied MIT-licensed RKO 3.0 C++ archive (SHA-256
   `878e6d5d968f9deafc541e1a4f6e205960ae17ba1107d071144a8888d3fe3e96`).

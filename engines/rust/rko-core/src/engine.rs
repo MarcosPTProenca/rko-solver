@@ -188,6 +188,7 @@ pub fn run_portfolio(
                                 vns_options: config.vns_options,
                                 grasp_construction: config.grasp_construction,
                                 relative_temperature: config.relative_temperature,
+                                brkga_cs_community: config.brkga_cs_community,
                             };
                             let stop = spec.run(&mut context).err().unwrap_or(Stop::TimeLimit);
                             if stop == Stop::InvalidCost {

@@ -475,6 +475,10 @@ class RunConfig:
             `True` enables RKO 3.0 equal-cost plateau traversal, strict-improvement `k = 1`
             reset, and `[0, 1]` clamped shaking intensities. Requires the Rust engine.
         grasp_construction (str): `legacy` (default) keeps greedy 10%-sample GRASP construction;
+        brkga_cs_community (str): `legacy` (default) keeps the existing BRKGA-CS community
+            schedule; `v3` enables the RKO 3.0 trigger (after an improvement or more than ten
+            stagnant generations) and refines only the first five representatives. Requires the
+            Rust engine and a BRKGA_CS search.
             `v3_rcl` enables RKO 3.0 partial randomization, log-sized unfixed sampling,
             alpha-RCL selection, relative grid endpoint tolerance, and 10% construction
             subbudget. Requires the Rust engine.
@@ -500,6 +504,7 @@ class RunConfig:
     chaos_local_search: bool = False
     blend_kernel: str = "dense"
     blend_mutation_rate: float = 0.02
+    brkga_cs_community: str = "legacy"
     boundary: str = "reject"
     pso_ring_topology: bool = False
     pso_velocity_init: str = "unit"

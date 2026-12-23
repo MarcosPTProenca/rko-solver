@@ -184,6 +184,9 @@ that break either rule raise `ValueError` in every engine; adaptive grids skip s
 and fail only when no state remains. With the default `pm = 0.10` this means `p >= 10`.
 BRKGA-CS requires `max(1, int(p * pe)) < p`; its `pm` is not a mutant count.
 Do not transfer parameter interpretations blindly between these two variants.
+The Rust engine accepts `[run] brkga_cs_community = "v3"` (experimental, requires BRKGA_CS)
+to use the RKO 3.0 community trigger and refinement cap; the default `"legacy"` keeps the
+existing schedule. See `docs/native.md` for the deviations from the reference.
 The direct BRKGA-CS constructor also exposes `sigma=0.6`, a positive correlation
 threshold for community detection. It is not a configurable scalar in the
 high-level TOML/override schema; inspect the constructor for that advanced use.

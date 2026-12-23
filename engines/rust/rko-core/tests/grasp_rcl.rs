@@ -75,6 +75,7 @@ fn run_grasp(
         history_limit: 64,
         max_evaluations: Some(max_evaluations),
         grasp_construction: policy,
+        brkga_cs_community: rko_core::mh::brkga_cs_community::CommunityRule::Legacy,
         ..Config::default()
     };
     run_portfolio(problem, &[grasp_spec(adaptive)], &config).expect("GRASP run should succeed")
@@ -210,6 +211,7 @@ fn offline_and_adaptive_v3_rcl_respect_budget_witness_and_cancellation() {
         ils_acceptance: rko_core::mh::ils::IlsAcceptance::Strict,
         vns_options: rko_core::mh::vns::VnsOptions::default(),
         grasp_construction: GraspConstruction::V3Rcl,
+        brkga_cs_community: rko_core::mh::brkga_cs_community::CommunityRule::Legacy,
         relative_temperature: false,
     };
     assert_eq!(grasp_spec(false).run(&mut context), Err(Stop::Cancelled));
