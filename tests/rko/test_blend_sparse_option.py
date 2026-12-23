@@ -53,8 +53,8 @@ def run_lns(kernel: str = "dense", rate: float = 0.02, seed: int = 5) -> dict:
     """Runs one LNS search on the Knapsack with the given blending flags.
 
     Args:
-        kernel (str): Value of the eighth element of the native `flags` tuple.
-        rate (float): Value of the ninth element of the native `flags` tuple.
+        kernel (str): Value of the tenth element of the native `flags` tuple.
+        rate (float): Value of the eleventh element of the native `flags` tuple.
         seed (int): Base seed for the single-worker run.
 
     Returns:
@@ -73,7 +73,7 @@ def run_lns(kernel: str = "dense", rate: float = 0.02, seed: int = 5) -> dict:
         1,
         0,
         1,
-        (False, False, "current", "keep", False, "classic", 0, kernel, rate),
+        (False, False, "current", "keep", False, "classic", 0, False, "exhaustive", kernel, rate),
         "rust",
         max_evaluations=MAX_EVALUATIONS,
         initial_keys=None,

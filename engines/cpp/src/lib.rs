@@ -114,6 +114,11 @@ fn validate_reference_settings(config: &Config) -> Result<(), EngineError> {
             "experimental binary_epoch_reward is supported only by the Rust engine".to_owned(),
         ));
     }
+    if config.improvement_schedule {
+        return Err(EngineError::Invalid(
+            "experimental improvement_schedule is supported only by the Rust engine".to_owned(),
+        ));
+    }
     if config.nelder_mead_budget.is_some() {
         return Err(EngineError::Invalid(
             "experimental nelder_mead_budget is supported only by the Rust engine".to_owned(),

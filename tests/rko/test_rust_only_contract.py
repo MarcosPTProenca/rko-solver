@@ -1,0 +1,158 @@
+"""Contract tests for the experimental options that only the Rust engine accepts.
+
+Objective:
+- Verify that each Rust-only run option is refused by the Python engine for a non-default value
+  and accepted by the Rust engine, and that the accepted value reaches the Rust run settings
+  unchanged.
+
+Technical approach:
+- Copy the packaged parameter directory and overwrite one value of `config.toml` with a valid
+  non-default literal, using the same substitution as the fuzz test.
+- Python: the public solver must raise `ValueError` whose message names the option.
+- Rust: the public solver must complete the run, and the orchestration parser must keep the
+  value in the corresponding `RunConfig` field.
+
+Flow (pseudocode):
+1. Copy the packaged parameter directory into a temporary directory.
+2. Replace the option's value in `config.toml`.
+3. Solve with the Python engine and expect a `ValueError` naming the option.
+4. Solve with the Rust engine and expect the run to complete.
+5. Parse the mutated configuration and compare the `RunConfig` field with the expected value.
+
+Important criteria:
+- Tests check the acceptance contract only; they make no quality or speed claim.
+- The cases mirror the rejections in `preparation.py` and `engine.py`, and the options documented
+  in `docs/native.md`. `binary_epoch_reward` is excluded because the Python engine accepts it.
+
+Inputs/Outputs:
+- Input: the packaged `config.toml` and one (option, literal, expected value, adaptation) case.
+- Output: pytest pass or failure for each case.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+import re
+import shutil
+import tomllib
+from pathlib import Path
+from rko_solver import RKO
+from rko_solver import Callbacks
+from rko_solver.orchestration.configuration import parse_run_config
+from rko_solver.parameters.loader import default_params_dir
+
+SETTINGS = {"python": {"execution": "sequential"}, "rust": {"n_jobs": 1}}
+CASES = [
+    pytest.param(
+        "pool_replacement", '"rank_cosine"', "rank_cosine", "fixed", id="pool_replacement"
+    ),
+    pytest.param("shake_moves", '"rank_block:4"', "rank_block:4", "fixed", id="shake_moves"),
+    pytest.param("nelder_mead_budget", "0x10", 16, "fixed", id="nelder_mead_budget"),
+    pytest.param("improvement_schedule", "true", True, "adaptive", id="improvement_schedule"),
+    pytest.param("swap_neighborhood", '"sampled"', "sampled", "fixed", id="swap_neighborhood"),
+    pytest.param("action_space", '"adjacent"', "adjacent", "adaptive", id="action_space"),
+]
+
+
+def decode(keys: np.ndarray) -> np.ndarray:
+    """Return the keys unchanged.
+
+    Args:
+        keys (np.ndarray): Random keys.
+
+    Returns:
+        np.ndarray: The same keys.
+    """
+    return np.asarray(keys)
+
+
+def cost(point: np.ndarray) -> float:
+    """Return the squared distance to 0.3, a smooth objective with an interior optimum.
+
+    Args:
+        point (np.ndarray): Decoded keys.
+
+    Returns:
+        float: Objective to minimize.
+    """
+    return float(np.sum((np.asarray(point) - 0.3) ** 2))
+
+
+def mutate_config(directory: Path, key: str, literal: str) -> Path:
+    """Copy the packaged parameters and overwrite one value of `config.toml`.
+
+    Args:
+        directory (Path): Temporary directory that receives the copy.
+        key (str): Key of `config.toml` to overwrite.
+        literal (str): TOML literal written in place of the current value.
+
+    Returns:
+        Path: Parameter directory holding the mutated configuration.
+
+    Raises:
+        AssertionError: If `key` is not present in `config.toml`.
+    """
+    params = directory / "params"
+    shutil.copytree(default_params_dir(), params)
+    path = params / "config.toml"
+    pattern = rf"^({re.escape(key)}\s*=\s*)(.+?)((?:\s+#.*)?)$"
+    text, count = re.subn(
+        pattern,
+        lambda match: match.group(1) + literal + match.group(3),
+        path.read_text(encoding="utf-8"),
+        count=1,
+        flags=re.MULTILINE,
+    )
+    assert count == 1, key
+    path.write_text(text, encoding="utf-8")
+    return params
+
+
+def solve(engine: str, params: Path, adaptation: str) -> object:
+    """Run the public solver on a parameter directory with one engine.
+
+    Args:
+        engine (str): `python` or `rust`.
+        params (Path): Parameter directory to use.
+        adaptation (str): `fixed` or `adaptive`.
+
+    Returns:
+        object: The result returned by `RKO.solve`.
+
+    Raises:
+        ValueError: If the engine refuses the configuration.
+    """
+    return RKO(
+        Callbacks(decode, cost, 12),
+        params_dir=params,
+        adaptation=adaptation,
+        max_evaluations=15,
+        random_state=1,
+        engine=engine,
+        **SETTINGS[engine],
+    ).solve(1.0)
+
+
+@pytest.mark.parametrize(("key", "literal", "expected", "adaptation"), CASES)
+def test_python_refuses_and_rust_accepts_the_rust_only_option(
+    tmp_path: Path, key: str, literal: str, expected: object, adaptation: str
+) -> None:
+    """A non-default Rust-only option is refused by Python and accepted and kept by Rust.
+
+    Args:
+        tmp_path (Path): Pytest temporary directory for the mutated parameters.
+        key (str): Rust-only option to set.
+        literal (str): Valid non-default TOML literal for the option.
+        expected (object): Value that the parsed `RunConfig` field must hold.
+        adaptation (str): `fixed` or `adaptive`, as the option requires.
+
+    Raises:
+        AssertionError: If Python accepts the option, Rust refuses it, or the value changes.
+    """
+    params = mutate_config(tmp_path, key, literal)
+    with pytest.raises(ValueError, match=key):
+        solve("python", params, adaptation)
+    solve("rust", params, adaptation)
+    parsed = parse_run_config(tomllib.loads((params / "config.toml").read_text(encoding="utf-8")))
+    assert getattr(parsed, key) == expected

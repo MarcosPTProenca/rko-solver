@@ -21,7 +21,7 @@
 //! 3. Descent: run the first untried neighborhood on a copy, adopt it only if it improves.
 //!
 //! Important criteria:
-//! - Cost per sweep is `O(n^2)` (swap), `O(n)` (mirror) and `O(18 n)` (Farey) evaluations.
+//! - Evaluations per sweep: `O(n^2)` (swap, `O(20 n)` sampled), `O(n)` (mirror), `O(18 n)` (Farey).
 //! - The incumbent cost is supplied by the caller and never re-evaluated.
 //!
 //! Inputs/Outputs:
@@ -32,6 +32,7 @@ use crate::operators::{NelderMead, PoolPolicy};
 use crate::pool::Pool;
 use crate::rng::Rng;
 use crate::search::{Search, Stop};
+pub use crate::swap_pairs::SwapNeighborhood;
 
 /// Interval boundaries of the Farey discretization.
 pub const FAREY: [f64; 19] = [
@@ -264,9 +265,8 @@ impl LocalSearch {
         }
         self.shuffled_order(n, rng);
         let order = std::mem::take(&mut self.order);
-        let mut pairs = (0..n - 1).flat_map(|i| (i + 1..n).map(move |j| (i, j)));
-        let mut moves =
-            std::iter::from_fn(|| pairs.next().map(|(i, j)| Move::Swap(order[i], order[j])));
+        let pairs = crate::swap_pairs::pair_source(search.swap_neighborhood(), n, rng);
+        let mut moves = pairs.map(|(i, j)| Move::Swap(order[i], order[j]));
         let result = self.sweep(keys, cost, strategy, search, &mut moves);
         self.order = order;
         result

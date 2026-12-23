@@ -28,6 +28,7 @@
 //! - Input: a `Problem`, a duration or deadline and a shared cancel flag.
 //! - Output: costs, a best-so-far incumbent and bounded history samples.
 
+use crate::local_search::SwapNeighborhood;
 use crate::operators::BlendSettings;
 use crate::problem::{Incremental, Problem};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -97,6 +98,7 @@ pub struct Search<'a> {
     delta_evaluations: u64,
     max_evaluations: u64,
     nelder_mead_budget: Option<u64>,
+    swap_neighborhood: SwapNeighborhood,
     blend: BlendSettings,
     best_cost: f64,
     best_keys: Vec<f64>,
@@ -129,6 +131,7 @@ impl<'a> Search<'a> {
             delta_evaluations: 0,
             max_evaluations: u64::MAX,
             nelder_mead_budget: None,
+            swap_neighborhood: SwapNeighborhood::Exhaustive,
             blend: BlendSettings::default(),
             best_cost: f64::INFINITY,
             best_keys: Vec::new(),
@@ -163,6 +166,20 @@ impl<'a> Search<'a> {
     #[must_use]
     pub fn nelder_mead_budget(&self) -> Option<u64> {
         self.nelder_mead_budget
+    }
+
+    /// Selects the pair policy of the swap sweep; `Exhaustive` keeps the legacy enumeration.
+    #[must_use]
+    pub fn with_swap_neighborhood(mut self, policy: SwapNeighborhood) -> Self {
+        self.swap_neighborhood = policy;
+        self
+    }
+
+    /// Pair policy used by the swap sweep.
+    #[inline]
+    #[must_use]
+    pub fn swap_neighborhood(&self) -> SwapNeighborhood {
+        self.swap_neighborhood
     }
 
     /// Sets the blending crossover kernel and mutation rate used by Nelder-Mead.

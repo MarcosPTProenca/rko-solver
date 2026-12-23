@@ -22,6 +22,7 @@
 //! - Output: `Ok(())` or `EngineError::Invalid` naming the offending setting.
 
 use crate::engine::EngineError;
+use crate::local_search::SwapNeighborhood;
 use crate::mh::{Algorithm, Spec};
 use crate::operators::{BlendSettings, ShakeMoves};
 use crate::seeding::{PrefillCollision, Seeding};
@@ -61,6 +62,9 @@ pub struct Config {
     /// Reward each adaptive epoch 1 for a strict improvement of the algorithm-local best at its
     /// start and 0 otherwise; false keeps the magnitude reward. Requires an adaptive search.
     pub binary_epoch_reward: bool,
+    /// Drive adaptive epsilon from the best-cost improvement of each epoch instead of the clock;
+    /// false keeps the earlier schedule. Requires an adaptive search and excludes `progress_schedule`.
+    pub improvement_schedule: bool,
     /// Repository-only offline SA calibration experiment; no Python option exposes this.
     pub sa_t0_auto: bool,
     /// Caller-supplied key rows evaluated once and offered to the pool before the searches.
@@ -76,6 +80,8 @@ pub struct Config {
     /// Evaluations allowed per cooperative (elite-pool) Nelder-Mead call; `None` is the legacy
     /// unbounded call. Each search applies it separately under its global evaluation limit.
     pub nelder_mead_budget: Option<u64>,
+    /// Pair policy of the swap sweep; `Exhaustive` is the legacy full enumeration.
+    pub swap_neighborhood: SwapNeighborhood,
     /// Elementary shaking move set; `Classic` keeps the original four moves.
     pub shake_moves: ShakeMoves,
     /// Blending crossover kernel and mutation rate of Nelder-Mead; the default is the legacy
@@ -97,12 +103,14 @@ impl Default for Config {
             max_evaluations: None,
             progress_schedule: false,
             binary_epoch_reward: false,
+            improvement_schedule: false,
             initial_keys: Vec::new(),
             pool_replacement: crate::pool::ReplacementPolicy::Current,
             prefill_collision: PrefillCollision::Keep,
             prefill_cost_tolerance: 0.0,
             prefill_collision_retries: 1,
             nelder_mead_budget: None,
+            swap_neighborhood: SwapNeighborhood::Exhaustive,
             shake_moves: ShakeMoves::Classic,
             blend: BlendSettings::default(),
         }
@@ -127,6 +135,16 @@ impl Config {
         if self.binary_epoch_reward && !specs.iter().any(|spec| spec.adaptive) {
             return Err(EngineError::Invalid(
                 "binary epoch reward requires at least one adaptive search".to_owned(),
+            ));
+        }
+        if self.improvement_schedule && !specs.iter().any(|spec| spec.adaptive) {
+            return Err(EngineError::Invalid(
+                "improvement schedule requires at least one adaptive search".to_owned(),
+            ));
+        }
+        if self.improvement_schedule && self.progress_schedule {
+            return Err(EngineError::Invalid(
+                "improvement schedule cannot be combined with progress_schedule".to_owned(),
             ));
         }
         Ok(())
@@ -182,10 +200,7 @@ impl Config {
     /// evaluation limit is zero or the Nelder-Mead budget is zero.
     pub fn validate(&self) -> Result<(), EngineError> {
         let invalid = |message: &str| Err(EngineError::Invalid(message.to_owned()));
-        if !(self.time_limit.is_finite()
-            && self.time_limit > 0.0
-            && self.time_limit <= MAX_TIME_LIMIT)
-        {
+        if !self.time_limit_is_valid() {
             return invalid("time_limit must be positive, finite and at most 31536000 seconds");
         }
         if !(1..=2).contains(&self.ls_strategy) {
@@ -216,6 +231,15 @@ impl Config {
             ));
         }
         Ok(())
+    }
+
+    /// Checks that the time limit is finite, positive and at most the maximum.
+    ///
+    /// # Returns
+    ///
+    /// `true` when `time_limit` lies in `(0, MAX_TIME_LIMIT]`.
+    fn time_limit_is_valid(&self) -> bool {
+        self.time_limit.is_finite() && self.time_limit > 0.0 && self.time_limit <= MAX_TIME_LIMIT
     }
 
     /// Checks the blending mutation rate is finite and within `[0, 1]`.

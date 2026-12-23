@@ -496,8 +496,9 @@ uv run --locked ruff format --check .
 uv run --locked pytest tests -q
 ```
 
-GitHub Actions runs the full suite on Linux, Windows and macOS. Tests include real
-spawn execution, shared elites, independent RNG streams, algorithm execution,
+GitHub Actions runs the full suite on Linux and Windows. Hosted macOS runners are not used; on macOS run `uv run --locked --group tuning pytest tests -q -n 4` locally.
+
+Tests include real spawn execution, shared elites, independent RNG streams, algorithm execution,
 callback exceptions, abrupt exits, blocked callbacks and interruption cleanup.
 Property-based tests use deterministic generated cases for pool, key-vector,
 validation, Q-learning and solver-result invariants.

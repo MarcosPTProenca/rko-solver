@@ -110,6 +110,22 @@ class EngineSelection:
             raise ValueError("action_space='adjacent' is supported only by engine='rust'.")
 
     @staticmethod
+    def check_multiplicity(engine: str, multiplicities: Sequence[int]) -> None:
+        """Reject independent instances (`NAME:K`, K > 1) outside the Rust engine.
+
+        Args:
+            engine (str): Requested engine, possibly `auto`, which is refused as well.
+            multiplicities (Sequence[int]): Instances per selected algorithm.
+
+        Raises:
+            ValueError: If any count above one is requested and `engine` is not `rust`.
+        """
+        if engine != "rust" and any(count > 1 for count in multiplicities):
+            raise ValueError(
+                "instance multiplicity 'NAME:K' with K > 1 is supported only by engine='rust'."
+            )
+
+    @staticmethod
     def _selects_ipr(algorithms: Sequence[str] | str | None, params_dir: Path | None) -> bool:
         """Report whether IPR is in the resolved portfolio the constructor can see.
 

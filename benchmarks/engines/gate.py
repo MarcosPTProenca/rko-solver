@@ -7,7 +7,9 @@ Objective:
 Technical approach:
 - Run exact-optimum Knapsack (KPLIB, 500 items) and shifted Rastrigin (100 and 300 dimensions,
   optimum 0) through the public solver on the Rust or C++ engine, at wall-time and equal
-  `max_evaluations` budgets, with fixed per-pair seeds and alternating run order.
+  `max_evaluations` budgets, with fixed per-pair seeds and alternating run order. Shifted Ackley
+  and Rosenbrock (same sizes, optimum 0) and TSP, QAP and MDKP are opt-in families that leave the
+  defaults unchanged.
 - Calibration and test instances come from different seeds and never overlap.
 - Write one JSONL row per trial carrying the SHA-256 of the native extension, the git commit,
   the host, the budget and the absolute gap to the reference value.

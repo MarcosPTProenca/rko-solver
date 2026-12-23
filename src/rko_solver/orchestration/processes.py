@@ -135,7 +135,7 @@ def _worker(
                     params_dir,
                     (hyperparameters or {}).get(name),
                 )
-                mh.progress_schedule = config.progress_schedule
+                mh.schedule_config = config
             prepared.append((mh, streams))
         connection.send(("ready", None))
         if startup is not None:

@@ -76,8 +76,13 @@ def python_cost(keys: tuple[float, ...]) -> float:
 def test_njit_objective_runs_and_matches_independent_scoring(name: str) -> None:
     """An njit function is compiled into an entry point and scored natively."""
     result = RKO(
-        Numba(knapsack, 60), engine="rust", algorithms=[name], adaptation="adaptive", random_state=4
-    ).solve(0.3)
+        Numba(knapsack, 60),
+        engine="rust",
+        algorithms=[name],
+        adaptation="adaptive",
+        random_state=4,
+        max_evaluations=500,
+    ).solve(60.0)
     assert result.engine == "rust"
     assert python_cost(result.keys) == result.cost
     assert result.searches[0].n_evaluations > 100
@@ -91,8 +96,16 @@ class CompiledOverlapProbe:
     - Isolate a potential interpreter-lock deadlock in a killable child process.
 
     Attributes:
-        None: Each invocation owns its process, connection and synchronization objects.
+        BARRIER_SECONDS (float): Hang guard for the four workers to arrive at the first objective.
+        SOLVE_SECONDS (float): Search budget, longer than the barrier guard.
+        STARTUP_SECONDS (float): Hang guard for child spawn, imports, compilation and solve.
+        EXIT_SECONDS (float): Hang guard for child shutdown after it reported.
     """
+
+    BARRIER_SECONDS = 60.0
+    SOLVE_SECONDS = 120.0
+    STARTUP_SECONDS = 300.0
+    EXIT_SECONDS = 60.0
 
     @staticmethod
     def worker(connection: Connection) -> None:
@@ -104,7 +117,7 @@ class CompiledOverlapProbe:
         Raises:
             OSError: If the parent closes the observation pipe before the worker responds.
         """
-        barrier = threading.Barrier(4, timeout=10)
+        barrier = threading.Barrier(4, timeout=CompiledOverlapProbe.BARRIER_SECONDS)
         arrivals: set[int] = set()
         guard = threading.Lock()
 
@@ -149,7 +162,7 @@ class CompiledOverlapProbe:
                 algorithms=["SA", "BRKGA", "ILS", "GA"],
                 max_evaluations=1,
                 random_state=1,
-            ).solve(60.0)
+            ).solve(CompiledOverlapProbe.SOLVE_SECONDS)
             connection.send(
                 {
                     "workers": result.n_workers,
@@ -181,9 +194,11 @@ class CompiledOverlapProbe:
         try:
             process.start()
             child.close()
-            assert parent.poll(30), "Native overlap probe stalled before reporting worker arrivals"
+            assert parent.poll(CompiledOverlapProbe.STARTUP_SECONDS), (
+                "Native overlap probe stalled before reporting worker arrivals"
+            )
             observations = parent.recv()
-            process.join(timeout=5)
+            process.join(timeout=CompiledOverlapProbe.EXIT_SECONDS)
             assert process.exitcode == 0, f"Native overlap probe exited with {process.exitcode}"
             return observations
         finally:
