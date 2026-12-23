@@ -464,6 +464,10 @@ class RunConfig:
         vns_plateau_acceptance (bool): `False` (default) keeps legacy strict VNS acceptance;
             `True` enables RKO 3.0 equal-cost plateau traversal, strict-improvement `k = 1`
             reset, and `[0, 1]` clamped shaking intensities. Requires the Rust engine.
+        grasp_construction (str): `legacy` (default) keeps greedy 10%-sample GRASP construction;
+            `v3_rcl` enables RKO 3.0 partial randomization, log-sized unfixed sampling,
+            alpha-RCL selection, relative grid endpoint tolerance, and 10% construction
+            subbudget. Requires the Rust engine.
     """
 
     control: int
@@ -486,6 +490,7 @@ class RunConfig:
     ils_acceptance: str = "strict"
     vns_init_starts: int = 1
     vns_plateau_acceptance: bool = False
+    grasp_construction: str = "legacy"
 
     def instance_multiplicities(self) -> tuple[int, ...]:
         """Return the number of independent instances of each selected algorithm.

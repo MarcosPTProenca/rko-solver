@@ -195,6 +195,7 @@ fn schedule_run<'a>(
             shaker: rko_core::operators::Shaker::new(rko_core::operators::ShakeMoves::Classic),
             ils_acceptance: rko_core::mh::ils::IlsAcceptance::Strict,
             vns_options: rko_core::mh::vns::VnsOptions::default(),
+            grasp_construction: rko_core::mh::grasp_rcl::GraspConstruction::Legacy,
         };
         ils_spec(true).run(&mut context)
     };

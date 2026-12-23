@@ -479,6 +479,24 @@ def _require_vns_plateau_acceptance(run_section: dict[str, object]) -> bool:
     raise ValueError("'run.vns_plateau_acceptance' must be a boolean.")
 
 
+def _require_grasp_construction(run_section: dict[str, object]) -> str:
+    """Validate the GRASP construction policy and preserve the legacy default.
+
+    Args:
+        run_section (dict[str, object]): Parsed run settings.
+
+    Returns:
+        str: Validated policy name, `legacy` or `v3_rcl`.
+
+    Raises:
+        ValueError: If the setting is neither `legacy` nor `v3_rcl`.
+    """
+    policy = run_section.get("grasp_construction", "legacy")
+    if isinstance(policy, str) and policy in ("legacy", "v3_rcl"):
+        return policy
+    raise ValueError("'run.grasp_construction' must be 'legacy' or 'v3_rcl'.")
+
+
 def parse_run_config(cfg: dict[str, object]) -> RunConfig:
     """Validate and normalize run configuration loaded from ``config.toml``."""
     try:
@@ -512,6 +530,7 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         "ils_acceptance",
         "vns_init_starts",
         "vns_plateau_acceptance",
+        "grasp_construction",
     }
     if unsupported:
         raise ValueError(f"Unsupported run settings: {', '.join(sorted(unsupported))}")
@@ -563,4 +582,5 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         ils_acceptance=_require_ils_acceptance(run_section),
         vns_init_starts=_require_vns_init_starts(run_section),
         vns_plateau_acceptance=_require_vns_plateau_acceptance(run_section),
+        grasp_construction=_require_grasp_construction(run_section),
     )

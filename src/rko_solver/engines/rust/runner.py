@@ -277,6 +277,7 @@ class NativeRunner:
                 self.config.ils_acceptance,
                 self.config.vns_init_starts,
                 self.config.vns_plateau_acceptance,
+                self.config.grasp_construction,
             ),
             self.engine,
             max_evaluations=max_evaluations,

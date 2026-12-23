@@ -24,6 +24,7 @@
 use crate::boundary::Boundary;
 use crate::engine::EngineError;
 use crate::local_search::SwapNeighborhood;
+use crate::mh::grasp_rcl::GraspConstruction;
 use crate::mh::ils::IlsAcceptance;
 use crate::mh::vns::{MAX_VNS_INIT_STARTS, VnsOptions};
 use crate::mh::{Algorithm, Spec};
@@ -100,6 +101,8 @@ pub struct Config {
     pub ils_acceptance: IlsAcceptance,
     /// Opt-in RKO 3.0 VNS initialization count and plateau acceptance settings.
     pub vns_options: VnsOptions,
+    /// Construction policy for GRASP; `Legacy` preserves greedy 10%-sample construction.
+    pub grasp_construction: GraspConstruction,
 }
 
 impl Default for Config {
@@ -130,6 +133,7 @@ impl Default for Config {
             pso_ring_topology: false,
             ils_acceptance: IlsAcceptance::Strict,
             vns_options: VnsOptions::default(),
+            grasp_construction: GraspConstruction::Legacy,
         }
     }
 }

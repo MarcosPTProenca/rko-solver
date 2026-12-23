@@ -29,6 +29,7 @@ pub mod brkga;
 pub mod brkga_cs;
 pub mod ga;
 pub mod grasp;
+pub mod grasp_rcl;
 pub mod ils;
 pub mod ipr;
 pub mod lns;
@@ -175,6 +176,8 @@ pub struct Context<'a, 'b> {
     pub ils_acceptance: ils::IlsAcceptance,
     /// Opt-in RKO 3.0 VNS initialization and plateau acceptance settings.
     pub vns_options: vns::VnsOptions,
+    /// Construction policy for GRASP; `Legacy` preserves greedy 10%-sample construction.
+    pub grasp_construction: grasp_rcl::GraspConstruction,
 }
 
 impl Algorithm {

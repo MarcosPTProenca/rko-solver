@@ -250,6 +250,7 @@ fn reproducibility_witness_and_cancellation() {
         boundary: rko_core::boundary::Boundary::Reject,
         ils_acceptance: rko_core::mh::ils::IlsAcceptance::Strict,
         vns_options: v3,
+        grasp_construction: rko_core::mh::grasp_rcl::GraspConstruction::Legacy,
     };
     assert_eq!(vns_spec(4.0, 0.1).run(&mut context), Err(Stop::Cancelled));
     assert_eq!(search.evaluations(), 0);

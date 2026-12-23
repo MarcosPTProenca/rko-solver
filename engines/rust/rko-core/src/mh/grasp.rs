@@ -27,6 +27,7 @@
 //! - Input: `Spec` (offline `[hs, he]`, online `[alpha, hs, he]`) and a `Context`.
 //! - Output: `Result<(), Stop>`; the incumbent and pool carry the result.
 
+use super::grasp_rcl::{GraspConstruction, RclScratch, construct_v3, within_grid_end};
 use super::{Adapter, Context, Spec};
 use crate::local_search::LocalSearch;
 use crate::operators::random_keys;
@@ -121,6 +122,56 @@ fn line_search(
     Ok((best_value, best_cost))
 }
 
+/// Runs the legacy greedy 10%-sample GRASP construction without partial resampling.
+fn construct_legacy(
+    candidate: &mut [f64],
+    step: f64,
+    unfixed: &mut Vec<usize>,
+    scratch: &mut Scratch,
+    context: &mut Context<'_, '_>,
+) -> Result<f64, Stop> {
+    let n = candidate.len();
+    unfixed.clear();
+    unfixed.extend(0..n);
+    context.search.sync(candidate);
+    let intensity = (context.rng.uniform(0.3, 0.7) * n as f64).ceil() as usize;
+    for _ in 0..intensity.min(n) {
+        let mut subset = (unfixed.len() as f64 * 0.1) as usize;
+        if subset < 2 {
+            subset = unfixed.len();
+        }
+        for index in 0..subset {
+            let other = index + context.rng.below(unfixed.len() - index);
+            unfixed.swap(index, other);
+        }
+        let mut chosen = unfixed[0];
+        let mut chosen_cost = f64::INFINITY;
+        let mut chosen_value = candidate[chosen];
+        for &position in &unfixed[..subset] {
+            let (value, cost) = line_search(
+                position,
+                step,
+                candidate,
+                context.search,
+                context.rng,
+                scratch,
+            )?;
+            if cost < chosen_cost {
+                chosen_cost = cost;
+                chosen = position;
+                chosen_value = value;
+            }
+        }
+        context.search.commit(candidate, &[(chosen, chosen_value)]);
+        let index = unfixed
+            .iter()
+            .position(|&value| value == chosen)
+            .unwrap_or(0);
+        unfixed.swap_remove(index);
+    }
+    context.search.eval(candidate)
+}
+
 /// Runs GRASP until the search budget ends.
 pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
     let n = context.search.dimension();
@@ -134,7 +185,9 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
     let mut candidate = vec![0.0; n];
     let mut unfixed: Vec<usize> = Vec::with_capacity(n);
     let mut scratch = Scratch::default();
+    let mut rcl_scratch = RclScratch::default();
     let budget = context.search.budget();
+    let construction = context.grasp_construction;
 
     loop {
         let previous_best = best_cost;
@@ -145,50 +198,33 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
             (adapter.params()[0], adapter.params()[1])
         };
         let mut step = start;
-        while step >= end {
+        while match construction {
+            GraspConstruction::Legacy => step >= end,
+            GraspConstruction::V3Rcl => within_grid_end(step, end),
+        } {
             let mut improved = false;
             candidate.copy_from_slice(&current);
-            unfixed.clear();
-            unfixed.extend(0..n);
-            context.search.sync(&candidate);
-            let intensity = (context.rng.uniform(0.3, 0.7) * n as f64).ceil() as usize;
-            for _ in 0..intensity.min(n) {
-                let mut subset = (unfixed.len() as f64 * 0.1) as usize;
-                if subset < 2 {
-                    subset = unfixed.len();
+            let constructed = match construction {
+                GraspConstruction::Legacy => {
+                    construct_legacy(&mut candidate, step, &mut unfixed, &mut scratch, context)?
                 }
-                for index in 0..subset {
-                    let other = index + context.rng.below(unfixed.len() - index);
-                    unfixed.swap(index, other);
-                }
-                let mut chosen = unfixed[0];
-                let mut chosen_cost = f64::INFINITY;
-                let mut chosen_value = candidate[chosen];
-                for &position in &unfixed[..subset] {
-                    let (value, cost) = line_search(
-                        position,
-                        step,
+                GraspConstruction::V3Rcl => {
+                    let alpha = if adapter.adaptive() {
+                        adapter.params()[0]
+                    } else {
+                        context.rng.uniform(0.1, 0.9)
+                    };
+                    construct_v3(
                         &mut candidate,
-                        context.search,
-                        context.rng,
-                        &mut scratch,
-                    )?;
-                    if cost < chosen_cost {
-                        chosen_cost = cost;
-                        chosen = position;
-                        chosen_value = value;
-                    }
+                        alpha,
+                        &mut rcl_scratch,
+                        context,
+                        |position, keys, search, rng| {
+                            line_search(position, step, keys, search, rng, &mut scratch)
+                        },
+                    )?
                 }
-                context
-                    .search
-                    .commit(&mut candidate, &[(chosen, chosen_value)]);
-                let index = unfixed
-                    .iter()
-                    .position(|&value| value == chosen)
-                    .unwrap_or(0);
-                unfixed.swap_remove(index);
-            }
-            let constructed = context.search.eval(&candidate)?;
+            };
             let refined_cost = local.rvnd(
                 &mut candidate,
                 constructed,
