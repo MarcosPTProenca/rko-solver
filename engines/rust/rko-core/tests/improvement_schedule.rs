@@ -197,6 +197,7 @@ fn schedule_run<'a>(
             ils_acceptance: rko_core::mh::ils::IlsAcceptance::Strict,
             vns_options: rko_core::mh::vns::VnsOptions::default(),
             grasp_construction: rko_core::mh::grasp_rcl::GraspConstruction::Legacy,
+            relative_temperature: false,
         };
         ils_spec(true).run(&mut context)
     };

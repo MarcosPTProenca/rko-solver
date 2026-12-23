@@ -180,6 +180,8 @@ pub struct Context<'a, 'b> {
     pub vns_options: vns::VnsOptions,
     /// Construction policy for GRASP; `Legacy` preserves greedy 10%-sample construction.
     pub grasp_construction: grasp_rcl::GraspConstruction,
+    /// Opt-in RKO 3.0 relative-temperature EMA Metropolis acceptance for SA and GRASP.
+    pub relative_temperature: bool,
 }
 
 impl Algorithm {

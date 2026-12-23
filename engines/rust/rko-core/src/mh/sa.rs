@@ -26,7 +26,10 @@
 //! - Input: `Spec` with axes `[sa_max, t0, alpha, beta_min, beta_max]` and a `Context`.
 //! - Output: `Result<(), Stop>`; the incumbent and pool carry the result.
 
-use super::sa_temperature::{SaTemperature, TARGET_ACCEPTANCE};
+use super::sa_temperature::{
+    RelativeScale, SA_RELATIVE_REHEAT, SA_RELATIVE_T_MIN, SA_SCALE_MEMORY, SaTemperature,
+    TARGET_ACCEPTANCE,
+};
 use super::{Context, Spec};
 use crate::operators::{NelderMead, PoolPolicy, random_keys};
 use crate::qlearning::QLearning;
@@ -34,6 +37,24 @@ use crate::search::Stop;
 
 /// Temperature multiplier of the first annealing pass and of every later reannealing pass.
 const RESTART_SCALE: [f64; 2] = [1.0, 0.3];
+
+/// Decides whether to accept a neighbor move under either legacy or relative-temperature SA.
+fn accept_neighbor(
+    delta: f64,
+    temperature: f64,
+    relative: bool,
+    scale: &mut RelativeScale,
+    rng: &mut crate::rng::Rng,
+) -> bool {
+    if relative {
+        scale.observe(delta.abs());
+        if delta <= 0.0 {
+            return true;
+        }
+        return rng.f64() < scale.acceptance_probability(delta, temperature);
+    }
+    delta < 0.0 || rng.f64() < (-delta / temperature).exp()
+}
 
 #[derive(Clone, Copy)]
 struct Parameters {
@@ -108,17 +129,29 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
     let mut rows: Vec<f64> = Vec::new();
     let mut row_costs: Vec<f64> = Vec::new();
     let fixed_t0 = params.t0;
-    let (mut current_cost, cutoff) = params.initialize(&mut keys, context, &mut neighbor)?;
+    let relative = context.relative_temperature;
+    let (mut current_cost, base_cutoff) = params.initialize(&mut keys, context, &mut neighbor)?;
+    let cutoff = if relative {
+        SA_RELATIVE_T_MIN
+    } else {
+        base_cutoff
+    };
     context
         .search
         .begin_annealing(params.t0, cutoff, params.t0 != fixed_t0);
     let mut best_cost = current_cost;
     let mut searcher = NelderMead::new(PoolPolicy::Elite);
     let mut reannealing = false;
+    let mut scale = RelativeScale::new(SA_SCALE_MEMORY);
     let shaker = &mut context.shaker;
     loop {
         context.search.check()?;
-        let mut temperature = params.t0 * RESTART_SCALE[usize::from(reannealing)];
+        let mut temperature = if relative {
+            let start_t = params.t0 * if reannealing { SA_RELATIVE_REHEAT } else { 1.0 };
+            if start_t <= cutoff { 1.0 } else { start_t }
+        } else {
+            params.t0 * RESTART_SCALE[usize::from(reannealing)]
+        };
         while temperature > cutoff {
             context.search.count_annealing_level();
             let previous_best = best_cost;
@@ -142,16 +175,13 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
                     let cost = context.search.eval(&neighbor)?;
                     level_best = level_best.min(cost);
                     let delta = cost - current_cost;
-                    if delta < 0.0 {
+                    if accept_neighbor(delta, temperature, relative, &mut scale, context.rng) {
                         keys.copy_from_slice(&neighbor);
                         current_cost = cost;
                         if current_cost < best_cost {
                             best_cost = current_cost;
                             context.pool.insert(best_cost, &keys, context.source);
                         }
-                    } else if context.rng.f64() < (-delta / temperature).exp() {
-                        keys.copy_from_slice(&neighbor);
-                        current_cost = cost;
                     }
                 }
             } else {
@@ -166,7 +196,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
                         steps += 1;
                         level_best = level_best.min(cost);
                         let delta = cost - current_cost;
-                        if delta < 0.0 || context.rng.f64() < (-delta / temperature).exp() {
+                        if accept_neighbor(delta, temperature, relative, &mut scale, context.rng) {
                             accepted = Some(row);
                             break;
                         }

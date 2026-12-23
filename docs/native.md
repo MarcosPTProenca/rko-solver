@@ -328,6 +328,14 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   issue #87 found negative evidence for a different plateau-triggered chaos approach, and no
   speed or quality benefit is claimed here. See
   [RKO 3.0 qualification (#279)](https://github.com/MarcosPTProenca/rko-solver/issues/279).
+- Set `relative_temperature = true` in the `[run]` table of `config.toml` (Rust engine only;
+  twenty-first element of `flags`, requiring an SA or GRASP search) to normalize Metropolis
+  acceptance by a running EMA of objective differences (`SA`: `0.99/0.01` over `|delta|`,
+  cutoff `0.01`, reheat `0.5 * T0`; `GRASP`: `0.9/0.1` over positive uphill deltas, linear
+  dimensionless cooling `1 - t/budget`). The default `false` keeps legacy absolute acceptance
+  unchanged. This option is **experimental and unqualified**: no speed or quality benefit has
+  been established. See
+  [RKO 3.0 qualification (#279)](https://github.com/MarcosPTProenca/rko-solver/issues/279).
 - Nelder-Mead takes its two pool vertices from the best pool entries for SA, GA, LNS, PSO
   and VNS (and may return one of them when better than the incumbent), and from two
   random entries for BRKGA, BRKGA-CS, GRASP and ILS. The choice came from a Knapsack plus

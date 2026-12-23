@@ -225,6 +225,10 @@ class SolverPreparation:
                 run_section.get("grasp_construction", "legacy") != "legacy",
                 "Experimental grasp_construction is supported only by engine='rust'.",
             ),
+            (
+                bool(run_section.get("relative_temperature", False)),
+                "Experimental relative_temperature is supported only by engine='rust'.",
+            ),
         )
         for rejected, message in rejections:
             if rejected:

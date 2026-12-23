@@ -187,6 +187,7 @@ pub fn run_portfolio(
                                 ils_acceptance: config.ils_acceptance,
                                 vns_options: config.vns_options,
                                 grasp_construction: config.grasp_construction,
+                                relative_temperature: config.relative_temperature,
                             };
                             let stop = spec.run(&mut context).err().unwrap_or(Stop::TimeLimit);
                             if stop == Stop::InvalidCost {

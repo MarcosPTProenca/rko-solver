@@ -56,6 +56,10 @@ vns_plateau_acceptance = false
 # randomization, log-sized unfixed sampling, alpha-RCL selection, relative grid endpoint
 # tolerance and 10% construction subbudget. Experimental; Rust engine only.
 grasp_construction = "legacy"
+# false (default) keeps legacy absolute Metropolis acceptance in SA and GRASP. true enables
+# RKO 3.0 EMA-normalized relative-temperature acceptance (SA 0.99/0.01, cutoff 0.01, reheat 0.5;
+# GRASP 0.9/0.1, linear dimensionless cooling). Experimental; Rust engine only and requires SA or GRASP.
+relative_temperature = false
 prefill_pool = false
 
 # false keeps the earlier Q-learning schedule (whole-second epsilon windows) and
