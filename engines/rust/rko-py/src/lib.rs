@@ -533,6 +533,7 @@ fn run<'py>(
         blend,
         boundary,
         pso_ring_topology,
+        ils_acceptance,
     ) = parse_flags(flags)?;
     let config = Config {
         time_limit,
@@ -564,6 +565,7 @@ fn run<'py>(
         blend,
         boundary,
         pso_ring_topology,
+        ils_acceptance,
         ..Config::default()
     };
     dispatch_problem(py, problem, engine, &specs, &config)

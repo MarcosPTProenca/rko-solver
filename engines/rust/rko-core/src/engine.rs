@@ -194,6 +194,7 @@ pub fn run_portfolio(
                                 sa_t0_auto: config.sa_t0_auto,
                                 shaker: crate::operators::Shaker::new(config.shake_moves),
                                 boundary: config.boundary,
+                                ils_acceptance: config.ils_acceptance,
                             };
                             let stop = spec.run(&mut context).err().unwrap_or(Stop::TimeLimit);
                             if stop == Stop::InvalidCost {

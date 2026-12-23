@@ -33,7 +33,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 use rko_core::operators::BlendSettings;
 
-/// Parsed run flags as `(prefill, progress_schedule, policy, collision, binary_epoch_reward, shake, nelder_mead_budget, improvement_schedule, swap_neighborhood, blend_kernel, blend_mutation_rate, boundary, pso_ring_topology)`.
+/// Parsed run flags as `(prefill, progress_schedule, policy, collision, binary_epoch_reward, shake, nelder_mead_budget, improvement_schedule, swap_neighborhood, blend_settings, boundary, pso_ring_topology, ils_acceptance)`.
 pub(crate) type RunFlags = (
     bool,
     bool,
@@ -47,6 +47,7 @@ pub(crate) type RunFlags = (
     BlendSettings,
     rko_core::boundary::Boundary,
     bool,
+    rko_core::mh::ils::IlsAcceptance,
 );
 
 /// Parses run flags: `(prefill, progress_schedule)`, optionally followed by a replacement
@@ -75,7 +76,7 @@ pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags
     let (prefill, progress, policy, collision) = read_head(&tuple)?;
     let (binary, shake, budget, swap) = read_tail(&tuple)?;
     let improvement = field(&tuple, 7, false)?;
-    let (blend, boundary, ring) = read_experimental(&tuple)?;
+    let (blend, boundary, ring, ils_acceptance) = read_experimental(&tuple)?;
     Ok((
         prefill,
         progress,
@@ -89,6 +90,7 @@ pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags
         blend,
         boundary,
         ring,
+        ils_acceptance,
     ))
 }
 
@@ -133,13 +135,21 @@ pub(crate) fn blend_settings(
 /// `ValueError` when the kernel name or rate is invalid.
 fn read_experimental(
     tuple: &Bound<'_, PyTuple>,
-) -> PyResult<(BlendSettings, rko_core::boundary::Boundary, bool)> {
+) -> PyResult<(
+    BlendSettings,
+    rko_core::boundary::Boundary,
+    bool,
+    rko_core::mh::ils::IlsAcceptance,
+)> {
     let blend = read_blend(tuple)?;
     let boundary = field(tuple, 11, "reject".to_owned())?
         .parse::<rko_core::boundary::Boundary>()
         .map_err(PyValueError::new_err)?;
     let ring = field(tuple, 12, false)?;
-    Ok((blend, boundary, ring))
+    let ils_acceptance = field(tuple, 13, "strict".to_owned())?
+        .parse::<rko_core::mh::ils::IlsAcceptance>()
+        .map_err(PyValueError::new_err)?;
+    Ok((blend, boundary, ring, ils_acceptance))
 }
 
 /// Reads the tenth and eleventh flags positions, using the dense kernel and the default rate
@@ -223,11 +233,11 @@ fn read_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<(bool, String, u64, String)
 /// Returns a PyO3 `TypeError` when the value is not a tuple or its length is outside two to thirteen.
 fn checked_tuple<'py>(flags: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyTuple>> {
     let tuple = flags.cast::<PyTuple>()?.clone();
-    if (2..=13).contains(&tuple.len()) {
+    if (2..=14).contains(&tuple.len()) {
         Ok(tuple)
     } else {
         Err(PyTypeError::new_err(format!(
-            "run flags must be a tuple of 2 to 13 elements, got {}",
+            "run flags must be a tuple of 2 to 14 elements, got {}",
             tuple.len()
         )))
     }
@@ -283,5 +293,6 @@ fn defaults(prefill: bool, progress: bool) -> RunFlags {
         rko_core::operators::BlendSettings::default(),
         rko_core::boundary::Boundary::Reject,
         false,
+        rko_core::mh::ils::IlsAcceptance::Strict,
     )
 }

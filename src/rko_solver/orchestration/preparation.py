@@ -197,6 +197,10 @@ class SolverPreparation:
                 run_section.get("pso_ring_topology", False),
                 "Experimental pso_ring_topology is supported only by engine='rust'.",
             ),
+            (
+                run_section.get("ils_acceptance", "strict") != "strict",
+                "Experimental ils_acceptance is supported only by engine='rust'.",
+            ),
         )
         for rejected, message in rejections:
             if rejected:

@@ -193,6 +193,7 @@ fn schedule_run<'a>(
             pso_ring_topology: false,
             sa_t0_auto: false,
             shaker: rko_core::operators::Shaker::new(rko_core::operators::ShakeMoves::Classic),
+            ils_acceptance: rko_core::mh::ils::IlsAcceptance::Strict,
         };
         ils_spec(true).run(&mut context)
     };
