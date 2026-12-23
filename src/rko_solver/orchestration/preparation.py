@@ -201,6 +201,14 @@ class SolverPreparation:
                 run_section.get("ils_acceptance", "strict") != "strict",
                 "Experimental ils_acceptance is supported only by engine='rust'.",
             ),
+            (
+                run_section.get("vns_init_starts", 1) != 1,
+                "Experimental vns_init_starts is supported only by engine='rust'.",
+            ),
+            (
+                bool(run_section.get("vns_plateau_acceptance", False)),
+                "Experimental vns_plateau_acceptance is supported only by engine='rust'.",
+            ),
         )
         for rejected, message in rejections:
             if rejected:

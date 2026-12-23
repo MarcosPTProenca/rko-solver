@@ -534,6 +534,7 @@ fn run<'py>(
         boundary,
         pso_ring_topology,
         ils_acceptance,
+        vns_options,
     ) = parse_flags(flags)?;
     let config = Config {
         time_limit,
@@ -566,6 +567,7 @@ fn run<'py>(
         boundary,
         pso_ring_topology,
         ils_acceptance,
+        vns_options,
         ..Config::default()
     };
     dispatch_problem(py, problem, engine, &specs, &config)

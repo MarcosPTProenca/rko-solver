@@ -458,6 +458,12 @@ class RunConfig:
             trajectory; `stagnation_restart` also accepts a non-improving local optimum after
             10 consecutive non-improving iterations while keeping strict global-best updates.
             Requires the Rust engine.
+        vns_init_starts (int): Number of random initial vectors evaluated by VNS before the
+            neighborhood loop (`1` default, `10` in RKO 3.0, from 1 to 100). Requires the Rust
+            engine.
+        vns_plateau_acceptance (bool): `False` (default) keeps legacy strict VNS acceptance;
+            `True` enables RKO 3.0 equal-cost plateau traversal, strict-improvement `k = 1`
+            reset, and `[0, 1]` clamped shaking intensities. Requires the Rust engine.
     """
 
     control: int
@@ -478,6 +484,8 @@ class RunConfig:
     boundary: str = "reject"
     pso_ring_topology: bool = False
     ils_acceptance: str = "strict"
+    vns_init_starts: int = 1
+    vns_plateau_acceptance: bool = False
 
     def instance_multiplicities(self) -> tuple[int, ...]:
         """Return the number of independent instances of each selected algorithm.

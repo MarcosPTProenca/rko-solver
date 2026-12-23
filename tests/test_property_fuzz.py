@@ -74,6 +74,8 @@ RUST_ONLY_KEYS = frozenset(
         "pool_replacement",
         "shake_moves",
         "swap_neighborhood",
+        "vns_init_starts",
+        "vns_plateau_acceptance",
     }
 )
 SCALE = max(1, int(os.environ.get("RKO_FUZZ_SCALE", "1")))

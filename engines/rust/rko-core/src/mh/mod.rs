@@ -173,6 +173,8 @@ pub struct Context<'a, 'b> {
     pub boundary: Boundary,
     /// Acceptance policy for the ILS trajectory solution.
     pub ils_acceptance: ils::IlsAcceptance,
+    /// Opt-in RKO 3.0 VNS initialization and plateau acceptance settings.
+    pub vns_options: vns::VnsOptions,
 }
 
 impl Algorithm {
