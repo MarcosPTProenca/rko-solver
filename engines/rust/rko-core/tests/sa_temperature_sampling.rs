@@ -61,6 +61,7 @@ fn sample(limit: u64, scale: f64) -> (Result<Option<f64>, Stop>, u64, f64) {
         binary_epoch_reward: false,
         improvement_schedule: false,
         pso_ring_topology: false,
+        pso_motion: rko_core::mh::pso::PsoMotionOptions::default(),
         sa_t0_auto: false,
         shaker: rko_core::operators::Shaker::new(rko_core::operators::ShakeMoves::Classic),
         boundary: rko_core::boundary::Boundary::Reject,

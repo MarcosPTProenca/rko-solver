@@ -536,6 +536,7 @@ fn run<'py>(
         ils_acceptance,
         vns_options,
         grasp_construction,
+        pso_motion,
     ) = parse_flags(flags)?;
     let config = Config {
         time_limit,
@@ -559,6 +560,7 @@ fn run<'py>(
         blend,
         boundary,
         pso_ring_topology,
+        pso_motion,
         ils_acceptance,
         vns_options,
         grasp_construction,

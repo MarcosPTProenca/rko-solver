@@ -311,6 +311,15 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   **experimental and unqualified**: this change does not verify fidelity against the
   owner-supplied RKO 3.0 source, and no speed or quality benefit has been established. See
   [RKO 3.0 qualification (#279)](https://github.com/MarcosPTProenca/rko-solver/issues/279).
+- Set `pso_velocity_init = "symmetric"` and/or `pso_reflect_velocity = true` in the `[run]`
+  table of `config.toml` (Rust engine only; eighteenth and nineteenth elements of `flags`,
+  both requiring a PSO search in the portfolio) to enable the RKO 3.0 PSO symmetric initial
+  velocities (`[-0.1, 0.1)`) and reflected velocity sign reversal (`PSOMoveKey`). The defaults
+  `"unit"` and `false` keep legacy `[0, 1)` velocities and unchanged velocity sign on
+  reflection. `pso_reflect_velocity = true` also requires `boundary = "reflect"` and is
+  rejected otherwise. Both options are **experimental and unqualified**: no speed or quality
+  benefit has been established. See
+  [RKO 3.0 qualification (#279)](https://github.com/MarcosPTProenca/rko-solver/issues/279).
 - Nelder-Mead takes its two pool vertices from the best pool entries for SA, GA, LNS, PSO
   and VNS (and may return one of them when better than the incumbent), and from two
   random entries for BRKGA, BRKGA-CS, GRASP and ILS. The choice came from a Knapsack plus

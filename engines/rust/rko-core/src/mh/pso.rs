@@ -7,7 +7,10 @@
 //! - Velocity update `w * (v + c1 r1 (pbest - x) + c2 r2 (gbest - x))` with per-gene
 //!   uniform `r1, r2`; the proposed position goes through the context's `Boundary`: `Reject`
 //!   (default) zeroes the velocity and keeps the position, `Reflect` folds the position into
-//!   `[0, 1)` and keeps the velocity.
+//!   `[0, 1)` and either keeps the velocity (default) or reverses its sign when
+//!   `PsoMotionOptions::reflect_velocity` is enabled (RKO 3.0 `PSOMoveKey`).
+//! - Initial velocities are uniform in `[0, 1)` under `PsoVelocityInit::Unit` (default) or
+//!   uniform in `[-0.1, 0.1)` under `PsoVelocityInit::Symmetric` (RKO 3.0 `PSO_V_INIT = 0.1`).
 //! - Each generation also refines one random personal best with Nelder-Mead.
 //! - Optional Q-learning adapts `(p_size, c1, c2, w)`; the swarm grows with random
 //!   particles or is truncated.
@@ -34,6 +37,114 @@ use crate::local_search::LocalSearch;
 use crate::operators::{PoolPolicy, random_keys};
 use crate::rng::Rng;
 use crate::search::Stop;
+use std::str::FromStr;
+
+/// Half-width of the symmetric RKO 3.0 initial velocity interval `[-PSO_V_INIT, PSO_V_INIT)`.
+pub const PSO_V_INIT: f64 = 0.1;
+
+/// Initial velocity distribution for PSO particles.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PsoVelocityInit {
+    /// Legacy uniform velocities in `[0, 1)`.
+    #[default]
+    Unit,
+    /// Opt-in RKO 3.0 symmetric velocities in `[-PSO_V_INIT, PSO_V_INIT)`.
+    Symmetric,
+}
+
+impl FromStr for PsoVelocityInit {
+    type Err = String;
+
+    /// Parses `unit` or `symmetric`.
+    ///
+    /// # Arguments
+    ///
+    /// * `text` - Exact policy name.
+    ///
+    /// # Returns
+    ///
+    /// The matching `PsoVelocityInit` variant.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message naming the accepted values when `text` is neither name.
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        match text {
+            "unit" => Ok(Self::Unit),
+            "symmetric" => Ok(Self::Symmetric),
+            other => Err(format!(
+                "pso_velocity_init must be 'unit' or 'symmetric', got '{other}'"
+            )),
+        }
+    }
+}
+
+/// Opt-in RKO 3.0 PSO velocity initialization and reflected-motion settings.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PsoMotionOptions {
+    /// Distribution used to initialize particle velocities.
+    pub velocity_init: PsoVelocityInit,
+    /// Reverse velocity sign whenever `Boundary::Reflect` folds a crossing outside `[0, 1)`.
+    pub reflect_velocity: bool,
+}
+
+/// Fills a velocity slice according to the selected initialization policy.
+///
+/// # Arguments
+///
+/// * `out` - Destination slice of velocity components.
+/// * `mode` - `Unit` for legacy `[0, 1)` or `Symmetric` for `[-PSO_V_INIT, PSO_V_INIT)`.
+/// * `rng` - Random source for the draws.
+pub fn init_velocities(out: &mut [f64], mode: PsoVelocityInit, rng: &mut Rng) {
+    match mode {
+        PsoVelocityInit::Unit => random_keys(out, rng),
+        PsoVelocityInit::Symmetric => {
+            let span = 2.0 * PSO_V_INIT;
+            for slot in out.iter_mut() {
+                *slot = rng.f64() * span - PSO_V_INIT;
+            }
+        }
+    }
+}
+
+/// Applies one scalar position and velocity step under the selected boundary and sign policy.
+///
+/// Matches RKO 3.0 `PSOMoveKey` when `boundary` is `Boundary::Reflect` and `reflect_velocity` is
+/// `true`: any finite proposal outside `[0, 1)` is folded via `Boundary::apply` and flips the
+/// velocity sign once. Non-finite proposals are rejected safely by keeping `position` and zeroing
+/// velocity.
+///
+/// # Arguments
+///
+/// * `position` - Current coordinate in `[0, 1)`.
+/// * `velocity` - Updated velocity before boundary handling.
+/// * `boundary` - Boundary policy applied to `position + velocity`.
+/// * `reflect_velocity` - Whether to negate `velocity` when a crossing is reflected.
+///
+/// # Returns
+///
+/// The resulting `(position, velocity)` pair with a finite position in `[0, 1)`.
+#[must_use]
+pub fn apply_motion_step(
+    position: f64,
+    velocity: f64,
+    boundary: Boundary,
+    reflect_velocity: bool,
+) -> (f64, f64) {
+    let proposed = position + velocity;
+    match boundary.apply(proposed) {
+        Some(key) => {
+            let crossed = !(0.0..1.0).contains(&proposed);
+            let next_velocity = if reflect_velocity && crossed {
+                -velocity
+            } else {
+                velocity
+            };
+            (key, next_velocity)
+        }
+        None => (position, 0.0),
+    }
+}
 
 /// Returns the particle with the lowest personal-best cost in the ring neighbourhood of one
 /// particle: the particle itself, then its left and right neighbours modulo the swarm size.
@@ -117,6 +228,7 @@ fn move_particle(
     let Motion {
         coefficients: [inertia, c1, c2],
         boundary,
+        reflect_velocity,
     } = motion;
     for gene in 0..position.len() {
         let r1 = rng.f64();
@@ -125,14 +237,10 @@ fn move_particle(
             * (velocity[gene]
                 + c1 * r1 * (own_best[gene] - position[gene])
                 + c2 * r2 * (social[gene] - position[gene]));
-        let proposed = position[gene] + updated;
-        match boundary.apply(proposed) {
-            Some(key) => {
-                position[gene] = key;
-                velocity[gene] = updated;
-            }
-            None => velocity[gene] = 0.0,
-        }
+        let (next_pos, next_vel) =
+            apply_motion_step(position[gene], updated, boundary, reflect_velocity);
+        position[gene] = next_pos;
+        velocity[gene] = next_vel;
     }
 }
 
@@ -141,10 +249,12 @@ fn move_particle(
 /// Fields:
 /// * `coefficients` - Update coefficients `[inertia, c1, c2]`.
 /// * `boundary` - Policy folding or rejecting each proposed coordinate.
+/// * `reflect_velocity` - Whether reflected crossings negate the velocity component.
 #[derive(Clone, Copy)]
 struct Motion {
     coefficients: [f64; 3],
     boundary: Boundary,
+    reflect_velocity: bool,
 }
 
 /// Runs PSO until the search budget ends.
@@ -159,7 +269,11 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
     let mut costs = vec![0.0; size];
     let mut personal_costs = vec![0.0; size];
     random_keys(&mut positions, context.rng);
-    random_keys(&mut velocities, context.rng);
+    init_velocities(
+        &mut velocities,
+        context.pso_motion.velocity_init,
+        context.rng,
+    );
     for particle in 0..size {
         costs[particle] = context
             .search
@@ -195,7 +309,11 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
                 for particle in current..swarm {
                     let range = particle * n..(particle + 1) * n;
                     random_keys(&mut positions[range.clone()], context.rng);
-                    random_keys(&mut velocities[range.clone()], context.rng);
+                    init_velocities(
+                        &mut velocities[range.clone()],
+                        context.pso_motion.velocity_init,
+                        context.rng,
+                    );
                     let cost = context.search.eval(&positions[range.clone()])?;
                     costs[particle] = cost;
                     personal_costs[particle] = cost;
@@ -232,6 +350,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
                 Motion {
                     coefficients: [inertia, c1, c2],
                     boundary: context.boundary,
+                    reflect_velocity: context.pso_motion.reflect_velocity,
                 },
                 context.rng,
             );

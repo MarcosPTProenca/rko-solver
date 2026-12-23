@@ -30,6 +30,13 @@ boundary = "reject"
 # each particle's ring neighbourhood (itself and both neighbours). Experimental; Rust engine only,
 # and it requires a PSO search.
 pso_ring_topology = false
+# PSO velocity initialization: "unit" (default, legacy) draws velocities in [0, 1); "symmetric"
+# draws them in [-0.1, 0.1) (RKO 3.0 PSO_V_INIT). Experimental; Rust engine only and requires PSO.
+pso_velocity_init = "unit"
+# false (default) keeps velocity unchanged on reflection. true flips velocity sign whenever
+# boundary = "reflect" folds a crossing outside [0, 1) (RKO 3.0 PSOMoveKey). Experimental; Rust
+# engine only and requires boundary = "reflect" and a PSO search.
+pso_reflect_velocity = false
 
 # `strict` keeps strict-improvement ILS moves; `stagnation_restart` also accepts a non-improving
 # local optimum after 10 consecutive non-improving iterations while preserving the global best.

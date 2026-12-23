@@ -365,6 +365,45 @@ def _require_pso_ring_topology(run_section: dict[str, object]) -> bool:
     return enabled
 
 
+def _require_pso_velocity_init(run_section: dict[str, object]) -> str:
+    """Validate the PSO velocity initialization policy and preserve the legacy `unit` default.
+
+    Args:
+        run_section (dict[str, object]): Parsed run settings.
+
+    Returns:
+        str: Validated policy name, `unit` or `symmetric`.
+
+    Raises:
+        ValueError: If the setting is neither `unit` nor `symmetric`.
+    """
+    policy = run_section.get("pso_velocity_init", "unit")
+    if isinstance(policy, str) and policy in ("unit", "symmetric"):
+        return policy
+    raise ValueError("'run.pso_velocity_init' must be 'unit' or 'symmetric'.")
+
+
+def _require_pso_reflect_velocity(run_section: dict[str, object], boundary: str) -> bool:
+    """Validate the PSO reflected-velocity sign flip flag and require `boundary = 'reflect'`.
+
+    Args:
+        run_section (dict[str, object]): Parsed run settings.
+        boundary (str): Validated PSO boundary policy.
+
+    Returns:
+        bool: Validated flag; ``False`` when the setting is absent.
+
+    Raises:
+        ValueError: If the value is not a boolean or is enabled without `boundary = 'reflect'`.
+    """
+    enabled = run_section.get("pso_reflect_velocity", False)
+    if type(enabled) is not bool:
+        raise ValueError("'run.pso_reflect_velocity' must be a boolean.")
+    if enabled and boundary != "reflect":
+        raise ValueError("'run.pso_reflect_velocity = true' requires 'run.boundary = \"reflect\"'.")
+    return enabled
+
+
 def _require_improvement_schedule(
     run_section: dict[str, object], control: int, progress_schedule: bool
 ) -> bool:
@@ -527,6 +566,8 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         "improvement_schedule",
         "boundary",
         "pso_ring_topology",
+        "pso_velocity_init",
+        "pso_reflect_velocity",
         "ils_acceptance",
         "vns_init_starts",
         "vns_plateau_acceptance",
@@ -561,6 +602,7 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
     action_space = _require_action_space(run_section, control)
     active, multiplicities = _parse_active_entries(active_raw)
 
+    boundary = _require_boundary(run_section)
     return RunConfig(
         control=control,
         pool_size=pool_size,
@@ -577,8 +619,10 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         blend_mutation_rate=_require_blend_mutation_rate(run_section),
         binary_epoch_reward=_require_binary_epoch_reward(run_section, control),
         improvement_schedule=_require_improvement_schedule(run_section, control, progress_schedule),
-        boundary=_require_boundary(run_section),
+        boundary=boundary,
         pso_ring_topology=_require_pso_ring_topology(run_section),
+        pso_velocity_init=_require_pso_velocity_init(run_section),
+        pso_reflect_velocity=_require_pso_reflect_velocity(run_section, boundary),
         ils_acceptance=_require_ils_acceptance(run_section),
         vns_init_starts=_require_vns_init_starts(run_section),
         vns_plateau_acceptance=_require_vns_plateau_acceptance(run_section),
