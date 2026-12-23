@@ -167,18 +167,8 @@ pub fn run_portfolio(
                                 deadline.saturating_duration_since(now) / remaining_searches;
                             let seed = derive_seed(config.seed, index as u64);
                             let mut rng = Rng::new(seed);
-                            let mut search = Search::new(
-                                problem,
-                                cancel,
-                                now,
-                                now + share,
-                                config.history_limit,
-                            )
-                            .with_max_evaluations(config.max_evaluations.unwrap_or(u64::MAX))
-                            .with_nelder_mead_budget(config.nelder_mead_budget)
-                            .with_swap_neighborhood(config.swap_neighborhood)
-                            .with_chaos_local_search(config.chaos_local_search)
-                            .with_blend(config.blend);
+                            let mut search =
+                                Search::from_config(problem, cancel, now, now + share, config);
                             let spec = &specs[index];
                             let mut context = Context {
                                 search: &mut search,

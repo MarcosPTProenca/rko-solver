@@ -81,10 +81,7 @@ pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags
     let (binary, shake, budget, swap) = read_tail(&tuple)?;
     let improvement = field(&tuple, 7, false)?;
     let (blend, boundary, ring, ils_acceptance) = read_experimental(&tuple)?;
-    let vns_options = read_vns_options(&tuple)?;
-    let grasp_construction = read_grasp_construction(&tuple)?;
-    let pso_motion = read_pso_motion(&tuple)?;
-    let chaos_local_search = field(&tuple, 19, false)?;
+    let (vns_options, grasp_construction, pso_motion, chaos_local_search) = read_v3_tail(&tuple)?;
     Ok((
         prefill,
         progress,
@@ -162,6 +159,36 @@ fn read_experimental(
         .parse::<rko_core::mh::ils::IlsAcceptance>()
         .map_err(PyValueError::new_err)?;
     Ok((blend, boundary, ring, ils_acceptance))
+}
+
+/// Reads the v3 tail flags (positions 14 to 19): VNS, GRASP, PSO motion and chaos LS.
+///
+/// # Arguments
+///
+/// * `tuple` - Validated flags tuple.
+///
+/// # Returns
+///
+/// `(vns_options, grasp_construction, pso_motion, chaos_local_search)` with defaults for omitted
+/// positions.
+///
+/// # Errors
+///
+/// Returns a PyO3 `TypeError` or `ValueError` when a present element has the wrong type or name.
+fn read_v3_tail(
+    tuple: &Bound<'_, PyTuple>,
+) -> PyResult<(
+    rko_core::mh::vns::VnsOptions,
+    rko_core::mh::grasp_rcl::GraspConstruction,
+    rko_core::mh::pso::PsoMotionOptions,
+    bool,
+)> {
+    Ok((
+        read_vns_options(tuple)?,
+        read_grasp_construction(tuple)?,
+        read_pso_motion(tuple)?,
+        field(tuple, 19, false)?,
+    ))
 }
 
 /// Reads the fifteenth and sixteenth flags positions for VNS initialization and plateau mode.
