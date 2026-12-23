@@ -25,6 +25,7 @@ from ..tracing import TraceConfig
 from .adaptation import normalize_adaptation
 from .engine import EngineSelection
 from .limits import RunLimits
+from .qtable_options import QTableOptions
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 from typing import Any
@@ -232,6 +233,12 @@ class SolverPreparation:
             (
                 run_section.get("brkga_cs_community", "legacy") != "legacy",
                 "Experimental brkga_cs_community is supported only by engine='rust'.",
+            ),
+            (
+                bool(run_section.get(QTableOptions.IMPORT_KEY, ""))
+                or bool(run_section.get(QTableOptions.EXPORT_KEY, "")),
+                "Experimental qtable_import and qtable_export_dir are supported only by "
+                "engine='rust'.",
             ),
         )
         for rejected, message in rejections:

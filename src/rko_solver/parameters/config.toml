@@ -65,6 +65,11 @@ grasp_construction = "legacy"
 # RKO 3.0 EMA-normalized relative-temperature acceptance (SA 0.99/0.01, cutoff 0.01, reheat 0.5;
 # GRASP 0.9/0.1, linear dimensionless cooling). Experimental; Rust engine only and requires SA or GRASP.
 relative_temperature = false
+# Empty strings keep Q-learning cold-started and write nothing. A non-empty qtable_import names a
+# snapshot written by qtable_export_dir (schema RKO-QTABLE 1); qtable_export_dir writes one file per
+# adaptive search, never overwriting. Experimental; Rust engine only.
+qtable_import = ""
+qtable_export_dir = ""
 prefill_pool = false
 
 # false keeps the earlier Q-learning schedule (whole-second epsilon windows) and

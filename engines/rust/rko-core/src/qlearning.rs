@@ -19,6 +19,9 @@
 //!   max(|previous|, |candidate|))`, which does not depend on the scale of the objective.
 //! - Opt-in `binary_reward` replaces the penalty by 0: an epoch earns 1 only for a strict
 //!   improvement of the algorithm-local best at its start, and 0 otherwise.
+//! - Opt-in Q-table snapshots (`snapshot`, `exchange`) export the final Q-values of an adaptive
+//!   search and import them into a later search of the same algorithm and grid; the default never
+//!   reads or writes a table.
 //! - The default (`progress_schedule` false) is the legacy whole-second window and the fixed
 //!   reward scale of 1; the progress schedule, scale-free reward and binary reward are opt-in.
 //! - Opt-in `improvement_schedule` drives epsilon from the epochs instead of the clock: it starts
@@ -50,6 +53,11 @@ use crate::search::Stop;
 mod adjacent;
 
 pub use adjacent::GraphStats;
+mod exchange;
+mod snapshot;
+
+pub use exchange::{ExportSlot, ExportedController, QTableExchange};
+pub use snapshot::{Provenance, QTableSnapshot, SCHEMA_LINE, SnapshotState};
 
 const RESTART_WINDOWS: f64 = 10.0;
 
@@ -214,18 +222,39 @@ impl QLearning {
     /// Returns `Stop::InvalidCost` when the spec holds no feasible online state or an invalid
     /// adjacent grid; `Spec::validate` rejects those before any search starts.
     pub fn for_context(spec: &Spec, context: &mut Context<'_, '_>) -> Result<Self, Stop> {
-        let states = spec.states.clone();
-        let controller = match &spec.action_space {
-            ActionSpace::Unrestricted => Self::new(states, context.search.budget(), context.rng),
-            ActionSpace::Adjacent { axes } => {
-                Self::new_adjacent(axes, states, context.search.budget(), context.rng)
-            }
+        let mut controller = Self::from_spec(spec, context.search.budget(), context.rng)
+            .map_err(|_| Stop::InvalidCost)?;
+        if let Some(snapshot) = context.search.qtable().import_for(spec.algorithm) {
+            controller.load(snapshot).map_err(|_| Stop::InvalidCost)?;
         }
-        .map_err(|_| Stop::InvalidCost)?;
         Ok(controller
             .with_progress_schedule(context.progress_schedule)
             .with_binary_reward(context.binary_epoch_reward)
             .with_improvement_schedule(context.improvement_schedule))
+    }
+
+    /// Builds the graph of a spec with its action policy and fresh uniform initial Q-values,
+    /// without applying any import.
+    ///
+    /// # Arguments
+    ///
+    /// * `spec` - Search specification whose feasible states and action policy define the graph.
+    /// * `horizon` - Search budget in seconds used by the epsilon restart window.
+    /// * `rng` - Stream that draws the initial Q-values.
+    ///
+    /// # Returns
+    ///
+    /// The controller with the legacy default schedule.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message when the spec has no feasible state or an invalid adjacent grid.
+    pub fn from_spec(spec: &Spec, horizon: f64, rng: &mut Rng) -> Result<Self, String> {
+        let states = spec.states.clone();
+        match &spec.action_space {
+            ActionSpace::Unrestricted => Self::new(states, horizon, rng),
+            ActionSpace::Adjacent { axes } => Self::new_adjacent(axes, states, horizon, rng),
+        }
     }
 
     /// Selects the progress schedule and scale-free reward; false keeps the legacy mode.

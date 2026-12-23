@@ -38,6 +38,7 @@ from ..metaheuristics.pso import PSO
 from ..metaheuristics.sa import SA
 from ..metaheuristics.vns import VNS
 from .adaptation import normalize_adaptation
+from .qtable_options import QTableOptions
 from .types import MhSpec
 from .types import RunConfig
 
@@ -433,6 +434,20 @@ SUPPORTED_RUN_KEYS: frozenset[str] = frozenset(
 )
 
 
+def _require_supported_keys(run_section: dict[str, object]) -> None:
+    """Reject every `[run]` key that the parser does not know.
+
+    Args:
+        run_section (dict[str, object]): Parsed `[run]` table.
+
+    Raises:
+        ValueError: If the table holds a key outside the supported set.
+    """
+    unsupported = set(run_section) - SUPPORTED_RUN_KEYS - QTableOptions.KEYS
+    if unsupported:
+        raise ValueError(f"Unsupported run settings: {', '.join(sorted(unsupported))}")
+
+
 def parse_run_config(cfg: dict[str, object]) -> RunConfig:
     """Validate and normalize run configuration loaded from ``config.toml``."""
     try:
@@ -446,9 +461,7 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
             "Invalid config.toml: sections 'run' and 'active_metaheuristics' must be tables."
         )
 
-    unsupported = set(run_section) - SUPPORTED_RUN_KEYS
-    if unsupported:
-        raise ValueError(f"Unsupported run settings: {', '.join(sorted(unsupported))}")
+    _require_supported_keys(run_section)
 
     try:
         control = normalize_adaptation(run_section.get("adaptation"), run_section.get("control"))
@@ -516,4 +529,5 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
             run_section, "grasp_construction", "legacy", ("legacy", "v3_rcl")
         ),
         relative_temperature=_require_bool(run_section, "relative_temperature"),
+        **QTableOptions.settings(run_section),
     )

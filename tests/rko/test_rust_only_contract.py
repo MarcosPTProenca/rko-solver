@@ -176,3 +176,23 @@ def test_python_refuses_and_rust_accepts_the_rust_only_option(
     solve("rust", params, adaptation)
     parsed = parse_run_config(tomllib.loads((params / "config.toml").read_text(encoding="utf-8")))
     assert getattr(parsed, key) == expected
+
+
+def test_python_refuses_qtable_paths_and_rust_exports_them(tmp_path: Path) -> None:
+    """The Q-table path options are refused by Python and, on Rust, write one snapshot file.
+
+    Args:
+        tmp_path (Path): Pytest temporary directory for the mutated parameters and exports.
+
+    Raises:
+        AssertionError: If Python accepts the option, Rust refuses it, or no snapshot is written.
+    """
+    export_dir = tmp_path / "exports"
+    params = mutate_config(tmp_path, "qtable_export_dir", f'"{export_dir.as_posix()}"')
+    with pytest.raises(ValueError, match="qtable_export_dir"):
+        solve("python", params, "adaptive")
+    solve("rust", params, "adaptive")
+    parsed = parse_run_config(tomllib.loads((params / "config.toml").read_text(encoding="utf-8")))
+    assert parsed.qtable_export_dir == export_dir.as_posix()
+    files = list(export_dir.iterdir())
+    assert files and all(path.suffix == ".qtable" for path in files)

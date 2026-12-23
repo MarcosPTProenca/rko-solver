@@ -287,6 +287,23 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   offspring best measured before the step. The option
   is **experimental and unqualified**: no speed or quality claim is made, and scientific
   qualification is deferred to issue 279 (issue 258).
+- With `RKO(..., engine="rust", params_dir=...)`, set `qtable_export_dir` in `[run]` to a directory
+  to write one data-only Q-table snapshot file per adaptive search, and `qtable_import` to a
+  snapshot path to warm-start every adaptive search of that snapshot's algorithm from it. Both
+  default to the empty string (no file is read or written); other engines reject them. A snapshot
+  is the versioned text document `RKO-QTABLE 1` (algorithm, parameter axes, state count, provenance
+  of the producing search, then each state's parameters and `destination:q` actions): no pickle,
+  finite values only, and an import is refused unless the grid and the action graph of the
+  receiving search match exactly. File names are `<ALGORITHM>-seed<seed>-search<index>.qtable`. The export directory is created and
+  probed before the search, so an unusable path raises `ValueError` before any run. Exports are
+  written after the search and never overwrite: when the name is taken (for example a rerun with the
+  same seed), the next free suffix `-1`, `-2`, ... is used. If an export fails with an I/O error, a
+  `RuntimeWarning` names the search and the error, and the solve result is still returned; that
+  snapshot is not persisted and the run must be repeated to obtain it. The option is **experimental and unqualified**: no speed or
+  quality claim is made, and the cold versus warm comparison is deferred to issue 279 (issue 243).
+  The Q-table transport adapts the save and load of the RKO 3.0 reference (`Program/src/lib/ql/QLearning.h`,
+  MIT); deviations are the versioned schema, strict validation, explicit paths instead of a
+  compiled-in folder, and atomic exclusive writes.
 - The cosine rule follows `UpdatePoolSolutions` in `Program/src/lib/Method.h` of the
   owner-supplied MIT-licensed RKO 3.0 C++ archive (SHA-256
   `878e6d5d968f9deafc541e1a4f6e205960ae17ba1107d071144a8888d3fe3e96`).

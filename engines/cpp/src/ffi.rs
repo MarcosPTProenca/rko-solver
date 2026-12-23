@@ -192,6 +192,7 @@ fn search_report(
         history,
         history_observations: raw.history_observations,
         annealing: None,
+        qtable: None,
     }
 }
 

@@ -71,6 +71,8 @@ RUST_ONLY_KEYS = frozenset(
         "brkga_cs_community",
         "chaos_local_search",
         "grasp_construction",
+        "qtable_export_dir",
+        "qtable_import",
         "ils_acceptance",
         "improvement_schedule",
         "nelder_mead_budget",

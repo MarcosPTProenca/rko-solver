@@ -31,7 +31,9 @@ use crate::mh::pso::{PsoMotionOptions, PsoVelocityInit};
 use crate::mh::vns::{MAX_VNS_INIT_STARTS, VnsOptions};
 use crate::mh::{Algorithm, Spec};
 use crate::operators::{BlendSettings, ShakeMoves};
+use crate::qlearning::QTableSnapshot;
 use crate::seeding::{PrefillCollision, Seeding};
+use std::sync::Arc;
 
 /// Largest accepted time limit in seconds (one year).
 pub const MAX_TIME_LIMIT: f64 = 31_536_000.0;
@@ -113,6 +115,10 @@ pub struct Config {
     pub grasp_construction: GraspConstruction,
     /// Opt-in RKO 3.0 relative-temperature EMA Metropolis acceptance for SA and GRASP.
     pub relative_temperature: bool,
+    /// Q-table warm start shared by every adaptive search of the snapshot's algorithm; `None` is a cold start.
+    pub qtable_import: Option<Arc<QTableSnapshot>>,
+    /// `true` captures the final Q-table of every adaptive search into its report.
+    pub qtable_export: bool,
 }
 
 impl Default for Config {
@@ -148,6 +154,8 @@ impl Default for Config {
             grasp_construction: GraspConstruction::Legacy,
             relative_temperature: false,
             brkga_cs_community: CommunityRule::Legacy,
+            qtable_import: None,
+            qtable_export: false,
         }
     }
 }
@@ -254,12 +262,37 @@ impl Config {
                 self.brkga_cs_community == CommunityRule::V3 && !brkga_cs,
                 "BRKGA-CS community rule v3 requires a BRKGA_CS search",
             ),
+            (
+                self.qtable_export && !adaptive,
+                "Q-table export requires at least one adaptive search",
+            ),
+            (
+                self.qtable_import.is_some() && !self.imports_into(specs),
+                "Q-table import requires an adaptive search of the snapshot's algorithm",
+            ),
         ];
         rules
             .into_iter()
             .find_map(|(violated, message)| violated.then_some(message))
             .or_else(|| self.pso_rule(pso))
             .or_else(|| self.temperature_rule(sa_or_grasp))
+    }
+
+    /// Reports whether some adaptive search of the imported snapshot's algorithm is present.
+    ///
+    /// # Arguments
+    ///
+    /// * `specs` - Algorithm specifications of the portfolio.
+    ///
+    /// # Returns
+    ///
+    /// `true` when a search can receive the import, or when no import is configured.
+    fn imports_into(&self, specs: &[Spec]) -> bool {
+        self.qtable_import.as_ref().is_none_or(|snapshot| {
+            specs
+                .iter()
+                .any(|spec| spec.adaptive && spec.algorithm == snapshot.algorithm)
+        })
     }
 
     /// Checks one algorithm specification against these settings.
@@ -274,6 +307,9 @@ impl Config {
     /// requested for an adaptive SA.
     fn validate_spec(&self, spec: &Spec) -> Result<(), EngineError> {
         spec.validate().map_err(EngineError::Invalid)?;
+        if let Some(snapshot) = &self.qtable_import {
+            snapshot.check_spec(spec).map_err(EngineError::Invalid)?;
+        }
         if self.sa_t0_auto && spec.algorithm == Algorithm::Sa && spec.adaptive {
             return Err(EngineError::Invalid(
                 "temperature calibration requires offline SA".to_owned(),

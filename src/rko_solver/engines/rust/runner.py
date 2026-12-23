@@ -49,6 +49,7 @@ from ...orchestration.types import PoolInitializationMetadata
 from ...orchestration.types import RunConfig
 from ...orchestration.types import SearchMetadata
 from .batch import BatchObjective
+from .qtable_files import QTableFiles
 from itertools import product
 from pathlib import Path
 from types import ModuleType
@@ -209,6 +210,39 @@ class NativeRunner:
             return native.BatchProblem(problem.scores, self.n_variables, problem.batch_size)
         return problem
 
+    def _qtable_import_text(self) -> str:
+        """Return the Q-table snapshot text to warm-start from, or an empty string.
+
+        Returns:
+            str: The snapshot document, or an empty string when no import is configured.
+
+        Raises:
+            ValueError: If the configured snapshot file cannot be read.
+        """
+        if not self.config.qtable_import:
+            return ""
+        return QTableFiles.read(self.config.qtable_import)
+
+    def _prepare_exports(self) -> None:
+        """Check the Q-table export directory before a search starts, when export is enabled.
+
+        Raises:
+            ValueError: If the configured directory cannot be created or written.
+        """
+        if self.config.qtable_export_dir:
+            QTableFiles.prepare(self.config.qtable_export_dir)
+
+    def _write_exports(self, reports: list[dict[str, Any]]) -> None:
+        """Write the exported snapshots of a finished run, when export is enabled.
+
+        Export failures are reported as warnings and never discard the run's result.
+
+        Args:
+            reports (list[dict[str, Any]]): Native per-search reports of the finished run.
+        """
+        if self.config.qtable_export_dir:
+            QTableFiles.write_exports(self.config.qtable_export_dir, reports)
+
     def run(
         self,
         problem: NativeProblem | BatchObjective | tuple[DecoderFn, CostFn],
@@ -251,6 +285,7 @@ class NativeRunner:
             gil_state = getattr(sys, "_is_gil_enabled", lambda: True)
             workers = default_callback_workers(gil_enabled=gil_state())
         seed = secrets.randbits(63) if random_state is None else random_state
+        self._prepare_exports()
         result = native.run(
             problem,
             specs,
@@ -283,12 +318,15 @@ class NativeRunner:
                 self.config.chaos_local_search,
                 self.config.relative_temperature,
                 self.config.brkga_cs_community,
+                self._qtable_import_text(),
+                bool(self.config.qtable_export_dir),
             ),
             self.engine,
             max_evaluations=max_evaluations,
             initial_keys=self.initial_keys.keys.tolist(),
         )
         self.workers = int(result["workers"])
+        self._write_exports(result["reports"])
         if search_metadata is not None:
             identities = [worker for _, worker in self.config.worker_identities()]
             for report, template, worker in zip(

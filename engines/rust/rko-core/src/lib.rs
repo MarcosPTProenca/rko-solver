@@ -36,6 +36,7 @@ pub mod pool;
 pub mod problem;
 pub mod program_ir;
 pub mod qlearning;
+pub mod report;
 pub mod rng;
 pub mod search;
 pub mod seeding;

@@ -486,6 +486,10 @@ class RunConfig:
             in SA and GRASP; `True` enables RKO 3.0 EMA-normalized relative-temperature acceptance
             (SA `0.99/0.01`, cutoff `0.01`, reheat `0.5 * T0`; GRASP `0.9/0.1`, linear cooling
             `1 - t/budget`). Requires an SA or GRASP search and the Rust engine.
+        qtable_import (str): Path of a Q-table snapshot to warm-start every adaptive search of its
+            algorithm; empty (default) is a cold start. Requires the Rust engine.
+        qtable_export_dir (str): Directory that receives one snapshot file per adaptive search;
+            empty (default) writes nothing. Requires the Rust engine.
     """
 
     control: int
@@ -514,6 +518,8 @@ class RunConfig:
     vns_plateau_acceptance: bool = False
     grasp_construction: str = "legacy"
     relative_temperature: bool = False
+    qtable_import: str = ""
+    qtable_export_dir: str = ""
 
     def instance_multiplicities(self) -> tuple[int, ...]:
         """Return the number of independent instances of each selected algorithm.
