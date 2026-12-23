@@ -26,6 +26,7 @@ use crate::engine::EngineError;
 use crate::local_search::SwapNeighborhood;
 use crate::mh::grasp_rcl::GraspConstruction;
 use crate::mh::ils::IlsAcceptance;
+use crate::mh::pso::{PsoMotionOptions, PsoVelocityInit};
 use crate::mh::vns::{MAX_VNS_INIT_STARTS, VnsOptions};
 use crate::mh::{Algorithm, Spec};
 use crate::operators::{BlendSettings, ShakeMoves};
@@ -97,6 +98,8 @@ pub struct Config {
     /// Social guidance of PSO: false keeps the global best; true uses the best personal best of
     /// each particle's ring neighbourhood. Requires a PSO search.
     pub pso_ring_topology: bool,
+    /// Opt-in RKO 3.0 PSO velocity initialization and reflected-velocity sign policy.
+    pub pso_motion: PsoMotionOptions,
     /// Acceptance policy for the ILS trajectory; `Strict` keeps legacy strict-improvement moves.
     pub ils_acceptance: IlsAcceptance,
     /// Opt-in RKO 3.0 VNS initialization count and plateau acceptance settings.
@@ -131,6 +134,7 @@ impl Default for Config {
             blend: BlendSettings::default(),
             boundary: Boundary::Reject,
             pso_ring_topology: false,
+            pso_motion: PsoMotionOptions::default(),
             ils_acceptance: IlsAcceptance::Strict,
             vns_options: VnsOptions::default(),
             grasp_construction: GraspConstruction::Legacy,
@@ -159,6 +163,35 @@ impl Config {
         }
     }
 
+    /// Returns the first PSO-specific portfolio rule violated by these settings.
+    fn pso_rule(&self, pso: bool) -> Option<&'static str> {
+        let rules = [
+            (
+                self.boundary == Boundary::Reflect && !pso,
+                "boundary reflect requires a PSO search",
+            ),
+            (
+                self.pso_ring_topology && !pso,
+                "ring PSO topology requires a PSO search",
+            ),
+            (
+                self.pso_motion.velocity_init == PsoVelocityInit::Symmetric && !pso,
+                "symmetric PSO velocity initialization requires a PSO search",
+            ),
+            (
+                self.pso_motion.reflect_velocity && !pso,
+                "reflected PSO velocity requires a PSO search",
+            ),
+            (
+                self.pso_motion.reflect_velocity && self.boundary != Boundary::Reflect,
+                "pso_reflect_velocity requires boundary = 'reflect'",
+            ),
+        ];
+        rules
+            .into_iter()
+            .find_map(|(violated, message)| violated.then_some(message))
+    }
+
     /// Returns the first cross-setting rule that the portfolio violates.
     ///
     /// # Arguments
@@ -184,18 +217,11 @@ impl Config {
                 self.improvement_schedule && self.progress_schedule,
                 "improvement schedule cannot be combined with progress_schedule",
             ),
-            (
-                self.boundary == Boundary::Reflect && !pso,
-                "boundary reflect requires a PSO search",
-            ),
-            (
-                self.pso_ring_topology && !pso,
-                "ring PSO topology requires a PSO search",
-            ),
         ];
         rules
             .into_iter()
             .find_map(|(violated, message)| violated.then_some(message))
+            .or_else(|| self.pso_rule(pso))
     }
 
     /// Checks one algorithm specification against these settings.

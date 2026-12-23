@@ -278,6 +278,8 @@ class NativeRunner:
                 self.config.vns_init_starts,
                 self.config.vns_plateau_acceptance,
                 self.config.grasp_construction,
+                self.config.pso_velocity_init,
+                self.config.pso_reflect_velocity,
             ),
             self.engine,
             max_evaluations=max_evaluations,

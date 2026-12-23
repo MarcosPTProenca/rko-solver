@@ -189,6 +189,7 @@ pub fn run_portfolio(
                                 binary_epoch_reward: config.binary_epoch_reward,
                                 improvement_schedule: config.improvement_schedule,
                                 pso_ring_topology: config.pso_ring_topology,
+                                pso_motion: config.pso_motion,
                                 sa_t0_auto: config.sa_t0_auto,
                                 shaker: crate::operators::Shaker::new(config.shake_moves),
                                 boundary: config.boundary,

@@ -67,6 +67,7 @@ CASES = [
         id="vns_plateau_acceptance",
     ),
     pytest.param("grasp_construction", '"v3_rcl"', "v3_rcl", "fixed", id="grasp_construction"),
+    pytest.param("pso_velocity_init", '"symmetric"', "symmetric", "fixed", id="pso_velocity_init"),
     pytest.param("action_space", '"adjacent"', "adjacent", "adaptive", id="action_space"),
 ]
 

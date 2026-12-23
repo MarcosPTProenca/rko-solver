@@ -198,6 +198,14 @@ class SolverPreparation:
                 "Experimental pso_ring_topology is supported only by engine='rust'.",
             ),
             (
+                run_section.get("pso_velocity_init", "unit") != "unit",
+                "Experimental pso_velocity_init is supported only by engine='rust'.",
+            ),
+            (
+                bool(run_section.get("pso_reflect_velocity", False)),
+                "Experimental pso_reflect_velocity is supported only by engine='rust'.",
+            ),
+            (
                 run_section.get("ils_acceptance", "strict") != "strict",
                 "Experimental ils_acceptance is supported only by engine='rust'.",
             ),

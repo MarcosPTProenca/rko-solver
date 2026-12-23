@@ -73,6 +73,8 @@ RUST_ONLY_KEYS = frozenset(
         "improvement_schedule",
         "nelder_mead_budget",
         "pool_replacement",
+        "pso_reflect_velocity",
+        "pso_velocity_init",
         "shake_moves",
         "swap_neighborhood",
         "vns_init_starts",

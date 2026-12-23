@@ -194,22 +194,32 @@ def _require_action_space(run_section: dict[str, object], control: int) -> str:
     return str(action_space)
 
 
-def _require_pool_replacement(run_section: dict[str, object]) -> str:
-    """Validate the elite replacement policy and preserve the legacy default.
+def _require_choice(
+    run_section: dict[str, object],
+    key: str,
+    default: str,
+    choices: tuple[str, ...],
+) -> str:
+    """Validate a string option against a closed set of allowed choices.
 
     Args:
         run_section (dict[str, object]): Parsed run settings.
+        key (str): Setting name inside `[run]`.
+        default (str): Value returned when the setting is absent.
+        choices (tuple[str, ...]): Valid string literals for the setting.
 
     Returns:
-        str: Validated policy name.
+        str: Validated choice.
 
     Raises:
-        ValueError: If the setting is not a supported policy name.
+        ValueError: If the value is not a string in `choices`.
     """
-    policy = run_section.get("pool_replacement", "current")
-    if not isinstance(policy, str) or policy not in ("current", "rank", "rank_cosine"):
-        raise ValueError("'run.pool_replacement' must be 'current', 'rank' or 'rank_cosine'.")
-    return policy
+    value = run_section.get(key, default)
+    if isinstance(value, str) and value in choices:
+        return value
+    quoted = [f"'{item}'" for item in choices]
+    expected = ", ".join(quoted[:-1]) + f" or {quoted[-1]}"
+    raise ValueError(f"'run.{key}' must be {expected}.")
 
 
 def _require_nelder_mead_budget(run_section: dict[str, object]) -> int:
@@ -228,24 +238,6 @@ def _require_nelder_mead_budget(run_section: dict[str, object]) -> int:
     if isinstance(budget, bool) or not isinstance(budget, int) or budget < 0:
         raise ValueError("'run.nelder_mead_budget' must be a non-negative integer; 0 disables it.")
     return budget
-
-
-def _require_blend_kernel(run_section: dict[str, object]) -> str:
-    """Validate the blending kernel name and preserve the dense legacy default.
-
-    Args:
-        run_section (dict[str, object]): Parsed run settings.
-
-    Returns:
-        str: Validated kernel name, `dense` or `sparse`.
-
-    Raises:
-        ValueError: If the setting is neither `dense` nor `sparse`.
-    """
-    kernel = run_section.get("blend_kernel", "dense")
-    if not isinstance(kernel, str) or kernel not in ("dense", "sparse"):
-        raise ValueError("'run.blend_kernel' must be 'dense' or 'sparse'.")
-    return kernel
 
 
 def _require_blend_mutation_rate(run_section: dict[str, object]) -> float:
@@ -290,42 +282,6 @@ def _require_shake_moves(run_section: dict[str, object]) -> str:
     raise ValueError(message)
 
 
-def _require_swap_neighborhood(run_section: dict[str, object]) -> str:
-    """Validate the swap neighborhood policy and preserve the exhaustive default.
-
-    Args:
-        run_section (dict[str, object]): Parsed run settings.
-
-    Returns:
-        str: Validated policy name, `exhaustive` or `sampled`.
-
-    Raises:
-        ValueError: If the setting is neither `exhaustive` nor `sampled`.
-    """
-    policy = run_section.get("swap_neighborhood", "exhaustive")
-    if isinstance(policy, str) and policy in ("exhaustive", "sampled"):
-        return policy
-    raise ValueError("'run.swap_neighborhood' must be 'exhaustive' or 'sampled'.")
-
-
-def _require_boundary(run_section: dict[str, object]) -> str:
-    """Validate the PSO boundary policy and preserve the `reject` default.
-
-    Args:
-        run_section (dict[str, object]): Parsed run settings.
-
-    Returns:
-        str: Validated policy name, `reject` or `reflect`.
-
-    Raises:
-        ValueError: If the setting is neither `reject` nor `reflect`.
-    """
-    policy = run_section.get("boundary", "reject")
-    if isinstance(policy, str) and policy in ("reject", "reflect"):
-        return policy
-    raise ValueError("'run.boundary' must be 'reject' or 'reflect'.")
-
-
 def _require_binary_epoch_reward(run_section: dict[str, object], control: int) -> bool:
     """Validate the binary epoch reward flag and require adaptive control when it is enabled.
 
@@ -347,21 +303,24 @@ def _require_binary_epoch_reward(run_section: dict[str, object], control: int) -
     return enabled
 
 
-def _require_pso_ring_topology(run_section: dict[str, object]) -> bool:
-    """Validate the PSO ring-topology flag; the search portfolio is checked by the native engine.
+def _require_pso_reflect_velocity(run_section: dict[str, object], boundary: str) -> bool:
+    """Validate the PSO reflected-velocity sign flip flag and require `boundary = 'reflect'`.
 
     Args:
         run_section (dict[str, object]): Parsed run settings.
+        boundary (str): Validated PSO boundary policy.
 
     Returns:
         bool: Validated flag; ``False`` when the setting is absent.
 
     Raises:
-        ValueError: If the value is not a boolean.
+        ValueError: If the value is not a boolean or is enabled without `boundary = 'reflect'`.
     """
-    enabled = run_section.get("pso_ring_topology", False)
+    enabled = run_section.get("pso_reflect_velocity", False)
     if type(enabled) is not bool:
-        raise ValueError("'run.pso_ring_topology' must be a boolean.")
+        raise ValueError("'run.pso_reflect_velocity' must be a boolean.")
+    if enabled and boundary != "reflect":
+        raise ValueError("'run.pso_reflect_velocity = true' requires 'run.boundary = \"reflect\"'.")
     return enabled
 
 
@@ -425,24 +384,6 @@ def _parse_active_entries(active_raw: list[str]) -> tuple[tuple[str, ...], tuple
     return active, multiplicities
 
 
-def _require_ils_acceptance(run_section: dict[str, object]) -> str:
-    """Validate the ILS trajectory acceptance policy and preserve the strict default.
-
-    Args:
-        run_section (dict[str, object]): Parsed run settings.
-
-    Returns:
-        str: Validated policy name, `strict` or `stagnation_restart`.
-
-    Raises:
-        ValueError: If the setting is neither `strict` nor `stagnation_restart`.
-    """
-    policy = run_section.get("ils_acceptance", "strict")
-    if isinstance(policy, str) and policy in ("strict", "stagnation_restart"):
-        return policy
-    raise ValueError("'run.ils_acceptance' must be 'strict' or 'stagnation_restart'.")
-
-
 def _require_vns_init_starts(run_section: dict[str, object]) -> int:
     """Validate the VNS initial start count and preserve the single-start default.
 
@@ -459,42 +400,6 @@ def _require_vns_init_starts(run_section: dict[str, object]) -> int:
     if type(starts) is int and 1 <= starts <= 100:
         return starts
     raise ValueError("'run.vns_init_starts' must be an integer between 1 and 100.")
-
-
-def _require_vns_plateau_acceptance(run_section: dict[str, object]) -> bool:
-    """Validate the VNS equal-cost plateau traversal flag and preserve the strict default.
-
-    Args:
-        run_section (dict[str, object]): Parsed run settings.
-
-    Returns:
-        bool: Validated plateau traversal flag.
-
-    Raises:
-        ValueError: If the setting is not a boolean.
-    """
-    value = run_section.get("vns_plateau_acceptance", False)
-    if type(value) is bool:
-        return value
-    raise ValueError("'run.vns_plateau_acceptance' must be a boolean.")
-
-
-def _require_grasp_construction(run_section: dict[str, object]) -> str:
-    """Validate the GRASP construction policy and preserve the legacy default.
-
-    Args:
-        run_section (dict[str, object]): Parsed run settings.
-
-    Returns:
-        str: Validated policy name, `legacy` or `v3_rcl`.
-
-    Raises:
-        ValueError: If the setting is neither `legacy` nor `v3_rcl`.
-    """
-    policy = run_section.get("grasp_construction", "legacy")
-    if isinstance(policy, str) and policy in ("legacy", "v3_rcl"):
-        return policy
-    raise ValueError("'run.grasp_construction' must be 'legacy' or 'v3_rcl'.")
 
 
 def parse_run_config(cfg: dict[str, object]) -> RunConfig:
@@ -527,6 +432,8 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         "improvement_schedule",
         "boundary",
         "pso_ring_topology",
+        "pso_velocity_init",
+        "pso_reflect_velocity",
         "ils_acceptance",
         "vns_init_starts",
         "vns_plateau_acceptance",
@@ -561,6 +468,7 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
     action_space = _require_action_space(run_section, control)
     active, multiplicities = _parse_active_entries(active_raw)
 
+    boundary = _require_choice(run_section, "boundary", "reject", ("reject", "reflect"))
     return RunConfig(
         control=control,
         pool_size=pool_size,
@@ -569,18 +477,30 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         prefill_pool=prefill_pool,
         progress_schedule=progress_schedule,
         action_space=action_space,
-        pool_replacement=_require_pool_replacement(run_section),
+        pool_replacement=_require_choice(
+            run_section, "pool_replacement", "current", ("current", "rank", "rank_cosine")
+        ),
         nelder_mead_budget=_require_nelder_mead_budget(run_section),
         shake_moves=_require_shake_moves(run_section),
-        swap_neighborhood=_require_swap_neighborhood(run_section),
-        blend_kernel=_require_blend_kernel(run_section),
+        swap_neighborhood=_require_choice(
+            run_section, "swap_neighborhood", "exhaustive", ("exhaustive", "sampled")
+        ),
+        blend_kernel=_require_choice(run_section, "blend_kernel", "dense", ("dense", "sparse")),
         blend_mutation_rate=_require_blend_mutation_rate(run_section),
         binary_epoch_reward=_require_binary_epoch_reward(run_section, control),
         improvement_schedule=_require_improvement_schedule(run_section, control, progress_schedule),
-        boundary=_require_boundary(run_section),
-        pso_ring_topology=_require_pso_ring_topology(run_section),
-        ils_acceptance=_require_ils_acceptance(run_section),
+        boundary=boundary,
+        pso_ring_topology=_require_bool(run_section, "pso_ring_topology"),
+        pso_velocity_init=_require_choice(
+            run_section, "pso_velocity_init", "unit", ("unit", "symmetric")
+        ),
+        pso_reflect_velocity=_require_pso_reflect_velocity(run_section, boundary),
+        ils_acceptance=_require_choice(
+            run_section, "ils_acceptance", "strict", ("strict", "stagnation_restart")
+        ),
         vns_init_starts=_require_vns_init_starts(run_section),
-        vns_plateau_acceptance=_require_vns_plateau_acceptance(run_section),
-        grasp_construction=_require_grasp_construction(run_section),
+        vns_plateau_acceptance=_require_bool(run_section, "vns_plateau_acceptance"),
+        grasp_construction=_require_choice(
+            run_section, "grasp_construction", "legacy", ("legacy", "v3_rcl")
+        ),
     )

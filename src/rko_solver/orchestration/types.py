@@ -454,6 +454,13 @@ class RunConfig:
         pso_ring_topology (bool): Use the best personal best of each particle's ring
             neighbourhood as PSO social guidance instead of the global best; requires a PSO
             search and the Rust engine. False (default) keeps the global best.
+        pso_velocity_init (str): `unit` (default) initializes PSO velocities uniformly in `[0, 1)`;
+            `symmetric` initializes them uniformly in `[-0.1, 0.1)` (RKO 3.0 `PSO_V_INIT`).
+            Requires a PSO search and the Rust engine.
+        pso_reflect_velocity (bool): Reverse PSO velocity sign whenever `boundary = "reflect"`
+            folds a coordinate crossing outside `[0, 1)` (RKO 3.0 `PSOMoveKey`); requires
+            `boundary = "reflect"`, a PSO search, and the Rust engine. False (default) keeps the
+            velocity unchanged.
         ils_acceptance (str): `strict` (default) accepts only strict improvements for the ILS
             trajectory; `stagnation_restart` also accepts a non-improving local optimum after
             10 consecutive non-improving iterations while keeping strict global-best updates.
@@ -487,6 +494,8 @@ class RunConfig:
     blend_mutation_rate: float = 0.02
     boundary: str = "reject"
     pso_ring_topology: bool = False
+    pso_velocity_init: str = "unit"
+    pso_reflect_velocity: bool = False
     ils_acceptance: str = "strict"
     vns_init_starts: int = 1
     vns_plateau_acceptance: bool = False

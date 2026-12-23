@@ -191,6 +191,7 @@ fn schedule_run<'a>(
             improvement_schedule: true,
             boundary: rko_core::boundary::Boundary::Reject,
             pso_ring_topology: false,
+            pso_motion: rko_core::mh::pso::PsoMotionOptions::default(),
             sa_t0_auto: false,
             shaker: rko_core::operators::Shaker::new(rko_core::operators::ShakeMoves::Classic),
             ils_acceptance: rko_core::mh::ils::IlsAcceptance::Strict,
