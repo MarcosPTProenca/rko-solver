@@ -104,6 +104,15 @@ impl RelativeScale {
         }
     }
 
+    /// Returns the finite positive product `temperature * scale`, or `None` if invalid.
+    fn valid_denominator(&self, temperature: f64) -> Option<f64> {
+        let valid = temperature.is_finite()
+            && temperature > 0.0
+            && self.value.is_finite()
+            && self.value > RELATIVE_SCALE_FLOOR;
+        valid.then_some(temperature * self.value)
+    }
+
     /// Computes the dimensionless Metropolis acceptance probability `exp(-delta / (T * scale))`.
     ///
     /// Invariant under positive affine objective transformations `f'(x) = a * f(x) + b` (`a > 0`)
@@ -125,24 +134,18 @@ impl RelativeScale {
         if delta <= 0.0 {
             return 1.0;
         }
-        if !temperature.is_finite() || temperature <= 0.0 {
+        let Some(denom) = self.valid_denominator(temperature) else {
             return 0.0;
-        }
-        if !self.value.is_finite() || self.value <= RELATIVE_SCALE_FLOOR {
-            return 0.0;
-        }
-        let denom = temperature * self.value;
-        if denom.is_infinite() && denom.is_sign_positive() {
+        };
+        if denom.is_infinite() {
             return 1.0;
         }
-        if !denom.is_finite() || denom <= 0.0 {
-            return 0.0;
-        }
         let ratio = delta / denom;
-        if !ratio.is_finite() {
-            return 0.0;
+        if ratio.is_finite() {
+            (-ratio).exp().clamp(0.0, 1.0)
+        } else {
+            0.0
         }
-        (-ratio).exp().clamp(0.0, 1.0)
     }
 }
 

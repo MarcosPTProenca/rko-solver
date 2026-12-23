@@ -106,6 +106,25 @@ impl Parameters {
     }
 }
 
+/// Returns the annealing cycle cutoff temperature for legacy or relative mode.
+fn effective_cutoff(base_cutoff: f64, relative: bool) -> f64 {
+    if relative {
+        SA_RELATIVE_T_MIN
+    } else {
+        base_cutoff
+    }
+}
+
+/// Computes the starting temperature of one SA annealing cycle.
+fn cycle_start_temperature(t0: f64, cutoff: f64, reannealing: bool, relative: bool) -> f64 {
+    if relative {
+        let start_t = t0 * if reannealing { SA_RELATIVE_REHEAT } else { 1.0 };
+        if start_t <= cutoff { 1.0 } else { start_t }
+    } else {
+        t0 * RESTART_SCALE[usize::from(reannealing)]
+    }
+}
+
 /// Runs simulated annealing until the search budget ends.
 pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
     let n = context.search.dimension();
@@ -131,11 +150,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
     let fixed_t0 = params.t0;
     let relative = context.relative_temperature;
     let (mut current_cost, base_cutoff) = params.initialize(&mut keys, context, &mut neighbor)?;
-    let cutoff = if relative {
-        SA_RELATIVE_T_MIN
-    } else {
-        base_cutoff
-    };
+    let cutoff = effective_cutoff(base_cutoff, relative);
     context
         .search
         .begin_annealing(params.t0, cutoff, params.t0 != fixed_t0);
@@ -146,12 +161,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
     let shaker = &mut context.shaker;
     loop {
         context.search.check()?;
-        let mut temperature = if relative {
-            let start_t = params.t0 * if reannealing { SA_RELATIVE_REHEAT } else { 1.0 };
-            if start_t <= cutoff { 1.0 } else { start_t }
-        } else {
-            params.t0 * RESTART_SCALE[usize::from(reannealing)]
-        };
+        let mut temperature = cycle_start_temperature(params.t0, cutoff, reannealing, relative);
         while temperature > cutoff {
             context.search.count_annealing_level();
             let previous_best = best_cost;
