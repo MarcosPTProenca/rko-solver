@@ -203,8 +203,7 @@ impl StagnationRestart {
         self.order.clear();
         self.order.extend(0..size);
         context.rng.shuffle(&mut self.order);
-        for slot in 0..count {
-            let particle = self.order[slot];
+        for &particle in self.order.iter().take(count) {
             context.search.check()?;
             if restart_particle(particle, swarm, context)? {
                 outcome.from_pool += 1;
