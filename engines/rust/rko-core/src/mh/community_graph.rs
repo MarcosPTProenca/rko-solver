@@ -82,22 +82,42 @@ fn correlation_graph(
         .collect();
     let mut adjacency: Vec<Vec<(usize, f64)>> = vec![Vec::new(); slots.len()];
     for i in 0..slots.len() {
-        if !correlatable[i] {
-            continue;
-        }
         for j in i + 1..slots.len() {
-            if !correlatable[j] {
+            if !correlatable[i] || !correlatable[j] {
                 continue;
             }
-            if let Some(correlation) = pearson(population.slot(slots[i]), population.slot(slots[j]))
-                && let Some(weight) = rule.edge_weight(correlation, sigma)
-            {
+            if let Some(weight) = pair_weight(population, slots[i], slots[j], rule, sigma) {
                 adjacency[i].push((j, weight));
                 adjacency[j].push((i, weight));
             }
         }
     }
     adjacency
+}
+
+/// Edge weight of one chromosome pair under the selected community rule.
+///
+/// # Arguments
+///
+/// * `population` - Population owning both chromosomes.
+/// * `left` - Slot of the first chromosome.
+/// * `right` - Slot of the second chromosome.
+/// * `rule` - Community rule whose edge predicate decides the pair.
+/// * `sigma` - Correlation threshold of the edge predicate.
+///
+/// # Returns
+///
+/// `Some(weight)` when the pearson correlation is defined and the rule admits the edge,
+/// otherwise `None`.
+fn pair_weight(
+    population: &Population,
+    left: usize,
+    right: usize,
+    rule: CommunityRule,
+    sigma: f64,
+) -> Option<f64> {
+    let correlation = pearson(population.slot(left), population.slot(right))?;
+    rule.edge_weight(correlation, sigma)
 }
 
 /// Label propagation over a weighted graph, visiting nodes in a random order each pass.

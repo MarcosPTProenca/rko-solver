@@ -144,6 +144,44 @@ fn v3_representatives(
     .collect()
 }
 
+/// Randomizes the elite chromosomes whose rank is not a representative and re-evaluates them.
+///
+/// # Arguments
+///
+/// * `population` - Ranked population whose non-representative elite slots are updated in place.
+/// * `slots` - Population slots of the elite chromosomes, best first.
+/// * `representatives` - Ranks within `slots` of the representatives, which are skipped.
+/// * `rhoe` - Probability that each gene is kept from the parent.
+/// * `context` - Search context supplying the evaluator and random stream.
+///
+/// # Returns
+///
+/// `Ok(())` once every non-representative elite has been re-evaluated.
+///
+/// # Errors
+///
+/// Returns the `Stop` raised by the evaluator when the search must end.
+fn randomize_non_representatives(
+    population: &mut Population,
+    slots: &[usize],
+    representatives: &[usize],
+    rhoe: f64,
+    context: &mut Context<'_, '_>,
+) -> Result<(), Stop> {
+    for (rank, &slot) in slots.iter().enumerate() {
+        if representatives.contains(&rank) {
+            continue;
+        }
+        for value in population.slot_mut(slot) {
+            if context.rng.f64() > rhoe {
+                *value = context.rng.f64();
+            }
+        }
+        population.costs[slot] = context.search.eval(population.slot(slot))?;
+    }
+    Ok(())
+}
+
 /// Runs one RKO 3.0 community step on a ranked population: randomizes the non-representative
 /// elites, then applies RVND to the first `REFINEMENT_CAP` representatives. Only the caller's
 /// leader publication after the step reaches the pool, so intermediate improvements inside the
@@ -176,17 +214,7 @@ pub(super) fn refine(
 ) -> Result<(), Stop> {
     let slots: Vec<usize> = population.order[..elite].to_vec();
     let representatives: Vec<usize> = v3_representatives(population, &slots, sigma, context.rng);
-    for (rank, &slot) in slots.iter().enumerate() {
-        if representatives.contains(&rank) {
-            continue;
-        }
-        for value in population.slot_mut(slot) {
-            if context.rng.f64() > rhoe {
-                *value = context.rng.f64();
-            }
-        }
-        population.costs[slot] = context.search.eval(population.slot(slot))?;
-    }
+    randomize_non_representatives(population, &slots, &representatives, rhoe, context)?;
     let mut refined = vec![0.0; population.n];
     for &rank in representatives.iter().take(REFINEMENT_CAP) {
         let slot = slots[rank];
@@ -389,10 +417,36 @@ mod tests {
         );
     }
 
+    fn run_refine(
+        population: &mut Population,
+        weights: Vec<f64>,
+        rhoe: f64,
+        seed: u64,
+        budget: Option<u64>,
+        cancelled: bool,
+    ) -> (Result<(), Stop>, u64) {
+        let problem = Weighted { weights };
+        let cancel = AtomicBool::new(cancelled);
+        let now = Instant::now();
+        let mut search = Search::new(&problem, &cancel, now, now + Duration::from_secs(30), 0);
+        if let Some(limit) = budget {
+            search = search.with_max_evaluations(limit);
+        }
+        let pool = Pool::new(8);
+        let mut rng = Rng::new(seed);
+        let mut local = LocalSearch::new();
+        let result = {
+            let mut context = make_context(&mut search, &pool, &mut rng);
+            refine(population, 12, 0.6, rhoe, &mut local, &mut context)
+        };
+        (result, search.evaluations())
+    }
+
     #[test]
     fn refine_limits_rvnd_and_preserves_representatives_beyond_the_cap() {
+        let weights: Vec<f64> = (0..12).map(|gene| 1.0 + gene as f64).collect();
         let problem = Weighted {
-            weights: (0..12).map(|gene| 1.0 + gene as f64).collect(),
+            weights: weights.clone(),
         };
         let mut population = synthetic_population(6, 2);
         let costs: Vec<f64> = (0..12)
@@ -404,16 +458,7 @@ mod tests {
         let before_keys = population.keys.clone();
         let before_costs = population.costs.clone();
 
-        let cancel = AtomicBool::new(false);
-        let now = Instant::now();
-        let mut search = Search::new(&problem, &cancel, now, now + Duration::from_secs(30), 0);
-        let pool = Pool::new(8);
-        let mut rng = Rng::new(5);
-        let mut local = LocalSearch::new();
-        let result = {
-            let mut context = make_context(&mut search, &pool, &mut rng);
-            refine(&mut population, 12, 0.6, 1.0, &mut local, &mut context)
-        };
+        let (result, _) = run_refine(&mut population, weights, 1.0, 5, None, false);
         assert!(result.is_ok());
 
         for &slot in &representatives[REFINEMENT_CAP..] {
@@ -443,22 +488,11 @@ mod tests {
 
     #[test]
     fn refine_randomizes_non_representatives_when_keep_probability_is_zero() {
-        let problem = Weighted {
-            weights: vec![1.0; 12],
-        };
         let mut population = synthetic_population(6, 2);
         let before_keys = population.keys.clone();
         let representatives = expected_representatives(&population, 12, 9);
-        let cancel = AtomicBool::new(false);
-        let now = Instant::now();
-        let mut search = Search::new(&problem, &cancel, now, now + Duration::from_secs(30), 0);
-        let pool = Pool::new(8);
-        let mut rng = Rng::new(9);
-        let mut local = LocalSearch::new();
-        {
-            let mut context = make_context(&mut search, &pool, &mut rng);
-            refine(&mut population, 12, 0.6, 0.0, &mut local, &mut context).unwrap();
-        }
+        let (result, _) = run_refine(&mut population, vec![1.0; 12], 0.0, 9, None, false);
+        assert!(result.is_ok());
         let changed = (0..12)
             .filter(|slot| !representatives.contains(slot))
             .all(|slot| population.slot(slot) != &before_keys[slot * 12..(slot + 1) * 12]);
@@ -467,42 +501,18 @@ mod tests {
 
     #[test]
     fn refine_stops_at_the_exact_evaluation_limit() {
-        let problem = Weighted {
-            weights: vec![1.0; 12],
-        };
         let mut population = synthetic_population(6, 2);
-        let cancel = AtomicBool::new(false);
-        let now = Instant::now();
-        let mut search = Search::new(&problem, &cancel, now, now + Duration::from_secs(30), 0)
-            .with_max_evaluations(3);
-        let pool = Pool::new(8);
-        let mut rng = Rng::new(4);
-        let mut local = LocalSearch::new();
-        let result = {
-            let mut context = make_context(&mut search, &pool, &mut rng);
-            refine(&mut population, 12, 0.6, 0.5, &mut local, &mut context)
-        };
+        let (result, evaluations) =
+            run_refine(&mut population, vec![1.0; 12], 0.5, 4, Some(3), false);
         assert_eq!(result, Err(Stop::MaxEvaluations));
-        assert_eq!(search.evaluations(), 3);
+        assert_eq!(evaluations, 3);
     }
 
     #[test]
     fn refine_observes_cancellation_before_evaluating() {
-        let problem = Weighted {
-            weights: vec![1.0; 12],
-        };
         let mut population = synthetic_population(6, 2);
-        let cancel = AtomicBool::new(true);
-        let now = Instant::now();
-        let mut search = Search::new(&problem, &cancel, now, now + Duration::from_secs(30), 0);
-        let pool = Pool::new(8);
-        let mut rng = Rng::new(4);
-        let mut local = LocalSearch::new();
-        let result = {
-            let mut context = make_context(&mut search, &pool, &mut rng);
-            refine(&mut population, 12, 0.6, 0.5, &mut local, &mut context)
-        };
+        let (result, evaluations) = run_refine(&mut population, vec![1.0; 12], 0.5, 4, None, true);
         assert_eq!(result, Err(Stop::Cancelled));
-        assert_eq!(search.evaluations(), 0);
+        assert_eq!(evaluations, 0);
     }
 }

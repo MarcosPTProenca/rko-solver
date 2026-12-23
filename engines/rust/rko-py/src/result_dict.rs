@@ -46,15 +46,39 @@ pub(crate) fn result_to_dict<'py>(
 ) -> PyResult<Bound<'py, PyDict>> {
     let output = PyDict::new(py);
     result_summary(&output, result)?;
-    if let Some(init) = &result.initialization {
-        output.set_item("initialization", initialization_to_dict(py, init)?)?;
-    }
+    result_initialization(&output, py, result)?;
     let reports = PyList::empty(py);
     for report in &result.reports {
         reports.append(report_to_dict(py, report)?)?;
     }
     output.set_item("reports", reports)?;
     Ok(output)
+}
+
+/// Adds the seeding summary to the result dictionary when the engine produced one.
+///
+/// # Arguments
+///
+/// * `output` - Top-level result dictionary updated in place.
+/// * `py` - Python token used to build the nested dictionary.
+/// * `result` - Engine result whose optional initialization summary is copied.
+///
+/// # Returns
+///
+/// `Ok(())` after the entry is added, or immediately when no summary exists.
+///
+/// # Errors
+///
+/// Returns the PyO3 error raised when an item cannot be inserted.
+fn result_initialization(
+    output: &Bound<'_, PyDict>,
+    py: Python<'_>,
+    result: &PortfolioResult,
+) -> PyResult<()> {
+    if let Some(init) = &result.initialization {
+        output.set_item("initialization", initialization_to_dict(py, init)?)?;
+    }
+    Ok(())
 }
 
 fn result_summary(output: &Bound<'_, PyDict>, result: &PortfolioResult) -> PyResult<()> {
@@ -68,6 +92,7 @@ fn result_summary(output: &Bound<'_, PyDict>, result: &PortfolioResult) -> PyRes
 fn report_to_dict<'py>(py: Python<'py>, report: &SearchReport) -> PyResult<Bound<'py, PyDict>> {
     let entry = PyDict::new(py);
     report_identity(&entry, report)?;
+    report_budget(&entry, report)?;
     report_outcome(&entry, report)?;
     Ok(entry)
 }
@@ -77,6 +102,10 @@ fn report_identity(entry: &Bound<'_, PyDict>, report: &SearchReport) -> PyResult
     entry.set_item("seed", report.seed)?;
     entry.set_item("evaluations", report.evaluations)?;
     entry.set_item("delta_evaluations", report.delta_evaluations)?;
+    Ok(())
+}
+
+fn report_budget(entry: &Bound<'_, PyDict>, report: &SearchReport) -> PyResult<()> {
     entry.set_item("elapsed", report.elapsed)?;
     entry.set_item("budget", report.budget)?;
     entry.set_item("stop", report.stop.label())?;

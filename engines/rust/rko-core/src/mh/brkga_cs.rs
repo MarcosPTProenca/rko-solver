@@ -291,6 +291,32 @@ fn legacy_refine(
     context: &mut Context<'_, '_>,
 ) -> Result<(), Stop> {
     let promising = representatives(next, elite, sigma, context.rng);
+    refine_representatives(next, &promising, local, context)?;
+    randomize_others(next, &promising, elite, rhoe, context)
+}
+
+/// Refines the representatives in rank order: RVND for the first, Nelder-Mead for the rest.
+///
+/// # Arguments
+///
+/// * `next` - Ranked population whose representative slots are updated in place.
+/// * `promising` - Slots of the representatives, best first.
+/// * `local` - Local-search state reused across calls.
+/// * `context` - Search context supplying the evaluator, pool, random stream and strategy.
+///
+/// # Returns
+///
+/// `Ok(())` once every representative has been refined.
+///
+/// # Errors
+///
+/// Returns the `Stop` raised by the evaluator or local search when the search must end.
+fn refine_representatives(
+    next: &mut Population,
+    promising: &[usize],
+    local: &mut LocalSearch,
+    context: &mut Context<'_, '_>,
+) -> Result<(), Stop> {
     let mut refined = vec![0.0; next.n];
     for (rank, &slot) in promising.iter().enumerate() {
         refined.copy_from_slice(next.slot(slot));
@@ -315,6 +341,33 @@ fn legacy_refine(
         next.slot_mut(slot).copy_from_slice(&refined);
         next.costs[slot] = cost;
     }
+    Ok(())
+}
+
+/// Randomizes the non-representative elites gene by gene and re-evaluates them.
+///
+/// # Arguments
+///
+/// * `next` - Ranked population whose non-representative elite slots are updated in place.
+/// * `promising` - Slots of the representatives, which are skipped.
+/// * `elite` - Number of elite slots to visit.
+/// * `rhoe` - Probability that each gene is kept from the parent.
+/// * `context` - Search context supplying the evaluator and random stream.
+///
+/// # Returns
+///
+/// `Ok(())` once every non-representative elite has been re-evaluated.
+///
+/// # Errors
+///
+/// Returns the `Stop` raised by the evaluator when the search must end.
+fn randomize_others(
+    next: &mut Population,
+    promising: &[usize],
+    elite: usize,
+    rhoe: f64,
+    context: &mut Context<'_, '_>,
+) -> Result<(), Stop> {
     for slot in 0..elite {
         if promising.contains(&slot) {
             continue;
