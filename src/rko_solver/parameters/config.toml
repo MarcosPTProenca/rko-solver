@@ -40,6 +40,11 @@ pso_velocity_init = "unit"
 # boundary = "reflect" folds a crossing outside [0, 1) (RKO 3.0 PSOMoveKey). Experimental; Rust
 # engine only and requires boundary = "reflect" and a PSO search.
 pso_reflect_velocity = false
+# false (default) disables stagnation-triggered PSO restarts. true restarts ceil(0.2 * Psize)
+# particles after 20 generations without global-best improvement (50% pool elite / 50% random
+# fallback, reset velocity, preserved pbest and global best; RKO 3.0 PSO.h). Experimental; Rust
+# engine only and requires a PSO search.
+pso_stagnation_restart = false
 
 # `strict` keeps strict-improvement ILS moves; `stagnation_restart` also accepts a non-improving
 # local optimum after 10 consecutive non-improving iterations while preserving the global best.

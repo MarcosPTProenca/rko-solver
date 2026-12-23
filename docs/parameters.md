@@ -211,6 +211,9 @@ high-level TOML/override schema; inspect the constructor for that advanced use.
 The implemented update is `V = w * (V + c1*r1*(Pbest-X) + c2*r2*(Gbest-X))`,
 not a guarantee of the common textbook `w*V + ...` variant. Out-of-range gene
 positions revert to their previous values and their velocity components become zero.
+For opt-in Rust-only PSO extensions (`boundary = "reflect"`, `pso_ring_topology`,
+`pso_velocity_init`, `pso_reflect_velocity`, and `pso_stagnation_restart`), see
+[Rust and C++ engines](native.md#behavior-to-know).
 
 ### GRASP — construction plus local refinement
 

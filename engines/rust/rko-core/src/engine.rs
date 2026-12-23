@@ -63,6 +63,37 @@ impl std::fmt::Display for EngineError {
 
 impl std::error::Error for EngineError {}
 
+/// Builds a per-search metaheuristic `Context` from the portfolio configuration.
+fn build_context<'a, 'b>(
+    search: &'a mut Search<'b>,
+    pool: &'a Pool,
+    rng: &'a mut Rng,
+    source: usize,
+    config: &Config,
+) -> Context<'a, 'b> {
+    Context {
+        search,
+        pool,
+        rng,
+        source,
+        strategy: config.ls_strategy,
+        progress_schedule: config.progress_schedule,
+        binary_epoch_reward: config.binary_epoch_reward,
+        improvement_schedule: config.improvement_schedule,
+        pso_ring_topology: config.pso_ring_topology,
+        pso_motion: config.pso_motion,
+        pso_stagnation_restart: config.pso_stagnation_restart,
+        sa_t0_auto: config.sa_t0_auto,
+        shaker: crate::operators::Shaker::new(config.shake_moves),
+        boundary: config.boundary,
+        ils_acceptance: config.ils_acceptance,
+        vns_options: config.vns_options,
+        grasp_construction: config.grasp_construction,
+        relative_temperature: config.relative_temperature,
+        brkga_cs_community: config.brkga_cs_community,
+    }
+}
+
 /// Runs the portfolio to completion, offering `config.initial_keys` to the pool first.
 ///
 /// # Errors
@@ -107,26 +138,8 @@ pub fn run_portfolio(
                             let mut search =
                                 Search::from_config(problem, cancel, now, now + share, config);
                             let spec = &specs[index];
-                            let mut context = Context {
-                                search: &mut search,
-                                pool,
-                                rng: &mut rng,
-                                source: index,
-                                strategy: config.ls_strategy,
-                                progress_schedule: config.progress_schedule,
-                                binary_epoch_reward: config.binary_epoch_reward,
-                                improvement_schedule: config.improvement_schedule,
-                                pso_ring_topology: config.pso_ring_topology,
-                                pso_motion: config.pso_motion,
-                                sa_t0_auto: config.sa_t0_auto,
-                                shaker: crate::operators::Shaker::new(config.shake_moves),
-                                boundary: config.boundary,
-                                ils_acceptance: config.ils_acceptance,
-                                vns_options: config.vns_options,
-                                grasp_construction: config.grasp_construction,
-                                relative_temperature: config.relative_temperature,
-                                brkga_cs_community: config.brkga_cs_community,
-                            };
+                            let mut context =
+                                build_context(&mut search, pool, &mut rng, index, config);
                             let stop = spec.run(&mut context).err().unwrap_or(Stop::TimeLimit);
                             if stop == Stop::InvalidCost {
                                 failure

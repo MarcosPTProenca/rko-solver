@@ -105,6 +105,8 @@ pub struct Config {
     pub pso_ring_topology: bool,
     /// Opt-in RKO 3.0 PSO velocity initialization and reflected-velocity sign policy.
     pub pso_motion: PsoMotionOptions,
+    /// Opt-in RKO 3.0 stagnation-triggered partial PSO swarm restart.
+    pub pso_stagnation_restart: bool,
     /// Acceptance policy for the ILS trajectory; `Strict` keeps legacy strict-improvement moves.
     pub ils_acceptance: IlsAcceptance,
     /// Opt-in RKO 3.0 VNS initialization count and plateau acceptance settings.
@@ -149,6 +151,7 @@ impl Default for Config {
             boundary: Boundary::Reject,
             pso_ring_topology: false,
             pso_motion: PsoMotionOptions::default(),
+            pso_stagnation_restart: false,
             ils_acceptance: IlsAcceptance::Strict,
             vns_options: VnsOptions::default(),
             grasp_construction: GraspConstruction::Legacy,
@@ -203,6 +206,10 @@ impl Config {
             (
                 self.pso_motion.reflect_velocity && self.boundary != Boundary::Reflect,
                 "pso_reflect_velocity requires boundary = 'reflect'",
+            ),
+            (
+                self.pso_stagnation_restart && !pso,
+                "PSO stagnation restart requires a PSO search",
             ),
         ];
         rules

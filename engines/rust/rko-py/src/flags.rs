@@ -33,30 +33,78 @@ use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 use rko_core::operators::BlendSettings;
 
-/// Parsed run flags as `(prefill, progress_schedule, policy, collision, binary_epoch_reward, shake, nelder_mead_budget, improvement_schedule, swap_neighborhood, blend_settings, boundary, pso_ring_topology, ils_acceptance, vns_options, grasp_construction, pso_motion, chaos_local_search, relative_temperature, brkga_cs_community, qtable_import, qtable_export)`.
-pub(crate) type RunFlags = (
-    bool,
-    bool,
-    String,
-    String,
-    bool,
-    String,
-    u64,
-    bool,
-    String,
-    BlendSettings,
-    rko_core::boundary::Boundary,
-    bool,
-    rko_core::mh::ils::IlsAcceptance,
-    rko_core::mh::vns::VnsOptions,
-    rko_core::mh::grasp_rcl::GraspConstruction,
-    rko_core::mh::pso::PsoMotionOptions,
-    bool,
-    bool,
-    rko_core::mh::brkga_cs_community::CommunityRule,
-    Option<std::sync::Arc<rko_core::qlearning::QTableSnapshot>>,
-    bool,
-);
+/// Parsed run flags as `(prefill, progress_schedule, policy, collision, binary_epoch_reward, shake, nelder_mead_budget, improvement_schedule, swap_neighborhood, blend_settings, boundary, pso_ring_topology, ils_acceptance, vns_options, grasp_construction, pso_motion, chaos_local_search, relative_temperature, brkga_cs_community, qtable_import, qtable_export, pso_stagnation_restart)`.
+pub(crate) struct RunFlags {
+    pub(crate) prefill: bool,
+    pub(crate) progress_schedule: bool,
+    pub(crate) pool_replacement: String,
+    pub(crate) prefill_collision: String,
+    pub(crate) binary_epoch_reward: bool,
+    pub(crate) shake_moves: String,
+    pub(crate) nelder_mead_budget: u64,
+    pub(crate) improvement_schedule: bool,
+    pub(crate) swap_neighborhood: String,
+    pub(crate) blend: BlendSettings,
+    pub(crate) boundary: rko_core::boundary::Boundary,
+    pub(crate) pso_ring_topology: bool,
+    pub(crate) ils_acceptance: rko_core::mh::ils::IlsAcceptance,
+    pub(crate) vns_options: rko_core::mh::vns::VnsOptions,
+    pub(crate) grasp_construction: rko_core::mh::grasp_rcl::GraspConstruction,
+    pub(crate) pso_motion: rko_core::mh::pso::PsoMotionOptions,
+    pub(crate) chaos_local_search: bool,
+    pub(crate) relative_temperature: bool,
+    pub(crate) brkga_cs_community: rko_core::mh::brkga_cs_community::CommunityRule,
+    pub(crate) qtable_import: Option<std::sync::Arc<rko_core::qlearning::QTableSnapshot>>,
+    pub(crate) qtable_export: bool,
+    pub(crate) pso_stagnation_restart: bool,
+}
+
+impl RunFlags {
+    /// Applies these parsed flags onto a portfolio `Config`.
+    ///
+    /// # Arguments
+    ///
+    /// * `config` - Target configuration whose flag fields are updated.
+    ///
+    /// # Errors
+    ///
+    /// Returns a PyO3 `ValueError` when any string policy name fails parsing.
+    pub(crate) fn apply_to(self, config: &mut rko_core::engine::Config) -> PyResult<()> {
+        config.prefill = self.prefill;
+        config.progress_schedule = self.progress_schedule;
+        config.pool_replacement = self
+            .pool_replacement
+            .parse()
+            .map_err(PyValueError::new_err)?;
+        config.prefill_collision = self
+            .prefill_collision
+            .parse()
+            .map_err(PyValueError::new_err)?;
+        config.binary_epoch_reward = self.binary_epoch_reward;
+        config.shake_moves = self.shake_moves.parse().map_err(PyValueError::new_err)?;
+        config.nelder_mead_budget =
+            (self.nelder_mead_budget > 0).then_some(self.nelder_mead_budget);
+        config.improvement_schedule = self.improvement_schedule;
+        config.swap_neighborhood = self
+            .swap_neighborhood
+            .parse()
+            .map_err(PyValueError::new_err)?;
+        config.blend = self.blend;
+        config.boundary = self.boundary;
+        config.pso_ring_topology = self.pso_ring_topology;
+        config.ils_acceptance = self.ils_acceptance;
+        config.vns_options = self.vns_options;
+        config.grasp_construction = self.grasp_construction;
+        config.pso_motion = self.pso_motion;
+        config.chaos_local_search = self.chaos_local_search;
+        config.relative_temperature = self.relative_temperature;
+        config.brkga_cs_community = self.brkga_cs_community;
+        config.qtable_import = self.qtable_import;
+        config.qtable_export = self.qtable_export;
+        config.pso_stagnation_restart = self.pso_stagnation_restart;
+        Ok(())
+    }
+}
 
 /// Parses run flags: `(prefill, progress_schedule)`, optionally followed by a replacement
 /// policy name, a prefill collision policy name, the binary epoch reward flag, a shake
@@ -85,23 +133,29 @@ pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags
     let (binary, shake, budget, swap) = read_tail(&tuple)?;
     let improvement = field(&tuple, 7, false)?;
     let (blend, boundary, ring, ils_acceptance) = read_experimental(&tuple)?;
-    let (vns_options, grasp_construction, pso_motion, chaos_local_search, relative_temperature) =
-        read_v3_tail(&tuple)?;
+    let (
+        vns_options,
+        grasp_construction,
+        pso_motion,
+        chaos_local_search,
+        relative_temperature,
+        pso_stagnation_restart,
+    ) = read_v3_tail(&tuple)?;
     let brkga_cs_community = read_brkga_cs_community(&tuple)?;
     let (qtable_import, qtable_export) = read_qtable(&tuple)?;
-    Ok((
+    Ok(RunFlags {
         prefill,
-        progress,
-        policy,
-        collision,
-        binary,
-        shake,
-        budget,
-        improvement,
-        swap,
+        progress_schedule: progress,
+        pool_replacement: policy,
+        prefill_collision: collision,
+        binary_epoch_reward: binary,
+        shake_moves: shake,
+        nelder_mead_budget: budget,
+        improvement_schedule: improvement,
+        swap_neighborhood: swap,
         blend,
         boundary,
-        ring,
+        pso_ring_topology: ring,
         ils_acceptance,
         vns_options,
         grasp_construction,
@@ -111,7 +165,8 @@ pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags
         brkga_cs_community,
         qtable_import,
         qtable_export,
-    ))
+        pso_stagnation_restart,
+    })
 }
 
 /// Builds the validated blending settings from the kernel name and mutation rate.
@@ -172,8 +227,8 @@ fn read_experimental(
     Ok((blend, boundary, ring, ils_acceptance))
 }
 
-/// Reads the v3 tail flags (positions 14 to 20): VNS, GRASP, PSO motion, chaos LS and relative
-/// temperature.
+/// Reads the v3 tail flags (positions 14 to 21): VNS, GRASP, PSO motion, chaos LS, relative
+/// temperature and PSO stagnation restart.
 ///
 /// # Arguments
 ///
@@ -181,8 +236,8 @@ fn read_experimental(
 ///
 /// # Returns
 ///
-/// `(vns_options, grasp_construction, pso_motion, chaos_local_search, relative_temperature)` with
-/// defaults for omitted positions.
+/// `(vns_options, grasp_construction, pso_motion, chaos_local_search, relative_temperature, pso_stagnation_restart)`
+/// with defaults for omitted positions.
 ///
 /// # Errors
 ///
@@ -195,6 +250,7 @@ fn read_v3_tail(
     rko_core::mh::pso::PsoMotionOptions,
     bool,
     bool,
+    bool,
 )> {
     Ok((
         read_vns_options(tuple)?,
@@ -202,6 +258,7 @@ fn read_v3_tail(
         read_pso_motion(tuple)?,
         field(tuple, 19, false)?,
         field(tuple, 20, false)?,
+        field(tuple, 24, false)?,
     ))
 }
 
@@ -411,11 +468,11 @@ fn read_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<(bool, String, u64, String)
 /// Returns a PyO3 `TypeError` when the value is not a tuple or its length is outside two to twenty-four.
 fn checked_tuple<'py>(flags: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyTuple>> {
     let tuple = flags.cast::<PyTuple>()?.clone();
-    if (2..=24).contains(&tuple.len()) {
+    if (2..=25).contains(&tuple.len()) {
         Ok(tuple)
     } else {
         Err(PyTypeError::new_err(format!(
-            "run flags must be a tuple of 2 to 24 elements, got {}",
+            "run flags must be a tuple of 2 to 25 elements, got {}",
             tuple.len()
         )))
     }
@@ -458,27 +515,28 @@ where
 ///
 /// The `RunFlags` with the default policy, collision, reward, shake names and budget.
 fn defaults(prefill: bool, progress: bool) -> RunFlags {
-    (
+    RunFlags {
         prefill,
-        progress,
-        "current".to_owned(),
-        "keep".to_owned(),
-        false,
-        "classic".to_owned(),
-        0,
-        false,
-        "exhaustive".to_owned(),
-        rko_core::operators::BlendSettings::default(),
-        rko_core::boundary::Boundary::Reject,
-        false,
-        rko_core::mh::ils::IlsAcceptance::Strict,
-        rko_core::mh::vns::VnsOptions::default(),
-        rko_core::mh::grasp_rcl::GraspConstruction::Legacy,
-        rko_core::mh::pso::PsoMotionOptions::default(),
-        false,
-        false,
-        rko_core::mh::brkga_cs_community::CommunityRule::Legacy,
-        None,
-        false,
-    )
+        progress_schedule: progress,
+        pool_replacement: "current".to_owned(),
+        prefill_collision: "keep".to_owned(),
+        binary_epoch_reward: false,
+        shake_moves: "classic".to_owned(),
+        nelder_mead_budget: 0,
+        improvement_schedule: false,
+        swap_neighborhood: "exhaustive".to_owned(),
+        blend: rko_core::operators::BlendSettings::default(),
+        boundary: rko_core::boundary::Boundary::Reject,
+        pso_ring_topology: false,
+        ils_acceptance: rko_core::mh::ils::IlsAcceptance::Strict,
+        vns_options: rko_core::mh::vns::VnsOptions::default(),
+        grasp_construction: rko_core::mh::grasp_rcl::GraspConstruction::Legacy,
+        pso_motion: rko_core::mh::pso::PsoMotionOptions::default(),
+        chaos_local_search: false,
+        relative_temperature: false,
+        brkga_cs_community: rko_core::mh::brkga_cs_community::CommunityRule::Legacy,
+        qtable_import: None,
+        qtable_export: false,
+        pso_stagnation_restart: false,
+    }
 }

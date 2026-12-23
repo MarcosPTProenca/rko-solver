@@ -424,6 +424,7 @@ SUPPORTED_RUN_KEYS: frozenset[str] = frozenset(
         "pso_ring_topology",
         "pso_velocity_init",
         "pso_reflect_velocity",
+        "pso_stagnation_restart",
         "ils_acceptance",
         "vns_init_starts",
         "vns_plateau_acceptance",
@@ -517,6 +518,7 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
             run_section, "pso_velocity_init", "unit", ("unit", "symmetric")
         ),
         pso_reflect_velocity=_require_pso_reflect_velocity(run_section, boundary),
+        pso_stagnation_restart=_require_bool(run_section, "pso_stagnation_restart"),
         ils_acceptance=_require_choice(
             run_section, "ils_acceptance", "strict", ("strict", "stagnation_restart")
         ),

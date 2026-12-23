@@ -474,62 +474,20 @@ fn run<'py>(
 ) -> PyResult<Bound<'py, PyDict>> {
     let py = problem.py();
     let specs = parse_specs(specs)?;
-    let (
-        prefill,
-        progress_schedule,
-        pool_replacement,
-        prefill_collision,
-        binary_epoch_reward,
-        shake_moves,
-        nelder_mead_budget,
-        improvement_schedule,
-        swap_neighborhood,
-        blend,
-        boundary,
-        pso_ring_topology,
-        ils_acceptance,
-        vns_options,
-        grasp_construction,
-        pso_motion,
-        chaos_local_search,
-        relative_temperature,
-        brkga_cs_community,
-        qtable_import,
-        qtable_export,
-    ) = parse_flags(flags)?;
-    let config = Config {
+    let parsed = parse_flags(flags)?;
+    let mut config = Config {
         time_limit,
         seed,
         pool_size,
         threads,
         history_limit,
         ls_strategy,
-        prefill,
         max_evaluations,
-        progress_schedule,
-        binary_epoch_reward,
-        improvement_schedule,
         sa_t0_auto: false,
         initial_keys: initial_keys.unwrap_or_default(),
-        pool_replacement: pool_replacement.parse().map_err(PyValueError::new_err)?,
-        prefill_collision: prefill_collision.parse().map_err(PyValueError::new_err)?,
-        nelder_mead_budget: (nelder_mead_budget > 0).then_some(nelder_mead_budget),
-        swap_neighborhood: swap_neighborhood.parse().map_err(PyValueError::new_err)?,
-        chaos_local_search,
-        shake_moves: shake_moves.parse().map_err(PyValueError::new_err)?,
-        blend,
-        boundary,
-        pso_ring_topology,
-        pso_motion,
-        brkga_cs_community,
-        ils_acceptance,
-        vns_options,
-        grasp_construction,
-        relative_temperature,
-        qtable_import,
-        qtable_export,
         ..Config::default()
     };
+    parsed.apply_to(&mut config)?;
     dispatch_problem(py, problem, engine, &specs, &config)
 }
 
