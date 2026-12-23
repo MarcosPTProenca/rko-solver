@@ -33,6 +33,8 @@ from __future__ import annotations
 import numpy as np
 from .parsers import MdkpInstance
 from .parsers import TspInstance
+from .qap import QapInstance
+from .qap import QapObjective
 from collections.abc import Callable
 from dataclasses import dataclass
 from numba import njit
@@ -312,6 +314,81 @@ class KnapsackObjective:
         return penalized
 
 
+class QapStudyObjective:
+    """Quadratic assignment objective with the key-based interface used by the study.
+
+    Responsibilities:
+    - Decode random keys into a facility order and score it by flow times distance.
+    - Compile the same cost for the native engine.
+
+    Attributes:
+        minimize (bool): Always True; lower assignment cost is better.
+        size (int): Number of facilities.
+        objective (QapObjective): Order-based flow and distance objective.
+    """
+
+    minimize = True
+
+    def __init__(self, instance: QapInstance) -> None:
+        """Wrap a parsed instance with the order-based objective.
+
+        Args:
+            instance (QapInstance): Parsed flow and distance matrices.
+        """
+        self.size = instance.size
+        self.objective = QapObjective(instance.flow, instance.distance)
+
+    def decode(self, keys: np.ndarray) -> np.ndarray:
+        """Return the facility order that sorts the keys ascending.
+
+        Args:
+            keys (np.ndarray): One key per facility.
+
+        Returns:
+            np.ndarray: Facility indices in location order.
+        """
+        return self.objective.decode(keys)
+
+    def cost(self, keys: np.ndarray) -> float:
+        """Return the assignment cost of the order decoded from the keys.
+
+        Args:
+            keys (np.ndarray): One key per facility.
+
+        Returns:
+            float: Sum over facility pairs of flow times distance.
+        """
+        return self.objective.cost(self.decode(keys))
+
+    def numba_function(self) -> Callable[[np.ndarray], float]:
+        """Compile the assignment cost for the native engine.
+
+        Returns:
+            Callable[[np.ndarray], float]: Lazily compiled cost of one key vector.
+        """
+        flow = self.objective.flow
+        distance = self.objective.distance
+
+        @njit(cache=False)
+        def assignment(keys: np.ndarray) -> float:
+            """Sum flow times distance over location pairs after stable key sorting.
+
+            Args:
+                keys (np.ndarray): One finite key per facility.
+
+            Returns:
+                float: Assignment cost of the decoded order.
+            """
+            order = np.argsort(keys, kind="mergesort")
+            total = 0.0
+            for row in range(order.size):
+                for col in range(order.size):
+                    total += flow[order[row], order[col]] * distance[row, col]
+            return total
+
+        return assignment
+
+
 class PublicProblem:
     """One public instance with its objective, direction and optional reference.
 
@@ -320,8 +397,8 @@ class PublicProblem:
 
     Attributes:
         name (str): Instance name used in records.
-        family (str): One of tsplib, kplib, orlib-mknap1, orlib-mknapcb1.
-        objective (TspObjective | KnapsackObjective): Decoder and cost.
+        family (str): One of tsplib, kplib, orlib-mknap1, orlib-mknapcb1, qaplib.
+        objective (TspObjective | KnapsackObjective | QapStudyObjective): Decoder and cost.
         reference (float | None): Optimal or best-known value, or None.
     """
 
@@ -329,7 +406,7 @@ class PublicProblem:
         self,
         name: str,
         family: str,
-        objective: TspObjective | KnapsackObjective,
+        objective: TspObjective | KnapsackObjective | QapStudyObjective,
         reference: float | None,
     ) -> None:
         """Store the instance and its objective.
@@ -337,7 +414,7 @@ class PublicProblem:
         Args:
             name (str): Instance name.
             family (str): Family label.
-            objective (TspObjective | KnapsackObjective): Decoder and cost.
+            objective (TspObjective | KnapsackObjective | QapStudyObjective): Decoder and cost.
             reference (float | None): Reference value, or None.
         """
         self.name = name
@@ -353,6 +430,8 @@ class PublicProblem:
             int: Number of random keys.
         """
         if isinstance(self.objective, TspObjective):
+            return self.objective.size
+        if isinstance(self.objective, QapStudyObjective):
             return self.objective.size
         return self.objective.profits.size
 
@@ -383,6 +462,20 @@ class PublicProblem:
         objective = KnapsackObjective(instance.profits, instance.weights, instance.capacities)
         return PublicProblem(instance.name, family, objective, instance.optimum)
 
+    @staticmethod
+    def from_qap(name: str, instance: QapInstance) -> PublicProblem:
+        """Build a QAP problem, using the optimum when known and the best-known value otherwise.
+
+        Args:
+            name (str): Catalog path used as the instance name.
+            instance (QapInstance): Parsed matrices and header values.
+
+        Returns:
+            PublicProblem: Minimization problem with the header's reference value.
+        """
+        reference = instance.optimum if instance.optimum is not None else instance.best_known
+        return PublicProblem(name, "qaplib", QapStudyObjective(instance), reference)
+
     def check(self, keys: np.ndarray) -> CheckResult:
         """Recompute objective, feasibility and gap from returned keys without the solver's cost.
 
@@ -401,6 +494,11 @@ class PublicProblem:
         if isinstance(objective, TspObjective):
             order = objective.decode(keys)
             found = float(objective.distances[order, np.roll(order, -1)].sum())
+            feasible = bool(np.array_equal(np.sort(order), np.arange(objective.size)))
+            cost = found
+        elif isinstance(objective, QapStudyObjective):
+            order = objective.decode(keys)
+            found = objective.objective.cost(order)
             feasible = bool(np.array_equal(np.sort(order), np.arange(objective.size)))
             cost = found
         else:
