@@ -88,6 +88,7 @@ pub fn run_portfolio(
     }
     config.validate_for(problem.dimension())?;
     validate_reference_settings(config)?;
+    validate_qtable_settings(config)?;
     if problem.dimension() < 10 && specs.iter().any(|spec| spec.algorithm == Algorithm::Ipr) {
         return Err(EngineError::Invalid(
             "the C++ reference's IPR needs at least 10 keys: its block size is dimension / 10 and \
@@ -96,6 +97,25 @@ pub fn run_portfolio(
         ));
     }
     imp::run(problem, specs, config)
+}
+
+/// Rejects the Q-table snapshot options, which only the Rust engine implements.
+///
+/// # Arguments
+///
+/// * `config` - Portfolio configuration to check.
+///
+/// # Errors
+///
+/// Returns `EngineError::Invalid` when an import or an export is requested.
+fn validate_qtable_settings(config: &Config) -> Result<(), EngineError> {
+    if config.qtable_import.is_some() || config.qtable_export {
+        return Err(EngineError::Invalid(
+            "experimental Q-table snapshots (qtable_import, qtable_export_dir) are supported only by the Rust engine"
+                .to_owned(),
+        ));
+    }
+    Ok(())
 }
 
 /// Rejects runtime settings the C++ reference cannot honor.
@@ -460,5 +480,42 @@ mod tests {
         for _ in 0..2 {
             assert!(run_portfolio(&problem, &specs, &config(1.0)).is_ok());
         }
+    }
+
+    #[test]
+    fn qtable_snapshot_options_are_refused_before_the_reference_runs() {
+        use rko_core::problem::Knapsack;
+        use std::sync::Arc;
+        let problem = Knapsack::new(&[3, 4, 5, 6, 7, 8, 9, 10, 11, 12], &[2; 10], 20);
+        let spec = Spec {
+            algorithm: rko_core::mh::Algorithm::Ils,
+            offline: vec![0.1, 0.2],
+            states: Vec::new(),
+            adaptive: false,
+            action_space: rko_core::qlearning::ActionSpace::Unrestricted,
+        };
+        let exporting = Config {
+            time_limit: 0.1,
+            qtable_export: true,
+            ..Config::default()
+        };
+        let exported = super::run_portfolio(&problem, std::slice::from_ref(&spec), &exporting);
+        assert!(
+            matches!(exported, Err(EngineError::Invalid(ref message)) if message.contains("Rust engine"))
+        );
+        let snapshot = rko_core::qlearning::QTableSnapshot {
+            algorithm: rko_core::mh::Algorithm::Ils,
+            provenance: rko_core::qlearning::Provenance::default(),
+            states: Vec::new(),
+        };
+        let importing = Config {
+            time_limit: 0.1,
+            qtable_import: Some(Arc::new(snapshot)),
+            ..Config::default()
+        };
+        let imported = super::run_portfolio(&problem, std::slice::from_ref(&spec), &importing);
+        assert!(
+            matches!(imported, Err(EngineError::Invalid(ref message)) if message.contains("Rust engine"))
+        );
     }
 }

@@ -293,3 +293,25 @@ def test_export_io_error_keeps_the_result_and_warns(
     with pytest.warns(RuntimeWarning, match="was not written"):
         result = solve("rust", params)
     assert result is not None
+
+
+@pytest.mark.parametrize("engine", ["python", "cpp", "auto"])
+def test_non_rust_engines_refuse_the_snapshot_options(tmp_path: Path, engine: str) -> None:
+    """Every engine other than Rust refuses a non-empty Q-table option with a named error.
+
+    Args:
+        tmp_path (Path): Pytest temporary directory.
+        engine (str): Engine name passed to the public solver.
+    """
+    export_dir = tmp_path / "exports"
+    params = configured_params(
+        tmp_path / "params", {"qtable_export_dir": f'"{export_dir.as_posix()}"'}
+    )
+    with pytest.raises(ValueError, match="qtable_export_dir"):
+        RKO(
+            Callbacks(decode, cost, 12),
+            params_dir=params,
+            engine=engine,
+            **ADAPTIVE_SETTINGS,
+        ).solve(1.0)
+    assert not export_dir.exists()

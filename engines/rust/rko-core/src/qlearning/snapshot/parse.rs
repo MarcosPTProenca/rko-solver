@@ -83,6 +83,24 @@ impl<'a> LineReader<'a> {
             })
     }
 
+    /// Reads the next `key value` line and parses its value into `T`.
+    ///
+    /// # Arguments
+    ///
+    /// * `key` - Expected leading word of the line.
+    ///
+    /// # Returns
+    ///
+    /// The parsed value.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message when the line is missing, has the wrong key or holds an invalid value.
+    pub(super) fn value<T: std::str::FromStr>(&mut self, key: &str) -> Result<T, String> {
+        let text = self.field(key)?;
+        parse_value(text, key)
+    }
+
     /// Reads the next line and requires it to equal `expected` exactly.
     ///
     /// # Arguments
@@ -152,10 +170,10 @@ fn parse_algorithm(name: &str) -> Result<Algorithm, String> {
 /// Returns a message when a line is missing, out of order or holds an invalid number.
 pub(super) fn read_provenance(reader: &mut LineReader<'_>) -> Result<Provenance, String> {
     Ok(Provenance {
-        dimension: parse_count(reader.field("dimension")?, "dimension")?,
-        seed: parse_value(reader.field("seed")?, "seed")?,
-        evaluations: parse_value(reader.field("evaluations")?, "evaluations")?,
-        index: parse_count(reader.field("index")?, "index")?,
+        dimension: reader.value("dimension")?,
+        seed: reader.value("seed")?,
+        evaluations: reader.value("evaluations")?,
+        index: reader.value("index")?,
     })
 }
 
@@ -415,12 +433,27 @@ pub(super) fn read_header(
 ) -> Result<(Algorithm, usize, usize), String> {
     reader.expect(SCHEMA_LINE)?;
     let algorithm = parse_algorithm(reader.field("algorithm")?)?;
-    let parameters = parse_count(reader.field("parameters")?, "parameters")?;
-    let state_count = parse_count(reader.field("states")?, "states")?;
+    let parameters: usize = reader.value("parameters")?;
+    let state_count: usize = reader.value("states")?;
+    require_populated(parameters, state_count)?;
+    Ok((algorithm, parameters, state_count))
+}
+
+/// Requires a document to declare at least one parameter and at least one state.
+///
+/// # Arguments
+///
+/// * `parameters` - Declared number of parameters per state.
+/// * `state_count` - Declared number of states.
+///
+/// # Errors
+///
+/// Returns a message when either count is zero.
+fn require_populated(parameters: usize, state_count: usize) -> Result<(), String> {
     if state_count == 0 || parameters == 0 {
         return Err("Q-table snapshot must contain at least one state with parameters".to_owned());
     }
-    Ok((algorithm, parameters, state_count))
+    Ok(())
 }
 
 /// Reads one declared `axis` line per parameter.
