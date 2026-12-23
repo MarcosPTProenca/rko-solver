@@ -24,15 +24,15 @@ It does not add problem-specific code to `src/`.
 
 The full protocol has **48 instances, five arms, seeds 0–4, and budgets of 10
 and 60 seconds**: 2,400 rows and at least **23 hours 20 minutes** of requested
-solver time, before startup and preparation. The QAP family was added by #178;
-the 2,100 rows of #156 remain valid and resume skips them.
-QAP decodes random keys by stable ascending sort into a facility order and scores
-the pairwise flow times distance sum, checked against the direct pairwise oracle. This corrects #156's conflicting
+solver time, before startup and preparation. This corrects #156's conflicting
 four-arm acceptance text, six-instance mknap1 count, and six-hour estimate. The
-five arms are Rust's default portfolio, simulated annealing (`SA`), biased
+QAP family was added by #178; the 2,100 rows of #156 remain valid and resume skips
+them. The five arms are Rust's default portfolio, simulated annealing (`SA`), biased
 random-key genetic algorithm (`BRKGA`), iterated local search (`ILS`), and Python's
 default portfolio in process mode. Both engines use identical decoders; Rust
-receives a Numba objective and Python receives picklable callbacks.
+receives a Numba objective and Python receives picklable callbacks. QAP decodes
+random keys by stable ascending sort into a facility order and scores the pairwise
+flow times distance sum, checked against the direct pairwise oracle.
 
 ```bash
 uv run python -m benchmarks.public.study --pilot --output /tmp/public-pilot.jsonl
@@ -42,9 +42,9 @@ uv run python -m benchmarks.public.study --output /tmp/public-full.jsonl
 uv run python -m benchmarks.public.study --resume --output /tmp/public-full.jsonl
 ```
 
-`--pilot` uses the first instance of each of the four dataset groups, all five
-arms, seed 0 and two seconds: 20 rows, not a quality qualification. A broader
-smoke run uses `--seconds 2 --seeds 1` without `--pilot` and produces 210 rows.
+`--pilot` uses the first instance of each of the five dataset groups, all five
+arms, seed 0 and two seconds: 25 rows, not a quality qualification. A broader
+smoke run uses `--seconds 2 --seeds 1` without `--pilot` and produces 240 rows.
 Only the default full grid satisfies the requested five-seed, two-budget study.
 No full-grid results are claimed by the smoke measurements below.
 
