@@ -233,9 +233,7 @@ fn publish(population: &Population, best_cost: &mut f64, context: &Context<'_, '
     let cost = population.costs[leader];
     if cost < *best_cost {
         *best_cost = cost;
-        context
-            .pool
-            .insert(cost, population.slot(leader), context.source);
+        context.publish(cost, population.slot(leader));
         true
     } else {
         false

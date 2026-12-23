@@ -453,6 +453,7 @@ SUPPORTED_RUN_KEYS: frozenset[str] = frozenset(
         "brkga_cs_community",
         "grasp_construction",
         "relative_temperature",
+        "pool_credit",
     }
 )
 
@@ -557,4 +558,5 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         ),
         relative_temperature=_require_bool(run_section, "relative_temperature"),
         **QTableOptions.settings(run_section),
+        pool_credit=_require_bool(run_section, "pool_credit"),
     )

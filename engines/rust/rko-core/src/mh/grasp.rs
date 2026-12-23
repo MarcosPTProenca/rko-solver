@@ -182,7 +182,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
     random_keys(&mut current, context.rng);
     let mut current_cost = context.search.eval(&current)?;
     let mut best_cost = current_cost;
-    context.pool.insert(best_cost, &current, context.source);
+    context.publish(best_cost, &current);
     let mut candidate = vec![0.0; n];
     let mut unfixed: Vec<usize> = Vec::with_capacity(n);
     let mut scratch = Scratch::default();
@@ -239,7 +239,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
             if refined_cost < best_cost {
                 best_cost = refined_cost;
                 improved = true;
-                context.pool.insert(best_cost, &candidate, context.source);
+                context.publish(best_cost, &candidate);
             }
             if refined_cost < current_cost {
                 current.copy_from_slice(&candidate);

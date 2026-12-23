@@ -386,7 +386,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
     }
     let mut global = positions[leader * n..(leader + 1) * n].to_vec();
     let mut global_cost = costs[leader];
-    context.pool.insert(global_cost, &global, context.source);
+    context.publish(global_cost, &global);
     let mut refined = vec![0.0; n];
     let mut stagnation = StagnationRestart::new(context.pso_stagnation_restart);
 
@@ -461,9 +461,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
         refine_personal(&mut local, &mut refined, &mut state, context)?;
         let improved = *state.global_cost < previous_global;
         if improved {
-            context
-                .pool
-                .insert(*state.global_cost, state.global, context.source);
+            context.publish(*state.global_cost, state.global);
         }
         stagnation.step(improved, &mut state, context)?;
         adapter.finish_epoch(previous_global, *state.global_cost, best_of_generation);

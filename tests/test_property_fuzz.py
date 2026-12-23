@@ -76,6 +76,7 @@ RUST_ONLY_KEYS = frozenset(
         "ils_acceptance",
         "improvement_schedule",
         "nelder_mead_budget",
+        "pool_credit",
         "pool_replacement",
         "pso_reflect_velocity",
         "pso_stagnation_restart",

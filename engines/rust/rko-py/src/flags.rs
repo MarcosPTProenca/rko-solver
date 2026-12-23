@@ -33,7 +33,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 use rko_core::operators::BlendSettings;
 
-/// Parsed run flags as `(prefill, progress_schedule, policy, collision, binary_epoch_reward, shake, nelder_mead_budget, improvement_schedule, swap_neighborhood, blend_settings, boundary, pso_ring_topology, ils_acceptance, vns_options, grasp_construction, pso_motion, chaos_local_search, relative_temperature, brkga_cs_community, qtable_import, qtable_export, pso_stagnation_restart, rvnd_options)`.
+/// Parsed run flags as `(prefill, progress_schedule, policy, collision, binary_epoch_reward, shake, nelder_mead_budget, improvement_schedule, swap_neighborhood, blend_settings, boundary, pso_ring_topology, ils_acceptance, vns_options, grasp_construction, pso_motion, chaos_local_search, relative_temperature, brkga_cs_community, qtable_import, qtable_export, pso_stagnation_restart, rvnd_options, pool_credit)`.
 pub(crate) struct RunFlags {
     pub(crate) prefill: bool,
     pub(crate) progress_schedule: bool,
@@ -58,6 +58,7 @@ pub(crate) struct RunFlags {
     pub(crate) qtable_export: bool,
     pub(crate) pso_stagnation_restart: bool,
     pub(crate) rvnd_options: rko_core::local_search::RvndOptions,
+    pub(crate) pool_credit: bool,
 }
 
 impl RunFlags {
@@ -104,6 +105,7 @@ impl RunFlags {
         config.qtable_export = self.qtable_export;
         config.pso_stagnation_restart = self.pso_stagnation_restart;
         config.rvnd_options = self.rvnd_options;
+        config.pool_credit = self.pool_credit;
         Ok(())
     }
 }
@@ -143,7 +145,7 @@ pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags
         relative_temperature,
         pso_stagnation_restart,
     ) = read_v3_tail(&tuple)?;
-    let (brkga_cs_community, qtable_import, qtable_export, rvnd_options) =
+    let (brkga_cs_community, qtable_import, qtable_export, rvnd_options, pool_credit) =
         read_extended_tail(&tuple)?;
     Ok(RunFlags {
         prefill,
@@ -169,6 +171,7 @@ pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags
         qtable_export,
         pso_stagnation_restart,
         rvnd_options,
+        pool_credit,
     })
 }
 
@@ -298,6 +301,16 @@ fn read_qtable(
     Ok((snapshot, field(tuple, 23, false)?))
 }
 
+/// Decoded tail of the run flags: BRKGA-CS community rule, Q-table snapshot and export flag,
+/// RVND options and the pool-credit flag.
+type ExtendedTail = (
+    rko_core::mh::brkga_cs_community::CommunityRule,
+    Option<std::sync::Arc<rko_core::qlearning::QTableSnapshot>>,
+    bool,
+    rko_core::local_search::RvndOptions,
+    bool,
+);
+
 /// Reads positions 21 to 23 and 25 to 27: BRKGA-CS community rule, Q-table exchange and RVND options.
 ///
 /// # Arguments
@@ -311,20 +324,14 @@ fn read_qtable(
 /// # Errors
 ///
 /// Returns a PyO3 `TypeError` or `ValueError` when a present element has the wrong type or value.
-fn read_extended_tail(
-    tuple: &Bound<'_, PyTuple>,
-) -> PyResult<(
-    rko_core::mh::brkga_cs_community::CommunityRule,
-    Option<std::sync::Arc<rko_core::qlearning::QTableSnapshot>>,
-    bool,
-    rko_core::local_search::RvndOptions,
-)> {
+fn read_extended_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<ExtendedTail> {
     let brkga_cs_community = read_brkga_cs_community(tuple)?;
     let (qtable_import, qtable_export) = read_qtable(tuple)?;
     let order = field(tuple, 25, "fixed".to_owned())?
         .parse::<rko_core::local_search::RvndOrder>()
         .map_err(PyValueError::new_err)?;
     let max_sweeps = field(tuple, 26, 0_usize)?;
+    let pool_credit = field(tuple, 28, false)?;
     let rvnd_options = rko_core::local_search::RvndOptions {
         order,
         max_sweeps: (max_sweeps > 0).then_some(max_sweeps),
@@ -335,6 +342,7 @@ fn read_extended_tail(
         qtable_import,
         qtable_export,
         rvnd_options,
+        pool_credit,
     ))
 }
 
@@ -511,11 +519,11 @@ fn read_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<(bool, String, u64, String)
 /// Returns a PyO3 `TypeError` when the value is not a tuple or its length is outside two to twenty-four.
 fn checked_tuple<'py>(flags: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyTuple>> {
     let tuple = flags.cast::<PyTuple>()?.clone();
-    if (2..=28).contains(&tuple.len()) {
+    if (2..=29).contains(&tuple.len()) {
         Ok(tuple)
     } else {
         Err(PyTypeError::new_err(format!(
-            "run flags must be a tuple of 2 to 28 elements, got {}",
+            "run flags must be a tuple of 2 to 29 elements, got {}",
             tuple.len()
         )))
     }
@@ -582,5 +590,6 @@ fn defaults(prefill: bool, progress: bool) -> RunFlags {
         qtable_export: false,
         pso_stagnation_restart: false,
         rvnd_options: rko_core::local_search::RvndOptions::default(),
+        pool_credit: false,
     }
 }

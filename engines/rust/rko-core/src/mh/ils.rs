@@ -131,7 +131,7 @@ fn initial_solution(
         context.pool,
         context.rng,
     )?;
-    context.pool.insert(best_cost, &best, context.source);
+    context.publish(best_cost, &best);
     Ok((best, best_cost))
 }
 
@@ -169,7 +169,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
         if cost < best_cost {
             best_cost = cost;
             best.copy_from_slice(&candidate);
-            context.pool.insert(best_cost, &best, context.source);
+            context.publish(best_cost, &best);
         }
         adapter.finish_epoch(epoch_best, best_cost, cost);
     }

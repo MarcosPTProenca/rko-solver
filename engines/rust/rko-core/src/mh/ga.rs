@@ -46,11 +46,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
         }
     }
     let mut best_cost = costs[leader];
-    context.pool.insert(
-        best_cost,
-        &population[leader * n..(leader + 1) * n],
-        context.source,
-    );
+    context.publish(best_cost, &population[leader * n..(leader + 1) * n]);
     let mut selected = vec![0.0; n * size];
     let mut selected_costs = vec![0.0; size];
     let mut offspring = vec![0.0; n * size];
@@ -189,11 +185,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
         let improved = costs[leader] < best_cost;
         if improved {
             best_cost = costs[leader];
-            context.pool.insert(
-                best_cost,
-                &population[leader * n..(leader + 1) * n],
-                context.source,
-            );
+            context.publish(best_cost, &population[leader * n..(leader + 1) * n]);
         }
         adapter.finish_epoch(epoch_best, best_cost, best_offspring);
     }

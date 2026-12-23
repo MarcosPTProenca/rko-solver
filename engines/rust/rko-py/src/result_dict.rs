@@ -22,6 +22,7 @@
 //! - Input: a Python token and a reference to the engine result or initialization summary.
 //! - Output: a bound Python dictionary.
 
+use crate::report_dict::pool_credit_to_dict;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
 use rko_core::engine::{PortfolioResult, SearchReport};
@@ -52,6 +53,9 @@ pub(crate) fn result_to_dict<'py>(
         reports.append(report_to_dict(py, report)?)?;
     }
     output.set_item("reports", reports)?;
+    if let Some(credit) = &result.pool_credit {
+        output.set_item("pool_credit", pool_credit_to_dict(py, credit)?)?;
+    }
     Ok(output)
 }
 

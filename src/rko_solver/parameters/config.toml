@@ -85,6 +85,9 @@ relative_temperature = false
 # adaptive search, never overwriting. Experimental; Rust engine only.
 qtable_import = ""
 qtable_export_dir = ""
+# false records nothing; true records per-worker elite-pool publications and incumbent
+# improvements (bookkeeping only, no causal claim). Experimental; Rust engine only.
+pool_credit = false
 prefill_pool = false
 
 # false keeps the earlier Q-learning schedule (whole-second epsilon windows) and

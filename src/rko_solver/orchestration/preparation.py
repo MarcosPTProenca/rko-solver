@@ -191,6 +191,7 @@ class SolverPreparation:
             ("grasp_construction", "legacy"),
             ("relative_temperature", False),
             ("brkga_cs_community", "legacy"),
+            ("pool_credit", False),
         )
         for key, default in defaults:
             if run_section.get(key, default) != default:

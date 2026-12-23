@@ -22,6 +22,7 @@
 //! - Input: finished `Search` values and their identities.
 //! - Output: `SearchReport`, `PortfolioResult` and `Initialization` values.
 
+use crate::pool_credit::CreditReport;
 use crate::qlearning::Provenance;
 use crate::qlearning::QTableSnapshot;
 use crate::search::{AnnealingTrace, HistoryPoint, Search, Stop};
@@ -91,6 +92,8 @@ pub struct PortfolioResult {
     pub workers: usize,
     /// Pool prefill report, when requested.
     pub initialization: Option<Initialization>,
+    /// Per-worker pool improvement credit, when `Config::pool_credit` is enabled.
+    pub pool_credit: Option<CreditReport>,
 }
 
 impl SearchReport {

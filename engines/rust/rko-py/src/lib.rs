@@ -35,6 +35,7 @@ mod decoder_parse_predicates;
 mod flags;
 mod math_model;
 mod program_ir;
+mod report_dict;
 mod result_dict;
 mod spec;
 

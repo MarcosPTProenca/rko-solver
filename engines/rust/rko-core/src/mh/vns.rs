@@ -151,7 +151,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
     let mut current_cost =
         initialize_current(options.init_starts, &mut current, &mut candidate, context)?;
     let mut best_cost = current_cost;
-    context.pool.insert(best_cost, &current, context.source);
+    context.publish(best_cost, &current);
     loop {
         adapter.begin(context);
         let k_max = (adapter.params()[0] as usize).max(1);
@@ -181,7 +181,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
             }
             if decision.new_best {
                 best_cost = cost;
-                context.pool.insert(best_cost, &current, context.source);
+                context.publish(best_cost, &current);
             }
             k = decision.next_k;
         }

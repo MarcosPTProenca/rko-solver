@@ -108,6 +108,7 @@ class NativeRunner:
         self.engine = engine
         self.config = config
         self.workers: int | None = None
+        self.pool_credit: dict[str, object] | None = None
         self.n_variables = n_variables
         self.params_dir = params_dir
         self.hyperparameters = hyperparameters or {}
@@ -278,6 +279,7 @@ class NativeRunner:
             self.config.rvnd_order,
             self.config.rvnd_max_sweeps,
             self.config.rvnd_nelder_mead,
+            self.config.pool_credit,
         )
 
     def run(
@@ -337,7 +339,7 @@ class NativeRunner:
             max_evaluations=max_evaluations,
             initial_keys=self.initial_keys.keys.tolist(),
         )
-        self.workers = int(result["workers"])
+        self.workers, self.pool_credit = int(result["workers"]), result.get("pool_credit")
         self._write_exports(result["reports"])
         if search_metadata is not None:
             identities = [worker for _, worker in self.config.worker_identities()]

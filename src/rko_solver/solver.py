@@ -31,7 +31,6 @@ import platform
 import time
 from .components.random_streams import RandomStreams
 from .components.solution_pool import SolutionPool
-from .declarative.program import CompiledProgram
 from .engines.rust.batch import BatchObjective
 from .engines.rust.batch import identity_decoder
 from .engines.rust.runner import NativeRunner
@@ -42,6 +41,7 @@ from .modeling.factory import ModelFactory
 from .modeling.factory import ModelOptions
 from .modeling.linear import CompiledLinearModel
 from .modeling.runtime import ModelRunState
+from .native_problem_object import native_problem_object
 from .orchestration.adaptation import Adaptation
 from .orchestration.auto import AutoCandidate
 from .orchestration.auto_run import AutoRun
@@ -71,6 +71,7 @@ from .orchestration.types import RunResult
 from .orchestration.types import SearchMetadata
 from .orchestration.types import StartupJob
 from .parameters.loader import load_config
+from .pool_credit import PoolCredit
 from .problem import Blocks
 from .problem import Callbacks
 from .problem import Numba
@@ -259,6 +260,7 @@ class RKO:
         self.max_evaluations = max_evaluations
         self.result_: RKOResult | None = None
         self._native_workers: int | None = None
+        self._native_pool_credit: dict[str, object] | None = None
         self._model_source: ExtractedLinearModel | None = None
         self._model_snapshot: CompiledLinearModel | ModelConstruction | None = None
         self._model_compilation_seconds = 0.0
@@ -385,6 +387,7 @@ class RKO:
             trace=DecisionTrace.selected(value, keys) if self.trace is not None else None,
             model=model_result,
             max_evaluations=self.max_evaluations,
+            pool_credit=PoolCredit.optional(self._native_pool_credit, config),
             versions=(
                 ("rko-solver", package_version),
                 ("python", platform.python_version()),
@@ -409,13 +412,7 @@ class RKO:
             ImportError: If a `Numba` problem needs the missing compiled extension.
             RuntimeError: If the solver has no compiled problem object.
         """
-        problem = self._native_problem
-        if problem is None:
-            raise RuntimeError("The solver has no compiled problem object.")
-        if isinstance(problem, (Numba, CompiledProgram)):
-            return cast(NativeProblem, problem.native())
-        native_factory = getattr(problem, "native", None)
-        return cast(NativeProblem, native_factory() if callable(native_factory) else problem)
+        return native_problem_object(self._native_problem)
 
     def _kind(self) -> str:
         """Classify how the problem is defined, which decides the candidate engines.
@@ -444,7 +441,7 @@ class RKO:
         variant.n_jobs = candidate.n_jobs
         variant.random_state = seed
         variant.result_ = None
-        variant._native_workers = None
+        variant._native_workers = variant._native_pool_credit = None
         if probe:
             variant._initial_keys_input = None
             variant.initial_keys = InitialKeys.from_values(None, self.n_variables)
@@ -511,7 +508,7 @@ class RKO:
                 initialization_metadata,
                 self.max_evaluations,
             )
-            self._native_workers = runner.workers
+            self._native_workers, self._native_pool_credit = runner.workers, runner.pool_credit
             return outcome
         pool = SolutionPool(capacity=config.pool_size, verbose=self.verbose, started_at=started_at)
         seeds = np.random.SeedSequence(self.random_state).spawn(len(config.active_metaheuristics))
