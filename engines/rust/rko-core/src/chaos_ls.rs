@@ -189,58 +189,49 @@ impl ChaosGen {
     }
 }
 
-/// Runs the bounded RKO 3.0 Lorenz/logistic chaotic local search sweep (`18 * n` trials).
-///
-/// # Arguments
-///
-/// * `keys` - Current random-key vector, updated in place when an improving move is accepted.
-/// * `cost` - Known objective value of `keys`.
-/// * `strategy` - `1` for first-improvement sequential acceptance, `2` for fixed-base best.
-/// * `search` - Budgeted evaluator enforcing deadlines, evaluation caps and cancellation.
-/// * `rng` - Private random stream of the calling search.
-///
-/// # Returns
-///
-/// `Ok(best_cost)` after at most `18 * keys.len()` evaluations, or `Err(Stop)` when interrupted
-/// (with `keys` preserving the best move accepted so far).
-pub fn chaos_ls(
+/// Runs strategy-1 (first-improvement) chaotic local search trials.
+fn chaos_ls_first(
     keys: &mut [f64],
-    cost: f64,
-    strategy: u8,
+    mut best_cost: f64,
+    trials: usize,
+    generator: &mut ChaosGen,
     search: &mut Search<'_>,
     rng: &mut Rng,
 ) -> Result<f64, Stop> {
     let n = keys.len();
-    if n == 0 {
-        return Ok(cost);
-    }
-    let trials = n.saturating_mul(CHAOS_TRIALS_PER_KEY);
     let mut rmax = CHAOS_R_INIT;
     let mut fails = 0usize;
-    let mut best_cost = cost;
-    let mut generator = ChaosGen::init(keys, rng);
-    search.sync(keys);
-
-    if strategy == 1 {
-        for _ in 0..trials {
-            let (idx, delta) = generator.next_move(n, rmax, CHAOS_SKIP, rng);
-            let next_value = reflect_unit(keys[idx] + delta).unwrap_or(keys[idx]);
-            let value = search.probe(keys, &[(idx, next_value)])?;
-            if value < best_cost {
-                best_cost = value;
-                search.commit(keys, &[(idx, next_value)]);
-                rmax = (rmax * 0.7).max(CHAOS_R_MIN);
-                fails = 0;
-            } else {
-                fails += 1;
-                if fails.is_multiple_of(n) {
-                    rmax = (rmax * 1.5).min(CHAOS_R_MAX);
-                }
+    for _ in 0..trials {
+        let (idx, delta) = generator.next_move(n, rmax, CHAOS_SKIP, rng);
+        let next_value = reflect_unit(keys[idx] + delta).unwrap_or(keys[idx]);
+        let value = search.probe(keys, &[(idx, next_value)])?;
+        if value < best_cost {
+            best_cost = value;
+            search.commit(keys, &[(idx, next_value)]);
+            rmax = (rmax * 0.7).max(CHAOS_R_MIN);
+            fails = 0;
+        } else {
+            fails += 1;
+            if fails.is_multiple_of(n) {
+                rmax = (rmax * 1.5).min(CHAOS_R_MAX);
             }
         }
-        return Ok(best_cost);
     }
+    Ok(best_cost)
+}
 
+/// Runs strategy-2 (best-improvement) chaotic local search trials, preserving the best move on stop.
+fn chaos_ls_best(
+    keys: &mut [f64],
+    mut best_cost: f64,
+    trials: usize,
+    generator: &mut ChaosGen,
+    search: &mut Search<'_>,
+    rng: &mut Rng,
+) -> Result<f64, Stop> {
+    let n = keys.len();
+    let mut rmax = CHAOS_R_INIT;
+    let mut fails = 0usize;
     let mut best_move: Option<(usize, f64)> = None;
     for _ in 0..trials {
         let (idx, delta) = generator.next_move(n, rmax, CHAOS_SKIP, rng);
@@ -270,4 +261,39 @@ pub fn chaos_ls(
         search.commit(keys, &[(bi, bv)]);
     }
     Ok(best_cost)
+}
+
+/// Runs the bounded RKO 3.0 Lorenz/logistic chaotic local search sweep (`18 * n` trials).
+///
+/// # Arguments
+///
+/// * `keys` - Current random-key vector, updated in place when an improving move is accepted.
+/// * `cost` - Known objective value of `keys`.
+/// * `strategy` - `1` for first-improvement sequential acceptance, `2` for fixed-base best.
+/// * `search` - Budgeted evaluator enforcing deadlines, evaluation caps and cancellation.
+/// * `rng` - Private random stream of the calling search.
+///
+/// # Returns
+///
+/// `Ok(best_cost)` after at most `18 * keys.len()` evaluations, or `Err(Stop)` when interrupted
+/// (with `keys` preserving the best move accepted so far).
+pub fn chaos_ls(
+    keys: &mut [f64],
+    cost: f64,
+    strategy: u8,
+    search: &mut Search<'_>,
+    rng: &mut Rng,
+) -> Result<f64, Stop> {
+    let n = keys.len();
+    if n == 0 {
+        return Ok(cost);
+    }
+    let trials = n.saturating_mul(CHAOS_TRIALS_PER_KEY);
+    let mut generator = ChaosGen::init(keys, rng);
+    search.sync(keys);
+    if strategy == 1 {
+        chaos_ls_first(keys, cost, trials, &mut generator, search, rng)
+    } else {
+        chaos_ls_best(keys, cost, trials, &mut generator, search, rng)
+    }
 }
