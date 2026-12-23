@@ -30,75 +30,12 @@ use crate::mh::{Context, Spec};
 use crate::pool::Pool;
 use crate::problem::Problem;
 use crate::rng::{Rng, derive_seed};
-use crate::search::{AnnealingTrace, HistoryPoint, Search, Stop};
+use crate::search::{Search, Stop};
 use crate::seeding::Seeding;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-/// Work done filling the shared pool before the searches.
-#[derive(Clone, Copy, Debug)]
-pub struct Initialization {
-    /// Seed of the initialization stream.
-    pub seed: u64,
-    /// Completed finite evaluations.
-    pub evaluations: u64,
-    /// Seconds spent.
-    pub elapsed: f64,
-    /// Pool occupancy afterwards.
-    pub pool_len: usize,
-    /// Equal-cost prefill pairs and their re-evaluations under `V3Perturb` (zero under `Keep`).
-    pub collisions: usize,
-    /// Re-evaluations spent resolving prefill collisions; part of `evaluations`.
-    pub collision_evaluations: u64,
-}
-
-/// Outcome of one search.
-#[derive(Clone, Debug)]
-pub struct SearchReport {
-    /// Position in the submitted specs.
-    pub index: usize,
-    /// Algorithm label.
-    pub algorithm: &'static str,
-    /// Seed used by this search.
-    pub seed: u64,
-    /// Completed finite evaluations.
-    pub evaluations: u64,
-    /// Evaluations scored as exact incremental deltas.
-    pub delta_evaluations: u64,
-    /// Seconds spent in this search.
-    pub elapsed: f64,
-    /// Seconds this search was allotted.
-    pub budget: f64,
-    /// Why the search stopped.
-    pub stop: Stop,
-    /// Best cost found by this search.
-    pub best_cost: f64,
-    /// Best keys found by this search.
-    pub best_keys: Vec<f64>,
-    /// Retained incumbent history.
-    pub history: Vec<HistoryPoint>,
-    /// Incumbent observations offered to the history.
-    pub history_observations: u64,
-    /// Simulated-annealing schedule facts, when this search is annealing.
-    pub annealing: Option<AnnealingTrace>,
-}
-
-/// Aggregated portfolio outcome.
-#[derive(Clone, Debug)]
-pub struct PortfolioResult {
-    /// Best keys across searches.
-    pub best_keys: Vec<f64>,
-    /// Best cost across searches.
-    pub best_cost: f64,
-    /// Per-search reports in submission order.
-    pub reports: Vec<SearchReport>,
-    /// Wall-clock seconds for the whole run.
-    pub elapsed: f64,
-    /// Worker threads used.
-    pub workers: usize,
-    /// Pool prefill report, when requested.
-    pub initialization: Option<Initialization>,
-}
+pub use crate::report::{Initialization, PortfolioResult, SearchReport};
 
 /// Failure of a portfolio run.
 #[derive(Debug)]
@@ -199,21 +136,13 @@ pub fn run_portfolio(
                                 cancel.store(true, Ordering::Relaxed);
                             }
                             search.finish_history();
-                            reports.push(SearchReport {
+                            reports.push(SearchReport::from_search(
+                                &search,
                                 index,
-                                algorithm: spec.algorithm.name(),
                                 seed,
-                                evaluations: search.evaluations(),
-                                delta_evaluations: search.delta_evaluations(),
-                                elapsed: search.elapsed(),
-                                budget: search.budget(),
+                                spec.algorithm.name(),
                                 stop,
-                                best_cost: search.best_cost(),
-                                best_keys: search.best_keys().to_vec(),
-                                history: search.history().to_vec(),
-                                history_observations: search.history_observations(),
-                                annealing: search.annealing(),
-                            });
+                            ));
                         }
                     });
                     reports

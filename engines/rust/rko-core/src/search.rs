@@ -31,6 +31,7 @@
 use crate::local_search::SwapNeighborhood;
 use crate::operators::BlendSettings;
 use crate::problem::{Incremental, Problem};
+use crate::qlearning::QTableExchange;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -109,6 +110,7 @@ pub struct Search<'a> {
     incremental: Option<Box<dyn Incremental + 'a>>,
     annealing: Option<AnnealingTrace>,
     calibration_sample: Option<(f64, f64)>,
+    pub(crate) qtable: QTableExchange,
 }
 
 impl<'a> Search<'a> {
@@ -143,6 +145,7 @@ impl<'a> Search<'a> {
             incremental: None,
             annealing: None,
             calibration_sample: None,
+            qtable: QTableExchange::default(),
         }
     }
 
@@ -161,6 +164,7 @@ impl<'a> Search<'a> {
             .with_swap_neighborhood(config.swap_neighborhood)
             .with_chaos_local_search(config.chaos_local_search)
             .with_blend(config.blend)
+            .with_qtable(QTableExchange::from_config(config))
     }
 
     /// Caps the completed evaluations of this search at `limit` (at least one).

@@ -28,7 +28,7 @@
 use super::population::Population;
 use super::{Context, Spec};
 use crate::operators::{NelderMead, random_keys};
-use crate::qlearning::QLearning;
+use crate::qlearning::ExportedController;
 use crate::rng::Rng;
 use crate::search::Stop;
 
@@ -66,7 +66,7 @@ fn crossover(elite: &[f64], other: &[f64], rhoe: f64, out: &mut [f64], rng: &mut
 pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
     let n = context.search.dimension();
     let mut controller = if spec.adaptive {
-        Some(QLearning::for_context(spec, context)?)
+        Some(ExportedController::for_search(spec, context)?)
     } else {
         None
     };

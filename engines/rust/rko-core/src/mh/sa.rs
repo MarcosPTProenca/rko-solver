@@ -32,7 +32,7 @@ use super::sa_temperature::{
 };
 use super::{Context, Spec};
 use crate::operators::{NelderMead, PoolPolicy, random_keys};
-use crate::qlearning::QLearning;
+use crate::qlearning::ExportedController;
 use crate::search::Stop;
 
 /// Temperature multiplier of the first annealing pass and of every later reannealing pass.
@@ -129,7 +129,7 @@ fn cycle_start_temperature(t0: f64, cutoff: f64, reannealing: bool, relative: bo
 pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
     let n = context.search.dimension();
     let mut controller = if spec.adaptive {
-        Some(QLearning::for_context(spec, context)?)
+        Some(ExportedController::for_search(spec, context)?)
     } else {
         None
     };

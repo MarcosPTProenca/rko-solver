@@ -94,6 +94,7 @@ fn report_to_dict<'py>(py: Python<'py>, report: &SearchReport) -> PyResult<Bound
     report_identity(&entry, report)?;
     report_budget(&entry, report)?;
     report_outcome(&entry, report)?;
+    report_qtable(&entry, report)?;
     Ok(entry)
 }
 
@@ -122,5 +123,26 @@ fn report_outcome(entry: &Bound<'_, PyDict>, report: &SearchReport) -> PyResult<
         .collect();
     entry.set_item("history", history)?;
     entry.set_item("history_observations", report.history_observations)?;
+    Ok(())
+}
+
+/// Adds the exported Q-table snapshot text to a report dictionary when export was requested.
+///
+/// # Arguments
+///
+/// * `entry` - Dictionary receiving the `qtable` key.
+/// * `report` - Finished search report whose snapshot is copied when present.
+///
+/// # Returns
+///
+/// `Ok(())` after the key is added, or immediately when the report holds no snapshot.
+///
+/// # Errors
+///
+/// Returns the PyO3 error raised when the item cannot be inserted.
+fn report_qtable(entry: &Bound<'_, PyDict>, report: &SearchReport) -> PyResult<()> {
+    if let Some(snapshot) = &report.qtable {
+        entry.set_item("qtable", snapshot.encode())?;
+    }
     Ok(())
 }

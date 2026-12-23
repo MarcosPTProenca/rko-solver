@@ -33,7 +33,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 use rko_core::operators::BlendSettings;
 
-/// Parsed run flags as `(prefill, progress_schedule, policy, collision, binary_epoch_reward, shake, nelder_mead_budget, improvement_schedule, swap_neighborhood, blend_settings, boundary, pso_ring_topology, ils_acceptance, vns_options, grasp_construction, pso_motion, chaos_local_search, relative_temperature, brkga_cs_community)`.
+/// Parsed run flags as `(prefill, progress_schedule, policy, collision, binary_epoch_reward, shake, nelder_mead_budget, improvement_schedule, swap_neighborhood, blend_settings, boundary, pso_ring_topology, ils_acceptance, vns_options, grasp_construction, pso_motion, chaos_local_search, relative_temperature, brkga_cs_community, qtable_import, qtable_export)`.
 pub(crate) type RunFlags = (
     bool,
     bool,
@@ -54,6 +54,8 @@ pub(crate) type RunFlags = (
     bool,
     bool,
     rko_core::mh::brkga_cs_community::CommunityRule,
+    Option<std::sync::Arc<rko_core::qlearning::QTableSnapshot>>,
+    bool,
 );
 
 /// Parses run flags: `(prefill, progress_schedule)`, optionally followed by a replacement
@@ -86,6 +88,7 @@ pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags
     let (vns_options, grasp_construction, pso_motion, chaos_local_search, relative_temperature) =
         read_v3_tail(&tuple)?;
     let brkga_cs_community = read_brkga_cs_community(&tuple)?;
+    let (qtable_import, qtable_export) = read_qtable(&tuple)?;
     Ok((
         prefill,
         progress,
@@ -106,6 +109,8 @@ pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags
         chaos_local_search,
         relative_temperature,
         brkga_cs_community,
+        qtable_import,
+        qtable_export,
     ))
 }
 
@@ -198,6 +203,39 @@ fn read_v3_tail(
         field(tuple, 19, false)?,
         field(tuple, 20, false)?,
     ))
+}
+
+/// Reads the twenty-third and twenty-fourth flags positions (indices 22 and 23): the Q-table snapshot text to
+/// warm-start from (empty for a cold start) and the export flag.
+///
+/// # Arguments
+///
+/// * `tuple` - Validated flags tuple.
+///
+/// # Returns
+///
+/// The decoded shared snapshot, or `None` when no import text is given, and the export flag,
+/// `false` when absent.
+///
+/// # Errors
+///
+/// Returns a PyO3 `TypeError` when an element has the wrong type, or a PyO3 `ValueError` when
+/// the snapshot text fails schema, grid or value validation.
+fn read_qtable(
+    tuple: &Bound<'_, PyTuple>,
+) -> PyResult<(
+    Option<std::sync::Arc<rko_core::qlearning::QTableSnapshot>>,
+    bool,
+)> {
+    let text: String = field(tuple, 22, String::new())?;
+    let snapshot = if text.is_empty() {
+        None
+    } else {
+        let decoded =
+            rko_core::qlearning::QTableSnapshot::decode(&text).map_err(PyValueError::new_err)?;
+        Some(std::sync::Arc::new(decoded))
+    };
+    Ok((snapshot, field(tuple, 23, false)?))
 }
 
 /// Reads the fifteenth and sixteenth flags positions for VNS initialization and plateau mode.
@@ -370,14 +408,14 @@ fn read_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<(bool, String, u64, String)
 ///
 /// # Errors
 ///
-/// Returns a PyO3 `TypeError` when the value is not a tuple or its length is outside two to thirteen.
+/// Returns a PyO3 `TypeError` when the value is not a tuple or its length is outside two to twenty-four.
 fn checked_tuple<'py>(flags: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyTuple>> {
     let tuple = flags.cast::<PyTuple>()?.clone();
-    if (2..=22).contains(&tuple.len()) {
+    if (2..=24).contains(&tuple.len()) {
         Ok(tuple)
     } else {
         Err(PyTypeError::new_err(format!(
-            "run flags must be a tuple of 2 to 22 elements, got {}",
+            "run flags must be a tuple of 2 to 24 elements, got {}",
             tuple.len()
         )))
     }
@@ -440,5 +478,7 @@ fn defaults(prefill: bool, progress: bool) -> RunFlags {
         false,
         false,
         rko_core::mh::brkga_cs_community::CommunityRule::Legacy,
+        None,
+        false,
     )
 }

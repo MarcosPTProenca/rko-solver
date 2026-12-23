@@ -46,7 +46,7 @@ pub mod vns;
 use crate::boundary::Boundary;
 use crate::operators::Shaker;
 use crate::pool::Pool;
-use crate::qlearning::{ActionSpace, QLearning, Schedule};
+use crate::qlearning::{ActionSpace, ExportedController, QLearning, Schedule};
 use crate::rng::Rng;
 use crate::search::{Search, Stop};
 
@@ -345,7 +345,7 @@ impl Spec {
 
 /// Online parameter selection shared by all adaptive algorithms.
 pub(crate) struct Adapter {
-    controller: Option<QLearning>,
+    controller: Option<ExportedController>,
     state: usize,
     action: usize,
     schedule: Option<Schedule>,
@@ -364,7 +364,7 @@ impl Adapter {
                 current: spec.offline.clone(),
             });
         }
-        let controller = QLearning::for_context(spec, context)?;
+        let controller = ExportedController::for_search(spec, context)?;
         let state = context.rng.below(controller.len());
         let current = controller.state(state).parameters.clone();
         Ok(Self {

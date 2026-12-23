@@ -494,6 +494,8 @@ fn run<'py>(
         chaos_local_search,
         relative_temperature,
         brkga_cs_community,
+        qtable_import,
+        qtable_export,
     ) = parse_flags(flags)?;
     let config = Config {
         time_limit,
@@ -524,6 +526,8 @@ fn run<'py>(
         vns_options,
         grasp_construction,
         relative_temperature,
+        qtable_import,
+        qtable_export,
         ..Config::default()
     };
     dispatch_problem(py, problem, engine, &specs, &config)
