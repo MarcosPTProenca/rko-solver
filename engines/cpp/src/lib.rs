@@ -124,6 +124,11 @@ fn validate_reference_settings(config: &Config) -> Result<(), EngineError> {
             "experimental nelder_mead_budget is supported only by the Rust engine".to_owned(),
         ));
     }
+    if config.blend != rko_core::operators::BlendSettings::default() {
+        return Err(EngineError::Invalid(
+            "experimental blend settings are supported only by the Rust engine".to_owned(),
+        ));
+    }
     if !(config.time_limit.is_finite() && config.time_limit >= 0.05) {
         return Err(EngineError::Invalid(
             "the C++ engine needs a time_limit of at least 0.05 seconds".to_owned(),

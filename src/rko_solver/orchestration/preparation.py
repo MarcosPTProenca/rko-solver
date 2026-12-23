@@ -180,6 +180,14 @@ class SolverPreparation:
                 run_section.get("swap_neighborhood", "exhaustive") != "exhaustive",
                 "Experimental swap_neighborhood is supported only by engine='rust'.",
             ),
+            (
+                run_section.get("blend_kernel", "dense") != "dense",
+                "Experimental blend_kernel is supported only by engine='rust'.",
+            ),
+            (
+                run_section.get("blend_mutation_rate", 0.02) != 0.02,
+                "Experimental blend_mutation_rate is supported only by engine='rust'.",
+            ),
         )
         for rejected, message in rejections:
             if rejected:

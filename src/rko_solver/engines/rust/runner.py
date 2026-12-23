@@ -270,6 +270,8 @@ class NativeRunner:
                 self.config.nelder_mead_budget,
                 self.config.improvement_schedule,
                 self.config.swap_neighborhood,
+                self.config.blend_kernel,
+                self.config.blend_mutation_rate,
             ),
             self.engine,
             max_evaluations=max_evaluations,

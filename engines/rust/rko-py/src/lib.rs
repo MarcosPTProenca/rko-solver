@@ -530,6 +530,7 @@ fn run<'py>(
         nelder_mead_budget,
         improvement_schedule,
         swap_neighborhood,
+        blend,
     ) = parse_flags(flags)?;
     let config = Config {
         time_limit,
@@ -558,6 +559,7 @@ fn run<'py>(
         shake_moves: shake_moves
             .parse::<rko_core::operators::ShakeMoves>()
             .map_err(PyValueError::new_err)?,
+        blend,
         ..Config::default()
     };
     dispatch_problem(py, problem, engine, &specs, &config)

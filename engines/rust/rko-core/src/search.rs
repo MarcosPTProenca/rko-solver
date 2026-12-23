@@ -29,6 +29,7 @@
 //! - Output: costs, a best-so-far incumbent and bounded history samples.
 
 use crate::local_search::SwapNeighborhood;
+use crate::operators::BlendSettings;
 use crate::problem::{Incremental, Problem};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -98,6 +99,7 @@ pub struct Search<'a> {
     max_evaluations: u64,
     nelder_mead_budget: Option<u64>,
     swap_neighborhood: SwapNeighborhood,
+    blend: BlendSettings,
     best_cost: f64,
     best_keys: Vec<f64>,
     history_limit: usize,
@@ -130,6 +132,7 @@ impl<'a> Search<'a> {
             max_evaluations: u64::MAX,
             nelder_mead_budget: None,
             swap_neighborhood: SwapNeighborhood::Exhaustive,
+            blend: BlendSettings::default(),
             best_cost: f64::INFINITY,
             best_keys: Vec::new(),
             history_limit,
@@ -177,6 +180,22 @@ impl<'a> Search<'a> {
     #[must_use]
     pub fn swap_neighborhood(&self) -> SwapNeighborhood {
         self.swap_neighborhood
+    }
+
+    /// Sets the blending crossover kernel and mutation rate used by Nelder-Mead.
+    ///
+    /// The default keeps the legacy dense kernel at 2%.
+    #[must_use]
+    pub fn with_blend(mut self, blend: BlendSettings) -> Self {
+        self.blend = blend;
+        self
+    }
+
+    /// Blending crossover settings used by Nelder-Mead calls of this search.
+    #[inline]
+    #[must_use]
+    pub fn blend(&self) -> BlendSettings {
+        self.blend
     }
 
     /// Number of keys in the underlying problem.

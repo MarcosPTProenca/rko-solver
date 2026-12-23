@@ -66,6 +66,8 @@ REPEATABLE = ["python", "rust"]
 RUST_ONLY_KEYS = frozenset(
     {
         "action_space",
+        "blend_kernel",
+        "blend_mutation_rate",
         "improvement_schedule",
         "nelder_mead_budget",
         "pool_replacement",

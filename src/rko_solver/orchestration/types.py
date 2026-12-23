@@ -444,6 +444,10 @@ class RunConfig:
         swap_neighborhood (str): `exhaustive` (default) enumerates every coordinate pair in the
             swap sweep; `sampled` evaluates at most `min(n(n-1)/2, 20n)` distinct pairs drawn
             without replacement. Requires the Rust engine.
+        blend_kernel (str): `dense` (default) or `sparse`, the blending crossover kernel of
+            Nelder-Mead. Requires the Rust engine.
+        blend_mutation_rate (float): Per-gene mutation probability of the blending crossover
+            within `[0, 1]`; `0.02` (default) keeps the legacy rate. Requires the Rust engine.
     """
 
     control: int
@@ -459,6 +463,8 @@ class RunConfig:
     improvement_schedule: bool = False
     instance_counts: tuple[int, ...] = ()
     swap_neighborhood: str = "exhaustive"
+    blend_kernel: str = "dense"
+    blend_mutation_rate: float = 0.02
 
     def instance_multiplicities(self) -> tuple[int, ...]:
         """Return the number of independent instances of each selected algorithm.

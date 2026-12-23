@@ -5,18 +5,19 @@
 //!   documented shorter shape working.
 //!
 //! Technical approach:
-//! - Require a tuple of two to nine elements and read each position with `field`, which
+//! - Require a tuple of two to eleven elements and read each position with `field`, which
 //!   falls back to the default when the tuple is shorter than that position.
 //! - Element types are checked by extraction, so a wrong type is reported as a `TypeError`.
 //! - The fifth element is the binary epoch reward flag; the sixth is the shake move-set name;
 //!   the seventh is the cooperative Nelder-Mead evaluation budget, where `0` disables it; the
 //!   eighth is the improvement schedule flag; the ninth is the swap neighborhood name,
-//!   `exhaustive` or `sampled`.
+//!   `exhaustive` or `sampled`; the tenth and eleventh are the blending kernel name and the
+//!   per-gene mutation rate.
 //!
 //! Flow (pseudocode):
 //! 1. A missing flags argument yields the defaults.
-//! 2. Reject any value that is not a tuple, and any tuple outside two to nine elements.
-//! 3. Read positions 0 to 7 with their defaults and return the flags tuple.
+//! 2. Reject any value that is not a tuple, and any tuple outside two to eleven elements.
+//! 3. Read positions 0 to 10 with their defaults and return the flags tuple.
 //!
 //! Important criteria:
 //! - Shorter tuples keep the defaults, so existing callers are unaffected.
@@ -24,14 +25,26 @@
 //!
 //! Inputs/Outputs:
 //! - Input: an optional Python object holding the flags tuple.
-//! - Output: `(prefill, progress_schedule, policy, collision, binary_epoch_reward, shake, nelder_mead_budget, improvement_schedule, swap_neighborhood)`.
+//! - Output: `(prefill, progress_schedule, policy, collision, binary_epoch_reward, shake, nelder_mead_budget, improvement_schedule, swap_neighborhood, blend_kernel, blend_mutation_rate)`.
 
-use pyo3::exceptions::PyTypeError;
+use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
+use rko_core::operators::BlendSettings;
 
-/// Parsed run flags as `(prefill, progress_schedule, policy, collision, binary_epoch_reward, shake, nelder_mead_budget, improvement_schedule, swap_neighborhood)`.
-pub(crate) type RunFlags = (bool, bool, String, String, bool, String, u64, bool, String);
+/// Parsed run flags as `(prefill, progress_schedule, policy, collision, binary_epoch_reward, shake, nelder_mead_budget, improvement_schedule, swap_neighborhood, blend_kernel, blend_mutation_rate)`.
+pub(crate) type RunFlags = (
+    bool,
+    bool,
+    String,
+    String,
+    bool,
+    String,
+    u64,
+    bool,
+    String,
+    BlendSettings,
+);
 
 /// Parses run flags: `(prefill, progress_schedule)`, optionally followed by a replacement
 /// policy name, a prefill collision policy name, the binary epoch reward flag, a shake
@@ -39,7 +52,7 @@ pub(crate) type RunFlags = (bool, bool, String, String, bool, String, u64, bool,
 ///
 /// # Arguments
 ///
-/// * `flags` - Tuple of two to nine elements, or `None` for the defaults.
+/// * `flags` - Tuple of two to eleven elements, or `None` for the defaults.
 ///
 /// # Returns
 ///
@@ -49,7 +62,7 @@ pub(crate) type RunFlags = (bool, bool, String, String, bool, String, u64, bool,
 ///
 /// # Errors
 ///
-/// Returns a PyO3 `TypeError` when the value is not a tuple, its length is outside two to nine,
+/// Returns a PyO3 `TypeError` when the value is not a tuple, its length is outside two to eleven,
 /// or an element has the wrong type.
 pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags> {
     let Some(flags) = flags else {
@@ -59,6 +72,7 @@ pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags
     let (prefill, progress, policy, collision) = read_head(&tuple)?;
     let (binary, shake, budget, swap) = read_tail(&tuple)?;
     let improvement = field(&tuple, 7, false)?;
+    let blend = read_blend(&tuple)?;
     Ok((
         prefill,
         progress,
@@ -69,7 +83,53 @@ pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags
         budget,
         improvement,
         swap,
+        blend,
     ))
+}
+
+/// Builds the validated blending settings from the kernel name and mutation rate.
+///
+/// # Arguments
+///
+/// * `kernel` - Blending kernel name, parsed into `BlendKernel`.
+/// * `rate` - Per-gene mutation rate, validated by `BlendSettings::new`.
+///
+/// # Returns
+///
+/// The validated `BlendSettings`.
+///
+/// # Errors
+///
+/// Returns a PyO3 `ValueError` when the kernel name or the rate is invalid.
+pub(crate) fn blend_settings(
+    kernel: String,
+    rate: f64,
+) -> PyResult<rko_core::operators::BlendSettings> {
+    let kernel = kernel
+        .parse::<rko_core::operators::BlendKernel>()
+        .map_err(PyValueError::new_err)?;
+    rko_core::operators::BlendSettings::new(kernel, rate).map_err(PyValueError::new_err)
+}
+
+/// Reads the tenth and eleventh flags positions, using the dense kernel and the default rate
+/// when the tuple is shorter.
+///
+/// # Arguments
+///
+/// * `tuple` - Validated flags tuple.
+///
+/// # Returns
+///
+/// The validated blending settings built from the kernel name and the per-gene mutation rate.
+///
+/// # Errors
+///
+/// Returns a PyO3 `TypeError` when an element exists but has the wrong type, or a PyO3 `ValueError`
+/// when the kernel name or rate is invalid.
+fn read_blend(tuple: &Bound<'_, PyTuple>) -> PyResult<BlendSettings> {
+    let kernel = field(tuple, 9, "dense".to_owned())?;
+    let rate = field(tuple, 10, rko_core::operators::DEFAULT_BLEND_MUTATION_RATE)?;
+    blend_settings(kernel, rate)
 }
 
 /// Reads the first four flags positions, using their defaults when the tuple is shorter.
@@ -117,7 +177,7 @@ fn read_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<(bool, String, u64, String)
     ))
 }
 
-/// Casts the flags value to a tuple and checks that it has two to nine elements.
+/// Casts the flags value to a tuple and checks that it has two to eleven elements.
 ///
 /// # Arguments
 ///
@@ -129,14 +189,14 @@ fn read_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<(bool, String, u64, String)
 ///
 /// # Errors
 ///
-/// Returns a PyO3 `TypeError` when the value is not a tuple or its length is outside two to nine.
+/// Returns a PyO3 `TypeError` when the value is not a tuple or its length is outside two to eleven.
 fn checked_tuple<'py>(flags: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyTuple>> {
     let tuple = flags.cast::<PyTuple>()?.clone();
-    if (2..=9).contains(&tuple.len()) {
+    if (2..=11).contains(&tuple.len()) {
         Ok(tuple)
     } else {
         Err(PyTypeError::new_err(format!(
-            "run flags must be a tuple of 2 to 9 elements, got {}",
+            "run flags must be a tuple of 2 to 11 elements, got {}",
             tuple.len()
         )))
     }
@@ -189,5 +249,6 @@ fn defaults(prefill: bool, progress: bool) -> RunFlags {
         0,
         false,
         "exhaustive".to_owned(),
+        rko_core::operators::BlendSettings::default(),
     )
 }
