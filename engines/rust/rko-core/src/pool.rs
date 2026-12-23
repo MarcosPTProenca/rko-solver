@@ -266,6 +266,30 @@ impl Pool {
         victim
     }
 
+    /// Copies one random entry whose length matches `out` into `out` and returns its cost.
+    ///
+    /// # Arguments
+    ///
+    /// * `rng` - Random source used to pick an entry index uniformly.
+    /// * `out` - Caller-owned destination slice receiving the entry's keys.
+    ///
+    /// # Returns
+    ///
+    /// The sampled entry's finite cost, or `None` when the pool is empty or the entry has an
+    /// incompatible length or non-finite cost.
+    pub fn sample_one(&self, rng: &mut Rng, out: &mut [f64]) -> Option<f64> {
+        let entries = self.entries.read().expect("pool lock poisoned");
+        if entries.is_empty() {
+            return None;
+        }
+        let chosen = &entries[rng.below(entries.len())];
+        if chosen.keys.len() != out.len() || !chosen.cost.is_finite() {
+            return None;
+        }
+        out.copy_from_slice(&chosen.keys);
+        Some(chosen.cost)
+    }
+
     /// Copies two distinct random entries into the supplied buffers.
     ///
     /// Returns their costs, or `None` when fewer than two entries exist.

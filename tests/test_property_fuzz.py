@@ -78,6 +78,7 @@ RUST_ONLY_KEYS = frozenset(
         "nelder_mead_budget",
         "pool_replacement",
         "pso_reflect_velocity",
+        "pso_stagnation_restart",
         "pso_velocity_init",
         "relative_temperature",
         "shake_moves",

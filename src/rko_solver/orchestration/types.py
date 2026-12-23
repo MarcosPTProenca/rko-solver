@@ -464,6 +464,10 @@ class RunConfig:
             folds a coordinate crossing outside `[0, 1)` (RKO 3.0 `PSOMoveKey`); requires
             `boundary = "reflect"`, a PSO search, and the Rust engine. False (default) keeps the
             velocity unchanged.
+        pso_stagnation_restart (bool): Enable RKO 3.0 stagnation-triggered partial PSO swarm
+            restart after 20 generations without global-best improvement (20% of particles, 50%
+            pool elite / 50% random fallback, reset velocity, preserved `pbest`/`gbest`); requires
+            a PSO search and the Rust engine. False (default) disables it.
         ils_acceptance (str): `strict` (default) accepts only strict improvements for the ILS
             trajectory; `stagnation_restart` also accepts a non-improving local optimum after
             10 consecutive non-improving iterations while keeping strict global-best updates.
@@ -513,6 +517,7 @@ class RunConfig:
     pso_ring_topology: bool = False
     pso_velocity_init: str = "unit"
     pso_reflect_velocity: bool = False
+    pso_stagnation_restart: bool = False
     ils_acceptance: str = "strict"
     vns_init_starts: int = 1
     vns_plateau_acceptance: bool = False

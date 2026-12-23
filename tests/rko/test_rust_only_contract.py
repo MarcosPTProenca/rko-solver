@@ -70,6 +70,13 @@ CASES = [
     pytest.param("grasp_construction", '"v3_rcl"', "v3_rcl", "fixed", id="grasp_construction"),
     pytest.param("brkga_cs_community", '"v3"', "v3", "fixed", id="brkga_cs_community"),
     pytest.param("pso_velocity_init", '"symmetric"', "symmetric", "fixed", id="pso_velocity_init"),
+    pytest.param(
+        "pso_stagnation_restart",
+        "true",
+        True,
+        "fixed",
+        id="pso_stagnation_restart",
+    ),
     pytest.param("relative_temperature", "true", True, "fixed", id="relative_temperature"),
     pytest.param("action_space", '"adjacent"', "adjacent", "adaptive", id="action_space"),
 ]

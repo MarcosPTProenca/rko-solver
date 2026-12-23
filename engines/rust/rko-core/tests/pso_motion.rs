@@ -251,6 +251,7 @@ fn cancellation_stops_pso_with_v3_motion_cleanly() {
             velocity_init: PsoVelocityInit::Symmetric,
             reflect_velocity: true,
         },
+        pso_stagnation_restart: false,
         sa_t0_auto: false,
         shaker: rko_core::operators::Shaker::new(rko_core::operators::ShakeMoves::Classic),
         boundary: Boundary::Reflect,

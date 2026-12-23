@@ -189,9 +189,9 @@ def test_reflect_without_a_pso_search_is_refused() -> None:
         )
 
 
-def test_flags_tuple_longer_than_twenty_four_is_rejected() -> None:
+def test_flags_tuple_longer_than_twenty_five_is_rejected() -> None:
     """A twenty-six-element flags tuple raises TypeError at the native boundary."""
-    with pytest.raises(TypeError, match="2 to 24 elements"):
+    with pytest.raises(TypeError, match="2 to 25 elements"):
         run_pso(
             (
                 False,
@@ -215,7 +215,7 @@ def test_flags_tuple_longer_than_twenty_four_is_rejected() -> None:
                 False,
                 False,
                 False,
-                0,
+                "legacy",
                 "",
                 False,
                 False,

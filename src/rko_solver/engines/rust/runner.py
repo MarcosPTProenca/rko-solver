@@ -320,6 +320,7 @@ class NativeRunner:
                 self.config.brkga_cs_community,
                 self._qtable_import_text(),
                 bool(self.config.qtable_export_dir),
+                self.config.pso_stagnation_restart,
             ),
             self.engine,
             max_evaluations=max_evaluations,

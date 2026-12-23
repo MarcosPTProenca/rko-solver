@@ -291,6 +291,7 @@ mod tests {
             pso_motion: crate::mh::pso::PsoMotionOptions::default(),
             relative_temperature: false,
             brkga_cs_community: CommunityRule::V3,
+            pso_stagnation_restart: false,
         }
     }
 

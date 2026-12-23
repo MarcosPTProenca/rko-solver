@@ -359,6 +359,19 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   rejected otherwise. Both options are **experimental and unqualified**: no speed or quality
   benefit has been established. See
   [RKO 3.0 qualification (#279)](https://github.com/MarcosPTProenca/rko-solver/issues/279).
+- Set `pso_stagnation_restart = true` in the `[run]` table of `config.toml` (Rust engine only;
+  twenty-fifth element of `flags`, requiring a PSO search in the portfolio) to enable the
+  RKO 3.0 stagnation-triggered partial PSO swarm restart (`Program/src/mh/PSO.h`): after 20
+  consecutive generations without strictly improving the swarm's global best,
+  `max(1, ceil(0.2 * p_size))` distinct particles are selected uniformly at random, each
+  restarting from a random elite pool entry with probability 0.5 (falling back to a fresh
+  evaluated random position when the pool has no compatible entry) with velocity reset via the
+  active velocity initializer while retaining historical personal bests (`pbest`) and the global
+  incumbent unless strictly improved. The default `false` disables restarts and keeps the legacy
+  PSO trajectory unchanged, and non-Rust engines or non-PSO portfolios are rejected. This option
+  is **experimental and unqualified**: no speed or quality benefit has been established. See
+  [RKO 3.0 qualification (#279)](https://github.com/MarcosPTProenca/rko-solver/issues/279) and
+  issue #261.
 - Set `chaos_local_search = true` in the `[run]` table of `config.toml` (Rust engine only;
   twentieth element of `flags`) to append the RKO 3.0 Lorenz/logistic chaotic neighborhood
   (`ChaosLS`, `18n` candidate cap, 500-step Lorenz warmup, 20-step skip, adaptive radius in

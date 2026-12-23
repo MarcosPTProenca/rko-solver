@@ -39,6 +39,7 @@ pub mod lns;
 pub mod multi_start;
 mod population;
 pub mod pso;
+pub mod pso_restart;
 pub mod sa;
 pub mod sa_temperature;
 pub mod vns;
@@ -171,6 +172,8 @@ pub struct Context<'a, 'b> {
     pub pso_ring_topology: bool,
     /// Opt-in RKO 3.0 PSO velocity initialization and reflected-velocity sign policy.
     pub pso_motion: pso::PsoMotionOptions,
+    /// Opt-in RKO 3.0 stagnation-triggered partial PSO swarm restart.
+    pub pso_stagnation_restart: bool,
     /// Enable the repository-only offline SA temperature experiment.
     pub sa_t0_auto: bool,
     /// Shaker of this search, shared by ILS, VNS, SA and the SA temperature probe.

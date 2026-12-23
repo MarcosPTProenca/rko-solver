@@ -211,6 +211,10 @@ class SolverPreparation:
                 "Experimental pso_reflect_velocity is supported only by engine='rust'.",
             ),
             (
+                bool(run_section.get("pso_stagnation_restart", False)),
+                "Experimental pso_stagnation_restart is supported only by engine='rust'.",
+            ),
+            (
                 run_section.get("ils_acceptance", "strict") != "strict",
                 "Experimental ils_acceptance is supported only by engine='rust'.",
             ),

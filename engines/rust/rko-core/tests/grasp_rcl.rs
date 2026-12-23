@@ -205,6 +205,7 @@ fn offline_and_adaptive_v3_rcl_respect_budget_witness_and_cancellation() {
         improvement_schedule: false,
         pso_ring_topology: false,
         pso_motion: rko_core::mh::pso::PsoMotionOptions::default(),
+        pso_stagnation_restart: false,
         sa_t0_auto: false,
         shaker: rko_core::operators::Shaker::new(rko_core::operators::ShakeMoves::Classic),
         boundary: rko_core::boundary::Boundary::Reject,

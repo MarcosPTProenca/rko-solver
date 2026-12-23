@@ -31,6 +31,7 @@
 //! - Input: `Spec` with axes `[p_size, c1, c2, w]` and a search `Context`.
 //! - Output: `Result<(), Stop>`; the incumbent and pool carry the result.
 
+use super::pso_restart::{StagnationRestart, SwarmState};
 use super::{Adapter, Context, Spec};
 use crate::boundary::Boundary;
 use crate::local_search::LocalSearch;
@@ -313,6 +314,46 @@ fn resize_swarm(
     Ok(())
 }
 
+/// Refines one random particle's personal best with Nelder-Mead and updates `pbest`/`gbest`.
+///
+/// # Arguments
+///
+/// * `local` - Nelder-Mead local search instance.
+/// * `refined` - Reusable scratch buffer of length `n`.
+/// * `state` - Mutable swarm buffers and global incumbent.
+/// * `context` - Search context supplying evaluation, pool and RNG.
+///
+/// # Errors
+///
+/// Propagates `Stop` if Nelder-Mead hits cancellation or the search budget.
+fn refine_personal(
+    local: &mut LocalSearch,
+    refined: &mut [f64],
+    state: &mut SwarmState<'_>,
+    context: &mut Context<'_, '_>,
+) -> Result<(), Stop> {
+    let n = refined.len();
+    let chosen = context.rng.below(state.costs.len());
+    let range = chosen * n..(chosen + 1) * n;
+    refined.copy_from_slice(&state.personal[range.clone()]);
+    let refined_cost = local.nelder_mead(
+        refined,
+        state.personal_costs[chosen],
+        context.search,
+        context.pool,
+        context.rng,
+    )?;
+    if refined_cost < state.personal_costs[chosen] {
+        state.personal[range].copy_from_slice(refined);
+        state.personal_costs[chosen] = refined_cost;
+        if refined_cost < *state.global_cost {
+            state.global.copy_from_slice(refined);
+            *state.global_cost = refined_cost;
+        }
+    }
+    Ok(())
+}
+
 /// Runs PSO until the search budget ends.
 pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
     let n = context.search.dimension();
@@ -347,6 +388,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
     let mut global_cost = costs[leader];
     context.pool.insert(global_cost, &global, context.source);
     let mut refined = vec![0.0; n];
+    let mut stagnation = StagnationRestart::new(context.pso_stagnation_restart);
 
     loop {
         adapter.begin(context);
@@ -407,27 +449,23 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
             }
         }
 
-        let chosen = context.rng.below(costs.len());
-        let range = chosen * n..(chosen + 1) * n;
-        refined.copy_from_slice(&personal[range.clone()]);
-        let refined_cost = local.nelder_mead(
-            &mut refined,
-            personal_costs[chosen],
-            context.search,
-            context.pool,
-            context.rng,
-        )?;
-        if refined_cost < personal_costs[chosen] {
-            personal[range].copy_from_slice(&refined);
-            personal_costs[chosen] = refined_cost;
-            if refined_cost < global_cost {
-                global.copy_from_slice(&refined);
-                global_cost = refined_cost;
-            }
+        let mut state = SwarmState {
+            positions: &mut positions,
+            velocities: &mut velocities,
+            personal: &mut personal,
+            costs: &mut costs,
+            personal_costs: &mut personal_costs,
+            global: &mut global,
+            global_cost: &mut global_cost,
+        };
+        refine_personal(&mut local, &mut refined, &mut state, context)?;
+        let improved = *state.global_cost < previous_global;
+        if improved {
+            context
+                .pool
+                .insert(*state.global_cost, state.global, context.source);
         }
-        if global_cost < previous_global {
-            context.pool.insert(global_cost, &global, context.source);
-        }
-        adapter.finish_epoch(previous_global, global_cost, best_of_generation);
+        stagnation.step(improved, &mut state, context)?;
+        adapter.finish_epoch(previous_global, *state.global_cost, best_of_generation);
     }
 }
