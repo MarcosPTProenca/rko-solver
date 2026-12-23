@@ -229,6 +229,18 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   `max_evaluations` like the other budgets. The option is **experimental and unqualified**:
   it makes no speed or quality claim, and its scientific comparison against the exhaustive
   sweep is deferred to issue 279 (issue 235). Other engines reject `"sampled"`.
+- With `RKO(..., engine="rust", params_dir=...)`, set `ils_acceptance = "stagnation_restart"`
+  in the `[run]` table of `config.toml` (Rust engine only; the native `run` takes it as the
+  fourteenth element of `flags`) to enable the RKO 3.0 ILS trajectory acceptance rule
+  (`ILS_ACCEPT_RESTART`, `ILS_MAX_NO_IMPROV = 10` in `Program/src/mh/ILS.h`). The default
+  `"strict"` keeps legacy strict-improvement moves, where the perturbed trajectory stays equal
+  to the global best. Under `"stagnation_restart"`, ILS tracks the current trajectory separately
+  from its global best and accepts a non-improving local optimum (equal or worse) once 10
+  consecutive iterations pass without an accepted trajectory move, resetting the counter on
+  acceptance. Equal-cost moves do not reset the counter before the threshold, and the global
+  best and elite pool only ever accept strict improvements. The option is **experimental and
+  unqualified**: it makes no speed or quality claim, and its scientific comparison against
+  strict ILS is deferred to issue 279 (issue 265). Other engines reject `"stagnation_restart"`.
 - The cosine rule follows `UpdatePoolSolutions` in `Program/src/lib/Method.h` of the
   owner-supplied MIT-licensed RKO 3.0 C++ archive (SHA-256
   `878e6d5d968f9deafc541e1a4f6e205960ae17ba1107d071144a8888d3fe3e96`).

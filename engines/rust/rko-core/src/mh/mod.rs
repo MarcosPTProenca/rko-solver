@@ -171,6 +171,8 @@ pub struct Context<'a, 'b> {
     pub shaker: Shaker,
     /// Boundary policy applied to PSO position proposals.
     pub boundary: Boundary,
+    /// Acceptance policy for the ILS trajectory solution.
+    pub ils_acceptance: ils::IlsAcceptance,
 }
 
 impl Algorithm {

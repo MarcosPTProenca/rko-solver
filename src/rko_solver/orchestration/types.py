@@ -454,6 +454,10 @@ class RunConfig:
         pso_ring_topology (bool): Use the best personal best of each particle's ring
             neighbourhood as PSO social guidance instead of the global best; requires a PSO
             search and the Rust engine. False (default) keeps the global best.
+        ils_acceptance (str): `strict` (default) accepts only strict improvements for the ILS
+            trajectory; `stagnation_restart` also accepts a non-improving local optimum after
+            10 consecutive non-improving iterations while keeping strict global-best updates.
+            Requires the Rust engine.
     """
 
     control: int
@@ -473,6 +477,7 @@ class RunConfig:
     blend_mutation_rate: float = 0.02
     boundary: str = "reject"
     pso_ring_topology: bool = False
+    ils_acceptance: str = "strict"
 
     def instance_multiplicities(self) -> tuple[int, ...]:
         """Return the number of independent instances of each selected algorithm.

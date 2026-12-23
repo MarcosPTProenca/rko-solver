@@ -425,6 +425,24 @@ def _parse_active_entries(active_raw: list[str]) -> tuple[tuple[str, ...], tuple
     return active, multiplicities
 
 
+def _require_ils_acceptance(run_section: dict[str, object]) -> str:
+    """Validate the ILS trajectory acceptance policy and preserve the strict default.
+
+    Args:
+        run_section (dict[str, object]): Parsed run settings.
+
+    Returns:
+        str: Validated policy name, `strict` or `stagnation_restart`.
+
+    Raises:
+        ValueError: If the setting is neither `strict` nor `stagnation_restart`.
+    """
+    policy = run_section.get("ils_acceptance", "strict")
+    if isinstance(policy, str) and policy in ("strict", "stagnation_restart"):
+        return policy
+    raise ValueError("'run.ils_acceptance' must be 'strict' or 'stagnation_restart'.")
+
+
 def parse_run_config(cfg: dict[str, object]) -> RunConfig:
     """Validate and normalize run configuration loaded from ``config.toml``."""
     try:
@@ -455,6 +473,7 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         "improvement_schedule",
         "boundary",
         "pso_ring_topology",
+        "ils_acceptance",
     }
     if unsupported:
         raise ValueError(f"Unsupported run settings: {', '.join(sorted(unsupported))}")
@@ -503,4 +522,5 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         improvement_schedule=_require_improvement_schedule(run_section, control, progress_schedule),
         boundary=_require_boundary(run_section),
         pso_ring_topology=_require_pso_ring_topology(run_section),
+        ils_acceptance=_require_ils_acceptance(run_section),
     )

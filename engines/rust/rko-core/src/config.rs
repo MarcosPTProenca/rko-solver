@@ -24,6 +24,7 @@
 use crate::boundary::Boundary;
 use crate::engine::EngineError;
 use crate::local_search::SwapNeighborhood;
+use crate::mh::ils::IlsAcceptance;
 use crate::mh::{Algorithm, Spec};
 use crate::operators::{BlendSettings, ShakeMoves};
 use crate::seeding::{PrefillCollision, Seeding};
@@ -94,6 +95,8 @@ pub struct Config {
     /// Social guidance of PSO: false keeps the global best; true uses the best personal best of
     /// each particle's ring neighbourhood. Requires a PSO search.
     pub pso_ring_topology: bool,
+    /// Acceptance policy for the ILS trajectory; `Strict` keeps legacy strict-improvement moves.
+    pub ils_acceptance: IlsAcceptance,
 }
 
 impl Default for Config {
@@ -122,6 +125,7 @@ impl Default for Config {
             blend: BlendSettings::default(),
             boundary: Boundary::Reject,
             pso_ring_topology: false,
+            ils_acceptance: IlsAcceptance::Strict,
         }
     }
 }

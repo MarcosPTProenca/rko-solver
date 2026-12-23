@@ -30,6 +30,11 @@ boundary = "reject"
 # each particle's ring neighbourhood (itself and both neighbours). Experimental; Rust engine only,
 # and it requires a PSO search.
 pso_ring_topology = false
+
+# `strict` keeps strict-improvement ILS moves; `stagnation_restart` also accepts a non-improving
+# local optimum after 10 consecutive non-improving iterations while preserving the global best.
+# Experimental; Rust engine only.
+ils_acceptance = "strict"
 prefill_pool = false
 
 # false keeps the earlier Q-learning schedule (whole-second epsilon windows) and
