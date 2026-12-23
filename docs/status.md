@@ -120,6 +120,12 @@ streams, adaptation and neighborhood policies; no unchanged-trajectory promise i
   qualify live provider access, terms, account eligibility or isolation. Broader runtime
   qualification, sealed-test confirmation and production promotion remain separate.
   See [the pilot](self-evolve.md) and [locked-study tooling](confirmation-study.md).
+- **The core distribution stays lightweight, and the optional code stays in the wheel.**
+  The only runtime requirement is `numpy`; `fastapi`, `uvicorn` and `threadpoolctl` are
+  behind the `service` extra. The Self-Evolve and service packages ship as opt-in code so
+  that existing import paths and the `rko-solver-service` command keep working; moving them
+  out of the wheel would be a public compatibility break and is not planned. A regression
+  test checks that a plain `import rko_solver` loads no forbidden optional package.
 
 ## Measurement boundaries
 
