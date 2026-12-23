@@ -44,7 +44,9 @@ const SWAP: u8 = 0;
 const MIRROR: u8 = 1;
 const NELDER_MEAD: u8 = 2;
 const FAREY_SWEEP: u8 = 3;
+const CHAOS: u8 = 4;
 const NEIGHBORHOOD_ORDER: [u8; 4] = [MIRROR, FAREY_SWEEP, NELDER_MEAD, SWAP];
+const NEIGHBORHOOD_ORDER_WITH_CHAOS: [u8; 5] = [MIRROR, FAREY_SWEEP, NELDER_MEAD, SWAP, CHAOS];
 
 /// Flips one key about 0.5, guarding values at the lower boundary.
 #[inline]
@@ -321,7 +323,20 @@ impl LocalSearch {
         result
     }
 
-    /// Variable neighborhood descent over mirror, Farey, Nelder-Mead and swap, in that order.
+    /// Bounded Lorenz/logistic chaotic local search sweep (`18 * n` trials).
+    pub fn chaos(
+        &mut self,
+        keys: &mut [f64],
+        cost: f64,
+        strategy: u8,
+        search: &mut Search<'_>,
+        rng: &mut Rng,
+    ) -> Result<f64, Stop> {
+        crate::chaos_ls::chaos_ls(keys, cost, strategy, search, rng)
+    }
+
+    /// Variable neighborhood descent over mirror, Farey, Nelder-Mead and swap, in that order
+    /// (plus the opt-in Lorenz/logistic chaotic neighborhood when enabled on `search`).
     ///
     /// The reference draws the next neighborhood at random. A fixed order that leaves the
     /// quadratic swap sweep last reached better local optima with fewer evaluations on
@@ -337,10 +352,15 @@ impl LocalSearch {
         rng: &mut Rng,
     ) -> Result<f64, Stop> {
         let mut current_cost = cost;
-        let mut failed = [false; 4];
+        let order: &[u8] = if search.chaos_local_search() {
+            &NEIGHBORHOOD_ORDER_WITH_CHAOS
+        } else {
+            &NEIGHBORHOOD_ORDER
+        };
+        let mut failed = [false; 5];
         let mut candidate = std::mem::take(&mut self.candidate);
         let result = (|| {
-            while let Some(kind) = NEIGHBORHOOD_ORDER
+            while let Some(kind) = order
                 .iter()
                 .copied()
                 .find(|kind| !failed[usize::from(*kind)])
@@ -354,12 +374,13 @@ impl LocalSearch {
                         self.nelder_mead
                             .run(&mut candidate, current_cost, search, pool, rng)?
                     }
+                    CHAOS => self.chaos(&mut candidate, current_cost, strategy, search, rng)?,
                     _ => self.farey(&mut candidate, current_cost, strategy, search, rng)?,
                 };
                 if value < current_cost {
                     keys.copy_from_slice(&candidate);
                     current_cost = value;
-                    failed = [false; 4];
+                    failed = [false; 5];
                 } else {
                     failed[usize::from(kind)] = true;
                 }

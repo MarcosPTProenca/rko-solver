@@ -33,7 +33,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 use rko_core::operators::BlendSettings;
 
-/// Parsed run flags as `(prefill, progress_schedule, policy, collision, binary_epoch_reward, shake, nelder_mead_budget, improvement_schedule, swap_neighborhood, blend_settings, boundary, pso_ring_topology, ils_acceptance, vns_options, grasp_construction, pso_motion)`.
+/// Parsed run flags as `(prefill, progress_schedule, policy, collision, binary_epoch_reward, shake, nelder_mead_budget, improvement_schedule, swap_neighborhood, blend_settings, boundary, pso_ring_topology, ils_acceptance, vns_options, grasp_construction, pso_motion, chaos_local_search)`.
 pub(crate) type RunFlags = (
     bool,
     bool,
@@ -51,6 +51,7 @@ pub(crate) type RunFlags = (
     rko_core::mh::vns::VnsOptions,
     rko_core::mh::grasp_rcl::GraspConstruction,
     rko_core::mh::pso::PsoMotionOptions,
+    bool,
 );
 
 /// Parses run flags: `(prefill, progress_schedule)`, optionally followed by a replacement
@@ -83,6 +84,7 @@ pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags
     let vns_options = read_vns_options(&tuple)?;
     let grasp_construction = read_grasp_construction(&tuple)?;
     let pso_motion = read_pso_motion(&tuple)?;
+    let chaos_local_search = field(&tuple, 19, false)?;
     Ok((
         prefill,
         progress,
@@ -100,6 +102,7 @@ pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags
         vns_options,
         grasp_construction,
         pso_motion,
+        chaos_local_search,
     ))
 }
 
@@ -312,11 +315,11 @@ fn read_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<(bool, String, u64, String)
 /// Returns a PyO3 `TypeError` when the value is not a tuple or its length is outside two to thirteen.
 fn checked_tuple<'py>(flags: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyTuple>> {
     let tuple = flags.cast::<PyTuple>()?.clone();
-    if (2..=19).contains(&tuple.len()) {
+    if (2..=20).contains(&tuple.len()) {
         Ok(tuple)
     } else {
         Err(PyTypeError::new_err(format!(
-            "run flags must be a tuple of 2 to 19 elements, got {}",
+            "run flags must be a tuple of 2 to 20 elements, got {}",
             tuple.len()
         )))
     }
@@ -376,5 +379,6 @@ fn defaults(prefill: bool, progress: bool) -> RunFlags {
         rko_core::mh::vns::VnsOptions::default(),
         rko_core::mh::grasp_rcl::GraspConstruction::Legacy,
         rko_core::mh::pso::PsoMotionOptions::default(),
+        false,
     )
 }

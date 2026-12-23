@@ -320,6 +320,14 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   rejected otherwise. Both options are **experimental and unqualified**: no speed or quality
   benefit has been established. See
   [RKO 3.0 qualification (#279)](https://github.com/MarcosPTProenca/rko-solver/issues/279).
+- Set `chaos_local_search = true` in the `[run]` table of `config.toml` (Rust engine only;
+  twentieth element of `flags`) to append the RKO 3.0 Lorenz/logistic chaotic neighborhood
+  (`ChaosLS`, `18n` candidate cap, 500-step Lorenz warmup, 20-step skip, adaptive radius in
+  `[0.01, 0.50]` and reflected keys) to RVND. The default `false` keeps the legacy
+  four-neighborhood RVND unchanged. This option is **experimental and unqualified**: prior
+  issue #87 found negative evidence for a different plateau-triggered chaos approach, and no
+  speed or quality benefit is claimed here. See
+  [RKO 3.0 qualification (#279)](https://github.com/MarcosPTProenca/rko-solver/issues/279).
 - Nelder-Mead takes its two pool vertices from the best pool entries for SA, GA, LNS, PSO
   and VNS (and may return one of them when better than the incumbent), and from two
   random entries for BRKGA, BRKGA-CS, GRASP and ILS. The choice came from a Knapsack plus

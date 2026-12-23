@@ -87,6 +87,8 @@ pub struct Config {
     pub nelder_mead_budget: Option<u64>,
     /// Pair policy of the swap sweep; `Exhaustive` is the legacy full enumeration.
     pub swap_neighborhood: SwapNeighborhood,
+    /// Include the opt-in RKO 3.0 Lorenz/logistic chaotic neighborhood in RVND.
+    pub chaos_local_search: bool,
     /// Elementary shaking move set; `Classic` keeps the original four moves.
     pub shake_moves: ShakeMoves,
     /// Blending crossover kernel and mutation rate of Nelder-Mead; the default is the legacy
@@ -130,6 +132,7 @@ impl Default for Config {
             prefill_collision_retries: 1,
             nelder_mead_budget: None,
             swap_neighborhood: SwapNeighborhood::Exhaustive,
+            chaos_local_search: false,
             shake_moves: ShakeMoves::Classic,
             blend: BlendSettings::default(),
             boundary: Boundary::Reject,

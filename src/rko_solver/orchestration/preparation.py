@@ -182,6 +182,10 @@ class SolverPreparation:
                 "Experimental swap_neighborhood is supported only by engine='rust'.",
             ),
             (
+                bool(run_section.get("chaos_local_search", False)),
+                "Experimental chaos_local_search is supported only by engine='rust'.",
+            ),
+            (
                 run_section.get("blend_kernel", "dense") != "dense",
                 "Experimental blend_kernel is supported only by engine='rust'.",
             ),

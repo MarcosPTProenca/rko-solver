@@ -177,6 +177,7 @@ pub fn run_portfolio(
                             .with_max_evaluations(config.max_evaluations.unwrap_or(u64::MAX))
                             .with_nelder_mead_budget(config.nelder_mead_budget)
                             .with_swap_neighborhood(config.swap_neighborhood)
+                            .with_chaos_local_search(config.chaos_local_search)
                             .with_blend(config.blend);
                             let spec = &specs[index];
                             let mut context = Context {

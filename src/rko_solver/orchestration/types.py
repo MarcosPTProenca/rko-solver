@@ -444,6 +444,9 @@ class RunConfig:
         swap_neighborhood (str): `exhaustive` (default) enumerates every coordinate pair in the
             swap sweep; `sampled` evaluates at most `min(n(n-1)/2, 20n)` distinct pairs drawn
             without replacement. Requires the Rust engine.
+        chaos_local_search (bool): Include the opt-in RKO 3.0 Lorenz/logistic chaotic
+            neighborhood (`ChaosLS`, `18n` cap) in RVND. False (default) keeps the legacy four
+            neighborhoods. Requires the Rust engine.
         blend_kernel (str): `dense` (default) or `sparse`, the blending crossover kernel of
             Nelder-Mead. Requires the Rust engine.
         blend_mutation_rate (float): Per-gene mutation probability of the blending crossover
@@ -490,6 +493,7 @@ class RunConfig:
     improvement_schedule: bool = False
     instance_counts: tuple[int, ...] = ()
     swap_neighborhood: str = "exhaustive"
+    chaos_local_search: bool = False
     blend_kernel: str = "dense"
     blend_mutation_rate: float = 0.02
     boundary: str = "reject"
