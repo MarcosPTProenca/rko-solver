@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Final
 
 MIN_KEYS_CPP_IPR: Final = 10
+RUST_ONLY_ALGORITHMS: Final = frozenset({"DE"})
 
 
 class EngineSelection:
@@ -108,6 +109,21 @@ class EngineSelection:
         """
         if action_space == "adjacent" and engine != "rust":
             raise ValueError("action_space='adjacent' is supported only by engine='rust'.")
+
+    @staticmethod
+    def check_rust_only_algorithms(engine: str, algorithms: Sequence[str]) -> None:
+        """Reject the opt-in DE algorithm outside the Rust engine.
+
+        Args:
+            engine (str): Requested engine, possibly `auto`, which is refused as well.
+            algorithms (Sequence[str]): Canonical algorithm names of the active portfolio.
+
+        Raises:
+            ValueError: If `DE` is selected and `engine` is not `rust`.
+        """
+        for name in RUST_ONLY_ALGORITHMS.intersection(algorithms):
+            if engine != "rust":
+                raise ValueError(f"algorithm '{name}' is supported only by engine='rust'.")
 
     @staticmethod
     def check_multiplicity(engine: str, multiplicities: Sequence[int]) -> None:

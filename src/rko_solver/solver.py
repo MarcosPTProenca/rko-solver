@@ -320,6 +320,7 @@ class RKO:
         execution = preparation.validate(time_limit)
         config = parse_run_config(preparation.overrides(load_config(self.params_dir)))
         EngineSelection.check_multiplicity(self.engine, config.instance_multiplicities())
+        EngineSelection.check_rust_only_algorithms(self.engine, config.active_metaheuristics)
         if self.engine == "auto":
             return AutoRun.solve(self, time_limit, started)
         RunLimits.allocation("pool_size", config.pool_size, self.n_variables)

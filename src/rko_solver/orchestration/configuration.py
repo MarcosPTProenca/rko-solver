@@ -26,6 +26,7 @@ from __future__ import annotations
 import math
 from ..metaheuristics.brkga import BRKGA
 from ..metaheuristics.brkga_cs import BRKGA_CS
+from ..metaheuristics.de import DE
 from ..metaheuristics.ga import GeneticAlgorithm
 from ..metaheuristics.grasp import GRASP
 from ..metaheuristics.ils import ILS
@@ -107,6 +108,12 @@ MH_SPECS: dict[str, MhSpec] = {
         supports_control=True,
     ),
     "IPR": MhSpec(constructor=IPR),
+    "DE": MhSpec(
+        constructor=DE,
+        int_params=("p",),
+        float_params=("cr", "f"),
+        supports_control=True,
+    ),
 }
 
 
@@ -460,6 +467,8 @@ SUPPORTED_RUN_KEYS: frozenset[str] = frozenset(
         "pool_credit",
         "brkga_parent_selection",
         "brkga_population_growth",
+        "de_metropolis",
+        "de_best_refinement",
     }
 )
 
@@ -579,4 +588,6 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         **SaCycleConfig.settings(run_section, control),
         restart_fraction=RestartOptions.fraction(run_section),
         ipr_strategy=IprStrategyOptions.strategy(run_section),
+        de_metropolis=_require_bool(run_section, "de_metropolis"),
+        de_best_refinement=_require_bool(run_section, "de_best_refinement"),
     )

@@ -105,6 +105,10 @@ fn population_axes(algorithm: Algorithm) -> (Vec<f64>, Vec<Vec<f64>>) {
             &[20.0, 0.8, 0.02],
             &[&[10.0, 20.0], &[0.6, 0.8], &[0.01, 0.02]],
         ),
+        Algorithm::De => (
+            &[20.0, 0.5, 0.6],
+            &[&[10.0, 20.0], &[0.4, 0.6], &[0.5, 0.6]],
+        ),
         Algorithm::Grasp => (
             &[0.125, 0.01],
             &[&[0.1, 0.5], &[0.125, 0.0625], &[0.01, 0.005]],
@@ -166,7 +170,7 @@ fn every_algorithm_runs_fixed_and_adaptive_with_consistent_results() {
             settings.time_limit = 0.5;
             settings.ls_strategy = strategy;
             let result = run_portfolio(&problem, &specs, &settings).unwrap();
-            assert_eq!(result.reports.len(), 11);
+            assert_eq!(result.reports.len(), 12);
             assert_eq!(problem.evaluate(&result.best_keys), result.best_cost);
             for report in &result.reports {
                 assert!(
@@ -284,7 +288,7 @@ fn every_algorithm_runs_on_a_batch_scored_problem() {
         let mut settings = config(None);
         settings.time_limit = 0.5;
         let result = run_portfolio(&problem, &specs, &settings).unwrap();
-        assert_eq!(result.reports.len(), 11);
+        assert_eq!(result.reports.len(), 12);
         assert_eq!(problem.inner.evaluate(&result.best_keys), result.best_cost);
         for report in &result.reports {
             assert!(

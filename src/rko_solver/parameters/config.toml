@@ -124,6 +124,10 @@ restart_fraction = 1.0
 # mixed, grapr, truncated, external, online (opt-in RKO 3.0 path shapes). Rust engine only;
 # requires an IPR search.
 ipr_strategy = "legacy"
+# Experimental DE Metropolis selection and best-trial RVND refinement (Rust engine only; each
+# requires a DE search in the portfolio). Defaults keep greedy DE without refinement.
+de_metropolis = false
+de_best_refinement = false
 prefill_pool = false
 
 # false keeps the earlier Q-learning schedule (whole-second epsilon windows) and

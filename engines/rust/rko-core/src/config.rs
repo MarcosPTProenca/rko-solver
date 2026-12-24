@@ -29,6 +29,7 @@ use crate::local_search::{
 };
 use crate::mh::brkga::{BrkgaOptions, BrkgaParentSelection, BrkgaPopulationGrowth};
 use crate::mh::brkga_cs_community::CommunityRule;
+use crate::mh::de::DeOptions;
 use crate::mh::grasp_rcl::GraspConstruction;
 use crate::mh::ils::IlsAcceptance;
 use crate::mh::ipr::{IprOptions, IprStrategy};
@@ -144,6 +145,8 @@ pub struct Config {
     pub sa_cycle: SaCycleOptions,
     /// Fraction of `time_limit` per restart cycle, in `(0, 1]`; `1.0` keeps one legacy cycle.
     pub restart_fraction: f64,
+    /// Opt-in RKO 3.0 DE Metropolis selection and best-trial refinement; both require a DE search.
+    pub de_options: DeOptions,
 }
 
 impl Default for Config {
@@ -190,6 +193,7 @@ impl Default for Config {
             sa_cycle: SaCycleOptions::default(),
             restart_fraction: 1.0,
             ipr_options: IprOptions::default(),
+            de_options: DeOptions::default(),
         }
     }
 }
@@ -299,6 +303,17 @@ impl Config {
             .find_map(|(violated, message)| violated.then_some(message))
     }
 
+    /// Returns the first DE-specific portfolio rule violated by these settings.
+    fn de_rule(&self, de: bool) -> Option<&'static str> {
+        let rules = [(
+            (self.de_options.metropolis || self.de_options.best_refinement) && !de,
+            "DE metropolis selection and best-trial refinement require a DE search",
+        )];
+        rules
+            .into_iter()
+            .find_map(|(violated, message)| violated.then_some(message))
+    }
+
     /// Returns the first intensification rule violated by these settings.
     fn intensification_rule(&self, ga: bool, brkga: bool, pso: bool) -> Option<&'static str> {
         let policies = self.candidate_intensification;
@@ -368,6 +383,7 @@ impl Config {
     fn algorithm_rules(&self, specs: &[Spec]) -> Option<&'static str> {
         let pso = specs.iter().any(|spec| spec.algorithm == Algorithm::Pso);
         let ga = specs.iter().any(|spec| spec.algorithm == Algorithm::Ga);
+        let de = specs.iter().any(|spec| spec.algorithm == Algorithm::De);
         let brkga = specs.iter().any(|spec| spec.algorithm == Algorithm::Brkga);
         let adaptive_brkga = specs
             .iter()
@@ -380,6 +396,7 @@ impl Config {
             .or_else(|| self.temperature_rule(specs, sa_or_grasp))
             .or_else(|| self.brkga_rule(brkga, adaptive_brkga))
             .or_else(|| self.intensification_rule(ga, brkga, pso))
+            .or_else(|| self.de_rule(de))
     }
 
     /// Returns an error message when NM exchange gating is enabled without a capable algorithm.

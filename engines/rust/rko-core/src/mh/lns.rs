@@ -29,6 +29,26 @@ use crate::operators::{PoolPolicy, random_keys};
 use crate::rng::Rng;
 use crate::search::{Search, Stop};
 
+/// Checks the LNS domains of `[beta_min, beta_max, t0, alpha_lns]`.
+///
+/// # Arguments
+///
+/// * `values` - Four LNS parameter values in axis order.
+///
+/// # Returns
+///
+/// `true` when the shaking bounds are ordered in `[0, 1]`, `t0` is positive and `alpha_lns`
+/// lies strictly between zero and one.
+pub(super) fn values_ok(values: &[f64]) -> bool {
+    let unit = |value: f64| (0.0..=1.0).contains(&value);
+    unit(values[0])
+        && unit(values[1])
+        && values[0] <= values[1]
+        && values[2] > 0.0
+        && values[3] > 0.0
+        && values[3] < 1.0
+}
+
 /// Runs LNS until the search budget ends.
 pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
     let n = context.search.dimension();

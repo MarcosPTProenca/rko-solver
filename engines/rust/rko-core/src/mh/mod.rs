@@ -30,6 +30,7 @@ pub mod brkga_cs;
 pub mod brkga_cs_community;
 mod community_clock;
 mod community_graph;
+pub mod de;
 pub mod ga;
 pub mod grasp;
 pub mod grasp_rcl;
@@ -80,49 +81,69 @@ pub enum Algorithm {
     Ipr,
     /// Random multi-start.
     MultiStart,
+    /// Differential evolution over random keys (opt-in, never in a default portfolio).
+    De,
 }
+
+/// Search entry point signature shared by every algorithm.
+type Runner = fn(&Spec, &mut Context<'_, '_>) -> Result<(), Stop>;
+
+/// Canonical display names indexed by the discriminant of [`Algorithm`].
+const NAMES: [&str; 12] = [
+    "SA",
+    "ILS",
+    "VNS",
+    "LNS",
+    "BRKGA",
+    "BRKGA_CS",
+    "PSO",
+    "GA",
+    "GRASP",
+    "IPR",
+    "MultiStart",
+    "DE",
+];
+
+/// Search entry point of each algorithm, indexed by the discriminant of [`Algorithm`].
+const RUNNERS: [Runner; 12] = [
+    sa::run,
+    ils::run,
+    vns::run,
+    lns::run,
+    brkga::run,
+    brkga_cs::run,
+    pso::run,
+    ga::run,
+    grasp::run,
+    ipr::run,
+    multi_start::run,
+    de::run,
+];
 
 impl Algorithm {
     /// Canonical display name, matching the Python registry.
     #[must_use]
     pub fn name(self) -> &'static str {
-        match self {
-            Self::Sa => "SA",
-            Self::Ils => "ILS",
-            Self::Vns => "VNS",
-            Self::Lns => "LNS",
-            Self::Brkga => "BRKGA",
-            Self::BrkgaCs => "BRKGA_CS",
-            Self::Pso => "PSO",
-            Self::Ga => "GA",
-            Self::Grasp => "GRASP",
-            Self::Ipr => "IPR",
-            Self::MultiStart => "MultiStart",
-        }
+        NAMES[self as usize]
     }
 
     /// Parses a name case-insensitively, accepting `-` or `_` separators.
     #[must_use]
     pub fn parse(name: &str) -> Option<Self> {
-        match name.to_ascii_uppercase().replace('-', "_").as_str() {
-            "SA" => Some(Self::Sa),
-            "ILS" => Some(Self::Ils),
-            "VNS" => Some(Self::Vns),
-            "LNS" => Some(Self::Lns),
-            "BRKGA" => Some(Self::Brkga),
-            "BRKGA_CS" => Some(Self::BrkgaCs),
-            "PSO" => Some(Self::Pso),
-            "GA" => Some(Self::Ga),
-            "GRASP" => Some(Self::Grasp),
-            "IPR" => Some(Self::Ipr),
-            "MULTISTART" | "MULTI_START" => Some(Self::MultiStart),
-            _ => None,
-        }
+        let normalized = name.to_ascii_uppercase().replace('-', "_");
+        let key = if normalized == "MULTI_START" {
+            "MULTISTART".to_string()
+        } else {
+            normalized
+        };
+        Self::all()
+            .into_iter()
+            .find(|algorithm| algorithm.name().to_ascii_uppercase() == key)
     }
 
     /// Every implemented algorithm in canonical order.
     #[must_use]
-    pub fn all() -> [Self; 11] {
+    pub fn all() -> [Self; 12] {
         [
             Self::Sa,
             Self::Ils,
@@ -135,6 +156,7 @@ impl Algorithm {
             Self::Grasp,
             Self::Ipr,
             Self::MultiStart,
+            Self::De,
         ]
     }
 }
@@ -204,6 +226,8 @@ pub struct Context<'a, 'b> {
     pub nm_exchange: NmExchangeGate,
     /// Opt-in RKO 3.0 SA cycle Q-learning, improving-level RVND, and cycle restart settings.
     pub sa_cycle: sa_cycle::SaCycleOptions,
+    /// Opt-in RKO 3.0 DE Metropolis selection and best-trial refinement settings.
+    pub de_options: de::DeOptions,
 }
 
 impl Context<'_, '_> {
@@ -338,7 +362,7 @@ impl Algorithm {
             Self::Sa => 5,
             Self::Ils | Self::Vns => 2,
             Self::Lns | Self::Brkga | Self::BrkgaCs | Self::Pso => 4,
-            Self::Ga | Self::Grasp => 3,
+            Self::Ga | Self::Grasp | Self::De => 3,
             Self::Ipr | Self::MultiStart => 0,
         }
     }
@@ -349,7 +373,7 @@ impl Algorithm {
             Self::Ils | Self::Vns | Self::Grasp => &[2],
             Self::Lns | Self::Brkga | Self::Pso => &[4],
             Self::BrkgaCs => &[4, 5],
-            Self::Ga => &[3],
+            Self::Ga | Self::De => &[3],
             Self::Ipr | Self::MultiStart => &[0],
         }
     }
@@ -404,14 +428,7 @@ impl Algorithm {
             }
             Self::Ils => unit(values[0]) && unit(values[1]) && values[0] <= values[1],
             Self::Vns => values[0] >= 1.0 && values[1] >= 0.0,
-            Self::Lns => {
-                unit(values[0])
-                    && unit(values[1])
-                    && values[0] <= values[1]
-                    && values[2] > 0.0
-                    && values[3] > 0.0
-                    && values[3] < 1.0
-            }
+            Self::Lns => lns::values_ok(values),
             Self::Brkga | Self::BrkgaCs => self.genetic_values_ok(values),
             Self::Pso => {
                 values[0] >= 1.0 && values[1] >= 0.0 && values[2] >= 0.0 && values[3] >= 0.0
@@ -425,6 +442,7 @@ impl Algorithm {
                 };
                 start > 0.0 && end > 0.0 && end <= start && (!online || unit(values[0]))
             }
+            Self::De => de::values_ok(values),
             Self::Ipr | Self::MultiStart => true,
         };
         if ok {
@@ -468,19 +486,7 @@ impl Spec {
 
     /// Runs the configured algorithm until the search budget is exhausted.
     pub fn run(&self, context: &mut Context<'_, '_>) -> Result<(), Stop> {
-        match self.algorithm {
-            Algorithm::Sa => sa::run(self, context),
-            Algorithm::Ils => ils::run(self, context),
-            Algorithm::Vns => vns::run(self, context),
-            Algorithm::Lns => lns::run(self, context),
-            Algorithm::Brkga => brkga::run(self, context),
-            Algorithm::BrkgaCs => brkga_cs::run(self, context),
-            Algorithm::Pso => pso::run(self, context),
-            Algorithm::Ga => ga::run(self, context),
-            Algorithm::Grasp => grasp::run(self, context),
-            Algorithm::Ipr => ipr::run(self, context),
-            Algorithm::MultiStart => multi_start::run(self, context),
-        }
+        RUNNERS[self.algorithm as usize](self, context)
     }
 }
 

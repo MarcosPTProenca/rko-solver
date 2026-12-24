@@ -28,6 +28,7 @@
 //! - Output: a dictionary with best keys/cost and per-search reports.
 
 mod compiled;
+mod de_flags;
 mod decoder;
 mod decoder_parse;
 mod decoder_parse_data;

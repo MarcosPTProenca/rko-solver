@@ -449,6 +449,24 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   unqualified**: no speed or quality benefit has been established. See
   [RKO 3.0 qualification (#279)](https://github.com/MarcosPTProenca/rko-solver/issues/279)
   (issue 256).
+- Select the opt-in `DE` algorithm (Rust engine only; not in any default portfolio) by adding
+  `"DE"` to `active_metaheuristics`, or with `algorithms=["DE"]`. It is the RKO 3.0 differential
+  evolution over random keys (`Program/src/mh/DE.h`, MIT License, Chaves and Resende): trials
+  use DE/rand/1 or DE/current-to-best/1 chosen per target with probability 0.5 (the latter
+  with the named `best - r1` term), distinct donors, forced binomial crossover and reflected
+  bounds. The population `p` must be an integer of at least 4 (`p >= 4`), `cr` lies in
+  `[0, 1]` and `f` is positive. Deliberate deviations from the C++ reference: each generation
+  builds and scores all trials synchronously in one `eval_rows` block, so the best donor is the
+  incumbent at generation start; the time-triggered Nelder-Mead calls are omitted, because
+  the Rust search reads no clock outside `Search`; adaptive growth appends uniform random
+  vectors and shrinking keeps the best ranked ones. Two independent `[run]` flags are
+  experimental: `de_metropolis = true` accepts worse trials with the spread-scaled Metropolis
+  probability (`T = std(costs) (1 - progress)`), and `de_best_refinement = true` runs RVND on
+  the best trial of each generation, bounded by `rvnd_max_sweeps`. Both require a `DE` search;
+  the defaults `false` keep greedy selection without refinement. Other engines reject `DE`
+  and non-default values. The option is **experimental and unqualified**: no speed or quality
+  benefit has been established; see [issue #279](https://github.com/MarcosPTProenca/rko-solver/issues/279)
+  and the DE slice (issue 248).
 - Set `brkga_intensification`, `ga_intensification` and/or `pso_intensification` to `"rvnd"` in
   the `[run]` table of `config.toml` (Rust engine only; thirty-second to thirty-fourth elements
   of `flags`, in that order: BRKGA, GA, PSO) to replace the in-generation Nelder-Mead refinement of

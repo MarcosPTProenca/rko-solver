@@ -479,19 +479,17 @@ class RunConfig:
             trajectory; `stagnation_restart` also accepts a non-improving local optimum after
             10 consecutive non-improving iterations while keeping strict global-best updates.
             Requires the Rust engine.
-        vns_init_starts (int): Number of random initial vectors evaluated by VNS before the
-            neighborhood loop (`1` default, `10` in RKO 3.0, from 1 to 100). Requires the Rust
-            engine.
+        vns_init_starts (int): Random initial vectors VNS evaluates before its neighborhood loop
+            (`1` default, `10` in RKO 3.0, from 1 to 100). Requires the Rust engine.
         vns_plateau_acceptance (bool): `False` (default) keeps legacy strict VNS acceptance;
             `True` enables RKO 3.0 equal-cost plateau traversal, strict-improvement `k = 1`
             reset, and `[0, 1]` clamped shaking intensities. Requires the Rust engine.
         grasp_construction (str): `legacy` (default) keeps greedy 10%-sample GRASP construction;
-        brkga_cs_community (str): `legacy` (default) keeps the existing BRKGA-CS community
-            schedule; `v3` enables the RKO 3.0 trigger (after an improvement or more than ten
-            stagnant generations) and refines only the first five representatives. Requires the
-            Rust engine and a BRKGA_CS search.
-            `v3_rcl` enables RKO 3.0 partial randomization, log-sized unfixed sampling,
-            alpha-RCL selection, relative grid endpoint tolerance, and 10% construction
+        brkga_cs_community (str): `legacy` (default) keeps the existing BRKGA-CS community schedule;
+            `v3` enables the RKO 3.0 trigger (after an improvement or more than ten stagnant
+            generations) and refines only the first five representatives. Requires the Rust engine
+            and a BRKGA_CS search. `v3_rcl` enables RKO 3.0 partial randomization, log-sized unfixed
+            sampling, alpha-RCL selection, relative grid endpoint tolerance, and 10% construction
             subbudget. Requires the Rust engine.
         relative_temperature (bool): `False` (default) keeps legacy absolute Metropolis acceptance
             in SA and GRASP; `True` enables RKO 3.0 EMA-normalized relative-temperature acceptance
@@ -505,7 +503,7 @@ class RunConfig:
         brkga_intensification, ga_intensification, pso_intensification (str): `nelder_mead`/`rvnd`.
         nm_exchange_gating (bool): `True` enables interval-gated NM pool exchange (Rust only).
         tau_min_nm, tau_max_nm (float): NM exchange progress bounds `[0, 1]` (0.005 / 0.20).
-        sa_cycle_* (bool): Opt-in RKO 3.0 SA cycle controls (Rust only; require SA).
+        sa_cycle_* (bool): Opt-in SA cycle controls (require SA); de_* (require DE). Rust only.
     """
 
     control: int
@@ -554,6 +552,8 @@ class RunConfig:
     sa_nonimproving_cycle_restart: bool = False
     restart_fraction: float = 1.0
     ipr_strategy: str = "legacy"
+    de_metropolis: bool = False
+    de_best_refinement: bool = False
 
     def instance_multiplicities(self) -> tuple[int, ...]:
         """Return the number of independent instances of each selected algorithm.

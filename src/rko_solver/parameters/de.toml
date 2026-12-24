@@ -1,0 +1,15 @@
+# Parameters for DE (Differential Evolution over random keys), Rust engine only.
+# [offline]  — single values used when control = 0.
+# [online]   — discrete lists that define the Q-Learning parameter grid
+#              (axis order: p -> cr -> f).
+# Note: p is stored as float in [online] and cast to int at runtime; p must be at least 4.
+
+[offline]
+p  = 20   # population size
+cr = 0.5  # binomial crossover probability
+f  = 0.6  # differential weight
+
+[online]
+p  = [10.0, 20.0, 40.0]
+cr = [0.3, 0.5, 0.7]
+f  = [0.4, 0.6, 0.8]

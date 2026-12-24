@@ -32,6 +32,7 @@ from rko_solver import RKO
 from rko_solver import metaheuristics
 from rko_solver.orchestration.configuration import MH_SPECS
 from rko_solver.orchestration.configuration import parse_run_config
+from rko_solver.orchestration.engine import RUST_ONLY_ALGORITHMS
 from unittest.mock import Mock
 
 
@@ -59,7 +60,9 @@ def objective(solution: np.ndarray) -> float:
     return float(np.dot(solution, solution))
 
 
-@pytest.mark.parametrize("name", tuple(MH_SPECS))
+@pytest.mark.parametrize(
+    "name", tuple(name for name in MH_SPECS if name not in RUST_ONLY_ALGORITHMS)
+)
 @pytest.mark.parametrize("adaptation", ["fixed", "adaptive"])
 def test_each_algorithm_runs_alone(name: str, adaptation: str) -> None:
     """Run a registered class without requiring caller-managed pools.
@@ -150,6 +153,8 @@ def test_public_solver_signatures_and_defaults_match_rko() -> None:
     expected = dict(inspect.signature(RKO).parameters)
     expected.pop("algorithms")
     for name in MH_SPECS:
+        if name in RUST_ONLY_ALGORITHMS:
+            continue
         solver_type = getattr(metaheuristics, "GeneticAlgorithm" if name == "GA" else name)
         actual = dict(inspect.signature(solver_type).parameters)
         assert tuple(actual) == tuple(expected)

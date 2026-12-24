@@ -171,6 +171,27 @@ def mutate_config(directory: Path, key: str, literal: str) -> Path:
     return params
 
 
+def use_only_de(params: Path) -> None:
+    """Replace the active portfolio of a copied configuration with the DE algorithm alone.
+
+    Args:
+        params (Path): Parameter directory whose `config.toml` is rewritten in place.
+
+    Raises:
+        AssertionError: If the active-algorithm list is not found.
+    """
+    path = params / "config.toml"
+    text, count = re.subn(
+        r"^list = \[.*?^\]",
+        'list = ["DE"]',
+        path.read_text(encoding="utf-8"),
+        count=1,
+        flags=re.MULTILINE | re.DOTALL,
+    )
+    assert count == 1
+    path.write_text(text, encoding="utf-8")
+
+
 def solve(engine: str, params: Path, adaptation: str) -> object:
     """Run the public solver on a parameter directory with one engine.
 
@@ -238,3 +259,30 @@ def test_python_refuses_qtable_paths_and_rust_exports_them(tmp_path: Path) -> No
     assert parsed.qtable_export_dir == export_dir.as_posix()
     files = list(export_dir.iterdir())
     assert files and all(path.suffix == ".qtable" for path in files)
+
+
+@pytest.mark.parametrize("key", ["de_metropolis", "de_best_refinement"])
+def test_de_options_are_refused_by_python_and_need_a_de_portfolio_on_rust(
+    tmp_path: Path, key: str
+) -> None:
+    """DE options are refused by Python and, on Rust, bound to a DE search.
+
+    Args:
+        tmp_path (Path): Pytest temporary directory for the mutated parameters.
+        key (str): Opt-in DE option to enable.
+
+    Raises:
+        AssertionError: If Python accepts the option, or Rust accepts it without a DE search
+            or refuses it with a DE portfolio.
+    """
+    params = mutate_config(tmp_path, key, "true")
+    with pytest.raises(ValueError, match=key):
+        solve("python", params, "fixed")
+    with pytest.raises(ValueError, match="DE"):
+        solve("rust", params, "fixed")
+    use_only_de(params)
+    with pytest.raises(ValueError, match=key):
+        solve("python", params, "fixed")
+    solve("rust", params, "fixed")
+    parsed = parse_run_config(tomllib.loads((params / "config.toml").read_text(encoding="utf-8")))
+    assert getattr(parsed, key) is True

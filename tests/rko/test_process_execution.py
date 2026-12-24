@@ -41,6 +41,7 @@ from rko_solver import run
 from rko_solver.components.random_streams import RandomStreams
 from rko_solver.orchestration import processes
 from rko_solver.orchestration.configuration import MH_SPECS
+from rko_solver.orchestration.engine import RUST_ONLY_ALGORITHMS
 from rko_solver.orchestration.processes import PoolManager
 from rko_solver.orchestration.processes import PoolProxy
 from rko_solver.parameters.loader import default_params_dir
@@ -433,7 +434,7 @@ def test_managed_pool_count_does_not_fetch_vectors(monkeypatch: pytest.MonkeyPat
         assert pool.size == 1
 
 
-@pytest.mark.parametrize("name", sorted(MH_SPECS))
+@pytest.mark.parametrize("name", sorted(set(MH_SPECS) - RUST_ONLY_ALGORITHMS))
 def test_real_algorithm_returns_consistent_result(params_dir: Path, name: str) -> None:
     """Run every registered search through the spawned public solver.
 

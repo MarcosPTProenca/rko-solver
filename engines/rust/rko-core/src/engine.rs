@@ -102,6 +102,7 @@ fn build_context<'a, 'b>(
         relative_temperature: config.relative_temperature,
         brkga_cs_community: config.brkga_cs_community,
         brkga_options: config.brkga_options,
+        de_options: config.de_options,
         ipr_options: config.ipr_options,
         candidate_intensification: config.candidate_intensification,
         nm_exchange: crate::nm_exchange::NmExchangeGate::new(source, config.nm_exchange),

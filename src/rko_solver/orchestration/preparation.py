@@ -205,6 +205,8 @@ class SolverPreparation:
             ("sa_nonimproving_cycle_restart", False),
             ("restart_fraction", 1.0),
             ("ipr_strategy", "legacy"),
+            ("de_metropolis", False),
+            ("de_best_refinement", False),
         )
         for key, default in defaults:
             if run_section.get(key, default) != default:

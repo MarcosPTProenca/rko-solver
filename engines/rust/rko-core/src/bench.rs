@@ -195,7 +195,7 @@ fn grid(algorithm: Algorithm, flavor: &str) -> (Vec<f64>, Vec<Vec<f64>>) {
                 &[0.00098, 0.00049],
             ]),
         ),
-        Algorithm::Ipr | Algorithm::MultiStart => (Vec::new(), Vec::new()),
+        Algorithm::Ipr | Algorithm::MultiStart | Algorithm::De => (Vec::new(), Vec::new()),
     }
 }
 
@@ -203,9 +203,13 @@ fn grid(algorithm: Algorithm, flavor: &str) -> (Vec<f64>, Vec<Vec<f64>>) {
 ///
 /// # Panics
 ///
-/// Panics when `name` is not a known algorithm.
+/// Panics when `name` is not a known algorithm or is `DE`, which has no benchmark grid.
 fn spec(name: &str, flavor: &str, adaptive: bool) -> Spec {
     let algorithm = Algorithm::parse(name).expect("unknown algorithm");
+    assert!(
+        algorithm != Algorithm::De,
+        "DE has no benchmark grid; it is verified by the Rust tests"
+    );
     let (offline, axes) = grid(algorithm, flavor);
     Spec {
         algorithm,

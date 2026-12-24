@@ -294,6 +294,7 @@ pub(crate) mod tests {
             brkga_cs_community: CommunityRule::V3,
             pso_stagnation_restart: false,
             brkga_options: crate::mh::brkga::BrkgaOptions::default(),
+            de_options: crate::mh::de::DeOptions::default(),
             ipr_options: crate::mh::ipr::IprOptions::default(),
             nm_exchange: crate::nm_exchange::NmExchangeGate::new(
                 0,

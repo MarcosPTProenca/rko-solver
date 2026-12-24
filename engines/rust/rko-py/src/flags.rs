@@ -5,18 +5,17 @@
 //!   keeping every documented shorter shape working.
 //!
 //! Technical approach:
-//! - Require a tuple of two to forty-two elements and read each position with `field`, which
+//! - Require a tuple of two to forty-four elements and read each position with `field`, which
 //!   falls back to the default when the tuple is shorter than that position.
 //! - Element types are checked by extraction, so a wrong type is reported as a `TypeError`.
 //! - Positions 29 and 30 hold the opt-in BRKGA parent-selection (`non_elite` or `mixed`) and
 //!   adaptive population-growth (`random` or `offspring`) policy names.
-//! - Positions 31 to 33 hold the per-method intensification names of BRKGA, GA and PSO
-//!   (`nelder_mead` or `rvnd`).
+//! - Positions 31 to 33 hold the per-method intensification names (`nelder_mead` or `rvnd`).
 //!
 //! Flow (pseudocode):
 //! 1. A missing flags argument yields the defaults.
-//! 2. Reject any value that is not a tuple, and any tuple outside two to forty-two elements.
-//! 3. Read positions 0 to 33 with their defaults into `RunFlags` and apply them onto `Config`.
+//! 2. Reject any value that is not a tuple, and any tuple outside two to forty-four elements.
+//! 3. Read positions 0 to 43 with their defaults into `RunFlags` and apply them onto `Config`.
 //!
 //! Important criteria:
 //! - Shorter tuples keep the defaults, so existing callers are unaffected.
@@ -34,12 +33,14 @@ use rko_core::local_search::CandidateIntensification;
 use rko_core::mh::brkga::BrkgaOptions;
 use rko_core::mh::ipr::IprOptions;
 use rko_core::mh::sa_cycle::SaCycleOptions;
-use rko_core::nm_exchange::{DEFAULT_TAU_MAX_NM, DEFAULT_TAU_MIN_NM, NmExchangeOptions};
+use rko_core::nm_exchange::NmExchangeOptions;
 use rko_core::operators::BlendSettings;
 
 mod mh_policies;
+mod tail;
 
-use mh_policies::{read_brkga_options, read_candidate_intensification, read_ipr_options};
+use mh_policies::read_candidate_intensification;
+use tail::read_extended_tail;
 
 /// Parsed run flags for `rko_core::engine::Config`.
 pub(crate) struct RunFlags {
@@ -73,6 +74,7 @@ pub(crate) struct RunFlags {
     pub(crate) nm_exchange: NmExchangeOptions,
     pub(crate) sa_cycle: SaCycleOptions,
     pub(crate) restart_fraction: f64,
+    pub(crate) de_options: rko_core::mh::de::DeOptions,
 }
 
 impl RunFlags {
@@ -126,16 +128,16 @@ impl RunFlags {
         config.nm_exchange = self.nm_exchange;
         config.sa_cycle = self.sa_cycle;
         config.restart_fraction = self.restart_fraction;
+        config.de_options = self.de_options;
         Ok(())
     }
 }
 
-/// Parses run flags: `(prefill, progress_schedule)`, optionally followed by experimental
-/// native-engine options up to forty-two elements.
+/// Parses run flags: `(prefill, progress_schedule)`, then optional native-engine options.
 ///
 /// # Arguments
 ///
-/// * `flags` - Tuple of two to forty-two elements, or `None` for the defaults.
+/// * `flags` - Tuple of two to forty-four elements, or `None` for the defaults.
 ///
 /// # Returns
 ///
@@ -144,8 +146,7 @@ impl RunFlags {
 /// # Errors
 ///
 /// Returns a PyO3 `TypeError` when the value is not a tuple, its length is outside two to
-/// forty-two, or an element has the wrong type, or a PyO3 `ValueError` when a policy name
-/// is unknown.
+/// forty-four, or an element has the wrong type; a `ValueError` for an unknown policy name.
 pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags> {
     let Some(flags) = flags else {
         return Ok(defaults(false, false));
@@ -174,6 +175,7 @@ pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags
         nm_exchange,
         sa_cycle,
         ipr_options,
+        de_options,
     ) = read_extended_tail(&tuple)?;
     let candidate_intensification = read_candidate_intensification(&tuple)?;
     Ok(RunFlags {
@@ -207,6 +209,7 @@ pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags
         sa_cycle,
         restart_fraction: field(&tuple, 40, 1.0_f64)?,
         ipr_options,
+        de_options,
     })
 }
 
@@ -295,103 +298,6 @@ fn read_v3_tail(
         field(tuple, 20, false)?,
         field(tuple, 24, false)?,
     ))
-}
-
-/// Reads positions 22 and 23: Q-table snapshot text and export flag.
-///
-/// # Arguments
-/// * `tuple` - Validated flags tuple.
-///
-/// # Returns
-/// The decoded shared snapshot (or `None`) and export flag.
-///
-/// # Errors
-/// Returns a PyO3 `TypeError` or `ValueError` on invalid type or snapshot text.
-fn read_qtable(
-    tuple: &Bound<'_, PyTuple>,
-) -> PyResult<(
-    Option<std::sync::Arc<rko_core::qlearning::QTableSnapshot>>,
-    bool,
-)> {
-    let text: String = field(tuple, 22, String::new())?;
-    let snapshot = if text.is_empty() {
-        None
-    } else {
-        let decoded =
-            rko_core::qlearning::QTableSnapshot::decode(&text).map_err(PyValueError::new_err)?;
-        Some(std::sync::Arc::new(decoded))
-    };
-    Ok((snapshot, field(tuple, 23, false)?))
-}
-
-type ExtendedTail = (
-    rko_core::mh::brkga_cs_community::CommunityRule,
-    Option<std::sync::Arc<rko_core::qlearning::QTableSnapshot>>,
-    bool,
-    rko_core::local_search::RvndOptions,
-    bool,
-    BrkgaOptions,
-    NmExchangeOptions,
-    SaCycleOptions,
-    IprOptions,
-);
-
-/// Reads positions 25 to 27 for RVND order, sweep cap and inline Nelder-Mead.
-fn read_rvnd_options(tuple: &Bound<'_, PyTuple>) -> PyResult<rko_core::local_search::RvndOptions> {
-    let order = field(tuple, 25, "fixed".to_owned())?
-        .parse::<rko_core::local_search::RvndOrder>()
-        .map_err(PyValueError::new_err)?;
-    let max_sweeps = field(tuple, 26, 0_usize)?;
-    Ok(rko_core::local_search::RvndOptions {
-        order,
-        max_sweeps: (max_sweeps > 0).then_some(max_sweeps),
-        include_nelder_mead: field(tuple, 27, true)?,
-    })
-}
-
-/// Reads positions 21 to 23 and 25 to 39: community rule, Q-table, RVND, pool credit, BRKGA, NM exchange and SA cycle options.
-fn read_extended_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<ExtendedTail> {
-    let brkga_cs_community = read_brkga_cs_community(tuple)?;
-    let (qtable_import, qtable_export) = read_qtable(tuple)?;
-    let rvnd_options = read_rvnd_options(tuple)?;
-    let pool_credit = field(tuple, 28, false)?;
-    let brkga_options = read_brkga_options(tuple)?;
-    let nm_exchange = read_nm_exchange_options(tuple)?;
-    let sa_cycle = read_sa_cycle_options(tuple)?;
-    let ipr_options = read_ipr_options(tuple)?;
-    Ok((
-        brkga_cs_community,
-        qtable_import,
-        qtable_export,
-        rvnd_options,
-        pool_credit,
-        brkga_options,
-        nm_exchange,
-        sa_cycle,
-        ipr_options,
-    ))
-}
-
-/// Reads positions 34 to 36 for interval-gated Nelder-Mead information exchange.
-fn read_nm_exchange_options(tuple: &Bound<'_, PyTuple>) -> PyResult<NmExchangeOptions> {
-    let options = NmExchangeOptions {
-        enabled: field(tuple, 34, false)?,
-        tau_min: field(tuple, 35, DEFAULT_TAU_MIN_NM)?,
-        tau_max: field(tuple, 36, DEFAULT_TAU_MAX_NM)?,
-    };
-    options
-        .validate()
-        .map_err(|error| PyValueError::new_err(error.to_string()))?;
-    Ok(options)
-}
-
-/// Reads positions 37 to 39 for opt-in RKO 3.0 SA cycle controls.
-fn read_sa_cycle_options(tuple: &Bound<'_, PyTuple>) -> PyResult<SaCycleOptions> {
-    Ok(SaCycleOptions {
-        cycle_qlearning: field(tuple, 37, false)?,
-        improving_level_rvnd: field(tuple, 38, false)?,
-        nonimproving_cycle_restart: field(tuple, 39, false)?,
-    })
 }
 
 /// Reads positions 14 and 15 for VNS initialization and plateau mode.
@@ -502,7 +408,7 @@ fn read_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<(bool, String, u64, String)
     ))
 }
 
-/// Casts the flags value to a tuple and checks that it has two to forty-two elements.
+/// Casts the flags value to a tuple and checks that it has two to forty-four elements.
 ///
 /// # Arguments
 ///
@@ -514,14 +420,14 @@ fn read_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<(bool, String, u64, String)
 ///
 /// # Errors
 ///
-/// Returns a PyO3 `TypeError` when the value is not a tuple or its length is outside two to forty-two.
+/// Returns a PyO3 `TypeError` when the value is not a tuple or its length is outside two to forty-four.
 fn checked_tuple<'py>(flags: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyTuple>> {
     let tuple = flags.cast::<PyTuple>()?.clone();
-    if (2..=42).contains(&tuple.len()) {
+    if (2..=44).contains(&tuple.len()) {
         Ok(tuple)
     } else {
         Err(PyTypeError::new_err(format!(
-            "run flags must be a tuple of 2 to 42 elements, got {}",
+            "run flags must be a tuple of 2 to 44 elements, got {}",
             tuple.len()
         )))
     }
@@ -542,7 +448,7 @@ fn checked_tuple<'py>(flags: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyTuple>
 /// # Errors
 ///
 /// Returns a PyO3 `TypeError` when the element exists but cannot be extracted as `T`.
-fn field<'py, T>(tuple: &Bound<'py, PyTuple>, index: usize, default: T) -> PyResult<T>
+pub(crate) fn field<'py, T>(tuple: &Bound<'py, PyTuple>, index: usize, default: T) -> PyResult<T>
 where
     T: for<'a> FromPyObject<'a, 'py, Error = PyErr>,
 {
@@ -595,5 +501,6 @@ fn defaults(prefill: bool, progress_schedule: bool) -> RunFlags {
         nm_exchange: NmExchangeOptions::default(),
         sa_cycle: SaCycleOptions::default(),
         restart_fraction: 1.0,
+        de_options: rko_core::mh::de::DeOptions::default(),
     }
 }
