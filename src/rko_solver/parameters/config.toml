@@ -109,6 +109,13 @@ pso_intensification = "nelder_mead"
 nm_exchange_gating = false
 tau_min_nm = 0.005
 tau_max_nm = 0.20
+# Opt-in RKO 3.0 SA cycle controls (all false by default; Rust engine only and require SA).
+# sa_cycle_qlearning fixes one Q state per complete annealing cycle with a single binary reward
+# (requires adaptive SA); sa_improving_level_rvnd runs RVND on saved best after improving levels;
+# sa_nonimproving_cycle_restart restarts failed cycles from a pool elite or 0.3-shaken best.
+sa_cycle_qlearning = false
+sa_improving_level_rvnd = false
+sa_nonimproving_cycle_restart = false
 prefill_pool = false
 
 # false keeps the earlier Q-learning schedule (whole-second epsilon windows) and

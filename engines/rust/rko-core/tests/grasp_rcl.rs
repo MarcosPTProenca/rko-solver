@@ -220,6 +220,7 @@ fn offline_and_adaptive_v3_rcl_respect_budget_witness_and_cancellation() {
             0,
             rko_core::nm_exchange::NmExchangeOptions::default(),
         ),
+        sa_cycle: rko_core::mh::sa_cycle::SaCycleOptions::default(),
     };
     assert_eq!(grasp_spec(false).run(&mut context), Err(Stop::Cancelled));
     assert_eq!(search.evaluations(), 0);

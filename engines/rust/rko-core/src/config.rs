@@ -31,6 +31,7 @@ use crate::mh::brkga_cs_community::CommunityRule;
 use crate::mh::grasp_rcl::GraspConstruction;
 use crate::mh::ils::IlsAcceptance;
 use crate::mh::pso::{PsoMotionOptions, PsoVelocityInit};
+use crate::mh::sa_cycle::SaCycleOptions;
 use crate::mh::vns::{MAX_VNS_INIT_STARTS, VnsOptions};
 use crate::mh::{Algorithm, Spec};
 use crate::nm_exchange::NmExchangeOptions;
@@ -135,6 +136,8 @@ pub struct Config {
     pub candidate_intensification: CandidateIntensification,
     /// Opt-in RKO 3.0 interval-gated Nelder-Mead information exchange settings.
     pub nm_exchange: NmExchangeOptions,
+    /// Opt-in RKO 3.0 SA cycle Q-learning, improving-level RVND, and cycle restart settings.
+    pub sa_cycle: SaCycleOptions,
 }
 
 impl Default for Config {
@@ -178,6 +181,7 @@ impl Default for Config {
             brkga_options: BrkgaOptions::default(),
             candidate_intensification: CandidateIntensification::default(),
             nm_exchange: NmExchangeOptions::default(),
+            sa_cycle: SaCycleOptions::default(),
         }
     }
 }
@@ -236,8 +240,12 @@ impl Config {
             .find_map(|(violated, message)| violated.then_some(message))
     }
 
-    /// Returns the first relative-temperature portfolio rule violated by these settings.
-    fn temperature_rule(&self, sa_or_grasp: bool) -> Option<&'static str> {
+    /// Returns the first relative-temperature or SA-cycle portfolio rule violated by these settings.
+    fn temperature_rule(&self, specs: &[Spec], sa_or_grasp: bool) -> Option<&'static str> {
+        let sa = specs.iter().any(|spec| spec.algorithm == Algorithm::Sa);
+        let adaptive_sa = specs
+            .iter()
+            .any(|spec| spec.algorithm == Algorithm::Sa && spec.adaptive);
         let rules = [
             (
                 self.relative_temperature && !sa_or_grasp,
@@ -246,6 +254,18 @@ impl Config {
             (
                 self.relative_temperature && self.sa_t0_auto,
                 "relative_temperature cannot be combined with sa_t0_auto",
+            ),
+            (
+                self.sa_cycle.cycle_qlearning && !adaptive_sa,
+                "sa_cycle_qlearning requires an adaptive SA search",
+            ),
+            (
+                self.sa_cycle.improving_level_rvnd && !sa,
+                "sa_improving_level_rvnd requires an SA search",
+            ),
+            (
+                self.sa_cycle.nonimproving_cycle_restart && !sa,
+                "sa_nonimproving_cycle_restart requires an SA search",
             ),
         ];
         rules
@@ -272,16 +292,6 @@ impl Config {
     }
 
     /// Returns the first intensification rule violated by these settings.
-    ///
-    /// # Arguments
-    ///
-    /// * `ga` - Whether the portfolio contains a GA search.
-    /// * `brkga` - Whether the portfolio contains a BRKGA search.
-    /// * `pso` - Whether the portfolio contains a PSO search.
-    ///
-    /// # Returns
-    ///
-    /// The message of the first violated rule, or `None` when every rule holds.
     fn intensification_rule(&self, ga: bool, brkga: bool, pso: bool) -> Option<&'static str> {
         let policies = self.candidate_intensification;
         let rules = [
@@ -354,7 +364,7 @@ impl Config {
             .any(|spec| matches!(spec.algorithm, Algorithm::Sa | Algorithm::Grasp));
         self.nm_exchange_rule(specs)
             .or_else(|| self.pso_rule(pso))
-            .or_else(|| self.temperature_rule(sa_or_grasp))
+            .or_else(|| self.temperature_rule(specs, sa_or_grasp))
             .or_else(|| self.brkga_rule(brkga, adaptive_brkga))
             .or_else(|| self.intensification_rule(ga, brkga, pso))
     }

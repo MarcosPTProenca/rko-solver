@@ -206,6 +206,7 @@ fn schedule_run<'a>(
                 0,
                 rko_core::nm_exchange::NmExchangeOptions::default(),
             ),
+            sa_cycle: rko_core::mh::sa_cycle::SaCycleOptions::default(),
         };
         ils_spec(true).run(&mut context)
     };

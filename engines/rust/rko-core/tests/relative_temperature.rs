@@ -228,6 +228,7 @@ fn sa_and_grasp_run_deterministically_with_exact_budgets_and_cancellation() {
                 0,
                 rko_core::nm_exchange::NmExchangeOptions::default(),
             ),
+            sa_cycle: rko_core::mh::sa_cycle::SaCycleOptions::default(),
         };
         assert_eq!(spec.run(&mut context), Err(Stop::Cancelled));
         assert_eq!(search.evaluations(), 0);

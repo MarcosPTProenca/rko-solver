@@ -212,6 +212,14 @@ maximum normalized progress interval during stagnation), with `0 <= tau_min_nm <
 Custom `tau_min_nm`/`tau_max_nm` values require `nm_exchange_gating = true`, and the portfolio
 must include at least one metaheuristic with Nelder-Mead exchange. These options are unqualified;
 see [native engine notes](native.md#behavior-to-know) and
+Three independent experimental Rust-only `[run]` options control RKO 3.0 Simulated Annealing
+cycle behavior: `sa_cycle_qlearning` (`false` default; fixes one
+Q-learning state per complete annealing cycle with a single binary reward on completion,
+requiring adaptive `SA`), `sa_improving_level_rvnd` (`false` default; runs bounded RVND on the
+saved `SA` best after improving temperature levels), and `sa_nonimproving_cycle_restart`
+(`false` default; restarts non-improving completed cycles from a pool elite or `0.3`-shaken
+saved best while preserving the saved best witness). All three require an `SA` search and are
+unqualified; see [native engine notes](native.md#behavior-to-know) and
 [issue #279](https://github.com/MarcosPTProenca/rko-solver/issues/279).
 
 ### GA — genetic algorithm

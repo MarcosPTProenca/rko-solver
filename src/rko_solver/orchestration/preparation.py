@@ -200,6 +200,9 @@ class SolverPreparation:
             ("nm_exchange_gating", False),
             ("tau_min_nm", 0.005),
             ("tau_max_nm", 0.20),
+            ("sa_cycle_qlearning", False),
+            ("sa_improving_level_rvnd", False),
+            ("sa_nonimproving_cycle_restart", False),
         )
         for key, default in defaults:
             if run_section.get(key, default) != default:

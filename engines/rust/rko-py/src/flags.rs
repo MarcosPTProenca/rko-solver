@@ -32,6 +32,7 @@ use pyo3::types::PyTuple;
 use rko_core::engine::Config;
 use rko_core::local_search::CandidateIntensification;
 use rko_core::mh::brkga::BrkgaOptions;
+use rko_core::mh::sa_cycle::SaCycleOptions;
 use rko_core::nm_exchange::{DEFAULT_TAU_MAX_NM, DEFAULT_TAU_MIN_NM, NmExchangeOptions};
 use rko_core::operators::BlendSettings;
 
@@ -68,6 +69,7 @@ pub(crate) struct RunFlags {
     pub(crate) brkga_options: BrkgaOptions,
     pub(crate) candidate_intensification: CandidateIntensification,
     pub(crate) nm_exchange: NmExchangeOptions,
+    pub(crate) sa_cycle: SaCycleOptions,
 }
 
 impl RunFlags {
@@ -118,6 +120,7 @@ impl RunFlags {
         config.brkga_options = self.brkga_options;
         config.candidate_intensification = self.candidate_intensification;
         config.nm_exchange = self.nm_exchange;
+        config.sa_cycle = self.sa_cycle;
         Ok(())
     }
 }
@@ -164,6 +167,7 @@ pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags
         pool_credit,
         brkga_options,
         nm_exchange,
+        sa_cycle,
     ) = read_extended_tail(&tuple)?;
     let candidate_intensification = read_candidate_intensification(&tuple)?;
     Ok(RunFlags {
@@ -194,6 +198,7 @@ pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags
         brkga_options,
         candidate_intensification,
         nm_exchange,
+        sa_cycle,
     })
 }
 
@@ -319,6 +324,7 @@ type ExtendedTail = (
     bool,
     BrkgaOptions,
     NmExchangeOptions,
+    SaCycleOptions,
 );
 
 /// Reads positions 25 to 27 for RVND order, sweep cap and inline Nelder-Mead.
@@ -334,7 +340,7 @@ fn read_rvnd_options(tuple: &Bound<'_, PyTuple>) -> PyResult<rko_core::local_sea
     })
 }
 
-/// Reads positions 21 to 23 and 25 to 33: community rule, Q-table, RVND, pool credit, BRKGA and NM exchange options.
+/// Reads positions 21 to 23 and 25 to 39: community rule, Q-table, RVND, pool credit, BRKGA, NM exchange and SA cycle options.
 fn read_extended_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<ExtendedTail> {
     let brkga_cs_community = read_brkga_cs_community(tuple)?;
     let (qtable_import, qtable_export) = read_qtable(tuple)?;
@@ -342,6 +348,7 @@ fn read_extended_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<ExtendedTail> {
     let pool_credit = field(tuple, 28, false)?;
     let brkga_options = read_brkga_options(tuple)?;
     let nm_exchange = read_nm_exchange_options(tuple)?;
+    let sa_cycle = read_sa_cycle_options(tuple)?;
     Ok((
         brkga_cs_community,
         qtable_import,
@@ -350,6 +357,7 @@ fn read_extended_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<ExtendedTail> {
         pool_credit,
         brkga_options,
         nm_exchange,
+        sa_cycle,
     ))
 }
 
@@ -364,6 +372,15 @@ fn read_nm_exchange_options(tuple: &Bound<'_, PyTuple>) -> PyResult<NmExchangeOp
         .validate()
         .map_err(|error| PyValueError::new_err(error.to_string()))?;
     Ok(options)
+}
+
+/// Reads positions 37 to 39 for opt-in RKO 3.0 SA cycle controls.
+fn read_sa_cycle_options(tuple: &Bound<'_, PyTuple>) -> PyResult<SaCycleOptions> {
+    Ok(SaCycleOptions {
+        cycle_qlearning: field(tuple, 37, false)?,
+        improving_level_rvnd: field(tuple, 38, false)?,
+        nonimproving_cycle_restart: field(tuple, 39, false)?,
+    })
 }
 
 /// Reads positions 14 and 15 for VNS initialization and plateau mode.
@@ -487,11 +504,11 @@ fn read_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<(bool, String, u64, String)
 /// Returns a PyO3 `TypeError` when the value is not a tuple or its length is outside two to thirty.
 fn checked_tuple<'py>(flags: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyTuple>> {
     let tuple = flags.cast::<PyTuple>()?.clone();
-    if (2..=37).contains(&tuple.len()) {
+    if (2..=40).contains(&tuple.len()) {
         Ok(tuple)
     } else {
         Err(PyTypeError::new_err(format!(
-            "run flags must be a tuple of 2 to 37 elements, got {}",
+            "run flags must be a tuple of 2 to 40 elements, got {}",
             tuple.len()
         )))
     }
@@ -562,5 +579,6 @@ fn defaults(prefill: bool, progress_schedule: bool) -> RunFlags {
         brkga_options: BrkgaOptions::default(),
         candidate_intensification: CandidateIntensification::default(),
         nm_exchange: NmExchangeOptions::default(),
+        sa_cycle: SaCycleOptions::default(),
     }
 }

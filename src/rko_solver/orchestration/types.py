@@ -497,19 +497,16 @@ class RunConfig:
             in SA and GRASP; `True` enables RKO 3.0 EMA-normalized relative-temperature acceptance
             (SA `0.99/0.01`, cutoff `0.01`, reheat `0.5 * T0`; GRASP `0.9/0.1`, linear cooling
             `1 - t/budget`). Requires an SA or GRASP search and the Rust engine.
-        qtable_import (str): Path of a Q-table snapshot to warm-start every adaptive search of its
-            algorithm; empty (default) is a cold start. Requires the Rust engine.
-        qtable_export_dir (str): Directory that receives one snapshot file per adaptive search;
-            empty (default) writes nothing. Requires the Rust engine.
-        pool_credit (bool): `False` (default) records nothing; `True` records per-worker
-            elite-pool publication counts and strict incumbent improvements. Requires the Rust
-            engine. Attribution is bookkeeping only and makes no causal claim.
-        brkga_parent_selection (str): `non_elite` (default) or `mixed` second-parent selection.
-        brkga_population_growth (str): `random` (default) or `offspring` growth (adaptive BRKGA).
+        qtable_import (str): Path of a Q-table snapshot to warm-start adaptive searches (Rust).
+        qtable_export_dir (str): Directory receiving per-search Q-table snapshots (Rust).
+        pool_credit (bool): `True` records per-worker elite-pool publication counts (Rust only).
+        brkga_parent_selection (str): `non_elite` (default) or `mixed` (BRKGA + Rust).
+        brkga_population_growth (str): `random` (default) or `offspring` (adaptive BRKGA).
         brkga_intensification, ga_intensification, pso_intensification (str): `nelder_mead`/`rvnd`.
-        nm_exchange_gating (bool): `False` (default) or `True` for gated NM pool exchange.
-        tau_min_nm (float): Min progress interval `[0, 1]` after improvement (default `0.005`).
-        tau_max_nm (float): Max progress interval `[0, 1]` under stagnation (default `0.20`).
+        nm_exchange_gating (bool): `True` enables interval-gated NM pool exchange (Rust only).
+        tau_min_nm, tau_max_nm (float): NM exchange progress bounds `[0, 1]` (0.005 / 0.20).
+        sa_cycle_qlearning, sa_improving_level_rvnd, sa_nonimproving_cycle_restart (bool):
+            Opt-in RKO 3.0 SA cycle controls (Rust only; require SA).
     """
 
     control: int
@@ -553,6 +550,9 @@ class RunConfig:
     nm_exchange_gating: bool = False
     tau_min_nm: float = 0.005
     tau_max_nm: float = 0.20
+    sa_cycle_qlearning: bool = False
+    sa_improving_level_rvnd: bool = False
+    sa_nonimproving_cycle_restart: bool = False
 
     def instance_multiplicities(self) -> tuple[int, ...]:
         """Return the number of independent instances of each selected algorithm.

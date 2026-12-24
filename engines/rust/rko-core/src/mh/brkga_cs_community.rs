@@ -298,6 +298,7 @@ mod tests {
                 0,
                 crate::nm_exchange::NmExchangeOptions::default(),
             ),
+            sa_cycle: crate::mh::sa_cycle::SaCycleOptions::default(),
         }
     }
 
