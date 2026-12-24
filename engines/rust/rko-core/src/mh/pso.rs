@@ -333,19 +333,31 @@ fn refine_personal(
     local: &mut LocalSearch,
     refined: &mut [f64],
     state: &mut SwarmState<'_>,
+    improved_generation: bool,
     context: &mut Context<'_, '_>,
 ) -> Result<(), Stop> {
     let n = refined.len();
     let chosen = context.rng.below(state.costs.len());
     let range = chosen * n..(chosen + 1) * n;
     refined.copy_from_slice(&state.personal[range.clone()]);
-    let refined_cost = local.nelder_mead(
-        refined,
-        state.personal_costs[chosen],
-        context.search,
-        context.pool,
-        context.rng,
-    )?;
+    let refined_cost = if context.nm_exchange_enabled() {
+        context
+            .try_nm_exchange(
+                local.nelder_mead_mut(),
+                refined,
+                state.personal_costs[chosen],
+                improved_generation,
+            )?
+            .map_or(state.personal_costs[chosen], |(cost, _)| cost)
+    } else {
+        local.nelder_mead(
+            refined,
+            state.personal_costs[chosen],
+            context.search,
+            context.pool,
+            context.rng,
+        )?
+    };
     if refined_cost < state.personal_costs[chosen] {
         state.personal[range].copy_from_slice(refined);
         state.personal_costs[chosen] = refined_cost;
@@ -423,10 +435,13 @@ fn intensify_generation(
     refined: &mut [f64],
     generation_best: Option<usize>,
     state: &mut SwarmState<'_>,
+    improved_before_nm: bool,
     context: &mut Context<'_, '_>,
 ) -> Result<(), Stop> {
     match context.candidate_intensification.pso {
-        Intensification::NelderMead => refine_personal(local, refined, state, context),
+        Intensification::NelderMead => {
+            refine_personal(local, refined, state, improved_before_nm, context)
+        }
         Intensification::Rvnd => match generation_best {
             Some(particle) => refine_generation_best(local, refined, particle, state, context),
             None => Ok(()),
@@ -542,11 +557,13 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
             global: &mut global,
             global_cost: &mut global_cost,
         };
+        let improved_before_nm = *state.global_cost < previous_global;
         intensify_generation(
             &mut local,
             &mut refined,
             generation_best,
             &mut state,
+            improved_before_nm,
             context,
         )?;
         let improved = *state.global_cost < previous_global;

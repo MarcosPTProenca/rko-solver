@@ -93,6 +93,7 @@ fn build_context<'a, 'b>(
         brkga_cs_community: config.brkga_cs_community,
         brkga_options: config.brkga_options,
         candidate_intensification: config.candidate_intensification,
+        nm_exchange: crate::nm_exchange::NmExchangeGate::new(source, config.nm_exchange),
     }
 }
 

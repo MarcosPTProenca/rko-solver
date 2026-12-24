@@ -293,6 +293,12 @@ impl LocalSearch {
         self.nelder_mead.run(keys, cost, search, pool, rng)
     }
 
+    /// Returns mutable access to the owned Nelder-Mead searcher for gated pool exchanges.
+    #[inline]
+    pub fn nelder_mead_mut(&mut self) -> &mut NelderMead {
+        &mut self.nelder_mead
+    }
+
     fn shuffled_order(&mut self, n: usize, rng: &mut Rng) {
         self.order.clear();
         self.order.extend(0..n);

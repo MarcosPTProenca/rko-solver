@@ -294,6 +294,10 @@ mod tests {
             brkga_cs_community: CommunityRule::V3,
             pso_stagnation_restart: false,
             brkga_options: crate::mh::brkga::BrkgaOptions::default(),
+            nm_exchange: crate::nm_exchange::NmExchangeGate::new(
+                0,
+                crate::nm_exchange::NmExchangeOptions::default(),
+            ),
         }
     }
 

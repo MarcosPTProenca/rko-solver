@@ -115,6 +115,10 @@ fn make_context<'a, 'b>(
         relative_temperature: false,
         brkga_cs_community: rko_core::mh::brkga_cs_community::CommunityRule::Legacy,
         brkga_options: rko_core::mh::brkga::BrkgaOptions::default(),
+        nm_exchange: rko_core::nm_exchange::NmExchangeGate::new(
+            0,
+            rko_core::nm_exchange::NmExchangeOptions::default(),
+        ),
     }
 }
 

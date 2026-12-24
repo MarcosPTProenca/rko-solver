@@ -205,6 +205,15 @@ Three experimental Rust-only `[run]` options choose the per-generation refinemen
 newly evaluated candidate of the generation instead. Each `"rvnd"` value requires its matching
 search (`BRKGA`, `GA` or `PSO`). Unqualified; see [native engine notes](native.md#behavior-to-know).
 
+Three experimental Rust-only `[run]` options control interval-gated Nelder-Mead information
+exchange (`TimeForNM`): `nm_exchange_gating` (`false` default), `tau_min_nm` (`0.005` default,
+minimum normalized progress interval after an improvement) and `tau_max_nm` (`0.20` default,
+maximum normalized progress interval during stagnation), with `0 <= tau_min_nm <= tau_max_nm <= 1`.
+Custom `tau_min_nm`/`tau_max_nm` values require `nm_exchange_gating = true`, and the portfolio
+must include at least one metaheuristic with Nelder-Mead exchange. These options are unqualified;
+see [native engine notes](native.md#behavior-to-know) and
+[issue #279](https://github.com/MarcosPTProenca/rko-solver/issues/279).
+
 ### GA — genetic algorithm
 
 | Key | Default | Valid domain | Meaning |

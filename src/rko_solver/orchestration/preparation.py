@@ -197,6 +197,9 @@ class SolverPreparation:
             ("brkga_intensification", "nelder_mead"),
             ("ga_intensification", "nelder_mead"),
             ("pso_intensification", "nelder_mead"),
+            ("nm_exchange_gating", False),
+            ("tau_min_nm", 0.005),
+            ("tau_max_nm", 0.20),
         )
         for key, default in defaults:
             if run_section.get(key, default) != default:

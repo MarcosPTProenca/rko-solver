@@ -33,6 +33,7 @@ use crate::mh::ils::IlsAcceptance;
 use crate::mh::pso::{PsoMotionOptions, PsoVelocityInit};
 use crate::mh::vns::{MAX_VNS_INIT_STARTS, VnsOptions};
 use crate::mh::{Algorithm, Spec};
+use crate::nm_exchange::NmExchangeOptions;
 use crate::operators::{BlendSettings, ShakeMoves};
 use crate::qlearning::QTableSnapshot;
 use crate::seeding::{PrefillCollision, Seeding};
@@ -132,6 +133,8 @@ pub struct Config {
     pub brkga_options: BrkgaOptions,
     /// Opt-in per-method RVND intensification of GA, BRKGA and PSO; `NelderMead` keeps legacy.
     pub candidate_intensification: CandidateIntensification,
+    /// Opt-in RKO 3.0 interval-gated Nelder-Mead information exchange settings.
+    pub nm_exchange: NmExchangeOptions,
 }
 
 impl Default for Config {
@@ -174,6 +177,7 @@ impl Default for Config {
             pool_credit: false,
             brkga_options: BrkgaOptions::default(),
             candidate_intensification: CandidateIntensification::default(),
+            nm_exchange: NmExchangeOptions::default(),
         }
     }
 }
@@ -300,25 +304,8 @@ impl Config {
     }
 
     /// Returns the first cross-setting rule that the portfolio violates.
-    ///
-    /// # Arguments
-    ///
-    /// * `specs` - Algorithm specifications of the portfolio.
-    ///
-    /// # Returns
-    ///
-    /// The message of the first violated rule, or `None` when every rule holds.
     fn portfolio_rule(&self, specs: &[Spec]) -> Option<&'static str> {
         let adaptive = specs.iter().any(|spec| spec.adaptive);
-        let pso = specs.iter().any(|spec| spec.algorithm == Algorithm::Pso);
-        let ga = specs.iter().any(|spec| spec.algorithm == Algorithm::Ga);
-        let brkga = specs.iter().any(|spec| spec.algorithm == Algorithm::Brkga);
-        let adaptive_brkga = specs
-            .iter()
-            .any(|spec| spec.algorithm == Algorithm::Brkga && spec.adaptive);
-        let sa_or_grasp = specs
-            .iter()
-            .any(|spec| matches!(spec.algorithm, Algorithm::Sa | Algorithm::Grasp));
         let brkga_cs = specs
             .iter()
             .any(|spec| spec.algorithm == Algorithm::BrkgaCs);
@@ -351,10 +338,34 @@ impl Config {
         rules
             .into_iter()
             .find_map(|(violated, message)| violated.then_some(message))
+            .or_else(|| self.algorithm_rules(specs))
+    }
+
+    /// Evaluates algorithm-specific portfolio constraints in canonical order.
+    fn algorithm_rules(&self, specs: &[Spec]) -> Option<&'static str> {
+        let pso = specs.iter().any(|spec| spec.algorithm == Algorithm::Pso);
+        let ga = specs.iter().any(|spec| spec.algorithm == Algorithm::Ga);
+        let brkga = specs.iter().any(|spec| spec.algorithm == Algorithm::Brkga);
+        let adaptive_brkga = specs
+            .iter()
+            .any(|spec| spec.algorithm == Algorithm::Brkga && spec.adaptive);
+        let sa_or_grasp = specs
+            .iter()
+            .any(|spec| matches!(spec.algorithm, Algorithm::Sa | Algorithm::Grasp));
+        self.nm_exchange_rule(specs)
             .or_else(|| self.pso_rule(pso))
             .or_else(|| self.temperature_rule(sa_or_grasp))
             .or_else(|| self.brkga_rule(brkga, adaptive_brkga))
             .or_else(|| self.intensification_rule(ga, brkga, pso))
+    }
+
+    /// Returns an error message when NM exchange gating is enabled without a capable algorithm.
+    fn nm_exchange_rule(&self, specs: &[Spec]) -> Option<&'static str> {
+        let capable = specs
+            .iter()
+            .any(|spec| !matches!(spec.algorithm, Algorithm::Ipr | Algorithm::MultiStart));
+        (self.nm_exchange.enabled && !capable)
+            .then_some("NM exchange gating requires a metaheuristic with Nelder-Mead exchange")
     }
 
     /// Reports whether some adaptive search of the imported snapshot's algorithm is present.
@@ -438,6 +449,7 @@ impl Config {
         }
         self.validate_budgets()?;
         self.validate_blend()?;
+        self.nm_exchange.validate()?;
         self.validate_prefill()
     }
 

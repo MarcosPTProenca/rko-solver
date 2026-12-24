@@ -235,6 +235,10 @@ fn cancellation_stops_stagnation_restart_cleanly() {
         brkga_cs_community: rko_core::mh::brkga_cs_community::CommunityRule::Legacy,
         relative_temperature: false,
         brkga_options: rko_core::mh::brkga::BrkgaOptions::default(),
+        nm_exchange: rko_core::nm_exchange::NmExchangeGate::new(
+            0,
+            rko_core::nm_exchange::NmExchangeOptions::default(),
+        ),
     };
     let stop = ils_spec().run(&mut context);
     assert_eq!(stop, Err(Stop::Cancelled));
@@ -265,6 +269,10 @@ fn cancellation_stops_stagnation_restart_cleanly() {
         grasp_construction: rko_core::mh::grasp_rcl::GraspConstruction::Legacy,
         relative_temperature: false,
         brkga_options: rko_core::mh::brkga::BrkgaOptions::default(),
+        nm_exchange: rko_core::nm_exchange::NmExchangeGate::new(
+            0,
+            rko_core::nm_exchange::NmExchangeOptions::default(),
+        ),
     };
     let stop_mid = ils_spec().run(&mut context_mid);
     assert_eq!(stop_mid, Err(Stop::MaxEvaluations));

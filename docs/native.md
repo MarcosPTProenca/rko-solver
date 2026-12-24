@@ -451,6 +451,21 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   replaced, not gated. Experimental and **unqualified**: no speed or quality benefit has been
   established. See [issue #279](https://github.com/MarcosPTProenca/rko-solver/issues/279) and
   [issue #257](https://github.com/MarcosPTProenca/rko-solver/issues/257).
+- Set `nm_exchange_gating = true` (and optionally `tau_min_nm`, `tau_max_nm` in `[0, 1]` with
+  `tau_min_nm <= tau_max_nm`, defaults `0.005` and `0.20`) in the `[run]` table of `config.toml`
+  (Rust engine only; thirty-fifth to thirty-seventh elements of `flags`) to enable RKO 3.0
+  interval-gated Nelder-Mead information exchange (`TimeForNM`): each worker tracks its own
+  progress since its last exchange and runs a cooperative Nelder-Mead exchange (honoring
+  `nelder_mead_budget` for any pool policy) only when `(improved && delta >= tau_min_nm)` or
+  `delta >= tau_max_nm`. Combine with `rvnd_nelder_mead = false` to separate local-only RVND
+  intensification from gated pool cooperation. Direct pool reads outside this gate remain
+  explicit exceptions (`IPR` relinking and `PSO` stagnation restarts). Requires at least one
+  metaheuristic with Nelder-Mead exchange (not `IPR`/`MultiStart` alone); defaults (`false`,
+  `0.005`, `0.20`) keep legacy ungated behavior unchanged, and non-Rust engines reject
+  non-default values. These options are **experimental and unqualified**: no speed or quality
+  benefit has been established. See
+  [RKO 3.0 qualification (#279)](https://github.com/MarcosPTProenca/rko-solver/issues/279)
+  and [interval-gated Nelder-Mead exchange (#246)](https://github.com/MarcosPTProenca/rko-solver/issues/246).
 - Nelder-Mead takes its two pool vertices from the best pool entries for SA, GA, LNS, PSO
   and VNS (and may return one of them when better than the incumbent), and from two
   random entries for BRKGA, BRKGA-CS, GRASP and ILS. The choice came from a Knapsack plus

@@ -61,6 +61,7 @@ fn config_with(options: BrkgaOptions, max_evaluations: u64, seed: u64) -> Config
         threads: Some(1),
         max_evaluations: Some(max_evaluations),
         brkga_options: options,
+        nm_exchange: rko_core::nm_exchange::NmExchangeOptions::default(),
         ..Config::default()
     }
 }

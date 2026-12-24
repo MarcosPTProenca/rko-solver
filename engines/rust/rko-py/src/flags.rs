@@ -32,6 +32,7 @@ use pyo3::types::PyTuple;
 use rko_core::engine::Config;
 use rko_core::local_search::CandidateIntensification;
 use rko_core::mh::brkga::BrkgaOptions;
+use rko_core::nm_exchange::{DEFAULT_TAU_MAX_NM, DEFAULT_TAU_MIN_NM, NmExchangeOptions};
 use rko_core::operators::BlendSettings;
 
 mod mh_policies;
@@ -66,6 +67,7 @@ pub(crate) struct RunFlags {
     pub(crate) pool_credit: bool,
     pub(crate) brkga_options: BrkgaOptions,
     pub(crate) candidate_intensification: CandidateIntensification,
+    pub(crate) nm_exchange: NmExchangeOptions,
 }
 
 impl RunFlags {
@@ -115,6 +117,7 @@ impl RunFlags {
         config.pool_credit = self.pool_credit;
         config.brkga_options = self.brkga_options;
         config.candidate_intensification = self.candidate_intensification;
+        config.nm_exchange = self.nm_exchange;
         Ok(())
     }
 }
@@ -160,6 +163,7 @@ pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags
         rvnd_options,
         pool_credit,
         brkga_options,
+        nm_exchange,
     ) = read_extended_tail(&tuple)?;
     let candidate_intensification = read_candidate_intensification(&tuple)?;
     Ok(RunFlags {
@@ -189,6 +193,7 @@ pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags
         pool_credit,
         brkga_options,
         candidate_intensification,
+        nm_exchange,
     })
 }
 
@@ -313,6 +318,7 @@ type ExtendedTail = (
     rko_core::local_search::RvndOptions,
     bool,
     BrkgaOptions,
+    NmExchangeOptions,
 );
 
 /// Reads positions 25 to 27 for RVND order, sweep cap and inline Nelder-Mead.
@@ -328,13 +334,14 @@ fn read_rvnd_options(tuple: &Bound<'_, PyTuple>) -> PyResult<rko_core::local_sea
     })
 }
 
-/// Reads positions 21 to 23 and 25 to 30: community rule, Q-table, RVND, pool credit and BRKGA options.
+/// Reads positions 21 to 23 and 25 to 33: community rule, Q-table, RVND, pool credit, BRKGA and NM exchange options.
 fn read_extended_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<ExtendedTail> {
     let brkga_cs_community = read_brkga_cs_community(tuple)?;
     let (qtable_import, qtable_export) = read_qtable(tuple)?;
     let rvnd_options = read_rvnd_options(tuple)?;
     let pool_credit = field(tuple, 28, false)?;
     let brkga_options = read_brkga_options(tuple)?;
+    let nm_exchange = read_nm_exchange_options(tuple)?;
     Ok((
         brkga_cs_community,
         qtable_import,
@@ -342,22 +349,24 @@ fn read_extended_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<ExtendedTail> {
         rvnd_options,
         pool_credit,
         brkga_options,
+        nm_exchange,
     ))
 }
 
-/// Reads the fifteenth and sixteenth flags positions for VNS initialization and plateau mode.
-///
-/// # Arguments
-///
-/// * `tuple` - Validated flags tuple.
-///
-/// # Returns
-///
-/// The `VnsOptions` built from positions 14 and 15, defaulting to single start and strict mode.
-///
-/// # Errors
-///
-/// Returns a PyO3 `TypeError` when an element exists but has the wrong type.
+/// Reads positions 34 to 36 for interval-gated Nelder-Mead information exchange.
+fn read_nm_exchange_options(tuple: &Bound<'_, PyTuple>) -> PyResult<NmExchangeOptions> {
+    let options = NmExchangeOptions {
+        enabled: field(tuple, 34, false)?,
+        tau_min: field(tuple, 35, DEFAULT_TAU_MIN_NM)?,
+        tau_max: field(tuple, 36, DEFAULT_TAU_MAX_NM)?,
+    };
+    options
+        .validate()
+        .map_err(|error| PyValueError::new_err(error.to_string()))?;
+    Ok(options)
+}
+
+/// Reads positions 14 and 15 for VNS initialization and plateau mode.
 fn read_vns_options(tuple: &Bound<'_, PyTuple>) -> PyResult<rko_core::mh::vns::VnsOptions> {
     let init_starts = field(tuple, 14, 1_usize)?;
     let plateau_acceptance = field(tuple, 15, false)?;
@@ -367,20 +376,7 @@ fn read_vns_options(tuple: &Bound<'_, PyTuple>) -> PyResult<rko_core::mh::vns::V
     })
 }
 
-/// Reads the seventeenth flags position for the GRASP construction policy.
-///
-/// # Arguments
-///
-/// * `tuple` - Validated flags tuple.
-///
-/// # Returns
-///
-/// The parsed `GraspConstruction`, defaulting to `Legacy` when absent.
-///
-/// # Errors
-///
-/// Returns a PyO3 `TypeError` when the element has the wrong type, or a PyO3 `ValueError`
-/// when the policy name is unknown.
+/// Reads position 16 for the GRASP construction policy.
 fn read_grasp_construction(
     tuple: &Bound<'_, PyTuple>,
 ) -> PyResult<rko_core::mh::grasp_rcl::GraspConstruction> {
@@ -389,21 +385,7 @@ fn read_grasp_construction(
         .map_err(PyValueError::new_err)
 }
 
-/// Reads the eighteenth and nineteenth flags positions for PSO velocity init and reflected sign.
-///
-/// # Arguments
-///
-/// * `tuple` - Validated flags tuple.
-///
-/// # Returns
-///
-/// The `PsoMotionOptions` built from positions 17 and 18, defaulting to unit init and unchanged
-/// reflected velocity.
-///
-/// # Errors
-///
-/// Returns a PyO3 `TypeError` when an element has the wrong type, or a PyO3 `ValueError` when
-/// the velocity initialization policy name is unknown.
+/// Reads positions 17 and 18 for PSO velocity init and reflected sign.
 fn read_pso_motion(tuple: &Bound<'_, PyTuple>) -> PyResult<rko_core::mh::pso::PsoMotionOptions> {
     let velocity_init = field(tuple, 17, "unit".to_owned())?
         .parse::<rko_core::mh::pso::PsoVelocityInit>()
@@ -415,20 +397,7 @@ fn read_pso_motion(tuple: &Bound<'_, PyTuple>) -> PyResult<rko_core::mh::pso::Ps
     })
 }
 
-/// Reads the twenty-second flags position (index 21) for the BRKGA-CS community rule.
-///
-/// # Arguments
-///
-/// * `tuple` - Validated flags tuple.
-///
-/// # Returns
-///
-/// The parsed `CommunityRule`, defaulting to `Legacy` when absent.
-///
-/// # Errors
-///
-/// Returns a PyO3 `TypeError` when the element has the wrong type, or a PyO3 `ValueError`
-/// when the rule name is unknown.
+/// Reads position 21 for the BRKGA-CS community rule.
 fn read_brkga_cs_community(
     tuple: &Bound<'_, PyTuple>,
 ) -> PyResult<rko_core::mh::brkga_cs_community::CommunityRule> {
@@ -518,11 +487,11 @@ fn read_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<(bool, String, u64, String)
 /// Returns a PyO3 `TypeError` when the value is not a tuple or its length is outside two to thirty.
 fn checked_tuple<'py>(flags: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyTuple>> {
     let tuple = flags.cast::<PyTuple>()?.clone();
-    if (2..=34).contains(&tuple.len()) {
+    if (2..=37).contains(&tuple.len()) {
         Ok(tuple)
     } else {
         Err(PyTypeError::new_err(format!(
-            "run flags must be a tuple of 2 to 34 elements, got {}",
+            "run flags must be a tuple of 2 to 37 elements, got {}",
             tuple.len()
         )))
     }
@@ -592,5 +561,6 @@ fn defaults(prefill: bool, progress_schedule: bool) -> RunFlags {
         pool_credit: false,
         brkga_options: BrkgaOptions::default(),
         candidate_intensification: CandidateIntensification::default(),
+        nm_exchange: NmExchangeOptions::default(),
     }
 }

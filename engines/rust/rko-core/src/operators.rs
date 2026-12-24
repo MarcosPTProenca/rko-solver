@@ -322,13 +322,46 @@ impl NelderMead {
         pool: &Pool,
         rng: &mut Rng,
     ) -> Result<f64, Stop> {
+        let cap = (self.policy == PoolPolicy::Elite)
+            .then(|| search.nelder_mead_budget())
+            .flatten();
+        self.ends_at = cap.map_or(u64::MAX, |b| search.evaluations().saturating_add(b));
+        self.run_bounded(keys, cost, search, pool, rng)
+    }
+
+    /// Runs a cooperative Nelder-Mead exchange, honoring `Search::nelder_mead_budget` for any
+    /// pool vertex policy.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Stop` when the search budget or cancellation stops an evaluation.
+    pub fn run_exchange(
+        &mut self,
+        keys: &mut [f64],
+        cost: f64,
+        search: &mut Search<'_>,
+        pool: &Pool,
+        rng: &mut Rng,
+    ) -> Result<f64, Stop> {
+        self.ends_at = match search.nelder_mead_budget() {
+            Some(budget) => search.evaluations().saturating_add(budget),
+            None => u64::MAX,
+        };
+        self.run_bounded(keys, cost, search, pool, rng)
+    }
+
+    /// Executes Nelder-Mead using the `self.ends_at` evaluation ceiling set by the caller.
+    fn run_bounded(
+        &mut self,
+        keys: &mut [f64],
+        cost: f64,
+        search: &mut Search<'_>,
+        pool: &Pool,
+        rng: &mut Rng,
+    ) -> Result<f64, Stop> {
         let n = keys.len();
         let origin_cost = cost;
         self.blend = search.blend();
-        self.ends_at = match (self.policy, search.nelder_mead_budget()) {
-            (PoolPolicy::Elite, Some(budget)) => search.evaluations().saturating_add(budget),
-            _ => u64::MAX,
-        };
         self.points[X1].copy_from(keys, cost);
         self.points[BEST].copy_from(keys, cost);
         match self.descend(n, origin_cost, search, pool, rng) {

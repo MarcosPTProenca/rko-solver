@@ -39,7 +39,7 @@
 use super::population::Population;
 use super::{Context, Spec};
 use crate::local_search::{Intensification, LocalSearch};
-use crate::operators::random_keys;
+use crate::operators::{NelderMead, random_keys};
 use crate::qlearning::ExportedController;
 use crate::rng::Rng;
 use crate::search::Stop;
@@ -364,29 +364,14 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
             &next.keys[elite * n..fresh * n],
             &mut next.costs[elite..fresh],
         )?;
-        let offspring = elite..elite + crossovers;
-        let best_offspring = match context.candidate_intensification.brkga {
-            Intensification::NelderMead => {
-                let best = next.costs[offspring]
-                    .iter()
-                    .copied()
-                    .fold(f64::INFINITY, f64::min);
-                let refined = context.rng.below(elite);
-                let refined_cost = next.costs[refined];
-                let refined_keys = &mut next.keys[refined * n..(refined + 1) * n];
-                next.costs[refined] = local.nelder_mead(
-                    refined_keys,
-                    refined_cost,
-                    context.search,
-                    context.pool,
-                    context.rng,
-                )?;
-                best
-            }
-            Intensification::Rvnd => {
-                refine_best_offspring(&mut next, offspring, &mut local, &mut candidate, context)?
-            }
-        };
+        let best_offspring = intensify_brkga_generation(
+            &mut next,
+            elite,
+            crossovers,
+            &mut local,
+            &mut candidate,
+            context,
+        )?;
 
         std::mem::swap(&mut current, &mut next);
         current.rank(p);
@@ -398,6 +383,13 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
             best_cost = leader_cost;
             context.publish(best_cost, current.slot(leader));
         }
+        let target_keys = &mut current.keys[leader * n..(leader + 1) * n];
+        context.exchange_incumbent(
+            local.nelder_mead_mut(),
+            target_keys,
+            (&mut current.costs[leader], &mut best_cost),
+            improved,
+        )?;
 
         if let (Some(controller), Some(timing)) = (controller.as_mut(), schedule) {
             controller.observe_epoch(epoch_best, best_cost);
@@ -407,6 +399,59 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
             state = following;
         }
     }
+}
+
+/// Applies the configured BRKGA per-generation intensification (legacy NM or RVND).
+fn intensify_brkga_generation(
+    next: &mut Population,
+    elite: usize,
+    crossovers: usize,
+    local: &mut LocalSearch,
+    candidate: &mut [f64],
+    context: &mut Context<'_, '_>,
+) -> Result<f64, Stop> {
+    let offspring = elite..elite + crossovers;
+    match context.candidate_intensification.brkga {
+        Intensification::NelderMead => {
+            let best = next.costs[offspring]
+                .iter()
+                .copied()
+                .fold(f64::INFINITY, f64::min);
+            legacy_nm_refine(
+                local.nelder_mead_mut(),
+                next,
+                elite,
+                candidate.len(),
+                context,
+            )?;
+            Ok(best)
+        }
+        Intensification::Rvnd => refine_best_offspring(next, offspring, local, candidate, context),
+    }
+}
+
+/// Runs legacy ungated Nelder-Mead on a random elite slot when exchange gating is disabled.
+fn legacy_nm_refine(
+    searcher: &mut NelderMead,
+    next: &mut Population,
+    elite: usize,
+    n: usize,
+    context: &mut Context<'_, '_>,
+) -> Result<(), Stop> {
+    if context.nm_exchange_enabled() {
+        return Ok(());
+    }
+    let refined = context.rng.below(elite);
+    let refined_cost = next.costs[refined];
+    let refined_keys = &mut next.keys[refined * n..(refined + 1) * n];
+    next.costs[refined] = searcher.run(
+        refined_keys,
+        refined_cost,
+        context.search,
+        context.pool,
+        context.rng,
+    )?;
+    Ok(())
 }
 
 #[cfg(test)]
