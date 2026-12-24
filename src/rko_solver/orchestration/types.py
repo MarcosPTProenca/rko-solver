@@ -504,16 +504,12 @@ class RunConfig:
         pool_credit (bool): `False` (default) records nothing; `True` records per-worker
             elite-pool publication counts and strict incumbent improvements. Requires the Rust
             engine. Attribution is bookkeeping only and makes no causal claim.
-        brkga_parent_selection (str): `non_elite` (default) keeps legacy elite plus strictly
-            non-elite BRKGA parent selection; `mixed` enables RKO 3.0 mixed second-parent
-            selection (non-elite half the time, otherwise any distinct parent, with the
-            lower-cost parent receiving `rhoe`). Requires a BRKGA search and the Rust engine.
-        brkga_population_growth (str): `random` (default) fills new chromosomes with uniform
-            random keys when adaptive BRKGA grows `p`; `offspring` generates them by crossover
-            from the existing population. Requires adaptive control, a BRKGA search and the
-            Rust engine.
-        brkga_intensification, ga_intensification, pso_intensification (str): `nelder_mead`
-            (default) or `rvnd` per method; each `rvnd` requires its own search and the Rust engine.
+        brkga_parent_selection (str): `non_elite` (default) or `mixed` second-parent selection.
+        brkga_population_growth (str): `random` (default) or `offspring` growth (adaptive BRKGA).
+        brkga_intensification, ga_intensification, pso_intensification (str): `nelder_mead`/`rvnd`.
+        nm_exchange_gating (bool): `False` (default) or `True` for gated NM pool exchange.
+        tau_min_nm (float): Min progress interval `[0, 1]` after improvement (default `0.005`).
+        tau_max_nm (float): Max progress interval `[0, 1]` under stagnation (default `0.20`).
     """
 
     control: int
@@ -554,6 +550,9 @@ class RunConfig:
     brkga_intensification: str = "nelder_mead"
     ga_intensification: str = "nelder_mead"
     pso_intensification: str = "nelder_mead"
+    nm_exchange_gating: bool = False
+    tau_min_nm: float = 0.005
+    tau_max_nm: float = 0.20
 
     def instance_multiplicities(self) -> tuple[int, ...]:
         """Return the number of independent instances of each selected algorithm.

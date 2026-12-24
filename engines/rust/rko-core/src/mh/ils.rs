@@ -166,11 +166,46 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
             current.copy_from_slice(&candidate);
         }
         let epoch_best = best_cost;
-        if cost < best_cost {
-            best_cost = cost;
-            best.copy_from_slice(&candidate);
-            context.publish(best_cost, &best);
-        }
+        let mut incumbent = IlsIncumbent {
+            current: &mut current,
+            current_cost: &mut current_cost,
+            best: &mut best,
+            best_cost: &mut best_cost,
+        };
+        update_ils_incumbent(&mut local, &candidate, cost, &mut incumbent, context)?;
         adapter.finish_epoch(epoch_best, best_cost, cost);
     }
+}
+
+/// Mutable current and best ILS incumbents updated after each RVND descent.
+struct IlsIncumbent<'a> {
+    current: &'a mut [f64],
+    current_cost: &'a mut f64,
+    best: &'a mut [f64],
+    best_cost: &'a mut f64,
+}
+
+/// Publishes strict ILS improvements and runs gated Nelder-Mead exchange when enabled.
+fn update_ils_incumbent(
+    local: &mut LocalSearch,
+    candidate: &[f64],
+    cost: f64,
+    incumbent: &mut IlsIncumbent<'_>,
+    context: &mut Context<'_, '_>,
+) -> Result<(), Stop> {
+    let improved = cost < *incumbent.best_cost;
+    if improved {
+        *incumbent.best_cost = cost;
+        incumbent.best.copy_from_slice(candidate);
+        context.publish(*incumbent.best_cost, incumbent.best);
+    }
+    if context.exchange_incumbent(
+        local.nelder_mead_mut(),
+        incumbent.current,
+        (incumbent.current_cost, incumbent.best_cost),
+        improved,
+    )? {
+        incumbent.best.copy_from_slice(incumbent.current);
+    }
+    Ok(())
 }

@@ -95,6 +95,13 @@ CASES = [
     pytest.param("brkga_intensification", '"rvnd"', "rvnd", "fixed", id="brkga_intensification"),
     pytest.param("ga_intensification", '"rvnd"', "rvnd", "fixed", id="ga_intensification"),
     pytest.param("pso_intensification", '"rvnd"', "rvnd", "fixed", id="pso_intensification"),
+    pytest.param(
+        "nm_exchange_gating",
+        "true",
+        True,
+        "fixed",
+        id="nm_exchange_gating",
+    ),
     pytest.param("action_space", '"adjacent"', "adjacent", "adaptive", id="action_space"),
 ]
 

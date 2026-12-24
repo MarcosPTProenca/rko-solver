@@ -456,6 +456,14 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
             publish(&generation.current, &mut best_cost, context);
             clock.reset();
         }
+        let leader = generation.current.order[0];
+        let target = &mut generation.current.keys[leader * n..(leader + 1) * n];
+        context.exchange_incumbent(
+            local.nelder_mead_mut(),
+            target,
+            (&mut generation.current.costs[leader], &mut best_cost),
+            improved,
+        )?;
         adapter.finish_epoch(epoch_best, best_cost, candidate);
     }
 }

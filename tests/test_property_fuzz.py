@@ -80,6 +80,7 @@ RUST_ONLY_KEYS = frozenset(
         "ils_acceptance",
         "improvement_schedule",
         "nelder_mead_budget",
+        "nm_exchange_gating",
         "pool_credit",
         "pool_replacement",
         "pso_intensification",
@@ -92,6 +93,8 @@ RUST_ONLY_KEYS = frozenset(
         "rvnd_order",
         "shake_moves",
         "swap_neighborhood",
+        "tau_max_nm",
+        "tau_min_nm",
         "vns_init_starts",
         "vns_plateau_acceptance",
     }

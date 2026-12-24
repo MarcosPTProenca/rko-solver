@@ -110,6 +110,9 @@ fn refine_random_individual(
     refined: &mut [f64],
     context: &mut Context<'_, '_>,
 ) -> Result<f64, Stop> {
+    if context.nm_exchange_enabled() {
+        return Ok(f64::INFINITY);
+    }
     let n = refined.len();
     let chosen = context.rng.below(offspring_costs.len());
     refined.copy_from_slice(&offspring[chosen * n..(chosen + 1) * n]);
@@ -328,6 +331,14 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
             best_cost = costs[leader];
             context.publish(best_cost, &population[leader * n..(leader + 1) * n]);
         }
+        let leader_keys = &mut population[leader * n..(leader + 1) * n];
+        context.exchange_incumbent(
+            local.nelder_mead_mut(),
+            leader_keys,
+            (&mut costs[leader], &mut best_cost),
+            improved,
+        )?;
+        best_offspring = best_offspring.min(costs[leader]);
         adapter.finish_epoch(epoch_best, best_cost, best_offspring);
     }
 }

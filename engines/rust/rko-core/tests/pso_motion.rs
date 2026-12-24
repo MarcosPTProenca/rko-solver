@@ -262,6 +262,10 @@ fn cancellation_stops_pso_with_v3_motion_cleanly() {
         brkga_cs_community: rko_core::mh::brkga_cs_community::CommunityRule::Legacy,
         relative_temperature: false,
         brkga_options: rko_core::mh::brkga::BrkgaOptions::default(),
+        nm_exchange: rko_core::nm_exchange::NmExchangeGate::new(
+            0,
+            rko_core::nm_exchange::NmExchangeOptions::default(),
+        ),
     };
     assert_eq!(pso_spec().run(&mut context), Err(Stop::Cancelled));
     assert_eq!(search.evaluations(), 0);

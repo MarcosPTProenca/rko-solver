@@ -39,6 +39,7 @@ from ..metaheuristics.sa import SA
 from ..metaheuristics.vns import VNS
 from .adaptation import normalize_adaptation
 from .intensification_options import CandidateIntensificationOptions
+from .nm_exchange import NmExchangeConfig
 from .qtable_options import QTableOptions
 from .types import MhSpec
 from .types import RunConfig
@@ -496,6 +497,7 @@ def _require_supported_keys(run_section: dict[str, object]) -> None:
         - SUPPORTED_RUN_KEYS
         - QTableOptions.KEYS
         - CandidateIntensificationOptions.KEYS
+        - NmExchangeConfig.KEYS
     )
     if unsupported:
         raise ValueError(f"Unsupported run settings: {', '.join(sorted(unsupported))}")
@@ -593,4 +595,5 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         ),
         brkga_population_growth=_require_brkga_population_growth(run_section, control),
         **CandidateIntensificationOptions.settings(run_section),
+        **NmExchangeConfig.settings(run_section),
     )

@@ -285,6 +285,9 @@ class NativeRunner:
             self.config.brkga_intensification,
             self.config.ga_intensification,
             self.config.pso_intensification,
+            self.config.nm_exchange_gating,
+            self.config.tau_min_nm,
+            self.config.tau_max_nm,
         )
 
     def run(

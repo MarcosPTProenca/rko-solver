@@ -226,12 +226,12 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
             }
             temperature *= params.alpha;
             refined.copy_from_slice(&keys);
-            let refined_cost = searcher.run(
+            let refined_cost = refine_level(
+                &mut searcher,
                 &mut refined,
                 current_cost,
-                context.search,
-                context.pool,
-                context.rng,
+                best_cost < previous_best,
+                context,
             )?;
             if refined_cost < best_cost {
                 best_cost = refined_cost;
@@ -253,5 +253,28 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
             }
         }
         reannealing = true;
+    }
+}
+
+/// Runs legacy or interval-gated Nelder-Mead refinement at the end of an SA temperature level.
+fn refine_level(
+    searcher: &mut NelderMead,
+    refined: &mut [f64],
+    current_cost: f64,
+    improved: bool,
+    context: &mut Context<'_, '_>,
+) -> Result<f64, Stop> {
+    if context.nm_exchange_enabled() {
+        Ok(context
+            .try_nm_exchange(searcher, refined, current_cost, improved)?
+            .map_or(current_cost, |(cost, _)| cost))
+    } else {
+        searcher.run(
+            refined,
+            current_cost,
+            context.search,
+            context.pool,
+            context.rng,
+        )
     }
 }

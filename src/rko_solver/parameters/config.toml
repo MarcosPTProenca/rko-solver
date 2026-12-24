@@ -103,6 +103,12 @@ brkga_population_growth = "random"
 brkga_intensification = "nelder_mead"
 ga_intensification = "nelder_mead"
 pso_intensification = "nelder_mead"
+# Interval-gated Nelder-Mead information exchange (RKO 3.0 TimeForNM): false (default) keeps
+# legacy ungated NM refinement; true gates NM pool exchanges by normalized progress intervals
+# tau_min_nm (after improvement) and tau_max_nm (stagnation fallback). Experimental; Rust only.
+nm_exchange_gating = false
+tau_min_nm = 0.005
+tau_max_nm = 0.20
 prefill_pool = false
 
 # false keeps the earlier Q-learning schedule (whole-second epsilon windows) and

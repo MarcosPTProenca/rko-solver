@@ -45,7 +45,8 @@ pub mod sa_temperature;
 pub mod vns;
 
 use crate::boundary::Boundary;
-use crate::operators::Shaker;
+use crate::nm_exchange::{ExchangeEnv, ExchangeTarget, NmExchangeGate, PoolReadReason};
+use crate::operators::{NelderMead, Shaker};
 use crate::pool::Pool;
 use crate::pool_credit::PublicationStamp;
 use crate::qlearning::{ActionSpace, ExportedController, QLearning, Schedule};
@@ -195,6 +196,8 @@ pub struct Context<'a, 'b> {
     pub brkga_options: brkga::BrkgaOptions,
     /// Opt-in per-method RVND intensification; `NelderMead` keeps the legacy refinement.
     pub candidate_intensification: crate::local_search::CandidateIntensification,
+    /// Per-worker interval gate for cooperative Nelder-Mead information exchange.
+    pub nm_exchange: NmExchangeGate,
 }
 
 impl Context<'_, '_> {
@@ -218,6 +221,81 @@ impl Context<'_, '_> {
     /// * `betas` - Lower and upper shaking intensity bounds.
     pub fn shake_rows(&mut self, source: &[f64], rows: &mut [f64], betas: (f64, f64)) {
         self.shaker.shake_rows(source, rows, betas, self.rng);
+    }
+
+    /// Returns whether interval-gated Nelder-Mead information exchange is enabled.
+    #[inline]
+    #[must_use]
+    pub fn nm_exchange_enabled(&self) -> bool {
+        self.nm_exchange.is_enabled()
+    }
+
+    /// Evaluates the per-worker Nelder-Mead exchange gate and runs `searcher` when authorized.
+    ///
+    /// # Arguments
+    ///
+    /// * `searcher` - Owned Nelder-Mead searcher of the calling metaheuristic.
+    /// * `keys` - Candidate keys updated in place when Nelder-Mead strictly improves them.
+    /// * `cost` - Objective value of `keys`.
+    /// * `improved` - Whether the caller observed a strict improvement in the current step.
+    ///
+    /// # Returns
+    ///
+    /// `Ok(Some((refined_cost, reason)))` when the gate ran Nelder-Mead, or `Ok(None)` when skipped.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Stop` when the search stops or observes a non-finite cost.
+    pub fn try_nm_exchange(
+        &mut self,
+        searcher: &mut NelderMead,
+        keys: &mut [f64],
+        cost: f64,
+        improved: bool,
+    ) -> Result<Option<(f64, PoolReadReason)>, Stop> {
+        let target = ExchangeTarget {
+            searcher,
+            keys,
+            cost,
+            improved,
+        };
+        let env = ExchangeEnv {
+            search: self.search,
+            pool: self.pool,
+            rng: self.rng,
+        };
+        self.nm_exchange.try_exchange(target, env)
+    }
+
+    /// Runs a gated Nelder-Mead exchange when enabled, updating `current_cost`, `best_cost` and
+    /// publishing strict improvements to the shared pool; returns `Ok(false)` when disabled.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Stop` when the search stops or observes a non-finite cost.
+    pub fn exchange_incumbent(
+        &mut self,
+        searcher: &mut NelderMead,
+        keys: &mut [f64],
+        costs: (&mut f64, &mut f64),
+        improved: bool,
+    ) -> Result<bool, Stop> {
+        if !self.nm_exchange.is_enabled() {
+            return Ok(false);
+        }
+        let (current_cost, best_cost) = costs;
+        let Some((refined_cost, _)) =
+            self.try_nm_exchange(searcher, keys, *current_cost, improved)?
+        else {
+            return Ok(false);
+        };
+        *current_cost = refined_cost;
+        if refined_cost < *best_cost {
+            *best_cost = refined_cost;
+            self.publish(*best_cost, keys);
+            return Ok(true);
+        }
+        Ok(false)
     }
 
     /// Offers a verified candidate to the shared pool, stamped with this search's clock.
