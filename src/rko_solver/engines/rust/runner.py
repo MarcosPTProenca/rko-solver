@@ -282,6 +282,9 @@ class NativeRunner:
             self.config.pool_credit,
             self.config.brkga_parent_selection,
             self.config.brkga_population_growth,
+            self.config.brkga_intensification,
+            self.config.ga_intensification,
+            self.config.pso_intensification,
         )
 
     def run(

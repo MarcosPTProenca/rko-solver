@@ -100,6 +100,7 @@ fn make_context<'a, 'b>(
         binary_epoch_reward: false,
         improvement_schedule: false,
         pso_ring_topology: false,
+        candidate_intensification: Default::default(),
         pso_motion: PsoMotionOptions {
             velocity_init,
             reflect_velocity: false,

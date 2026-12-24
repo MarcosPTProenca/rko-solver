@@ -191,6 +191,7 @@ fn schedule_run<'a>(
             improvement_schedule: true,
             boundary: rko_core::boundary::Boundary::Reject,
             pso_ring_topology: false,
+            candidate_intensification: Default::default(),
             pso_motion: rko_core::mh::pso::PsoMotionOptions::default(),
             pso_stagnation_restart: false,
             sa_t0_auto: false,

@@ -23,7 +23,9 @@
 
 use crate::boundary::Boundary;
 use crate::engine::EngineError;
-use crate::local_search::{MAX_RVND_MAX_SWEEPS, RvndOptions, SwapNeighborhood};
+use crate::local_search::{
+    CandidateIntensification, Intensification, MAX_RVND_MAX_SWEEPS, RvndOptions, SwapNeighborhood,
+};
 use crate::mh::brkga::{BrkgaOptions, BrkgaParentSelection, BrkgaPopulationGrowth};
 use crate::mh::brkga_cs_community::CommunityRule;
 use crate::mh::grasp_rcl::GraspConstruction;
@@ -128,6 +130,8 @@ pub struct Config {
     pub pool_credit: bool,
     /// Opt-in RKO 3.0 BRKGA parent-selection and adaptive population-growth settings.
     pub brkga_options: BrkgaOptions,
+    /// Opt-in per-method RVND intensification of GA, BRKGA and PSO; `NelderMead` keeps legacy.
+    pub candidate_intensification: CandidateIntensification,
 }
 
 impl Default for Config {
@@ -169,6 +173,7 @@ impl Default for Config {
             qtable_export: false,
             pool_credit: false,
             brkga_options: BrkgaOptions::default(),
+            candidate_intensification: CandidateIntensification::default(),
         }
     }
 }
@@ -262,6 +267,38 @@ impl Config {
             .find_map(|(violated, message)| violated.then_some(message))
     }
 
+    /// Returns the first intensification rule violated by these settings.
+    ///
+    /// # Arguments
+    ///
+    /// * `ga` - Whether the portfolio contains a GA search.
+    /// * `brkga` - Whether the portfolio contains a BRKGA search.
+    /// * `pso` - Whether the portfolio contains a PSO search.
+    ///
+    /// # Returns
+    ///
+    /// The message of the first violated rule, or `None` when every rule holds.
+    fn intensification_rule(&self, ga: bool, brkga: bool, pso: bool) -> Option<&'static str> {
+        let policies = self.candidate_intensification;
+        let rules = [
+            (
+                policies.ga == Intensification::Rvnd && !ga,
+                "RVND GA intensification requires a GA search",
+            ),
+            (
+                policies.brkga == Intensification::Rvnd && !brkga,
+                "RVND BRKGA intensification requires a BRKGA search",
+            ),
+            (
+                policies.pso == Intensification::Rvnd && !pso,
+                "RVND PSO intensification requires a PSO search",
+            ),
+        ];
+        rules
+            .into_iter()
+            .find_map(|(violated, message)| violated.then_some(message))
+    }
+
     /// Returns the first cross-setting rule that the portfolio violates.
     ///
     /// # Arguments
@@ -274,6 +311,7 @@ impl Config {
     fn portfolio_rule(&self, specs: &[Spec]) -> Option<&'static str> {
         let adaptive = specs.iter().any(|spec| spec.adaptive);
         let pso = specs.iter().any(|spec| spec.algorithm == Algorithm::Pso);
+        let ga = specs.iter().any(|spec| spec.algorithm == Algorithm::Ga);
         let brkga = specs.iter().any(|spec| spec.algorithm == Algorithm::Brkga);
         let adaptive_brkga = specs
             .iter()
@@ -316,6 +354,7 @@ impl Config {
             .or_else(|| self.pso_rule(pso))
             .or_else(|| self.temperature_rule(sa_or_grasp))
             .or_else(|| self.brkga_rule(brkga, adaptive_brkga))
+            .or_else(|| self.intensification_rule(ga, brkga, pso))
     }
 
     /// Reports whether some adaptive search of the imported snapshot's algorithm is present.

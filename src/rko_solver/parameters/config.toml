@@ -96,6 +96,13 @@ brkga_parent_selection = "non_elite"
 # uniform random keys; "offspring" generates them by crossover from the current population
 # (RKO 3.0 UpdatePopSize). Experimental; Rust engine only and requires adaptive BRKGA.
 brkga_population_growth = "random"
+# Per-method candidate intensification: "nelder_mead" (default, legacy) refines one random
+# individual with Nelder-Mead each generation; "rvnd" runs one RVND call on the best newly
+# evaluated candidate instead (RKO 3.0 intensification; only a strict improvement is kept).
+# Experimental; Rust engine only and each requires its own search (BRKGA, GA or PSO).
+brkga_intensification = "nelder_mead"
+ga_intensification = "nelder_mead"
+pso_intensification = "nelder_mead"
 prefill_pool = false
 
 # false keeps the earlier Q-learning schedule (whole-second epsilon windows) and
