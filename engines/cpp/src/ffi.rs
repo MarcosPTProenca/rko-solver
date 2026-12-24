@@ -283,6 +283,7 @@ pub(super) fn run(
         best_cost,
         reports: search_reports,
         elapsed: started.elapsed().as_secs_f64(),
+        cycles: 1,
         workers: specs.len(),
         pool_credit: None,
         initialization: Some(Initialization {
