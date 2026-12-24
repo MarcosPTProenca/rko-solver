@@ -553,6 +553,7 @@ class RunConfig:
     sa_cycle_qlearning: bool = False
     sa_improving_level_rvnd: bool = False
     sa_nonimproving_cycle_restart: bool = False
+    restart_fraction: float = 1.0
 
     def instance_multiplicities(self) -> tuple[int, ...]:
         """Return the number of independent instances of each selected algorithm.

@@ -191,6 +191,12 @@ The direct BRKGA-CS constructor also exposes `sigma=0.6`, a positive correlation
 threshold for community detection. It is not a configurable scalar in the
 high-level TOML/override schema; inspect the constructor for that advanced use.
 
+Experimental Rust-only `restart_fraction` (`1.0` default, legacy single cycle) splits the time
+limit into restart cycles of the given fraction in `(0, 1]`, each with a fresh elite pool and
+independent seeds, while the per-search `max_evaluations` budget and the verified incumbent carry
+across cycles. It is unqualified; see [native engine notes](native.md#behavior-to-know) and
+[issue #279](https://github.com/MarcosPTProenca/rko-solver/issues/279).
+
 Two experimental Rust-only `[run]` options control BRKGA mating and adaptive resize independently:
 `brkga_parent_selection` (`"non_elite"` default, or `"mixed"` for RKO 3.0 mixed second-parent
 selection with distinct-parent enforcement and cost-ordered `rhoe` bias; requires a `BRKGA`

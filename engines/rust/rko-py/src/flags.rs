@@ -5,7 +5,7 @@
 //!   keeping every documented shorter shape working.
 //!
 //! Technical approach:
-//! - Require a tuple of two to thirty-four elements and read each position with `field`, which
+//! - Require a tuple of two to forty-one elements and read each position with `field`, which
 //!   falls back to the default when the tuple is shorter than that position.
 //! - Element types are checked by extraction, so a wrong type is reported as a `TypeError`.
 //! - Positions 29 and 30 hold the opt-in BRKGA parent-selection (`non_elite` or `mixed`) and
@@ -15,7 +15,7 @@
 //!
 //! Flow (pseudocode):
 //! 1. A missing flags argument yields the defaults.
-//! 2. Reject any value that is not a tuple, and any tuple outside two to thirty-four elements.
+//! 2. Reject any value that is not a tuple, and any tuple outside two to forty-one elements.
 //! 3. Read positions 0 to 33 with their defaults into `RunFlags` and apply them onto `Config`.
 //!
 //! Important criteria:
@@ -70,6 +70,7 @@ pub(crate) struct RunFlags {
     pub(crate) candidate_intensification: CandidateIntensification,
     pub(crate) nm_exchange: NmExchangeOptions,
     pub(crate) sa_cycle: SaCycleOptions,
+    pub(crate) restart_fraction: f64,
 }
 
 impl RunFlags {
@@ -121,16 +122,17 @@ impl RunFlags {
         config.candidate_intensification = self.candidate_intensification;
         config.nm_exchange = self.nm_exchange;
         config.sa_cycle = self.sa_cycle;
+        config.restart_fraction = self.restart_fraction;
         Ok(())
     }
 }
 
 /// Parses run flags: `(prefill, progress_schedule)`, optionally followed by experimental
-/// native-engine options up to thirty-four elements.
+/// native-engine options up to forty-one elements.
 ///
 /// # Arguments
 ///
-/// * `flags` - Tuple of two to thirty-four elements, or `None` for the defaults.
+/// * `flags` - Tuple of two to forty-one elements, or `None` for the defaults.
 ///
 /// # Returns
 ///
@@ -139,17 +141,17 @@ impl RunFlags {
 /// # Errors
 ///
 /// Returns a PyO3 `TypeError` when the value is not a tuple, its length is outside two to
-/// thirty-four, or an element has the wrong type, or a PyO3 `ValueError` when a policy name
+/// forty-one, or an element has the wrong type, or a PyO3 `ValueError` when a policy name
 /// is unknown.
 pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags> {
     let Some(flags) = flags else {
         return Ok(defaults(false, false));
     };
     let tuple = checked_tuple(flags)?;
-    let (prefill, progress_schedule, pool_replacement, prefill_collision) = read_head(&tuple)?;
+    let (prefill, progress_schedule, pool_replacement, prefill_collision, improvement_schedule) =
+        read_head(&tuple)?;
     let (binary_epoch_reward, shake_moves, nelder_mead_budget, swap_neighborhood) =
         read_tail(&tuple)?;
-    let improvement_schedule = field(&tuple, 7, false)?;
     let (blend, boundary, pso_ring_topology, ils_acceptance) = read_experimental(&tuple)?;
     let (
         vns_options,
@@ -199,6 +201,7 @@ pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags
         candidate_intensification,
         nm_exchange,
         sa_cycle,
+        restart_fraction: field(&tuple, 40, 1.0_f64)?,
     })
 }
 
@@ -444,7 +447,7 @@ fn read_blend(tuple: &Bound<'_, PyTuple>) -> PyResult<BlendSettings> {
     blend_settings(kernel, rate)
 }
 
-/// Reads the first four flags positions, using their defaults when the tuple is shorter.
+/// Reads the first four flags positions and the eighth, using their defaults when absent.
 ///
 /// # Arguments
 ///
@@ -452,17 +455,19 @@ fn read_blend(tuple: &Bound<'_, PyTuple>) -> PyResult<BlendSettings> {
 ///
 /// # Returns
 ///
-/// The prefill flag, the progress flag, the replacement policy and the collision policy.
+/// The prefill flag, the progress flag, the replacement policy, the collision policy and the
+/// improvement-schedule flag.
 ///
 /// # Errors
 ///
 /// Returns a PyO3 `TypeError` when an element exists but has the wrong type.
-fn read_head(tuple: &Bound<'_, PyTuple>) -> PyResult<(bool, bool, String, String)> {
+fn read_head(tuple: &Bound<'_, PyTuple>) -> PyResult<(bool, bool, String, String, bool)> {
     Ok((
         field(tuple, 0, false)?,
         field(tuple, 1, false)?,
         field(tuple, 2, "current".to_owned())?,
         field(tuple, 3, "keep".to_owned())?,
+        field(tuple, 7, false)?,
     ))
 }
 
@@ -489,7 +494,7 @@ fn read_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<(bool, String, u64, String)
     ))
 }
 
-/// Casts the flags value to a tuple and checks that it has two to thirty-four elements.
+/// Casts the flags value to a tuple and checks that it has two to forty-one elements.
 ///
 /// # Arguments
 ///
@@ -501,14 +506,14 @@ fn read_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<(bool, String, u64, String)
 ///
 /// # Errors
 ///
-/// Returns a PyO3 `TypeError` when the value is not a tuple or its length is outside two to thirty.
+/// Returns a PyO3 `TypeError` when the value is not a tuple or its length is outside two to forty-one.
 fn checked_tuple<'py>(flags: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyTuple>> {
     let tuple = flags.cast::<PyTuple>()?.clone();
-    if (2..=40).contains(&tuple.len()) {
+    if (2..=41).contains(&tuple.len()) {
         Ok(tuple)
     } else {
         Err(PyTypeError::new_err(format!(
-            "run flags must be a tuple of 2 to 40 elements, got {}",
+            "run flags must be a tuple of 2 to 41 elements, got {}",
             tuple.len()
         )))
     }
@@ -580,5 +585,6 @@ fn defaults(prefill: bool, progress_schedule: bool) -> RunFlags {
         candidate_intensification: CandidateIntensification::default(),
         nm_exchange: NmExchangeOptions::default(),
         sa_cycle: SaCycleOptions::default(),
+        restart_fraction: 1.0,
     }
 }
