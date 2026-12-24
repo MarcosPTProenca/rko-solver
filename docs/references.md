@@ -117,6 +117,16 @@ paper" refers to the arXiv version of the framework paper above.
 - Uses [RVND](#random-variable-neighborhood-descent-rvnd). Acceptance is improvement-only, as the
   module docstring states, so it does not use the Metropolis criterion.
 
+### Enhanced iterated local search (E-ILS)
+
+- Implemented in `src/rko_solver/metaheuristics/eils.py` and `engines/rust/rko-core/src/mh/eils.rs`
+  as an opt-in, Rust-only selection. No published reference: the offline branch follows the
+  owner-supplied RKO 3.0 C++ source `Program/src/mh/EILS.h` (MIT), which is not redistributed here.
+- Five perturbation levels between `beta_min` and `beta_max`, escalating after `nmax` consecutive
+  non-improving iterations and resetting after an improvement or the last level. Uses the shared
+  [RVND](#random-variable-neighborhood-descent-rvnd) and strict-improvement acceptance. No
+  scientific claim is made; qualification against fixed-intensity ILS is tracked in issue 279.
+
 ### Variable neighborhood search (VNS)
 
 - Implemented in `src/rko_solver/metaheuristics/vns.py`, `engines/rust/rko-core/src/mh/vns.rs`,

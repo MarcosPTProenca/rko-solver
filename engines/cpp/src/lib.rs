@@ -85,6 +85,12 @@ pub fn run_portfolio(
     }
     for spec in specs {
         spec.validate().map_err(EngineError::Invalid)?;
+        if spec.algorithm == Algorithm::Eils {
+            return Err(EngineError::Invalid(
+                "EILS is not implemented by the C++ reference backend; use engine='rust'"
+                    .to_owned(),
+            ));
+        }
     }
     config.validate_for(problem.dimension())?;
     reject_rust_only_credit(config)?;
@@ -379,7 +385,7 @@ mod tests {
                 vec![0.125, 0.01],
                 vec![vec![0.1, 0.5], vec![0.125, 0.0625], vec![0.01, 0.005]],
             ),
-            Algorithm::Ipr | Algorithm::MultiStart => (Vec::new(), Vec::new()),
+            Algorithm::Ipr | Algorithm::MultiStart | Algorithm::Eils => (Vec::new(), Vec::new()),
         };
         Spec {
             algorithm,

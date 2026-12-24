@@ -116,7 +116,7 @@ impl IlsTrajectory {
 }
 
 /// Builds and refines the initial ILS solution, publishing it to the shared elite pool.
-fn initial_solution(
+pub(super) fn initial_solution(
     local: &mut LocalSearch,
     context: &mut Context<'_, '_>,
 ) -> Result<(Vec<f64>, f64), Stop> {

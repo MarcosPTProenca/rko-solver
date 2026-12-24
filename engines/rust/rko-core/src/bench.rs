@@ -195,7 +195,7 @@ fn grid(algorithm: Algorithm, flavor: &str) -> (Vec<f64>, Vec<Vec<f64>>) {
                 &[0.00098, 0.00049],
             ]),
         ),
-        Algorithm::Ipr | Algorithm::MultiStart => (Vec::new(), Vec::new()),
+        Algorithm::Ipr | Algorithm::MultiStart | Algorithm::Eils => (Vec::new(), Vec::new()),
     }
 }
 

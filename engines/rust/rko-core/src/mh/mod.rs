@@ -30,6 +30,7 @@ pub mod brkga_cs;
 pub mod brkga_cs_community;
 mod community_clock;
 mod community_graph;
+pub mod eils;
 pub mod ga;
 pub mod grasp;
 pub mod grasp_rcl;
@@ -77,47 +78,70 @@ pub enum Algorithm {
     Ipr,
     /// Random multi-start.
     MultiStart,
+    /// Enhanced iterated local search with level-based escalation (opt-in; absent from `all()`).
+    Eils,
 }
+
+/// Canonical display names indexed by the discriminant of `Algorithm`, matching the Python registry.
+const NAMES: [&str; 12] = [
+    "SA",
+    "ILS",
+    "VNS",
+    "LNS",
+    "BRKGA",
+    "BRKGA_CS",
+    "PSO",
+    "GA",
+    "GRASP",
+    "IPR",
+    "MultiStart",
+    "EILS",
+];
+
+/// Runner of one algorithm, indexed by the discriminant of `Algorithm` like `NAMES`.
+type Runner = fn(&Spec, &mut Context<'_, '_>) -> Result<(), Stop>;
+
+/// Algorithm entry points, in the same order as `NAMES`.
+const RUNNERS: [Runner; 12] = [
+    sa::run,
+    ils::run,
+    vns::run,
+    lns::run,
+    brkga::run,
+    brkga_cs::run,
+    pso::run,
+    ga::run,
+    grasp::run,
+    ipr::run,
+    multi_start::run,
+    eils::run,
+];
 
 impl Algorithm {
     /// Canonical display name, matching the Python registry.
     #[must_use]
     pub fn name(self) -> &'static str {
-        match self {
-            Self::Sa => "SA",
-            Self::Ils => "ILS",
-            Self::Vns => "VNS",
-            Self::Lns => "LNS",
-            Self::Brkga => "BRKGA",
-            Self::BrkgaCs => "BRKGA_CS",
-            Self::Pso => "PSO",
-            Self::Ga => "GA",
-            Self::Grasp => "GRASP",
-            Self::Ipr => "IPR",
-            Self::MultiStart => "MultiStart",
-        }
+        NAMES[self as usize]
     }
 
     /// Parses a name case-insensitively, accepting `-` or `_` separators.
     #[must_use]
     pub fn parse(name: &str) -> Option<Self> {
-        match name.to_ascii_uppercase().replace('-', "_").as_str() {
-            "SA" => Some(Self::Sa),
-            "ILS" => Some(Self::Ils),
-            "VNS" => Some(Self::Vns),
-            "LNS" => Some(Self::Lns),
-            "BRKGA" => Some(Self::Brkga),
-            "BRKGA_CS" => Some(Self::BrkgaCs),
-            "PSO" => Some(Self::Pso),
-            "GA" => Some(Self::Ga),
-            "GRASP" => Some(Self::Grasp),
-            "IPR" => Some(Self::Ipr),
-            "MULTISTART" | "MULTI_START" => Some(Self::MultiStart),
-            _ => None,
+        let normalized = name.to_ascii_uppercase().replace('-', "_");
+        if normalized == "MULTI_START" {
+            return Some(Self::MultiStart);
         }
+        Self::all()
+            .into_iter()
+            .chain([Self::Eils])
+            .find(|algorithm| algorithm.name().to_ascii_uppercase() == normalized)
     }
 
-    /// Every implemented algorithm in canonical order.
+    /// Every default-portfolio algorithm in canonical order.
+    ///
+    /// Opt-in algorithms such as `Eils` are deliberately absent: they are selectable by name
+    /// through `parse` but never enter enumerations that define the default portfolio or the
+    /// legacy reference backend's algorithm codes.
     #[must_use]
     pub fn all() -> [Self; 11] {
         [
@@ -251,6 +275,7 @@ impl Algorithm {
         match self {
             Self::Sa => 5,
             Self::Ils | Self::Vns => 2,
+            Self::Eils => 0,
             Self::Lns | Self::Brkga | Self::BrkgaCs | Self::Pso => 4,
             Self::Ga | Self::Grasp => 3,
             Self::Ipr | Self::MultiStart => 0,
@@ -261,6 +286,7 @@ impl Algorithm {
         match self {
             Self::Sa => &[5],
             Self::Ils | Self::Vns | Self::Grasp => &[2],
+            Self::Eils => &[3],
             Self::Lns | Self::Brkga | Self::Pso => &[4],
             Self::BrkgaCs => &[4, 5],
             Self::Ga => &[3],
@@ -288,6 +314,18 @@ impl Algorithm {
             && values.get(4).is_none_or(|sigma| unit(*sigma))
     }
 
+    /// Domain check of the single-trajectory searches (SA, ILS, VNS, LNS and E-ILS).
+    fn trajectory_values_ok(self, values: &[f64]) -> bool {
+        match self {
+            Self::Sa => sa_values_ok(values),
+            Self::Ils => unit_pair_ok(values),
+            Self::Vns => values[0] >= 1.0 && values[1] >= 0.0,
+            Self::Lns => lns_values_ok(values),
+            Self::Eils => eils::values_ok(values),
+            _ => true,
+        }
+    }
+
     /// Checks one parameter vector (`online` selects the GRASP axis layout).
     pub fn validate_values(self, values: &[f64], online: bool) -> Result<(), String> {
         let label = self.name();
@@ -307,24 +345,8 @@ impl Algorithm {
         }
         let unit = |value: f64| (0.0..=1.0).contains(&value);
         let ok = match self {
-            Self::Sa => {
-                values[0] >= 1.0
-                    && values[1] > 0.0
-                    && values[2] > 0.0
-                    && values[2] < 1.0
-                    && unit(values[3])
-                    && unit(values[4])
-                    && values[3] <= values[4]
-            }
-            Self::Ils => unit(values[0]) && unit(values[1]) && values[0] <= values[1],
-            Self::Vns => values[0] >= 1.0 && values[1] >= 0.0,
-            Self::Lns => {
-                unit(values[0])
-                    && unit(values[1])
-                    && values[0] <= values[1]
-                    && values[2] > 0.0
-                    && values[3] > 0.0
-                    && values[3] < 1.0
+            Self::Sa | Self::Ils | Self::Vns | Self::Lns | Self::Eils => {
+                self.trajectory_values_ok(values)
             }
             Self::Brkga | Self::BrkgaCs => self.genetic_values_ok(values),
             Self::Pso => {
@@ -355,47 +377,82 @@ impl Spec {
     /// Validates the offline vector or every online state before a run.
     pub fn validate(&self) -> Result<(), String> {
         if self.adaptive && self.algorithm.state_len() > 0 {
-            if self.states.is_empty() {
-                return Err(format!(
-                    "{}: online parameters contain no feasible states",
-                    self.algorithm.name()
-                ));
-            }
-            for state in &self.states {
-                self.algorithm.validate_values(state, true)?;
-            }
-            if let ActionSpace::Adjacent { axes } = &self.action_space {
-                QLearning::validate_adjacent(axes, &self.states)
-                    .map_err(|message| format!("{}: {message}", self.algorithm.name()))?;
-            }
-            Ok(())
+            self.validate_online()
         } else {
-            if self.action_space != ActionSpace::Unrestricted {
-                return Err(format!(
-                    "{}: the adjacent action space requires an adaptive search with online parameters",
-                    self.algorithm.name()
-                ));
-            }
-            self.algorithm.validate_values(&self.offline, false)
+            self.validate_offline()
         }
+    }
+
+    /// Checks every online state and the adjacent action graph of an adaptive search.
+    fn validate_online(&self) -> Result<(), String> {
+        if self.states.is_empty() {
+            return Err(format!(
+                "{}: online parameters contain no feasible states",
+                self.algorithm.name()
+            ));
+        }
+        for state in &self.states {
+            self.algorithm.validate_values(state, true)?;
+        }
+        if let ActionSpace::Adjacent { axes } = &self.action_space {
+            QLearning::validate_adjacent(axes, &self.states)
+                .map_err(|message| format!("{}: {message}", self.algorithm.name()))?;
+        }
+        Ok(())
+    }
+
+    /// Checks the offline vector, refusing online control for E-ILS and any adjacent action space.
+    fn validate_offline(&self) -> Result<(), String> {
+        if self.adaptive && self.algorithm == Algorithm::Eils {
+            return Err(
+                "EILS: online (Q-learning) control is not supported; use offline parameters"
+                    .to_owned(),
+            );
+        }
+        if self.action_space != ActionSpace::Unrestricted {
+            return Err(format!(
+                "{}: the adjacent action space requires an adaptive search with online parameters",
+                self.algorithm.name()
+            ));
+        }
+        self.algorithm.validate_values(&self.offline, false)
     }
 
     /// Runs the configured algorithm until the search budget is exhausted.
     pub fn run(&self, context: &mut Context<'_, '_>) -> Result<(), Stop> {
-        match self.algorithm {
-            Algorithm::Sa => sa::run(self, context),
-            Algorithm::Ils => ils::run(self, context),
-            Algorithm::Vns => vns::run(self, context),
-            Algorithm::Lns => lns::run(self, context),
-            Algorithm::Brkga => brkga::run(self, context),
-            Algorithm::BrkgaCs => brkga_cs::run(self, context),
-            Algorithm::Pso => pso::run(self, context),
-            Algorithm::Ga => ga::run(self, context),
-            Algorithm::Grasp => grasp::run(self, context),
-            Algorithm::Ipr => ipr::run(self, context),
-            Algorithm::MultiStart => multi_start::run(self, context),
-        }
+        RUNNERS[self.algorithm as usize](self, context)
     }
+}
+
+/// Tests whether a value lies in the closed unit interval.
+fn unit(value: f64) -> bool {
+    (0.0..=1.0).contains(&value)
+}
+
+/// Checks the simulated-annealing vector `[t0, alpha, beta_min, beta_max]` of the SA axes.
+fn sa_values_ok(values: &[f64]) -> bool {
+    values[0] >= 1.0
+        && values[1] > 0.0
+        && values[2] > 0.0
+        && values[2] < 1.0
+        && unit(values[3])
+        && unit(values[4])
+        && values[3] <= values[4]
+}
+
+/// Checks that the first two values are ordered unit-interval intensities `[beta_min, beta_max]`.
+fn unit_pair_ok(values: &[f64]) -> bool {
+    unit(values[0]) && unit(values[1]) && values[0] <= values[1]
+}
+
+/// Checks the large-neighborhood vector `[beta_min, beta_max, t0, alpha_lns]`.
+fn lns_values_ok(values: &[f64]) -> bool {
+    unit(values[0])
+        && unit(values[1])
+        && values[0] <= values[1]
+        && values[2] > 0.0
+        && values[3] > 0.0
+        && values[3] < 1.0
 }
 
 /// Online parameter selection shared by all adaptive algorithms.

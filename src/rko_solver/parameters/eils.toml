@@ -1,0 +1,14 @@
+# Parameters for Enhanced Iterated Local Search (E-ILS), Rust engine only.
+# [offline]  — values used by the single offline search (the only supported control mode).
+#              beta_min, beta_max: perturbation intensities of the first and last levels,
+#                                  0 <= beta_min <= beta_max <= 1.
+#              nmax: consecutive non-improving iterations per level, an integer >= 1.
+# [online]   — intentionally empty: Q-Learning control is not supported for EILS.
+#              It is opt-in only and is not part of any default portfolio.
+
+[offline]
+beta_min = 0.10
+beta_max = 0.40
+nmax = 3
+
+[online]

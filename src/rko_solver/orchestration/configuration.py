@@ -28,6 +28,7 @@ from __future__ import annotations
 import math
 from ..metaheuristics.brkga import BRKGA
 from ..metaheuristics.brkga_cs import BRKGA_CS
+from ..metaheuristics.eils import EILS
 from ..metaheuristics.ga import GeneticAlgorithm
 from ..metaheuristics.grasp import GRASP
 from ..metaheuristics.ils import ILS
@@ -46,6 +47,7 @@ MH_ALIASES: dict[str, str] = {
     "GeneticAlgorithm": "GA",
 }
 
+RUST_ONLY_ALGORITHMS: frozenset[str] = frozenset({"EILS"})
 MAX_INSTANCES_PER_ALGORITHM = 8
 MAX_TOTAL_INSTANCES = 32
 
@@ -103,6 +105,10 @@ MH_SPECS: dict[str, MhSpec] = {
         supports_control=True,
     ),
     "IPR": MhSpec(constructor=IPR),
+    "EILS": MhSpec(
+        constructor=EILS,
+        float_params=("beta_min", "beta_max", "nmax"),
+    ),
 }
 
 
