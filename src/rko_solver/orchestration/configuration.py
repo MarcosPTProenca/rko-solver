@@ -27,6 +27,7 @@ import math
 from ..metaheuristics.brkga import BRKGA
 from ..metaheuristics.brkga_cs import BRKGA_CS
 from ..metaheuristics.de import DE
+from ..metaheuristics.eils import EILS
 from ..metaheuristics.ga import GeneticAlgorithm
 from ..metaheuristics.grasp import GRASP
 from ..metaheuristics.ils import ILS
@@ -113,6 +114,10 @@ MH_SPECS: dict[str, MhSpec] = {
         int_params=("p",),
         float_params=("cr", "f"),
         supports_control=True,
+    ),
+    "EILS": MhSpec(
+        constructor=EILS,
+        float_params=("beta_min", "beta_max", "nmax"),
     ),
 }
 

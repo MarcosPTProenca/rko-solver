@@ -279,6 +279,16 @@ It is not a fixed scalar override. See [alpha contract](grasp-alpha.md) and
 [line-search behavior](grasp-line-search.md). The step is halved after construction
 fails to improve the global best, not unconditionally on every iteration.
 
+### EILS — enhanced iterated local search (experimental, Rust engine only)
+
+Selected with `algorithms=["EILS"]` and `adaptation="fixed"`; it is not in the default
+portfolio. Offline values come from `[offline]` in `eils.toml`: `beta_min` and `beta_max` are
+the perturbation intensities of the first and last of five levels
+(`0 <= beta_min <= beta_max <= 1`), and `nmax` is the number of consecutive non-improving
+iterations tolerated per level (an integer of at least 1). The defaults are `0.10`, `0.40` and
+`3`. The `[online]` grid is empty because Q-learning control is not supported. The option is
+experimental and unqualified; see `docs/native.md`.
+
 ### IPR and MultiStart
 
 Neither exposes tunable fixed/adaptive search hyperparameters. IPR depends on

@@ -25,12 +25,14 @@ Inputs/Outputs:
 from __future__ import annotations
 
 from .configuration import canonical_mh_name
+from .types import RunConfig
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Final
 
 MIN_KEYS_CPP_IPR: Final = 10
-RUST_ONLY_ALGORITHMS: Final = frozenset({"DE"})
+RUST_ONLY_ALGORITHMS: Final = frozenset({"DE", "EILS"})
+OFFLINE_ONLY_ALGORITHMS: Final = frozenset({"EILS"})
 
 
 class EngineSelection:
@@ -124,6 +126,39 @@ class EngineSelection:
         for name in RUST_ONLY_ALGORITHMS.intersection(algorithms):
             if engine != "rust":
                 raise ValueError(f"algorithm '{name}' is supported only by engine='rust'.")
+
+    @staticmethod
+    def check_portfolio(engine: str, config: RunConfig) -> None:
+        """Reject portfolio options that only the Rust engine supports.
+
+        Args:
+            engine (str): Requested engine, possibly `auto`, which is refused as well.
+            config (RunConfig): Validated run configuration of the resolved portfolio.
+
+        Raises:
+            ValueError: If instance multiplicities above one or a Rust-only algorithm are
+                requested outside the Rust engine, or E-ILS runs under online control.
+        """
+        EngineSelection.check_multiplicity(engine, config.instance_multiplicities())
+        EngineSelection.check_rust_only_algorithms(engine, config.active_metaheuristics)
+        EngineSelection.check_offline_only(config.active_metaheuristics, config.control)
+
+    @staticmethod
+    def check_offline_only(algorithms: Sequence[str], control: int) -> None:
+        """Reject algorithms that support only offline parameters under Q-learning control.
+
+        Args:
+            algorithms (Sequence[str]): Canonical algorithm names of the active portfolio.
+            control (int): 0 for offline parameters, 1 for Q-learning control.
+
+        Raises:
+            ValueError: If an offline-only algorithm is selected while `control` is 1.
+        """
+        for name in OFFLINE_ONLY_ALGORITHMS.intersection(algorithms):
+            if control == 1:
+                raise ValueError(
+                    f"algorithm '{name}' supports only offline parameters; use adaptation='fixed'."
+                )
 
     @staticmethod
     def check_multiplicity(engine: str, multiplicities: Sequence[int]) -> None:

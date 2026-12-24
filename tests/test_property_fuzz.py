@@ -56,7 +56,8 @@ from rko_solver.parameters.loader import default_params_dir
 
 native = pytest.importorskip("rko_solver._native")
 ALGORITHMS = st.sampled_from(sorted(MH_SPECS))
-RUST_ONLY_ALGORITHMS = frozenset({"DE"})
+RUST_ONLY_ALGORITHMS = frozenset({"DE", "EILS"})
+OFFLINE_ONLY_ALGORITHMS = frozenset({"EILS"})
 ADAPTATIONS = st.sampled_from(["fixed", "adaptive"])
 SEEDS = st.integers(min_value=0, max_value=2**31 - 1)
 LIMITS = st.integers(min_value=1, max_value=300)
@@ -65,7 +66,7 @@ needs_cpp = pytest.mark.skipif(not native.cpp_available(), reason="built without
 ENGINES = ["python", "rust", pytest.param("cpp", marks=needs_cpp)]
 FILE_TO_NAME = {stem: name for name, stem in _NAME_TO_FILE.items()}
 REPEATABLE = ["python", "rust"]
-RUST_ONLY_FILES = frozenset({"de"})
+RUST_ONLY_FILES = frozenset({"de", "eils"})
 RUST_ONLY_KEYS = frozenset(
     {
         "action_space",
@@ -179,6 +180,7 @@ def test_every_key_given_to_the_decoder_is_finite_and_in_the_unit_interval(
         limit (int): Evaluation limit.
     """
     assume(engine == "rust" or algorithm not in RUST_ONLY_ALGORITHMS)
+    assume(adaptation == "fixed" or algorithm not in OFFLINE_ONLY_ALGORITHMS)
     seen: list[np.ndarray] = []
 
     def recording(keys: np.ndarray) -> np.ndarray:
@@ -230,6 +232,7 @@ def test_results_are_consistent_for_any_dimension_algorithm_and_seed(
         limit (int): Evaluation limit.
     """
     assume(engine == "rust" or algorithm not in RUST_ONLY_ALGORITHMS)
+    assume(adaptation == "fixed" or algorithm not in OFFLINE_ONLY_ALGORITHMS)
     result = solve(
         engine,
         dimension,
@@ -268,6 +271,7 @@ def test_repeating_a_seeded_run_gives_the_same_result(
         limit (int): Evaluation limit.
     """
     assume(engine == "rust" or algorithm not in RUST_ONLY_ALGORITHMS)
+    assume(adaptation == "fixed" or algorithm not in OFFLINE_ONLY_ALGORITHMS)
     options = {
         "algorithms": [algorithm],
         "adaptation": adaptation,

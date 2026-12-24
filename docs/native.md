@@ -241,6 +241,16 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   best and elite pool only ever accept strict improvements. The option is **experimental and
   unqualified**: it makes no speed or quality claim, and its scientific comparison against
   strict ILS is deferred to issue 279 (issue 265). Other engines reject `"stagnation_restart"`.
+- Select `"EILS"` in `algorithms` on the Rust engine to run the opt-in Enhanced Iterated Local
+  Search (`Program/src/mh/EILS.h`, offline branch; `mh/eils.rs`). It perturbs the global best
+  at one of five levels spanning `[beta_min, beta_max]`, escalates to the next level after
+  `nmax` consecutive non-improving iterations, and resets to the minimum level after any
+  improvement or after the last level. Candidates are refined by the shared RVND and accepted
+  only on strict improvement. EILS is **not** part of the default portfolio, requires
+  `adaptation="fixed"` (Q-learning control is rejected explicitly), and other engines
+  (`python`, `cpp`, `auto`) reject it. The C++ reference backend does not implement it. The
+  option is **experimental and unqualified**: it makes no speed or quality claim, and its
+  comparison against fixed-intensity ILS is deferred to issue 279 (issue 252).
 - With `RKO(..., engine="rust", params_dir=...)`, two independent `[run]` options expose
   RKO 3.0 VNS behavior (`Program/src/mh/VNS.h`, Rust engine only; native `run` accepts them
   as the fourteenth and fifteenth elements of `flags`):

@@ -31,6 +31,7 @@ pub mod brkga_cs_community;
 mod community_clock;
 mod community_graph;
 pub mod de;
+pub mod eils;
 pub mod ga;
 pub mod grasp;
 pub mod grasp_rcl;
@@ -45,6 +46,8 @@ pub mod pso_restart;
 pub mod sa;
 pub mod sa_cycle;
 pub mod sa_temperature;
+mod trajectory_domain;
+mod validation;
 pub mod vns;
 
 use crate::boundary::Boundary;
@@ -83,13 +86,15 @@ pub enum Algorithm {
     MultiStart,
     /// Differential evolution over random keys (opt-in, never in a default portfolio).
     De,
+    /// Enhanced iterated local search with level-based escalation (opt-in; absent from `all()`).
+    Eils,
 }
 
 /// Search entry point signature shared by every algorithm.
 type Runner = fn(&Spec, &mut Context<'_, '_>) -> Result<(), Stop>;
 
 /// Canonical display names indexed by the discriminant of [`Algorithm`].
-const NAMES: [&str; 12] = [
+const NAMES: [&str; 13] = [
     "SA",
     "ILS",
     "VNS",
@@ -102,10 +107,11 @@ const NAMES: [&str; 12] = [
     "IPR",
     "MultiStart",
     "DE",
+    "EILS",
 ];
 
 /// Search entry point of each algorithm, indexed by the discriminant of [`Algorithm`].
-const RUNNERS: [Runner; 12] = [
+const RUNNERS: [Runner; 13] = [
     sa::run,
     ils::run,
     vns::run,
@@ -118,6 +124,7 @@ const RUNNERS: [Runner; 12] = [
     ipr::run,
     multi_start::run,
     de::run,
+    eils::run,
 ];
 
 impl Algorithm {
@@ -138,6 +145,7 @@ impl Algorithm {
         };
         Self::all()
             .into_iter()
+            .chain([Self::Eils])
             .find(|algorithm| algorithm.name().to_ascii_uppercase() == key)
     }
 
@@ -363,7 +371,7 @@ impl Algorithm {
             Self::Ils | Self::Vns => 2,
             Self::Lns | Self::Brkga | Self::BrkgaCs | Self::Pso => 4,
             Self::Ga | Self::Grasp | Self::De => 3,
-            Self::Ipr | Self::MultiStart => 0,
+            Self::Ipr | Self::MultiStart | Self::Eils => 0,
         }
     }
 
@@ -374,6 +382,7 @@ impl Algorithm {
             Self::Lns | Self::Brkga | Self::Pso => &[4],
             Self::BrkgaCs => &[4, 5],
             Self::Ga | Self::De => &[3],
+            Self::Eils => &[3],
             Self::Ipr | Self::MultiStart => &[0],
         }
     }
@@ -417,17 +426,7 @@ impl Algorithm {
         }
         let unit = |value: f64| (0.0..=1.0).contains(&value);
         let ok = match self {
-            Self::Sa => {
-                values[0] >= 1.0
-                    && values[1] > 0.0
-                    && values[2] > 0.0
-                    && values[2] < 1.0
-                    && unit(values[3])
-                    && unit(values[4])
-                    && values[3] <= values[4]
-            }
-            Self::Ils => unit(values[0]) && unit(values[1]) && values[0] <= values[1],
-            Self::Vns => values[0] >= 1.0 && values[1] >= 0.0,
+            Self::Sa | Self::Ils | Self::Vns | Self::Eils => self.trajectory_values_ok(values),
             Self::Lns => lns::values_ok(values),
             Self::Brkga | Self::BrkgaCs => self.genetic_values_ok(values),
             Self::Pso => {
@@ -456,34 +455,6 @@ impl Algorithm {
 }
 
 impl Spec {
-    /// Validates the offline vector or every online state before a run.
-    pub fn validate(&self) -> Result<(), String> {
-        if self.adaptive && self.algorithm.state_len() > 0 {
-            if self.states.is_empty() {
-                return Err(format!(
-                    "{}: online parameters contain no feasible states",
-                    self.algorithm.name()
-                ));
-            }
-            for state in &self.states {
-                self.algorithm.validate_values(state, true)?;
-            }
-            if let ActionSpace::Adjacent { axes } = &self.action_space {
-                QLearning::validate_adjacent(axes, &self.states)
-                    .map_err(|message| format!("{}: {message}", self.algorithm.name()))?;
-            }
-            Ok(())
-        } else {
-            if self.action_space != ActionSpace::Unrestricted {
-                return Err(format!(
-                    "{}: the adjacent action space requires an adaptive search with online parameters",
-                    self.algorithm.name()
-                ));
-            }
-            self.algorithm.validate_values(&self.offline, false)
-        }
-    }
-
     /// Runs the configured algorithm until the search budget is exhausted.
     pub fn run(&self, context: &mut Context<'_, '_>) -> Result<(), Stop> {
         RUNNERS[self.algorithm as usize](self, context)

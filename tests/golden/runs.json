@@ -363,6 +363,17 @@
    ]
   ]
  },
+ "rust-one-worker/EILS/fixed": {
+  "cost": -1423.0,
+  "keys_sha256": "5dfa72c5cfd8aff7",
+  "searches": [
+   [
+    "EILS",
+    400,
+    "max_evaluations"
+   ]
+  ]
+ },
  "rust-one-worker/GA/adaptive": {
   "cost": -1797.0,
   "keys_sha256": "740be8f40b9b1587",

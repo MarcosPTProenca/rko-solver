@@ -28,6 +28,7 @@ from rko_solver import Blocks
 from rko_solver.engines.rust.runner import NativeRunner
 from rko_solver.orchestration.configuration import MH_SPECS
 from rko_solver.orchestration.configuration import parse_run_config
+from rko_solver.orchestration.engine import RUST_ONLY_ALGORITHMS
 from rko_solver.parameters.loader import load_config
 
 native = pytest.importorskip("rko_solver._native")
@@ -35,7 +36,7 @@ native = pytest.importorskip("rko_solver._native")
 PROFITS = [10 + (index * 37) % 91 for index in range(60)]
 WEIGHTS = [5 + (index * 53) % 47 for index in range(60)]
 CAPACITY = 700
-ALL = list(MH_SPECS)
+ALL = [name for name in MH_SPECS if name not in RUST_ONLY_ALGORITHMS]
 
 
 def python_cost(keys: list[float] | np.ndarray) -> float:

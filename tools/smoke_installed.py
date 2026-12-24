@@ -262,7 +262,7 @@ def main() -> None:
     assert not (package / "tests").exists()
     assert (package / "py.typed").is_file()
     assert (default_params_dir() / "config.toml").is_file()
-    assert len(list(default_params_dir().glob("*.toml"))) == 13
+    assert len(list(default_params_dir().glob("*.toml"))) == 14
     assert not (package / "examples").exists()
     assert not any(
         (package / name).exists()
