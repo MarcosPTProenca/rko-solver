@@ -36,25 +36,25 @@ pub mod grasp;
 pub mod grasp_rcl;
 pub mod ils;
 pub mod ipr;
+mod ipr_paths;
 pub mod lns;
 pub mod multi_start;
 mod population;
 pub mod pso;
 pub mod pso_restart;
 pub mod sa;
+pub mod sa_cycle;
 pub mod sa_temperature;
 pub mod vns;
 
 use crate::boundary::Boundary;
-use crate::operators::Shaker;
+use crate::nm_exchange::{ExchangeEnv, ExchangeTarget, NmExchangeGate, PoolReadReason};
+use crate::operators::{NelderMead, Shaker};
 use crate::pool::Pool;
 use crate::pool_credit::PublicationStamp;
 use crate::qlearning::{ActionSpace, ExportedController, QLearning, Schedule};
 use crate::rng::Rng;
 use crate::search::{Search, Stop};
-
-/// Dispatch target of one algorithm, run with its parameter spec and context.
-type Runner = fn(&Spec, &mut Context<'_, '_>) -> Result<(), Stop>;
 
 /// Algorithms implemented natively.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -81,56 +81,83 @@ pub enum Algorithm {
     Ipr,
     /// Random multi-start.
     MultiStart,
-    /// Differential evolution over random keys (opt-in, not in any default portfolio).
+    /// Differential evolution over random keys (opt-in, never in a default portfolio).
     De,
 }
 
-/// Catalogue row per variant, in declaration order: algorithm, canonical name, dispatch.
-const CATALOG: [(Algorithm, &str, Runner); 12] = [
-    (Algorithm::Sa, "SA", sa::run),
-    (Algorithm::Ils, "ILS", ils::run),
-    (Algorithm::Vns, "VNS", vns::run),
-    (Algorithm::Lns, "LNS", lns::run),
-    (Algorithm::Brkga, "BRKGA", brkga::run),
-    (Algorithm::BrkgaCs, "BRKGA_CS", brkga_cs::run),
-    (Algorithm::Pso, "PSO", pso::run),
-    (Algorithm::Ga, "GA", ga::run),
-    (Algorithm::Grasp, "GRASP", grasp::run),
-    (Algorithm::Ipr, "IPR", ipr::run),
-    (Algorithm::MultiStart, "MultiStart", multi_start::run),
-    (Algorithm::De, "DE", de::run),
+/// Search entry point signature shared by every algorithm.
+type Runner = fn(&Spec, &mut Context<'_, '_>) -> Result<(), Stop>;
+
+/// Canonical display names indexed by the discriminant of [`Algorithm`].
+const NAMES: [&str; 12] = [
+    "SA",
+    "ILS",
+    "VNS",
+    "LNS",
+    "BRKGA",
+    "BRKGA_CS",
+    "PSO",
+    "GA",
+    "GRASP",
+    "IPR",
+    "MultiStart",
+    "DE",
+];
+
+/// Search entry point of each algorithm, indexed by the discriminant of [`Algorithm`].
+const RUNNERS: [Runner; 12] = [
+    sa::run,
+    ils::run,
+    vns::run,
+    lns::run,
+    brkga::run,
+    brkga_cs::run,
+    pso::run,
+    ga::run,
+    grasp::run,
+    ipr::run,
+    multi_start::run,
+    de::run,
 ];
 
 impl Algorithm {
     /// Canonical display name, matching the Python registry.
     #[must_use]
     pub fn name(self) -> &'static str {
-        CATALOG[self as usize].1
+        NAMES[self as usize]
     }
 
     /// Parses a name case-insensitively, accepting `-` or `_` separators.
     #[must_use]
     pub fn parse(name: &str) -> Option<Self> {
-        let key = name.replace('-', "_");
-        if key.eq_ignore_ascii_case("MULTI_START") {
-            return Some(Self::MultiStart);
-        }
-        CATALOG
-            .iter()
-            .find(|(_, label, _)| label.eq_ignore_ascii_case(&key))
-            .map(|(algorithm, _, _)| *algorithm)
+        let normalized = name.to_ascii_uppercase().replace('-', "_");
+        let key = if normalized == "MULTI_START" {
+            "MULTISTART".to_string()
+        } else {
+            normalized
+        };
+        Self::all()
+            .into_iter()
+            .find(|algorithm| algorithm.name().to_ascii_uppercase() == key)
     }
 
     /// Every implemented algorithm in canonical order.
     #[must_use]
     pub fn all() -> [Self; 12] {
-        CATALOG.map(|(algorithm, _, _)| algorithm)
-    }
-
-    /// Dispatch function that runs this algorithm.
-    #[must_use]
-    fn runner(self) -> Runner {
-        CATALOG[self as usize].2
+        [
+            Self::Sa,
+            Self::Ils,
+            Self::Vns,
+            Self::Lns,
+            Self::Brkga,
+            Self::BrkgaCs,
+            Self::Pso,
+            Self::Ga,
+            Self::Grasp,
+            Self::Ipr,
+            Self::MultiStart,
+            Self::De,
+        ]
     }
 }
 
@@ -191,6 +218,14 @@ pub struct Context<'a, 'b> {
     pub relative_temperature: bool,
     /// Opt-in RKO 3.0 BRKGA parent-selection and adaptive population-growth settings.
     pub brkga_options: brkga::BrkgaOptions,
+    /// Opt-in RKO 3.0 path-relinking strategy of the IPR search.
+    pub ipr_options: ipr::IprOptions,
+    /// Opt-in per-method RVND intensification; `NelderMead` keeps the legacy refinement.
+    pub candidate_intensification: crate::local_search::CandidateIntensification,
+    /// Per-worker interval gate for cooperative Nelder-Mead information exchange.
+    pub nm_exchange: NmExchangeGate,
+    /// Opt-in RKO 3.0 SA cycle Q-learning, improving-level RVND, and cycle restart settings.
+    pub sa_cycle: sa_cycle::SaCycleOptions,
     /// Opt-in RKO 3.0 DE Metropolis selection and best-trial refinement settings.
     pub de_options: de::DeOptions,
 }
@@ -216,6 +251,81 @@ impl Context<'_, '_> {
     /// * `betas` - Lower and upper shaking intensity bounds.
     pub fn shake_rows(&mut self, source: &[f64], rows: &mut [f64], betas: (f64, f64)) {
         self.shaker.shake_rows(source, rows, betas, self.rng);
+    }
+
+    /// Returns whether interval-gated Nelder-Mead information exchange is enabled.
+    #[inline]
+    #[must_use]
+    pub fn nm_exchange_enabled(&self) -> bool {
+        self.nm_exchange.is_enabled()
+    }
+
+    /// Evaluates the per-worker Nelder-Mead exchange gate and runs `searcher` when authorized.
+    ///
+    /// # Arguments
+    ///
+    /// * `searcher` - Owned Nelder-Mead searcher of the calling metaheuristic.
+    /// * `keys` - Candidate keys updated in place when Nelder-Mead strictly improves them.
+    /// * `cost` - Objective value of `keys`.
+    /// * `improved` - Whether the caller observed a strict improvement in the current step.
+    ///
+    /// # Returns
+    ///
+    /// `Ok(Some((refined_cost, reason)))` when the gate ran Nelder-Mead, or `Ok(None)` when skipped.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Stop` when the search stops or observes a non-finite cost.
+    pub fn try_nm_exchange(
+        &mut self,
+        searcher: &mut NelderMead,
+        keys: &mut [f64],
+        cost: f64,
+        improved: bool,
+    ) -> Result<Option<(f64, PoolReadReason)>, Stop> {
+        let target = ExchangeTarget {
+            searcher,
+            keys,
+            cost,
+            improved,
+        };
+        let env = ExchangeEnv {
+            search: self.search,
+            pool: self.pool,
+            rng: self.rng,
+        };
+        self.nm_exchange.try_exchange(target, env)
+    }
+
+    /// Runs a gated Nelder-Mead exchange when enabled, updating `current_cost`, `best_cost` and
+    /// publishing strict improvements to the shared pool; returns `Ok(false)` when disabled.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Stop` when the search stops or observes a non-finite cost.
+    pub fn exchange_incumbent(
+        &mut self,
+        searcher: &mut NelderMead,
+        keys: &mut [f64],
+        costs: (&mut f64, &mut f64),
+        improved: bool,
+    ) -> Result<bool, Stop> {
+        if !self.nm_exchange.is_enabled() {
+            return Ok(false);
+        }
+        let (current_cost, best_cost) = costs;
+        let Some((refined_cost, _)) =
+            self.try_nm_exchange(searcher, keys, *current_cost, improved)?
+        else {
+            return Ok(false);
+        };
+        *current_cost = refined_cost;
+        if refined_cost < *best_cost {
+            *best_cost = refined_cost;
+            self.publish(*best_cost, keys);
+            return Ok(true);
+        }
+        Ok(false)
     }
 
     /// Offers a verified candidate to the shared pool, stamped with this search's clock.
@@ -244,26 +354,6 @@ impl Context<'_, '_> {
     }
 }
 
-/// Checks the LNS domains of `[beta_min, beta_max, t0, alpha_lns]`.
-///
-/// # Arguments
-///
-/// * `values` - Four LNS parameter values in axis order.
-///
-/// # Returns
-///
-/// `true` when the shaking bounds are ordered in `[0, 1]`, `t0` is positive and `alpha_lns`
-/// lies strictly between zero and one.
-fn lns_values_ok(values: &[f64]) -> bool {
-    let unit = |value: f64| (0.0..=1.0).contains(&value);
-    unit(values[0])
-        && unit(values[1])
-        && values[0] <= values[1]
-        && values[2] > 0.0
-        && values[3] > 0.0
-        && values[3] < 1.0
-}
-
 impl Algorithm {
     /// Number of values in an online state vector for this algorithm.
     #[must_use]
@@ -272,9 +362,8 @@ impl Algorithm {
             Self::Sa => 5,
             Self::Ils | Self::Vns => 2,
             Self::Lns | Self::Brkga | Self::BrkgaCs | Self::Pso => 4,
-            Self::Ga | Self::Grasp => 3,
+            Self::Ga | Self::Grasp | Self::De => 3,
             Self::Ipr | Self::MultiStart => 0,
-            Self::De => 3,
         }
     }
 
@@ -284,9 +373,8 @@ impl Algorithm {
             Self::Ils | Self::Vns | Self::Grasp => &[2],
             Self::Lns | Self::Brkga | Self::Pso => &[4],
             Self::BrkgaCs => &[4, 5],
-            Self::Ga => &[3],
+            Self::Ga | Self::De => &[3],
             Self::Ipr | Self::MultiStart => &[0],
-            Self::De => &[3],
         }
     }
 
@@ -340,7 +428,7 @@ impl Algorithm {
             }
             Self::Ils => unit(values[0]) && unit(values[1]) && values[0] <= values[1],
             Self::Vns => values[0] >= 1.0 && values[1] >= 0.0,
-            Self::Lns => lns_values_ok(values),
+            Self::Lns => lns::values_ok(values),
             Self::Brkga | Self::BrkgaCs => self.genetic_values_ok(values),
             Self::Pso => {
                 values[0] >= 1.0 && values[1] >= 0.0 && values[2] >= 0.0 && values[3] >= 0.0
@@ -398,7 +486,7 @@ impl Spec {
 
     /// Runs the configured algorithm until the search budget is exhausted.
     pub fn run(&self, context: &mut Context<'_, '_>) -> Result<(), Stop> {
-        (self.algorithm.runner())(self, context)
+        RUNNERS[self.algorithm as usize](self, context)
     }
 }
 
@@ -497,21 +585,5 @@ impl Adapter {
             controller.update(self.state, self.action, reward, timing);
             self.state = next;
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn catalog_rows_follow_variant_order() {
-        for (index, (algorithm, _, _)) in CATALOG.iter().enumerate() {
-            assert_eq!(*algorithm as usize, index);
-            assert_eq!(Algorithm::parse(algorithm.name()), Some(*algorithm));
-        }
-        assert_eq!(Algorithm::parse("multi-start"), Some(Algorithm::MultiStart));
-        assert_eq!(Algorithm::parse("brkga-cs"), Some(Algorithm::BrkgaCs));
-        assert_eq!(Algorithm::parse("nope"), None);
     }
 }

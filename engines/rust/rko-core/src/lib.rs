@@ -31,6 +31,7 @@ pub mod engine;
 pub mod local_search;
 pub mod math_model;
 pub mod mh;
+pub mod nm_exchange;
 pub mod operators;
 pub mod pool;
 pub mod pool_credit;

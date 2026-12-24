@@ -44,10 +44,7 @@
 
 use super::population::Population;
 use super::{Adapter, Context, Spec};
-use crate::local_search::LocalSearch;
-use crate::operators::random_keys;
-use crate::rng::Rng;
-use crate::search::Stop;
+use crate::{local_search::LocalSearch, operators::random_keys, rng::Rng, search::Stop};
 
 /// Smallest population for which DE keeps the target and three distinct donors.
 pub const MIN_POPULATION: usize = 4;

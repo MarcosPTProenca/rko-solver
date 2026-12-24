@@ -225,6 +225,13 @@ fn cancellation_stops_de_before_any_evaluation() {
         brkga_cs_community: rko_core::mh::brkga_cs_community::CommunityRule::Legacy,
         relative_temperature: false,
         brkga_options: rko_core::mh::brkga::BrkgaOptions::default(),
+        candidate_intensification: Default::default(),
+        ipr_options: rko_core::mh::ipr::IprOptions::default(),
+        nm_exchange: rko_core::nm_exchange::NmExchangeGate::new(
+            0,
+            rko_core::nm_exchange::NmExchangeOptions::default(),
+        ),
+        sa_cycle: rko_core::mh::sa_cycle::SaCycleOptions::default(),
         de_options: DeOptions {
             metropolis: true,
             best_refinement: true,

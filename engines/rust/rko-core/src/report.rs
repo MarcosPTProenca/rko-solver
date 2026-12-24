@@ -94,6 +94,8 @@ pub struct PortfolioResult {
     pub initialization: Option<Initialization>,
     /// Per-worker pool improvement credit, when `Config::pool_credit` is enabled.
     pub pool_credit: Option<CreditReport>,
+    /// Restart cycles executed; one for the legacy single cycle.
+    pub cycles: usize,
 }
 
 impl SearchReport {

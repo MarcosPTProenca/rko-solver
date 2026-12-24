@@ -247,6 +247,7 @@ fn cancellation_stops_pso_with_v3_motion_cleanly() {
         binary_epoch_reward: false,
         improvement_schedule: false,
         pso_ring_topology: false,
+        candidate_intensification: Default::default(),
         pso_motion: PsoMotionOptions {
             velocity_init: PsoVelocityInit::Symmetric,
             reflect_velocity: true,
@@ -262,6 +263,12 @@ fn cancellation_stops_pso_with_v3_motion_cleanly() {
         relative_temperature: false,
         brkga_options: rko_core::mh::brkga::BrkgaOptions::default(),
         de_options: rko_core::mh::de::DeOptions::default(),
+        ipr_options: rko_core::mh::ipr::IprOptions::default(),
+        nm_exchange: rko_core::nm_exchange::NmExchangeGate::new(
+            0,
+            rko_core::nm_exchange::NmExchangeOptions::default(),
+        ),
+        sa_cycle: rko_core::mh::sa_cycle::SaCycleOptions::default(),
     };
     assert_eq!(pso_spec().run(&mut context), Err(Stop::Cancelled));
     assert_eq!(search.evaluations(), 0);

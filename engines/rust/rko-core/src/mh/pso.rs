@@ -11,7 +11,9 @@
 //!   `PsoMotionOptions::reflect_velocity` is enabled (RKO 3.0 `PSOMoveKey`).
 //! - Initial velocities are uniform in `[0, 1)` under `PsoVelocityInit::Unit` (default) or
 //!   uniform in `[-0.1, 0.1)` under `PsoVelocityInit::Symmetric` (RKO 3.0 `PSO_V_INIT = 0.1`).
-//! - Each generation also refines one random personal best with Nelder-Mead.
+//! - Each generation also refines one random personal best with Nelder-Mead; opt-in
+//!   `Intensification::Rvnd` instead runs one RVND call on the best particle of the generation and
+//!   updates its personal best and the global best only on a strict improvement.
 //! - Optional Q-learning adapts `(p_size, c1, c2, w)`; the swarm grows with random
 //!   particles or is truncated.
 //! - Opt-in ring topology replaces the global best in the social term by the best personal best
@@ -21,7 +23,8 @@
 //!
 //! Flow (pseudocode):
 //! 1. Initialize positions and velocities uniformly and score the swarm.
-//! 2. Per generation move/evaluate every particle, then refine one personal best.
+//! 2. Per generation move/evaluate every particle, then refine one personal best (or the
+//!    generation's best particle under RVND).
 //! 3. Publish a better global best and apply the Q-learning reward.
 //!
 //! Important criteria:
@@ -34,7 +37,7 @@
 use super::pso_restart::{StagnationRestart, SwarmState};
 use super::{Adapter, Context, Spec};
 use crate::boundary::Boundary;
-use crate::local_search::LocalSearch;
+use crate::local_search::{Intensification, LocalSearch};
 use crate::operators::{PoolPolicy, random_keys};
 use crate::rng::Rng;
 use crate::search::Stop;
@@ -330,19 +333,31 @@ fn refine_personal(
     local: &mut LocalSearch,
     refined: &mut [f64],
     state: &mut SwarmState<'_>,
+    improved_generation: bool,
     context: &mut Context<'_, '_>,
 ) -> Result<(), Stop> {
     let n = refined.len();
     let chosen = context.rng.below(state.costs.len());
     let range = chosen * n..(chosen + 1) * n;
     refined.copy_from_slice(&state.personal[range.clone()]);
-    let refined_cost = local.nelder_mead(
-        refined,
-        state.personal_costs[chosen],
-        context.search,
-        context.pool,
-        context.rng,
-    )?;
+    let refined_cost = if context.nm_exchange_enabled() {
+        context
+            .try_nm_exchange(
+                local.nelder_mead_mut(),
+                refined,
+                state.personal_costs[chosen],
+                improved_generation,
+            )?
+            .map_or(state.personal_costs[chosen], |(cost, _)| cost)
+    } else {
+        local.nelder_mead(
+            refined,
+            state.personal_costs[chosen],
+            context.search,
+            context.pool,
+            context.rng,
+        )?
+    };
     if refined_cost < state.personal_costs[chosen] {
         state.personal[range].copy_from_slice(refined);
         state.personal_costs[chosen] = refined_cost;
@@ -352,6 +367,86 @@ fn refine_personal(
         }
     }
     Ok(())
+}
+
+/// Runs RVND on the generation's best particle and promotes an improvement to its personal best
+/// and, when strictly better, to the global best.
+///
+/// # Arguments
+///
+/// * `local` - Local-search engine with its Elite-policy Nelder-Mead arena.
+/// * `refined` - Reusable scratch buffer of length `n` receiving the candidate position.
+/// * `particle` - Index of the particle with the lowest cost of the generation.
+/// * `state` - Mutable swarm buffers and global incumbent.
+/// * `context` - Search context supplying evaluation, pool, RVND strategy and RNG.
+///
+/// # Errors
+///
+/// Propagates `Stop` if RVND hits cancellation or the search budget.
+fn refine_generation_best(
+    local: &mut LocalSearch,
+    refined: &mut [f64],
+    particle: usize,
+    state: &mut SwarmState<'_>,
+    context: &mut Context<'_, '_>,
+) -> Result<(), Stop> {
+    let n = refined.len();
+    let range = particle * n..(particle + 1) * n;
+    let cost = state.costs[particle];
+    refined.copy_from_slice(&state.positions[range.clone()]);
+    let value = local.rvnd(
+        refined,
+        cost,
+        context.strategy,
+        context.search,
+        context.pool,
+        context.rng,
+    )?;
+    if value < cost {
+        state.positions[range.clone()].copy_from_slice(refined);
+        state.costs[particle] = value;
+        if value < state.personal_costs[particle] {
+            state.personal[range].copy_from_slice(refined);
+            state.personal_costs[particle] = value;
+        }
+        if value < *state.global_cost {
+            state.global.copy_from_slice(refined);
+            *state.global_cost = value;
+        }
+    }
+    Ok(())
+}
+
+/// Applies the configured PSO intensification after one generation of moves.
+///
+/// # Arguments
+///
+/// * `local` - Local-search engine with its Elite-policy Nelder-Mead arena.
+/// * `refined` - Reusable scratch buffer of length `n`.
+/// * `generation_best` - Index of the generation's lowest-cost particle, if any was moved.
+/// * `state` - Mutable swarm buffers and global incumbent.
+/// * `context` - Search context supplying the intensification policy, budget, pool and RNG.
+///
+/// # Errors
+///
+/// Propagates `Stop` if the refinement hits cancellation or the search budget.
+fn intensify_generation(
+    local: &mut LocalSearch,
+    refined: &mut [f64],
+    generation_best: Option<usize>,
+    state: &mut SwarmState<'_>,
+    improved_before_nm: bool,
+    context: &mut Context<'_, '_>,
+) -> Result<(), Stop> {
+    match context.candidate_intensification.pso {
+        Intensification::NelderMead => {
+            refine_personal(local, refined, state, improved_before_nm, context)
+        }
+        Intensification::Rvnd => match generation_best {
+            Some(particle) => refine_generation_best(local, refined, particle, state, context),
+            None => Ok(()),
+        },
+    }
 }
 
 /// Runs PSO until the search budget ends.
@@ -411,6 +506,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
         }
 
         let mut best_of_generation = f64::INFINITY;
+        let mut generation_best: Option<usize> = None;
         let previous_global = global_cost;
         for particle in 0..costs.len() {
             let range = particle * n..(particle + 1) * n;
@@ -438,6 +534,9 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
             );
             let cost = context.search.eval(&positions[range.clone()])?;
             costs[particle] = cost;
+            if cost < best_of_generation {
+                generation_best = Some(particle);
+            }
             best_of_generation = best_of_generation.min(cost);
             if cost < personal_costs[particle] {
                 personal[range.clone()].copy_from_slice(&positions[range.clone()]);
@@ -458,7 +557,15 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
             global: &mut global,
             global_cost: &mut global_cost,
         };
-        refine_personal(&mut local, &mut refined, &mut state, context)?;
+        let improved_before_nm = *state.global_cost < previous_global;
+        intensify_generation(
+            &mut local,
+            &mut refined,
+            generation_best,
+            &mut state,
+            improved_before_nm,
+            context,
+        )?;
         let improved = *state.global_cost < previous_global;
         if improved {
             context.publish(*state.global_cost, state.global);

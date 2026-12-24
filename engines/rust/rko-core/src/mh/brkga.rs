@@ -14,6 +14,8 @@
 //!   to the lower-cost parent.
 //! - Mutants are fresh random chromosomes; one elite per generation is refined
 //!   with Nelder-Mead and its result may enter the shared pool.
+//! - Opt-in `Intensification::Rvnd` replaces that elite refinement by one RVND call on the
+//!   best crossover offspring of the generation; only a strict improvement overwrites its slot.
 //! - Optional Q-learning adapts `(p, pe, pm, rhoe)` per generation; when `p`
 //!   grows, `BrkgaPopulationGrowth::Random` (default) initializes new slots with
 //!   random keys, whereas `Offspring` fills them by crossover from the current
@@ -23,7 +25,8 @@
 //! 1. Initialize and rank `p` random chromosomes; publish the best.
 //! 2. When adaptive, select the next state and resize the population if `p` changed.
 //! 3. Each generation: copy elites, cross `p - elite - mutants` offspring, add mutants.
-//! 4. Refine one random elite, rerank, publish improvements, update Q-values.
+//! 4. Refine one random elite (or the best crossover offspring under RVND), rerank, publish
+//!    improvements, update Q-values.
 //!
 //! Important criteria:
 //! - Complexity per generation is `O(p * n)` plus the local search.
@@ -35,6 +38,7 @@
 
 use super::population::Population;
 use super::{Context, Spec};
+use crate::local_search::{Intensification, LocalSearch};
 use crate::operators::{NelderMead, random_keys};
 use crate::qlearning::ExportedController;
 use crate::rng::Rng;
@@ -177,6 +181,37 @@ fn select_parents(
     }
 }
 
+fn refine_best_offspring(
+    next: &mut Population,
+    offspring: std::ops::Range<usize>,
+    local: &mut LocalSearch,
+    candidate: &mut [f64],
+    context: &mut Context<'_, '_>,
+) -> Result<f64, Stop> {
+    let n = next.n;
+    let Some(best) = offspring
+        .clone()
+        .min_by(|&left, &right| next.costs[left].total_cmp(&next.costs[right]))
+    else {
+        return Ok(f64::INFINITY);
+    };
+    let cost = next.costs[best];
+    candidate.copy_from_slice(&next.keys[best * n..(best + 1) * n]);
+    let refined = local.rvnd(
+        candidate,
+        cost,
+        context.strategy,
+        context.search,
+        context.pool,
+        context.rng,
+    )?;
+    if refined < cost {
+        next.keys[best * n..(best + 1) * n].copy_from_slice(candidate);
+        next.costs[best] = refined;
+    }
+    Ok(next.costs[best])
+}
+
 fn grow_population(
     current: &mut Population,
     old_size: usize,
@@ -271,7 +306,8 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
     let mut best_cost = current.costs[current.order[0]];
     context.publish(best_cost, current.ranked(0));
 
-    let mut searcher = NelderMead::default();
+    let mut local = LocalSearch::new();
+    let mut candidate = vec![0.0; n];
     let mut action = 0;
     let mut schedule = None;
     let parent_policy = context.brkga_options.parent_selection;
@@ -328,20 +364,13 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
             &next.keys[elite * n..fresh * n],
             &mut next.costs[elite..fresh],
         )?;
-        let best_offspring = next.costs[elite..elite + crossovers]
-            .iter()
-            .copied()
-            .fold(f64::INFINITY, f64::min);
-
-        let refined = context.rng.below(elite);
-        let refined_cost = next.costs[refined];
-        let refined_keys = &mut next.keys[refined * n..(refined + 1) * n];
-        next.costs[refined] = searcher.run(
-            refined_keys,
-            refined_cost,
-            context.search,
-            context.pool,
-            context.rng,
+        let best_offspring = intensify_brkga_generation(
+            &mut next,
+            elite,
+            crossovers,
+            &mut local,
+            &mut candidate,
+            context,
         )?;
 
         std::mem::swap(&mut current, &mut next);
@@ -354,6 +383,13 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
             best_cost = leader_cost;
             context.publish(best_cost, current.slot(leader));
         }
+        let target_keys = &mut current.keys[leader * n..(leader + 1) * n];
+        context.exchange_incumbent(
+            local.nelder_mead_mut(),
+            target_keys,
+            (&mut current.costs[leader], &mut best_cost),
+            improved,
+        )?;
 
         if let (Some(controller), Some(timing)) = (controller.as_mut(), schedule) {
             controller.observe_epoch(epoch_best, best_cost);
@@ -363,6 +399,59 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
             state = following;
         }
     }
+}
+
+/// Applies the configured BRKGA per-generation intensification (legacy NM or RVND).
+fn intensify_brkga_generation(
+    next: &mut Population,
+    elite: usize,
+    crossovers: usize,
+    local: &mut LocalSearch,
+    candidate: &mut [f64],
+    context: &mut Context<'_, '_>,
+) -> Result<f64, Stop> {
+    let offspring = elite..elite + crossovers;
+    match context.candidate_intensification.brkga {
+        Intensification::NelderMead => {
+            let best = next.costs[offspring]
+                .iter()
+                .copied()
+                .fold(f64::INFINITY, f64::min);
+            legacy_nm_refine(
+                local.nelder_mead_mut(),
+                next,
+                elite,
+                candidate.len(),
+                context,
+            )?;
+            Ok(best)
+        }
+        Intensification::Rvnd => refine_best_offspring(next, offspring, local, candidate, context),
+    }
+}
+
+/// Runs legacy ungated Nelder-Mead on a random elite slot when exchange gating is disabled.
+fn legacy_nm_refine(
+    searcher: &mut NelderMead,
+    next: &mut Population,
+    elite: usize,
+    n: usize,
+    context: &mut Context<'_, '_>,
+) -> Result<(), Stop> {
+    if context.nm_exchange_enabled() {
+        return Ok(());
+    }
+    let refined = context.rng.below(elite);
+    let refined_cost = next.costs[refined];
+    let refined_keys = &mut next.keys[refined * n..(refined + 1) * n];
+    next.costs[refined] = searcher.run(
+        refined_keys,
+        refined_cost,
+        context.search,
+        context.pool,
+        context.rng,
+    )?;
+    Ok(())
 }
 
 #[cfg(test)]

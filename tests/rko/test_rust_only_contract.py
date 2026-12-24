@@ -92,6 +92,27 @@ CASES = [
         "adaptive",
         id="brkga_population_growth",
     ),
+    pytest.param("brkga_intensification", '"rvnd"', "rvnd", "fixed", id="brkga_intensification"),
+    pytest.param("ga_intensification", '"rvnd"', "rvnd", "fixed", id="ga_intensification"),
+    pytest.param("pso_intensification", '"rvnd"', "rvnd", "fixed", id="pso_intensification"),
+    pytest.param(
+        "nm_exchange_gating",
+        "true",
+        True,
+        "fixed",
+        id="nm_exchange_gating",
+    ),
+    pytest.param("sa_cycle_qlearning", "true", True, "adaptive", id="sa_cycle_qlearning"),
+    pytest.param("sa_improving_level_rvnd", "true", True, "fixed", id="sa_improving_level_rvnd"),
+    pytest.param(
+        "sa_nonimproving_cycle_restart",
+        "true",
+        True,
+        "fixed",
+        id="sa_nonimproving_cycle_restart",
+    ),
+    pytest.param("restart_fraction", "0.5", 0.5, "fixed", id="restart_fraction"),
+    pytest.param("ipr_strategy", '"online"', "online", "fixed", id="ipr_strategy"),
     pytest.param("action_space", '"adjacent"', "adjacent", "adaptive", id="action_space"),
 ]
 

@@ -204,6 +204,7 @@ fn offline_and_adaptive_v3_rcl_respect_budget_witness_and_cancellation() {
         binary_epoch_reward: false,
         improvement_schedule: false,
         pso_ring_topology: false,
+        candidate_intensification: Default::default(),
         pso_motion: rko_core::mh::pso::PsoMotionOptions::default(),
         pso_stagnation_restart: false,
         sa_t0_auto: false,
@@ -216,6 +217,12 @@ fn offline_and_adaptive_v3_rcl_respect_budget_witness_and_cancellation() {
         relative_temperature: false,
         brkga_options: rko_core::mh::brkga::BrkgaOptions::default(),
         de_options: rko_core::mh::de::DeOptions::default(),
+        ipr_options: rko_core::mh::ipr::IprOptions::default(),
+        nm_exchange: rko_core::nm_exchange::NmExchangeGate::new(
+            0,
+            rko_core::nm_exchange::NmExchangeOptions::default(),
+        ),
+        sa_cycle: rko_core::mh::sa_cycle::SaCycleOptions::default(),
     };
     assert_eq!(grasp_spec(false).run(&mut context), Err(Stop::Cancelled));
     assert_eq!(search.evaluations(), 0);

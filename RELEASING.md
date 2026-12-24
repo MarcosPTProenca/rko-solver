@@ -121,7 +121,7 @@ macOS wheels requires a reviewed change to this policy, the validator, the Wheel
 the installed matrix, together with a fresh release candidate.
 
 After the reviewed candidate is merged to protected main, the owner creates the
-matching immutable tag (currently `v0.3.0a4`). No tag is created by these tools.
+matching immutable tag (currently `v0.3.0a5`). No tag is created by these tools.
 The resolver accepts canonical alpha/beta/RC tags reachable from main and checks
 the tagged pyproject version; stable/dev/local/post tags are intentionally rejected.
 

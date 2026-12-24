@@ -425,6 +425,18 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   established. See
   [RKO 3.0 qualification (#279)](https://github.com/MarcosPTProenca/rko-solver/issues/279)
   and [RVND orchestration (#237)](https://github.com/MarcosPTProenca/rko-solver/issues/237).
+- Set `restart_fraction` in the `[run]` table of `config.toml` to a value in `(0, 1]` (Rust engine
+  only; forty-first element of `flags`, default `1.0`) to split the time limit into restart
+  cycles of that fraction, the last cycle ending at the limit. Each cycle creates a fresh elite
+  pool, fresh search state and independent seed streams; cycle zero keeps the configured seed, so
+  `1.0` is the legacy single cycle. The invocation deadline, the per-search `max_evaluations`
+  budget across all cycles and the verified global incumbent carry over; pool initialization in
+  later cycles is charged to the time limit rather than granting a new startup allowance. Fractions
+  yielding more than 1000 cycles, Q-table export and pool credit with more than one cycle are
+  rejected. Non-Rust engines reject non-default values. The option is **experimental and
+  unqualified**: no speed or quality benefit has been established. See
+  [RKO 3.0 qualification (#279)](https://github.com/MarcosPTProenca/rko-solver/issues/279)
+  (issue 247).
 - Set `brkga_parent_selection = "mixed"` and/or `brkga_population_growth = "offspring"` in the
   `[run]` table of `config.toml` (Rust engine only; thirtieth and thirty-first elements of
   `flags`) to independently enable RKO 3.0 BRKGA mixed second-parent selection (`PUX`: non-elite
@@ -455,6 +467,61 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   and non-default values. The option is **experimental and unqualified**: no speed or quality
   benefit has been established; see [issue #279](https://github.com/MarcosPTProenca/rko-solver/issues/279)
   and the DE slice (issue 248).
+- Set `brkga_intensification`, `ga_intensification` and/or `pso_intensification` to `"rvnd"` in
+  the `[run]` table of `config.toml` (Rust engine only; thirty-second to thirty-fourth elements
+  of `flags`, in that order: BRKGA, GA, PSO) to replace the in-generation Nelder-Mead refinement of
+  that method by one RVND call (`LocalSearch::rvnd`, with the `rvnd_*` options) on the best newly
+  evaluated candidate of the generation. BRKGA refines the best crossover offspring; GA refines the
+  best crossed (re-evaluated) offspring, so unchanged offspring are never re-evaluated; PSO refines
+  the generation's best particle, and its personal and global bests change only on a strict
+  improvement. Elite and personal-best slots are overwritten only by verified improvements.
+  Each `"rvnd"` value requires its own search in the portfolio. Default `"nelder_mead"` keeps the
+  legacy behavior, and non-Rust engines reject non-default values. This is an intensification
+  slice, not the cooperative Nelder-Mead scheduling of RKO 3.0: the in-generation Nelder-Mead is
+  replaced, not gated. Experimental and **unqualified**: no speed or quality benefit has been
+  established. See [issue #279](https://github.com/MarcosPTProenca/rko-solver/issues/279) and
+  [issue #257](https://github.com/MarcosPTProenca/rko-solver/issues/257).
+- Set `nm_exchange_gating = true` (and optionally `tau_min_nm`, `tau_max_nm` in `[0, 1]` with
+  `tau_min_nm <= tau_max_nm`, defaults `0.005` and `0.20`) in the `[run]` table of `config.toml`
+  (Rust engine only; thirty-fifth to thirty-seventh elements of `flags`) to enable RKO 3.0
+  interval-gated Nelder-Mead information exchange (`TimeForNM`): each worker tracks its own
+  progress since its last exchange and runs a cooperative Nelder-Mead exchange (honoring
+  `nelder_mead_budget` for any pool policy) only when `(improved && delta >= tau_min_nm)` or
+  `delta >= tau_max_nm`. Combine with `rvnd_nelder_mead = false` to separate local-only RVND
+  intensification from gated pool cooperation. Direct pool reads outside this gate remain
+  explicit exceptions (`IPR` relinking and `PSO` stagnation restarts). Requires at least one
+  metaheuristic with Nelder-Mead exchange (not `IPR`/`MultiStart` alone); defaults (`false`,
+  `0.005`, `0.20`) keep legacy ungated behavior unchanged, and non-Rust engines reject
+  non-default values. These options are **experimental and unqualified**: no speed or quality
+  benefit has been established. See
+  [RKO 3.0 qualification (#279)](https://github.com/MarcosPTProenca/rko-solver/issues/279)
+  and [interval-gated Nelder-Mead exchange (#246)](https://github.com/MarcosPTProenca/rko-solver/issues/246).
+- Set `sa_cycle_qlearning = true`, `sa_improving_level_rvnd = true`, and/or
+  `sa_nonimproving_cycle_restart = true` in the `[run]` table of `config.toml` (Rust engine
+  only; thirty-eighth to fortieth elements of `flags`, independently toggleable) to enable
+  RKO 3.0 Simulated Annealing cycle controls: fixing one Q-learning
+  parameter state per complete annealing cycle with a single binary reward on cycle completion
+  (requires adaptive `SA`; interrupted cycles are not rewarded), running bounded RVND on the
+  saved `SA` best incumbent after each improving temperature level, and restarting failed
+  completed cycles from a random pool elite or a `0.3`-shaken copy of the saved `SA` best while
+  retaining the saved best witness. Defaults (`false`) keep legacy `SA` unchanged, and non-Rust
+  engines or portfolios without `SA` reject `true`. These options are **experimental and
+  unqualified**: no speed or quality benefit has been established. See
+  [RKO 3.0 qualification (#279)](https://github.com/MarcosPTProenca/rko-solver/issues/279)
+  and [SA cycle controls (#263)](https://github.com/MarcosPTProenca/rko-solver/issues/263).
+- Set `ipr_strategy` in the `[run]` table of `config.toml` (Rust engine only; forty-second element
+  of `flags`) to select an opt-in IPR path shape. `"legacy"` (default) keeps the greedy one-way
+  path over `floor(0.1 n)` blocks, publishes every path result and consumes the same random
+  stream, so seeded runs match the previous engine. The RKO 3.0 strategies (`one_way`,
+  `back_and_forth`, `mixed`, `grapr`, `truncated`, `external`, `online`) use `ceil(alpha n)` blocks,
+  break ties toward the forward path, draw GRAPR and online choices from the private stream, and
+  publish only a path best that strictly beats both endpoints. Deviations from the RKO 3.0 source
+  (`IPR.h`): the block size uses the ceiling stated in issue 255 where the C++ source truncates;
+  the GRAPR restricted list is ordered by (cost, position) instead of an unstable sort; and
+  `online` uses an epsilon-greedy sample-average bandit (epsilon 0.1, round-robin over the 18 arms)
+  instead of the shared Q-learning controller, with no Q-table import or export. Non-legacy values
+  require an `IPR` search in the portfolio and are rejected by other engines. Experimental and
+  unqualified: no speed or quality benefit has been established (issue 255, research tracker 279).
 - Nelder-Mead takes its two pool vertices from the best pool entries for SA, GA, LNS, PSO
   and VNS (and may return one of them when better than the incumbent), and from two
   random entries for BRKGA, BRKGA-CS, GRASP and ILS. The choice came from a Knapsack plus

@@ -5,13 +5,13 @@
 //!   from fixed positions of the Python flags tuple.
 //!
 //! Technical approach:
-//! - Position 31 holds `metropolis` and position 32 holds `best_refinement`; both are booleans
+//! - Position 42 holds `metropolis` and position 43 holds `best_refinement`; both are booleans
 //!   that default to `false` when the tuple is shorter.
 //! - Element types are checked by extraction, so a wrong type is reported as a `TypeError`.
 //!
 //! Flow (pseudocode):
-//! 1. Read the boolean at position 31 with default `false`.
-//! 2. Read the boolean at position 32 with default `false`.
+//! 1. Read the boolean at position 42 with default `false`.
+//! 2. Read the boolean at position 43 with default `false`.
 //! 3. Return the pair as `DeOptions`.
 //!
 //! Important criteria:
@@ -26,7 +26,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 use rko_core::mh::de::DeOptions;
 
-/// Reads positions 31 and 32 of the flags tuple as the DE options.
+/// Reads positions 42 and 43 of the flags tuple as the DE options.
 ///
 /// # Arguments
 ///
@@ -34,14 +34,14 @@ use rko_core::mh::de::DeOptions;
 ///
 /// # Returns
 ///
-/// `DeOptions` with `metropolis` from position 31 and `best_refinement` from position 32.
+/// `DeOptions` with `metropolis` from position 42 and `best_refinement` from position 43.
 ///
 /// # Errors
 ///
 /// Returns a PyO3 `TypeError` when an element exists but is not a boolean.
 pub(crate) fn read_de_options(tuple: &Bound<'_, PyTuple>) -> PyResult<DeOptions> {
     Ok(DeOptions {
-        metropolis: field(tuple, 31, false)?,
-        best_refinement: field(tuple, 32, false)?,
+        metropolis: field(tuple, 42, false)?,
+        best_refinement: field(tuple, 43, false)?,
     })
 }

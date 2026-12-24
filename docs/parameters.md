@@ -191,6 +191,12 @@ The direct BRKGA-CS constructor also exposes `sigma=0.6`, a positive correlation
 threshold for community detection. It is not a configurable scalar in the
 high-level TOML/override schema; inspect the constructor for that advanced use.
 
+Experimental Rust-only `restart_fraction` (`1.0` default, legacy single cycle) splits the time
+limit into restart cycles of the given fraction in `(0, 1]`, each with a fresh elite pool and
+independent seeds, while the per-search `max_evaluations` budget and the verified incumbent carry
+across cycles. It is unqualified; see [native engine notes](native.md#behavior-to-know) and
+[issue #279](https://github.com/MarcosPTProenca/rko-solver/issues/279).
+
 Two experimental Rust-only `[run]` options control BRKGA mating and adaptive resize independently:
 `brkga_parent_selection` (`"non_elite"` default, or `"mixed"` for RKO 3.0 mixed second-parent
 selection with distinct-parent enforcement and cost-ordered `rhoe` bias; requires a `BRKGA`
@@ -204,6 +210,37 @@ The opt-in `DE` algorithm uses the `[offline]` and `[online]` tables of `de.toml
 differential weight). It runs only on `engine='rust'` and is not part of the default
 `active_metaheuristics` list. Two experimental Rust-only `[run]` flags, `de_metropolis` and
 `de_best_refinement` (both `false` by default), each require a `DE` search in the portfolio.
+Three experimental Rust-only `[run]` options choose the per-generation refinement of each method:
+`brkga_intensification`, `ga_intensification` and `pso_intensification`. The default
+`"nelder_mead"` keeps the legacy Nelder-Mead refinement; `"rvnd"` runs one RVND call on the best
+newly evaluated candidate of the generation instead. Each `"rvnd"` value requires its matching
+search (`BRKGA`, `GA` or `PSO`). Unqualified; see [native engine notes](native.md#behavior-to-know).
+
+Three experimental Rust-only `[run]` options control interval-gated Nelder-Mead information
+exchange (`TimeForNM`): `nm_exchange_gating` (`false` default), `tau_min_nm` (`0.005` default,
+minimum normalized progress interval after an improvement) and `tau_max_nm` (`0.20` default,
+maximum normalized progress interval during stagnation), with `0 <= tau_min_nm <= tau_max_nm <= 1`.
+Custom `tau_min_nm`/`tau_max_nm` values require `nm_exchange_gating = true`, and the portfolio
+must include at least one metaheuristic with Nelder-Mead exchange. These options are unqualified;
+see [native engine notes](native.md#behavior-to-know) and
+Three independent experimental Rust-only `[run]` options control RKO 3.0 Simulated Annealing
+cycle behavior: `sa_cycle_qlearning` (`false` default; fixes one
+Q-learning state per complete annealing cycle with a single binary reward on completion,
+requiring adaptive `SA`), `sa_improving_level_rvnd` (`false` default; runs bounded RVND on the
+saved `SA` best after improving temperature levels), and `sa_nonimproving_cycle_restart`
+(`false` default; restarts non-improving completed cycles from a pool elite or `0.3`-shaken
+saved best while preserving the saved best witness). All three require an `SA` search and are
+unqualified; see [native engine notes](native.md#behavior-to-know) and
+[issue #279](https://github.com/MarcosPTProenca/rko-solver/issues/279).
+
+One experimental Rust-only `[run]` option selects the IPR path relinking: `ipr_strategy`. The
+default `"legacy"` keeps the greedy one-way path over `floor(0.1 n)` blocks and publishes every
+path result. `"one_way"`, `"back_and_forth"`, `"mixed"`, `"grapr"`, `"truncated"` and
+`"external"` run the RKO 3.0 path shapes over `ceil(alpha n)` blocks with alpha 0.10 and publish
+only results that strictly beat both endpoints; `"online"` chooses alpha in {0.05, 0.10, 0.20} and
+the path shape per relinking. Non-legacy values require an `IPR` search. Unqualified; see
+[native engine notes](native.md#behavior-to-know) and
+[issue #279](https://github.com/MarcosPTProenca/rko-solver/issues/279).
 
 ### GA — genetic algorithm
 

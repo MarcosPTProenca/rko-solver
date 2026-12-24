@@ -14,6 +14,8 @@
 //!   all four fail in a row. Opt-in `RvndOptions` additionally allows randomized untried
 //!   neighborhood selection, an explicit sweep cap, and omitting inline Nelder-Mead to
 //!   ablate RKO 3.0 `RVND` orchestration independently of `chaos_local_search`.
+//! - `CandidateIntensification` lets GA, BRKGA and PSO replace their in-generation Nelder-Mead
+//!   with one RVND call on the best newly evaluated candidate of the generation.
 //!
 //! Flow (pseudocode):
 //! 1. Shuffle the visiting order.
@@ -93,6 +95,54 @@ impl Default for RvndOptions {
             include_nelder_mead: true,
         }
     }
+}
+
+/// Per-generation refinement of a metaheuristic: the local search applied to one candidate.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Intensification {
+    /// Legacy refinement: Nelder-Mead on one randomly chosen individual per generation.
+    #[default]
+    NelderMead,
+    /// RKO 3.0 refinement: one RVND call on the best newly evaluated candidate of the generation.
+    Rvnd,
+}
+
+impl std::str::FromStr for Intensification {
+    type Err = String;
+
+    /// Parses `nelder_mead` or `rvnd`.
+    ///
+    /// # Arguments
+    ///
+    /// * `value` - Exact policy name.
+    ///
+    /// # Returns
+    ///
+    /// The matching `Intensification` variant.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message naming the accepted values when `value` is neither name.
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value {
+            "nelder_mead" => Ok(Self::NelderMead),
+            "rvnd" => Ok(Self::Rvnd),
+            other => Err(format!(
+                "unknown intensification '{other}'; expected 'nelder_mead' or 'rvnd'"
+            )),
+        }
+    }
+}
+
+/// Opt-in per-method intensification policies of the GA, BRKGA and PSO searches.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CandidateIntensification {
+    /// Refinement policy of the genetic algorithm.
+    pub ga: Intensification,
+    /// Refinement policy of BRKGA.
+    pub brkga: Intensification,
+    /// Refinement policy of particle swarm optimization.
+    pub pso: Intensification,
 }
 
 /// Stack-allocated active and remaining neighborhood list for one RVND call.
@@ -241,6 +291,12 @@ impl LocalSearch {
         rng: &mut Rng,
     ) -> Result<f64, Stop> {
         self.nelder_mead.run(keys, cost, search, pool, rng)
+    }
+
+    /// Returns mutable access to the owned Nelder-Mead searcher for gated pool exchanges.
+    #[inline]
+    pub fn nelder_mead_mut(&mut self) -> &mut NelderMead {
+        &mut self.nelder_mead
     }
 
     fn shuffled_order(&mut self, n: usize, rng: &mut Rng) {

@@ -234,7 +234,7 @@ pub(super) fn refine(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::pool::Pool;
     use crate::problem::Problem;
@@ -267,7 +267,7 @@ mod tests {
         }
     }
 
-    fn make_context<'a, 'b>(
+    pub(crate) fn make_context<'a, 'b>(
         search: &'a mut Search<'b>,
         pool: &'a Pool,
         rng: &'a mut Rng,
@@ -282,6 +282,7 @@ mod tests {
             binary_epoch_reward: false,
             improvement_schedule: false,
             pso_ring_topology: false,
+            candidate_intensification: Default::default(),
             sa_t0_auto: false,
             shaker: crate::operators::Shaker::new(crate::operators::ShakeMoves::Classic),
             boundary: crate::boundary::Boundary::Reject,
@@ -294,6 +295,12 @@ mod tests {
             pso_stagnation_restart: false,
             brkga_options: crate::mh::brkga::BrkgaOptions::default(),
             de_options: crate::mh::de::DeOptions::default(),
+            ipr_options: crate::mh::ipr::IprOptions::default(),
+            nm_exchange: crate::nm_exchange::NmExchangeGate::new(
+                0,
+                crate::nm_exchange::NmExchangeOptions::default(),
+            ),
+            sa_cycle: crate::mh::sa_cycle::SaCycleOptions::default(),
         }
     }
 

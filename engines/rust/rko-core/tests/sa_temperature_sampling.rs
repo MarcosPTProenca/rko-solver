@@ -61,6 +61,7 @@ fn sample(limit: u64, scale: f64) -> (Result<Option<f64>, Stop>, u64, f64) {
         binary_epoch_reward: false,
         improvement_schedule: false,
         pso_ring_topology: false,
+        candidate_intensification: Default::default(),
         pso_motion: rko_core::mh::pso::PsoMotionOptions::default(),
         pso_stagnation_restart: false,
         sa_t0_auto: false,
@@ -73,6 +74,12 @@ fn sample(limit: u64, scale: f64) -> (Result<Option<f64>, Stop>, u64, f64) {
         relative_temperature: false,
         brkga_options: rko_core::mh::brkga::BrkgaOptions::default(),
         de_options: rko_core::mh::de::DeOptions::default(),
+        ipr_options: rko_core::mh::ipr::IprOptions::default(),
+        nm_exchange: rko_core::nm_exchange::NmExchangeGate::new(
+            0,
+            rko_core::nm_exchange::NmExchangeOptions::default(),
+        ),
+        sa_cycle: rko_core::mh::sa_cycle::SaCycleOptions::default(),
     };
     let result = SaTemperature::new(0.8).calibrate(
         &start,

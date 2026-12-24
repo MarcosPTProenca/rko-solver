@@ -23,15 +23,21 @@
 
 use crate::boundary::Boundary;
 use crate::engine::EngineError;
-use crate::local_search::{MAX_RVND_MAX_SWEEPS, RvndOptions, SwapNeighborhood};
+use crate::engine::restart::validate_restart;
+use crate::local_search::{
+    CandidateIntensification, Intensification, MAX_RVND_MAX_SWEEPS, RvndOptions, SwapNeighborhood,
+};
 use crate::mh::brkga::{BrkgaOptions, BrkgaParentSelection, BrkgaPopulationGrowth};
 use crate::mh::brkga_cs_community::CommunityRule;
 use crate::mh::de::DeOptions;
 use crate::mh::grasp_rcl::GraspConstruction;
 use crate::mh::ils::IlsAcceptance;
+use crate::mh::ipr::{IprOptions, IprStrategy};
 use crate::mh::pso::{PsoMotionOptions, PsoVelocityInit};
+use crate::mh::sa_cycle::SaCycleOptions;
 use crate::mh::vns::{MAX_VNS_INIT_STARTS, VnsOptions};
 use crate::mh::{Algorithm, Spec};
+use crate::nm_exchange::NmExchangeOptions;
 use crate::operators::{BlendSettings, ShakeMoves};
 use crate::qlearning::QTableSnapshot;
 use crate::seeding::{PrefillCollision, Seeding};
@@ -129,6 +135,16 @@ pub struct Config {
     pub pool_credit: bool,
     /// Opt-in RKO 3.0 BRKGA parent-selection and adaptive population-growth settings.
     pub brkga_options: BrkgaOptions,
+    /// Opt-in RKO 3.0 path-relinking strategy of the IPR search; `Legacy` keeps the original.
+    pub ipr_options: IprOptions,
+    /// Opt-in per-method RVND intensification of GA, BRKGA and PSO; `NelderMead` keeps legacy.
+    pub candidate_intensification: CandidateIntensification,
+    /// Opt-in RKO 3.0 interval-gated Nelder-Mead information exchange settings.
+    pub nm_exchange: NmExchangeOptions,
+    /// Opt-in RKO 3.0 SA cycle Q-learning, improving-level RVND, and cycle restart settings.
+    pub sa_cycle: SaCycleOptions,
+    /// Fraction of `time_limit` per restart cycle, in `(0, 1]`; `1.0` keeps one legacy cycle.
+    pub restart_fraction: f64,
     /// Opt-in RKO 3.0 DE Metropolis selection and best-trial refinement; both require a DE search.
     pub de_options: DeOptions,
 }
@@ -172,6 +188,11 @@ impl Default for Config {
             qtable_export: false,
             pool_credit: false,
             brkga_options: BrkgaOptions::default(),
+            candidate_intensification: CandidateIntensification::default(),
+            nm_exchange: NmExchangeOptions::default(),
+            sa_cycle: SaCycleOptions::default(),
+            restart_fraction: 1.0,
+            ipr_options: IprOptions::default(),
             de_options: DeOptions::default(),
         }
     }
@@ -231,8 +252,12 @@ impl Config {
             .find_map(|(violated, message)| violated.then_some(message))
     }
 
-    /// Returns the first relative-temperature portfolio rule violated by these settings.
-    fn temperature_rule(&self, sa_or_grasp: bool) -> Option<&'static str> {
+    /// Returns the first relative-temperature or SA-cycle portfolio rule violated by these settings.
+    fn temperature_rule(&self, specs: &[Spec], sa_or_grasp: bool) -> Option<&'static str> {
+        let sa = specs.iter().any(|spec| spec.algorithm == Algorithm::Sa);
+        let adaptive_sa = specs
+            .iter()
+            .any(|spec| spec.algorithm == Algorithm::Sa && spec.adaptive);
         let rules = [
             (
                 self.relative_temperature && !sa_or_grasp,
@@ -241,6 +266,18 @@ impl Config {
             (
                 self.relative_temperature && self.sa_t0_auto,
                 "relative_temperature cannot be combined with sa_t0_auto",
+            ),
+            (
+                self.sa_cycle.cycle_qlearning && !adaptive_sa,
+                "sa_cycle_qlearning requires an adaptive SA search",
+            ),
+            (
+                self.sa_cycle.improving_level_rvnd && !sa,
+                "sa_improving_level_rvnd requires an SA search",
+            ),
+            (
+                self.sa_cycle.nonimproving_cycle_restart && !sa,
+                "sa_nonimproving_cycle_restart requires an SA search",
             ),
         ];
         rules
@@ -277,26 +314,32 @@ impl Config {
             .find_map(|(violated, message)| violated.then_some(message))
     }
 
+    /// Returns the first intensification rule violated by these settings.
+    fn intensification_rule(&self, ga: bool, brkga: bool, pso: bool) -> Option<&'static str> {
+        let policies = self.candidate_intensification;
+        let rules = [
+            (
+                policies.ga == Intensification::Rvnd && !ga,
+                "RVND GA intensification requires a GA search",
+            ),
+            (
+                policies.brkga == Intensification::Rvnd && !brkga,
+                "RVND BRKGA intensification requires a BRKGA search",
+            ),
+            (
+                policies.pso == Intensification::Rvnd && !pso,
+                "RVND PSO intensification requires a PSO search",
+            ),
+        ];
+        rules
+            .into_iter()
+            .find_map(|(violated, message)| violated.then_some(message))
+    }
+
     /// Returns the first cross-setting rule that the portfolio violates.
-    ///
-    /// # Arguments
-    ///
-    /// * `specs` - Algorithm specifications of the portfolio.
-    ///
-    /// # Returns
-    ///
-    /// The message of the first violated rule, or `None` when every rule holds.
     fn portfolio_rule(&self, specs: &[Spec]) -> Option<&'static str> {
         let adaptive = specs.iter().any(|spec| spec.adaptive);
-        let pso = specs.iter().any(|spec| spec.algorithm == Algorithm::Pso);
-        let brkga = specs.iter().any(|spec| spec.algorithm == Algorithm::Brkga);
-        let de = specs.iter().any(|spec| spec.algorithm == Algorithm::De);
-        let adaptive_brkga = specs
-            .iter()
-            .any(|spec| spec.algorithm == Algorithm::Brkga && spec.adaptive);
-        let sa_or_grasp = specs
-            .iter()
-            .any(|spec| matches!(spec.algorithm, Algorithm::Sa | Algorithm::Grasp));
+        let ipr = specs.iter().any(|spec| spec.algorithm == Algorithm::Ipr);
         let brkga_cs = specs
             .iter()
             .any(|spec| spec.algorithm == Algorithm::BrkgaCs);
@@ -322,6 +365,10 @@ impl Config {
                 "Q-table export requires at least one adaptive search",
             ),
             (
+                self.ipr_options.strategy != IprStrategy::Legacy && !ipr,
+                "non-legacy IPR path strategy requires an IPR search",
+            ),
+            (
                 self.qtable_import.is_some() && !self.imports_into(specs),
                 "Q-table import requires an adaptive search of the snapshot's algorithm",
             ),
@@ -329,10 +376,36 @@ impl Config {
         rules
             .into_iter()
             .find_map(|(violated, message)| violated.then_some(message))
+            .or_else(|| self.algorithm_rules(specs))
+    }
+
+    /// Evaluates algorithm-specific portfolio constraints in canonical order.
+    fn algorithm_rules(&self, specs: &[Spec]) -> Option<&'static str> {
+        let pso = specs.iter().any(|spec| spec.algorithm == Algorithm::Pso);
+        let ga = specs.iter().any(|spec| spec.algorithm == Algorithm::Ga);
+        let de = specs.iter().any(|spec| spec.algorithm == Algorithm::De);
+        let brkga = specs.iter().any(|spec| spec.algorithm == Algorithm::Brkga);
+        let adaptive_brkga = specs
+            .iter()
+            .any(|spec| spec.algorithm == Algorithm::Brkga && spec.adaptive);
+        let sa_or_grasp = specs
+            .iter()
+            .any(|spec| matches!(spec.algorithm, Algorithm::Sa | Algorithm::Grasp));
+        self.nm_exchange_rule(specs)
             .or_else(|| self.pso_rule(pso))
-            .or_else(|| self.temperature_rule(sa_or_grasp))
+            .or_else(|| self.temperature_rule(specs, sa_or_grasp))
             .or_else(|| self.brkga_rule(brkga, adaptive_brkga))
+            .or_else(|| self.intensification_rule(ga, brkga, pso))
             .or_else(|| self.de_rule(de))
+    }
+
+    /// Returns an error message when NM exchange gating is enabled without a capable algorithm.
+    fn nm_exchange_rule(&self, specs: &[Spec]) -> Option<&'static str> {
+        let capable = specs
+            .iter()
+            .any(|spec| !matches!(spec.algorithm, Algorithm::Ipr | Algorithm::MultiStart));
+        (self.nm_exchange.enabled && !capable)
+            .then_some("NM exchange gating requires a metaheuristic with Nelder-Mead exchange")
     }
 
     /// Reports whether some adaptive search of the imported snapshot's algorithm is present.
@@ -416,7 +489,9 @@ impl Config {
         }
         self.validate_budgets()?;
         self.validate_blend()?;
+        self.nm_exchange.validate()?;
         self.validate_prefill()
+            .and_then(|()| validate_restart(self))
     }
 
     /// Checks that the time limit is finite, positive and at most the maximum.
@@ -490,61 +565,5 @@ impl Config {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn valid() -> Config {
-        Config {
-            seed: 1,
-            ..Config::default()
-        }
-    }
-
-    fn message(config: &Config) -> String {
-        match config.validate() {
-            Err(EngineError::Invalid(text)) => text,
-            other => panic!("expected an invalid configuration, got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn accepts_the_boundaries() {
-        let mut config = valid();
-        config.time_limit = MAX_TIME_LIMIT;
-        config.pool_size = MAX_POOL_SIZE;
-        config.ls_strategy = 2;
-        config.max_evaluations = Some(u64::MAX);
-        assert!(config.validate().is_ok());
-    }
-
-    #[test]
-    fn rejects_times_that_would_overflow_a_duration() {
-        for value in [
-            0.0,
-            -1.0,
-            f64::NAN,
-            f64::INFINITY,
-            1e300,
-            MAX_TIME_LIMIT * 1.0001,
-        ] {
-            let mut config = valid();
-            config.time_limit = value;
-            assert!(message(&config).contains("time_limit"), "{value}");
-        }
-    }
-
-    #[test]
-    fn rejects_bad_strategy_pool_and_limit() {
-        let mut config = valid();
-        config.ls_strategy = 3;
-        assert!(message(&config).contains("ls_strategy"));
-        let mut config = valid();
-        config.pool_size = 0;
-        assert!(message(&config).contains("pool_size"));
-        config.pool_size = MAX_POOL_SIZE + 1;
-        assert!(message(&config).contains("pool_size"));
-        let mut config = valid();
-        config.max_evaluations = Some(0);
-        assert!(message(&config).contains("max_evaluations"));
-    }
-}
+#[path = "config_tests.rs"]
+mod tests;
