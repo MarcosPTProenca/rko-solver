@@ -5,8 +5,11 @@ versions must be verified against their tag, manifest and package-index metadata
 
 ## Unreleased
 
+## 0.3.0a5 - 2026-12-23
+
 ### Changed
 
+- Minimum supported Python version is **3.12** (`requires-python = ">=3.12"`, `cp312-abi3` wheels) across CPython 3.12, 3.13 and 3.14; the service template wheel example now matches the `cp312-abi3` tag (issue 108).
 - The core distribution keeps its single runtime requirement (`numpy`); the optional Self-Evolve and service packages stay in the wheel as opt-in code with unchanged import paths and the `rko-solver-service` command. A regression test guards that `import rko_solver` loads no forbidden optional package (issue 145).
 - CI, the Wheels workflow and Distribution checks no longer use hosted macOS runners. The quality matrix, wheel build and installed checks cover Linux and Windows only; the release inventory admits four platform wheels plus the sdist, and a macOS-tagged wheel is rejected. macOS installs from the sdist or a local build; see `docs/installation.md` (issue 296).
 
