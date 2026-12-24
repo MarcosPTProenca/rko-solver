@@ -512,6 +512,8 @@ class RunConfig:
             random keys when adaptive BRKGA grows `p`; `offspring` generates them by crossover
             from the existing population. Requires adaptive control, a BRKGA search and the
             Rust engine.
+        brkga_intensification, ga_intensification, pso_intensification (str): `nelder_mead`
+            (default) or `rvnd` per method; each `rvnd` requires its own search and the Rust engine.
     """
 
     control: int
@@ -549,6 +551,9 @@ class RunConfig:
     pool_credit: bool = False
     brkga_parent_selection: str = "non_elite"
     brkga_population_growth: str = "random"
+    brkga_intensification: str = "nelder_mead"
+    ga_intensification: str = "nelder_mead"
+    pso_intensification: str = "nelder_mead"
 
     def instance_multiplicities(self) -> tuple[int, ...]:
         """Return the number of independent instances of each selected algorithm.

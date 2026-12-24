@@ -437,6 +437,20 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   unqualified**: no speed or quality benefit has been established. See
   [RKO 3.0 qualification (#279)](https://github.com/MarcosPTProenca/rko-solver/issues/279)
   (issue 256).
+- Set `brkga_intensification`, `ga_intensification` and/or `pso_intensification` to `"rvnd"` in
+  the `[run]` table of `config.toml` (Rust engine only; thirty-second to thirty-fourth elements
+  of `flags`, in that order: BRKGA, GA, PSO) to replace the in-generation Nelder-Mead refinement of
+  that method by one RVND call (`LocalSearch::rvnd`, with the `rvnd_*` options) on the best newly
+  evaluated candidate of the generation. BRKGA refines the best crossover offspring; GA refines the
+  best crossed (re-evaluated) offspring, so unchanged offspring are never re-evaluated; PSO refines
+  the generation's best particle, and its personal and global bests change only on a strict
+  improvement. Elite and personal-best slots are overwritten only by verified improvements.
+  Each `"rvnd"` value requires its own search in the portfolio. Default `"nelder_mead"` keeps the
+  legacy behavior, and non-Rust engines reject non-default values. This is an intensification
+  slice, not the cooperative Nelder-Mead scheduling of RKO 3.0: the in-generation Nelder-Mead is
+  replaced, not gated. Experimental and **unqualified**: no speed or quality benefit has been
+  established. See [issue #279](https://github.com/MarcosPTProenca/rko-solver/issues/279) and
+  [issue #257](https://github.com/MarcosPTProenca/rko-solver/issues/257).
 - Nelder-Mead takes its two pool vertices from the best pool entries for SA, GA, LNS, PSO
   and VNS (and may return one of them when better than the incumbent), and from two
   random entries for BRKGA, BRKGA-CS, GRASP and ILS. The choice came from a Knapsack plus

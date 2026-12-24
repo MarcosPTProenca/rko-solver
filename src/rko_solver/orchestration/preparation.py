@@ -194,6 +194,9 @@ class SolverPreparation:
             ("pool_credit", False),
             ("brkga_parent_selection", "non_elite"),
             ("brkga_population_growth", "random"),
+            ("brkga_intensification", "nelder_mead"),
+            ("ga_intensification", "nelder_mead"),
+            ("pso_intensification", "nelder_mead"),
         )
         for key, default in defaults:
             if run_section.get(key, default) != default:

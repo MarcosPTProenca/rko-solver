@@ -247,6 +247,7 @@ fn cancellation_stops_pso_with_v3_motion_cleanly() {
         binary_epoch_reward: false,
         improvement_schedule: false,
         pso_ring_topology: false,
+        candidate_intensification: Default::default(),
         pso_motion: PsoMotionOptions {
             velocity_init: PsoVelocityInit::Symmetric,
             reflect_velocity: true,

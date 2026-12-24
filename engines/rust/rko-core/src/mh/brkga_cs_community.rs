@@ -282,6 +282,7 @@ mod tests {
             binary_epoch_reward: false,
             improvement_schedule: false,
             pso_ring_topology: false,
+            candidate_intensification: Default::default(),
             sa_t0_auto: false,
             shaker: crate::operators::Shaker::new(crate::operators::ShakeMoves::Classic),
             boundary: crate::boundary::Boundary::Reject,

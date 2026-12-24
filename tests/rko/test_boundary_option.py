@@ -189,9 +189,9 @@ def test_reflect_without_a_pso_search_is_refused() -> None:
         )
 
 
-def test_flags_tuple_longer_than_thirty_one_is_rejected() -> None:
-    """A thirty-two-element flags tuple raises TypeError at the native boundary."""
-    with pytest.raises(TypeError, match="2 to 31 elements"):
+def test_flags_tuple_longer_than_thirty_four_is_rejected() -> None:
+    """A thirty-five-element flags tuple raises TypeError at the native boundary."""
+    with pytest.raises(TypeError, match="2 to 34 elements"):
         run_pso(
             (
                 False,
@@ -226,6 +226,9 @@ def test_flags_tuple_longer_than_thirty_one_is_rejected() -> None:
                 "non_elite",
                 "random",
                 False,
+                "nelder_mead",
+                "nelder_mead",
+                "nelder_mead",
             )
         )
 

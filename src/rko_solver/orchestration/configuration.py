@@ -38,6 +38,7 @@ from ..metaheuristics.pso import PSO
 from ..metaheuristics.sa import SA
 from ..metaheuristics.vns import VNS
 from .adaptation import normalize_adaptation
+from .intensification_options import CandidateIntensificationOptions
 from .qtable_options import QTableOptions
 from .types import MhSpec
 from .types import RunConfig
@@ -490,7 +491,12 @@ def _require_supported_keys(run_section: dict[str, object]) -> None:
     Raises:
         ValueError: If the table holds a key outside the supported set.
     """
-    unsupported = set(run_section) - SUPPORTED_RUN_KEYS - QTableOptions.KEYS
+    unsupported = (
+        set(run_section)
+        - SUPPORTED_RUN_KEYS
+        - QTableOptions.KEYS
+        - CandidateIntensificationOptions.KEYS
+    )
     if unsupported:
         raise ValueError(f"Unsupported run settings: {', '.join(sorted(unsupported))}")
 
@@ -586,4 +592,5 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
             run_section, "brkga_parent_selection", "non_elite", ("non_elite", "mixed")
         ),
         brkga_population_growth=_require_brkga_population_growth(run_section, control),
+        **CandidateIntensificationOptions.settings(run_section),
     )

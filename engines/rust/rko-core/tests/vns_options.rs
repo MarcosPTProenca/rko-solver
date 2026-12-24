@@ -245,6 +245,7 @@ fn reproducibility_witness_and_cancellation() {
         binary_epoch_reward: false,
         improvement_schedule: false,
         pso_ring_topology: false,
+        candidate_intensification: Default::default(),
         pso_motion: rko_core::mh::pso::PsoMotionOptions::default(),
         pso_stagnation_restart: false,
         sa_t0_auto: false,

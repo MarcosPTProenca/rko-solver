@@ -193,6 +193,8 @@ pub struct Context<'a, 'b> {
     pub relative_temperature: bool,
     /// Opt-in RKO 3.0 BRKGA parent-selection and adaptive population-growth settings.
     pub brkga_options: brkga::BrkgaOptions,
+    /// Opt-in per-method RVND intensification; `NelderMead` keeps the legacy refinement.
+    pub candidate_intensification: crate::local_search::CandidateIntensification,
 }
 
 impl Context<'_, '_> {

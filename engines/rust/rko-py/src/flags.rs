@@ -5,16 +5,18 @@
 //!   keeping every documented shorter shape working.
 //!
 //! Technical approach:
-//! - Require a tuple of two to twenty-three elements and read each position with `field`, which
+//! - Require a tuple of two to thirty-four elements and read each position with `field`, which
 //!   falls back to the default when the tuple is shorter than that position.
 //! - Element types are checked by extraction, so a wrong type is reported as a `TypeError`.
-//! - Positions 21 and 22 hold the opt-in BRKGA parent-selection (`non_elite` or `mixed`) and
+//! - Positions 29 and 30 hold the opt-in BRKGA parent-selection (`non_elite` or `mixed`) and
 //!   adaptive population-growth (`random` or `offspring`) policy names.
+//! - Positions 31 to 33 hold the per-method intensification names of BRKGA, GA and PSO
+//!   (`nelder_mead` or `rvnd`).
 //!
 //! Flow (pseudocode):
 //! 1. A missing flags argument yields the defaults.
-//! 2. Reject any value that is not a tuple, and any tuple outside two to twenty-three elements.
-//! 3. Read positions 0 to 22 with their defaults into `ParsedFlags` and apply them onto `Config`.
+//! 2. Reject any value that is not a tuple, and any tuple outside two to thirty-four elements.
+//! 3. Read positions 0 to 33 with their defaults into `RunFlags` and apply them onto `Config`.
 //!
 //! Important criteria:
 //! - Shorter tuples keep the defaults, so existing callers are unaffected.
@@ -28,8 +30,13 @@ use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 use rko_core::engine::Config;
-use rko_core::mh::brkga::{BrkgaOptions, BrkgaParentSelection, BrkgaPopulationGrowth};
+use rko_core::local_search::CandidateIntensification;
+use rko_core::mh::brkga::BrkgaOptions;
 use rko_core::operators::BlendSettings;
+
+mod mh_policies;
+
+use mh_policies::{read_brkga_options, read_candidate_intensification};
 
 /// Parsed run flags for `rko_core::engine::Config`.
 pub(crate) struct RunFlags {
@@ -58,6 +65,7 @@ pub(crate) struct RunFlags {
     pub(crate) rvnd_options: rko_core::local_search::RvndOptions,
     pub(crate) pool_credit: bool,
     pub(crate) brkga_options: BrkgaOptions,
+    pub(crate) candidate_intensification: CandidateIntensification,
 }
 
 impl RunFlags {
@@ -106,16 +114,17 @@ impl RunFlags {
         config.rvnd_options = self.rvnd_options;
         config.pool_credit = self.pool_credit;
         config.brkga_options = self.brkga_options;
+        config.candidate_intensification = self.candidate_intensification;
         Ok(())
     }
 }
 
 /// Parses run flags: `(prefill, progress_schedule)`, optionally followed by experimental
-/// native-engine options up to twenty-three elements.
+/// native-engine options up to thirty-four elements.
 ///
 /// # Arguments
 ///
-/// * `flags` - Tuple of two to twenty-three elements, or `None` for the defaults.
+/// * `flags` - Tuple of two to thirty-four elements, or `None` for the defaults.
 ///
 /// # Returns
 ///
@@ -124,7 +133,7 @@ impl RunFlags {
 /// # Errors
 ///
 /// Returns a PyO3 `TypeError` when the value is not a tuple, its length is outside two to
-/// twenty-three, or an element has the wrong type, or a PyO3 `ValueError` when a policy name
+/// thirty-four, or an element has the wrong type, or a PyO3 `ValueError` when a policy name
 /// is unknown.
 pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags> {
     let Some(flags) = flags else {
@@ -152,6 +161,7 @@ pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags
         pool_credit,
         brkga_options,
     ) = read_extended_tail(&tuple)?;
+    let candidate_intensification = read_candidate_intensification(&tuple)?;
     Ok(RunFlags {
         prefill,
         progress_schedule,
@@ -178,6 +188,7 @@ pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags
         rvnd_options,
         pool_credit,
         brkga_options,
+        candidate_intensification,
     })
 }
 
@@ -332,20 +343,6 @@ fn read_extended_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<ExtendedTail> {
         pool_credit,
         brkga_options,
     ))
-}
-
-/// Reads positions 29 and 30 for BRKGA parent selection and adaptive population growth.
-fn read_brkga_options(tuple: &Bound<'_, PyTuple>) -> PyResult<BrkgaOptions> {
-    let parent_selection = field(tuple, 29, "non_elite".to_owned())?
-        .parse::<BrkgaParentSelection>()
-        .map_err(PyValueError::new_err)?;
-    let population_growth = field(tuple, 30, "random".to_owned())?
-        .parse::<BrkgaPopulationGrowth>()
-        .map_err(PyValueError::new_err)?;
-    Ok(BrkgaOptions {
-        parent_selection,
-        population_growth,
-    })
 }
 
 /// Reads the fifteenth and sixteenth flags positions for VNS initialization and plateau mode.
@@ -506,7 +503,7 @@ fn read_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<(bool, String, u64, String)
     ))
 }
 
-/// Casts the flags value to a tuple and checks that it has two to twenty-three elements.
+/// Casts the flags value to a tuple and checks that it has two to thirty-four elements.
 ///
 /// # Arguments
 ///
@@ -521,11 +518,11 @@ fn read_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<(bool, String, u64, String)
 /// Returns a PyO3 `TypeError` when the value is not a tuple or its length is outside two to thirty.
 fn checked_tuple<'py>(flags: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyTuple>> {
     let tuple = flags.cast::<PyTuple>()?.clone();
-    if (2..=31).contains(&tuple.len()) {
+    if (2..=34).contains(&tuple.len()) {
         Ok(tuple)
     } else {
         Err(PyTypeError::new_err(format!(
-            "run flags must be a tuple of 2 to 31 elements, got {}",
+            "run flags must be a tuple of 2 to 34 elements, got {}",
             tuple.len()
         )))
     }
@@ -594,5 +591,6 @@ fn defaults(prefill: bool, progress_schedule: bool) -> RunFlags {
         rvnd_options: rko_core::local_search::RvndOptions::default(),
         pool_credit: false,
         brkga_options: BrkgaOptions::default(),
+        candidate_intensification: CandidateIntensification::default(),
     }
 }

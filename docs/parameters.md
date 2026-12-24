@@ -199,6 +199,12 @@ crossover when adaptive resize increases `p`; requires adaptive control and a `B
 Both are unqualified; see [native engine notes](native.md#behavior-to-know) and
 [issue #279](https://github.com/MarcosPTProenca/rko-solver/issues/279).
 
+Three experimental Rust-only `[run]` options choose the per-generation refinement of each method:
+`brkga_intensification`, `ga_intensification` and `pso_intensification`. The default
+`"nelder_mead"` keeps the legacy Nelder-Mead refinement; `"rvnd"` runs one RVND call on the best
+newly evaluated candidate of the generation instead. Each `"rvnd"` value requires its matching
+search (`BRKGA`, `GA` or `PSO`). Unqualified; see [native engine notes](native.md#behavior-to-know).
+
 ### GA — genetic algorithm
 
 | Key | Default | Valid domain | Meaning |
