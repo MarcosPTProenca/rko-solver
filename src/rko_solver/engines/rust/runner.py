@@ -291,6 +291,7 @@ class NativeRunner:
             self.config.sa_cycle_qlearning,
             self.config.sa_improving_level_rvnd,
             self.config.sa_nonimproving_cycle_restart,
+            self.config.restart_fraction,
         )
 
     def run(

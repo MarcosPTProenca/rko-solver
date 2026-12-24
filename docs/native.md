@@ -425,6 +425,18 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   established. See
   [RKO 3.0 qualification (#279)](https://github.com/MarcosPTProenca/rko-solver/issues/279)
   and [RVND orchestration (#237)](https://github.com/MarcosPTProenca/rko-solver/issues/237).
+- Set `restart_fraction` in the `[run]` table of `config.toml` to a value in `(0, 1]` (Rust engine
+  only; forty-first element of `flags`, default `1.0`) to split the time limit into restart
+  cycles of that fraction, the last cycle ending at the limit. Each cycle creates a fresh elite
+  pool, fresh search state and independent seed streams; cycle zero keeps the configured seed, so
+  `1.0` is the legacy single cycle. The invocation deadline, the per-search `max_evaluations`
+  budget across all cycles and the verified global incumbent carry over; pool initialization in
+  later cycles is charged to the time limit rather than granting a new startup allowance. Fractions
+  yielding more than 1000 cycles, Q-table export and pool credit with more than one cycle are
+  rejected. Non-Rust engines reject non-default values. The option is **experimental and
+  unqualified**: no speed or quality benefit has been established. See
+  [RKO 3.0 qualification (#279)](https://github.com/MarcosPTProenca/rko-solver/issues/279)
+  (issue 247).
 - Set `brkga_parent_selection = "mixed"` and/or `brkga_population_growth = "offspring"` in the
   `[run]` table of `config.toml` (Rust engine only; thirtieth and thirty-first elements of
   `flags`) to independently enable RKO 3.0 BRKGA mixed second-parent selection (`PUX`: non-elite

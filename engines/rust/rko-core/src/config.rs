@@ -23,6 +23,7 @@
 
 use crate::boundary::Boundary;
 use crate::engine::EngineError;
+use crate::engine::restart::validate_restart;
 use crate::local_search::{
     CandidateIntensification, Intensification, MAX_RVND_MAX_SWEEPS, RvndOptions, SwapNeighborhood,
 };
@@ -138,6 +139,8 @@ pub struct Config {
     pub nm_exchange: NmExchangeOptions,
     /// Opt-in RKO 3.0 SA cycle Q-learning, improving-level RVND, and cycle restart settings.
     pub sa_cycle: SaCycleOptions,
+    /// Fraction of `time_limit` per restart cycle, in `(0, 1]`; `1.0` keeps one legacy cycle.
+    pub restart_fraction: f64,
 }
 
 impl Default for Config {
@@ -182,6 +185,7 @@ impl Default for Config {
             candidate_intensification: CandidateIntensification::default(),
             nm_exchange: NmExchangeOptions::default(),
             sa_cycle: SaCycleOptions::default(),
+            restart_fraction: 1.0,
         }
     }
 }
@@ -461,6 +465,7 @@ impl Config {
         self.validate_blend()?;
         self.nm_exchange.validate()?;
         self.validate_prefill()
+            .and_then(|()| validate_restart(self))
     }
 
     /// Checks that the time limit is finite, positive and at most the maximum.

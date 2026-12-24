@@ -116,6 +116,10 @@ tau_max_nm = 0.20
 sa_cycle_qlearning = false
 sa_improving_level_rvnd = false
 sa_nonimproving_cycle_restart = false
+# Restart cycles as a fraction of time_limit: 1.0 (default, legacy) runs one cycle; a value in
+# (0, 1] runs fresh-pool cycles with independent seeds while keeping the global incumbent and the
+# per-search evaluation budget. Experimental; Rust engine only; rejects Q-table export and credit.
+restart_fraction = 1.0
 prefill_pool = false
 
 # false keeps the earlier Q-learning schedule (whole-second epsilon windows) and

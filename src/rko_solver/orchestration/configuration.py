@@ -5,8 +5,7 @@ Objective:
 - Keep one registry that maps canonical algorithm names to their constructors.
 
 Technical approach:
-- Resolve display aliases, reject unsupported keys and validate scalar domains.
-- Accept either the readable `adaptation` name or the legacy integer `control`.
+- Resolve aliases, reject unknown keys, validate domains; accept `adaptation` or legacy `control`.
 
 Flow (pseudocode):
 1. Read the required `run` and `active_metaheuristics` tables.
@@ -15,8 +14,7 @@ Flow (pseudocode):
 4. Return an immutable RunConfig for the orchestration layer.
 
 Important criteria:
-- Missing or contradictory settings raise ValueError instead of defaulting silently.
-- Algorithm names are canonicalized before duplicate and membership checks.
+- Missing or contradictory settings raise ValueError; algorithm names are canonicalized first.
 
 Inputs/Outputs:
 - Input: the parsed TOML mapping.
@@ -41,6 +39,7 @@ from .adaptation import normalize_adaptation
 from .intensification_options import CandidateIntensificationOptions
 from .nm_exchange import NmExchangeConfig
 from .qtable_options import QTableOptions
+from .restart_options import RestartOptions
 from .sa_cycle import SaCycleConfig
 from .types import MhSpec
 from .types import RunConfig
@@ -500,6 +499,7 @@ def _require_supported_keys(run_section: dict[str, object]) -> None:
         - CandidateIntensificationOptions.KEYS
         - NmExchangeConfig.KEYS
         - SaCycleConfig.KEYS
+        - RestartOptions.KEYS
     )
     if unsupported:
         raise ValueError(f"Unsupported run settings: {', '.join(sorted(unsupported))}")
@@ -595,4 +595,5 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         **CandidateIntensificationOptions.settings(run_section),
         **NmExchangeConfig.settings(run_section),
         **SaCycleConfig.settings(run_section, control),
+        restart_fraction=RestartOptions.fraction(run_section),
     )

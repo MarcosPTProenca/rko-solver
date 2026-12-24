@@ -203,6 +203,7 @@ class SolverPreparation:
             ("sa_cycle_qlearning", False),
             ("sa_improving_level_rvnd", False),
             ("sa_nonimproving_cycle_restart", False),
+            ("restart_fraction", 1.0),
         )
         for key, default in defaults:
             if run_section.get(key, default) != default:
