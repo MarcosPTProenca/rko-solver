@@ -35,6 +35,7 @@ pub mod grasp;
 pub mod grasp_rcl;
 pub mod ils;
 pub mod ipr;
+mod ipr_paths;
 pub mod lns;
 pub mod multi_start;
 mod population;
@@ -195,6 +196,8 @@ pub struct Context<'a, 'b> {
     pub relative_temperature: bool,
     /// Opt-in RKO 3.0 BRKGA parent-selection and adaptive population-growth settings.
     pub brkga_options: brkga::BrkgaOptions,
+    /// Opt-in RKO 3.0 path-relinking strategy of the IPR search.
+    pub ipr_options: ipr::IprOptions,
     /// Opt-in per-method RVND intensification; `NelderMead` keeps the legacy refinement.
     pub candidate_intensification: crate::local_search::CandidateIntensification,
     /// Per-worker interval gate for cooperative Nelder-Mead information exchange.

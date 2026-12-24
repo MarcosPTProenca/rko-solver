@@ -292,6 +292,7 @@ class NativeRunner:
             self.config.sa_improving_level_rvnd,
             self.config.sa_nonimproving_cycle_restart,
             self.config.restart_fraction,
+            self.config.ipr_strategy,
         )
 
     def run(

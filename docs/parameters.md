@@ -228,6 +228,15 @@ saved best while preserving the saved best witness). All three require an `SA` s
 unqualified; see [native engine notes](native.md#behavior-to-know) and
 [issue #279](https://github.com/MarcosPTProenca/rko-solver/issues/279).
 
+One experimental Rust-only `[run]` option selects the IPR path relinking: `ipr_strategy`. The
+default `"legacy"` keeps the greedy one-way path over `floor(0.1 n)` blocks and publishes every
+path result. `"one_way"`, `"back_and_forth"`, `"mixed"`, `"grapr"`, `"truncated"` and
+`"external"` run the RKO 3.0 path shapes over `ceil(alpha n)` blocks with alpha 0.10 and publish
+only results that strictly beat both endpoints; `"online"` chooses alpha in {0.05, 0.10, 0.20} and
+the path shape per relinking. Non-legacy values require an `IPR` search. Unqualified; see
+[native engine notes](native.md#behavior-to-know) and
+[issue #279](https://github.com/MarcosPTProenca/rko-solver/issues/279).
+
 ### GA — genetic algorithm
 
 | Key | Default | Valid domain | Meaning |

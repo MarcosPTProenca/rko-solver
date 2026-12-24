@@ -234,7 +234,7 @@ pub(super) fn refine(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::pool::Pool;
     use crate::problem::Problem;
@@ -267,7 +267,7 @@ mod tests {
         }
     }
 
-    fn make_context<'a, 'b>(
+    pub(crate) fn make_context<'a, 'b>(
         search: &'a mut Search<'b>,
         pool: &'a Pool,
         rng: &'a mut Rng,
@@ -294,6 +294,7 @@ mod tests {
             brkga_cs_community: CommunityRule::V3,
             pso_stagnation_restart: false,
             brkga_options: crate::mh::brkga::BrkgaOptions::default(),
+            ipr_options: crate::mh::ipr::IprOptions::default(),
             nm_exchange: crate::nm_exchange::NmExchangeGate::new(
                 0,
                 crate::nm_exchange::NmExchangeOptions::default(),

@@ -31,6 +31,7 @@ use crate::mh::brkga::{BrkgaOptions, BrkgaParentSelection, BrkgaPopulationGrowth
 use crate::mh::brkga_cs_community::CommunityRule;
 use crate::mh::grasp_rcl::GraspConstruction;
 use crate::mh::ils::IlsAcceptance;
+use crate::mh::ipr::{IprOptions, IprStrategy};
 use crate::mh::pso::{PsoMotionOptions, PsoVelocityInit};
 use crate::mh::sa_cycle::SaCycleOptions;
 use crate::mh::vns::{MAX_VNS_INIT_STARTS, VnsOptions};
@@ -133,6 +134,8 @@ pub struct Config {
     pub pool_credit: bool,
     /// Opt-in RKO 3.0 BRKGA parent-selection and adaptive population-growth settings.
     pub brkga_options: BrkgaOptions,
+    /// Opt-in RKO 3.0 path-relinking strategy of the IPR search; `Legacy` keeps the original.
+    pub ipr_options: IprOptions,
     /// Opt-in per-method RVND intensification of GA, BRKGA and PSO; `NelderMead` keeps legacy.
     pub candidate_intensification: CandidateIntensification,
     /// Opt-in RKO 3.0 interval-gated Nelder-Mead information exchange settings.
@@ -186,6 +189,7 @@ impl Default for Config {
             nm_exchange: NmExchangeOptions::default(),
             sa_cycle: SaCycleOptions::default(),
             restart_fraction: 1.0,
+            ipr_options: IprOptions::default(),
         }
     }
 }
@@ -320,6 +324,7 @@ impl Config {
     /// Returns the first cross-setting rule that the portfolio violates.
     fn portfolio_rule(&self, specs: &[Spec]) -> Option<&'static str> {
         let adaptive = specs.iter().any(|spec| spec.adaptive);
+        let ipr = specs.iter().any(|spec| spec.algorithm == Algorithm::Ipr);
         let brkga_cs = specs
             .iter()
             .any(|spec| spec.algorithm == Algorithm::BrkgaCs);
@@ -343,6 +348,10 @@ impl Config {
             (
                 self.qtable_export && !adaptive,
                 "Q-table export requires at least one adaptive search",
+            ),
+            (
+                self.ipr_options.strategy != IprStrategy::Legacy && !ipr,
+                "non-legacy IPR path strategy requires an IPR search",
             ),
             (
                 self.qtable_import.is_some() && !self.imports_into(specs),
@@ -539,61 +548,5 @@ impl Config {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn valid() -> Config {
-        Config {
-            seed: 1,
-            ..Config::default()
-        }
-    }
-
-    fn message(config: &Config) -> String {
-        match config.validate() {
-            Err(EngineError::Invalid(text)) => text,
-            other => panic!("expected an invalid configuration, got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn accepts_the_boundaries() {
-        let mut config = valid();
-        config.time_limit = MAX_TIME_LIMIT;
-        config.pool_size = MAX_POOL_SIZE;
-        config.ls_strategy = 2;
-        config.max_evaluations = Some(u64::MAX);
-        assert!(config.validate().is_ok());
-    }
-
-    #[test]
-    fn rejects_times_that_would_overflow_a_duration() {
-        for value in [
-            0.0,
-            -1.0,
-            f64::NAN,
-            f64::INFINITY,
-            1e300,
-            MAX_TIME_LIMIT * 1.0001,
-        ] {
-            let mut config = valid();
-            config.time_limit = value;
-            assert!(message(&config).contains("time_limit"), "{value}");
-        }
-    }
-
-    #[test]
-    fn rejects_bad_strategy_pool_and_limit() {
-        let mut config = valid();
-        config.ls_strategy = 3;
-        assert!(message(&config).contains("ls_strategy"));
-        let mut config = valid();
-        config.pool_size = 0;
-        assert!(message(&config).contains("pool_size"));
-        config.pool_size = MAX_POOL_SIZE + 1;
-        assert!(message(&config).contains("pool_size"));
-        let mut config = valid();
-        config.max_evaluations = Some(0);
-        assert!(message(&config).contains("max_evaluations"));
-    }
-}
+#[path = "config_tests.rs"]
+mod tests;

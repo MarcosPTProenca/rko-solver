@@ -2,14 +2,15 @@
 //!
 //! Objective:
 //! - Read the positional BRKGA parent-selection and population-growth names and the per-method
-//!   intensification names (BRKGA, GA and PSO) into typed `rko_core` values.
+//!   intensification names (BRKGA, GA and PSO), and the IPR strategy name, into typed
+//!   `rko_core` values.
 //!
 //! Technical approach:
 //! - Each position is read with the parent module's `field` helper, which falls back to the
 //!   legacy default when the tuple is shorter; unknown names are rejected by the typed parsers.
 //!
 //! Flow (pseudocode):
-//! 1. Read positions 29 and 30 into `BrkgaOptions`.
+//! 1. Read positions 29 and 30 into `BrkgaOptions` and position 41 into `IprOptions`.
 //! 2. Read positions 31 (BRKGA), 32 (GA) and 33 (PSO) into `CandidateIntensification`.
 //!
 //! Important criteria:
@@ -25,6 +26,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 use rko_core::local_search::{CandidateIntensification, Intensification};
 use rko_core::mh::brkga::{BrkgaOptions, BrkgaParentSelection, BrkgaPopulationGrowth};
+use rko_core::mh::ipr::{IprOptions, IprStrategy};
 
 /// Reads positions 29 and 30 for BRKGA parent selection and adaptive population growth.
 ///
@@ -81,4 +83,25 @@ pub(super) fn read_candidate_intensification(
         ga: policy(32)?,
         pso: policy(33)?,
     })
+}
+
+/// Reads position 41 for the IPR path-relinking strategy name.
+///
+/// # Arguments
+///
+/// * `tuple` - Validated flags tuple.
+///
+/// # Returns
+///
+/// The `IprOptions` with the strategy named at position 41, defaulting to `legacy`.
+///
+/// # Errors
+///
+/// Returns a PyO3 `TypeError` when the element is not a string, or a PyO3 `ValueError` when the
+/// strategy name is unknown.
+pub(super) fn read_ipr_options(tuple: &Bound<'_, PyTuple>) -> PyResult<IprOptions> {
+    let strategy = field(tuple, 41, "legacy".to_owned())?
+        .parse::<IprStrategy>()
+        .map_err(PyValueError::new_err)?;
+    Ok(IprOptions { strategy })
 }
