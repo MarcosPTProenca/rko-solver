@@ -5,8 +5,7 @@ Objective:
 - Keep one registry that maps canonical algorithm names to their constructors.
 
 Technical approach:
-- Resolve display aliases, reject unsupported keys and validate scalar domains.
-- Accept either the readable `adaptation` name or the legacy integer `control`.
+- Resolve aliases, reject unknown keys, validate domains; accept `adaptation` or legacy `control`.
 
 Flow (pseudocode):
 1. Read the required `run` and `active_metaheuristics` tables.
@@ -15,8 +14,7 @@ Flow (pseudocode):
 4. Return an immutable RunConfig for the orchestration layer.
 
 Important criteria:
-- Missing or contradictory settings raise ValueError instead of defaulting silently.
-- Algorithm names are canonicalized before duplicate and membership checks.
+- Missing or contradictory settings raise ValueError; algorithm names are canonicalized first.
 
 Inputs/Outputs:
 - Input: the parsed TOML mapping.
@@ -28,6 +26,7 @@ from __future__ import annotations
 import math
 from ..metaheuristics.brkga import BRKGA
 from ..metaheuristics.brkga_cs import BRKGA_CS
+from ..metaheuristics.de import DE
 from ..metaheuristics.eils import EILS
 from ..metaheuristics.ga import GeneticAlgorithm
 from ..metaheuristics.grasp import GRASP
@@ -39,7 +38,13 @@ from ..metaheuristics.pso import PSO
 from ..metaheuristics.sa import SA
 from ..metaheuristics.vns import VNS
 from .adaptation import normalize_adaptation
+from .brkga_options import BrkgaGrowthOptions
+from .intensification_options import CandidateIntensificationOptions
+from .ipr_strategies import IprStrategyOptions
+from .nm_exchange import NmExchangeConfig
 from .qtable_options import QTableOptions
+from .restart_options import RestartOptions
+from .sa_cycle import SaCycleConfig
 from .types import MhSpec
 from .types import RunConfig
 
@@ -47,7 +52,6 @@ MH_ALIASES: dict[str, str] = {
     "GeneticAlgorithm": "GA",
 }
 
-RUST_ONLY_ALGORITHMS: frozenset[str] = frozenset({"EILS"})
 MAX_INSTANCES_PER_ALGORITHM = 8
 MAX_TOTAL_INSTANCES = 32
 
@@ -105,6 +109,12 @@ MH_SPECS: dict[str, MhSpec] = {
         supports_control=True,
     ),
     "IPR": MhSpec(constructor=IPR),
+    "DE": MhSpec(
+        constructor=DE,
+        int_params=("p",),
+        float_params=("cr", "f"),
+        supports_control=True,
+    ),
     "EILS": MhSpec(
         constructor=EILS,
         float_params=("beta_min", "beta_max", "nmax"),
@@ -428,27 +438,6 @@ def _require_rvnd_max_sweeps(run_section: dict[str, object]) -> int:
     raise ValueError("'run.rvnd_max_sweeps' must be an integer between 0 and 10000; 0 disables it.")
 
 
-def _require_brkga_population_growth(run_section: dict[str, object], control: int) -> str:
-    """Validate the BRKGA population-growth policy and require adaptive control for `offspring`.
-
-    Args:
-        run_section (dict[str, object]): Parsed run settings.
-        control (int): Validated control mode, 0 offline or 1 adaptive.
-
-    Returns:
-        str: Validated growth policy, `random` or `offspring`.
-
-    Raises:
-        ValueError: If the value is unknown or `offspring` is requested without adaptive control.
-    """
-    policy = _require_choice(
-        run_section, "brkga_population_growth", "random", ("random", "offspring")
-    )
-    if policy == "offspring" and control != 1:
-        raise ValueError("'run.brkga_population_growth = \"offspring\"' requires adaptive control.")
-    return policy
-
-
 SUPPORTED_RUN_KEYS: frozenset[str] = frozenset(
     {
         "control",
@@ -483,6 +472,8 @@ SUPPORTED_RUN_KEYS: frozenset[str] = frozenset(
         "pool_credit",
         "brkga_parent_selection",
         "brkga_population_growth",
+        "de_metropolis",
+        "de_best_refinement",
     }
 )
 
@@ -496,7 +487,16 @@ def _require_supported_keys(run_section: dict[str, object]) -> None:
     Raises:
         ValueError: If the table holds a key outside the supported set.
     """
-    unsupported = set(run_section) - SUPPORTED_RUN_KEYS - QTableOptions.KEYS
+    unsupported = (
+        set(run_section)
+        - SUPPORTED_RUN_KEYS
+        - QTableOptions.KEYS
+        - CandidateIntensificationOptions.KEYS
+        - NmExchangeConfig.KEYS
+        - SaCycleConfig.KEYS
+        - RestartOptions.KEYS
+        - IprStrategyOptions.KEYS
+    )
     if unsupported:
         raise ValueError(f"Unsupported run settings: {', '.join(sorted(unsupported))}")
 
@@ -510,9 +510,7 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         raise ValueError("Invalid config.toml: missing required sections.") from exc
 
     if not isinstance(run_section, dict) or not isinstance(active_section, dict):
-        raise ValueError(
-            "Invalid config.toml: sections 'run' and 'active_metaheuristics' must be tables."
-        )
+        raise ValueError("Invalid config.toml: 'run' and 'active_metaheuristics' must be tables.")
 
     _require_supported_keys(run_section)
 
@@ -531,9 +529,7 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
     if type(pool_size) is not int or pool_size <= 0:
         raise ValueError("Invalid config.toml: 'run.pool_size' must be > 0.")
     if not isinstance(active_raw, list) or not active_raw:
-        raise ValueError(
-            "Invalid config.toml: 'active_metaheuristics.list' must be a non-empty list."
-        )
+        raise ValueError("Invalid config.toml: 'active_metaheuristics.list' must be non-empty.")
 
     if any(not isinstance(name, str) for name in active_raw):
         raise ValueError("Metaheuristic names must be strings.")
@@ -591,5 +587,12 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         brkga_parent_selection=_require_choice(
             run_section, "brkga_parent_selection", "non_elite", ("non_elite", "mixed")
         ),
-        brkga_population_growth=_require_brkga_population_growth(run_section, control),
+        brkga_population_growth=BrkgaGrowthOptions.policy(run_section, control),
+        **CandidateIntensificationOptions.settings(run_section),
+        **NmExchangeConfig.settings(run_section),
+        **SaCycleConfig.settings(run_section, control),
+        restart_fraction=RestartOptions.fraction(run_section),
+        ipr_strategy=IprStrategyOptions.strategy(run_section),
+        de_metropolis=_require_bool(run_section, "de_metropolis"),
+        de_best_refinement=_require_bool(run_section, "de_best_refinement"),
     )

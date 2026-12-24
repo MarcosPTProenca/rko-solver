@@ -30,23 +30,29 @@ pub mod brkga_cs;
 pub mod brkga_cs_community;
 mod community_clock;
 mod community_graph;
+pub mod de;
 pub mod eils;
 pub mod ga;
 pub mod grasp;
 pub mod grasp_rcl;
 pub mod ils;
 pub mod ipr;
+mod ipr_paths;
 pub mod lns;
 pub mod multi_start;
 mod population;
 pub mod pso;
 pub mod pso_restart;
 pub mod sa;
+pub mod sa_cycle;
 pub mod sa_temperature;
+mod trajectory_domain;
+mod validation;
 pub mod vns;
 
 use crate::boundary::Boundary;
-use crate::operators::Shaker;
+use crate::nm_exchange::{ExchangeEnv, ExchangeTarget, NmExchangeGate, PoolReadReason};
+use crate::operators::{NelderMead, Shaker};
 use crate::pool::Pool;
 use crate::pool_credit::PublicationStamp;
 use crate::qlearning::{ActionSpace, ExportedController, QLearning, Schedule};
@@ -78,12 +84,17 @@ pub enum Algorithm {
     Ipr,
     /// Random multi-start.
     MultiStart,
+    /// Differential evolution over random keys (opt-in, never in a default portfolio).
+    De,
     /// Enhanced iterated local search with level-based escalation (opt-in; absent from `all()`).
     Eils,
 }
 
-/// Canonical display names indexed by the discriminant of `Algorithm`, matching the Python registry.
-const NAMES: [&str; 12] = [
+/// Search entry point signature shared by every algorithm.
+type Runner = fn(&Spec, &mut Context<'_, '_>) -> Result<(), Stop>;
+
+/// Canonical display names indexed by the discriminant of [`Algorithm`].
+const NAMES: [&str; 13] = [
     "SA",
     "ILS",
     "VNS",
@@ -95,14 +106,12 @@ const NAMES: [&str; 12] = [
     "GRASP",
     "IPR",
     "MultiStart",
+    "DE",
     "EILS",
 ];
 
-/// Runner of one algorithm, indexed by the discriminant of `Algorithm` like `NAMES`.
-type Runner = fn(&Spec, &mut Context<'_, '_>) -> Result<(), Stop>;
-
-/// Algorithm entry points, in the same order as `NAMES`.
-const RUNNERS: [Runner; 12] = [
+/// Search entry point of each algorithm, indexed by the discriminant of [`Algorithm`].
+const RUNNERS: [Runner; 13] = [
     sa::run,
     ils::run,
     vns::run,
@@ -114,6 +123,7 @@ const RUNNERS: [Runner; 12] = [
     grasp::run,
     ipr::run,
     multi_start::run,
+    de::run,
     eils::run,
 ];
 
@@ -128,22 +138,20 @@ impl Algorithm {
     #[must_use]
     pub fn parse(name: &str) -> Option<Self> {
         let normalized = name.to_ascii_uppercase().replace('-', "_");
-        if normalized == "MULTI_START" {
-            return Some(Self::MultiStart);
-        }
+        let key = if normalized == "MULTI_START" {
+            "MULTISTART".to_string()
+        } else {
+            normalized
+        };
         Self::all()
             .into_iter()
             .chain([Self::Eils])
-            .find(|algorithm| algorithm.name().to_ascii_uppercase() == normalized)
+            .find(|algorithm| algorithm.name().to_ascii_uppercase() == key)
     }
 
-    /// Every default-portfolio algorithm in canonical order.
-    ///
-    /// Opt-in algorithms such as `Eils` are deliberately absent: they are selectable by name
-    /// through `parse` but never enter enumerations that define the default portfolio or the
-    /// legacy reference backend's algorithm codes.
+    /// Every implemented algorithm in canonical order.
     #[must_use]
-    pub fn all() -> [Self; 11] {
+    pub fn all() -> [Self; 12] {
         [
             Self::Sa,
             Self::Ils,
@@ -156,6 +164,7 @@ impl Algorithm {
             Self::Grasp,
             Self::Ipr,
             Self::MultiStart,
+            Self::De,
         ]
     }
 }
@@ -217,6 +226,16 @@ pub struct Context<'a, 'b> {
     pub relative_temperature: bool,
     /// Opt-in RKO 3.0 BRKGA parent-selection and adaptive population-growth settings.
     pub brkga_options: brkga::BrkgaOptions,
+    /// Opt-in RKO 3.0 path-relinking strategy of the IPR search.
+    pub ipr_options: ipr::IprOptions,
+    /// Opt-in per-method RVND intensification; `NelderMead` keeps the legacy refinement.
+    pub candidate_intensification: crate::local_search::CandidateIntensification,
+    /// Per-worker interval gate for cooperative Nelder-Mead information exchange.
+    pub nm_exchange: NmExchangeGate,
+    /// Opt-in RKO 3.0 SA cycle Q-learning, improving-level RVND, and cycle restart settings.
+    pub sa_cycle: sa_cycle::SaCycleOptions,
+    /// Opt-in RKO 3.0 DE Metropolis selection and best-trial refinement settings.
+    pub de_options: de::DeOptions,
 }
 
 impl Context<'_, '_> {
@@ -240,6 +259,81 @@ impl Context<'_, '_> {
     /// * `betas` - Lower and upper shaking intensity bounds.
     pub fn shake_rows(&mut self, source: &[f64], rows: &mut [f64], betas: (f64, f64)) {
         self.shaker.shake_rows(source, rows, betas, self.rng);
+    }
+
+    /// Returns whether interval-gated Nelder-Mead information exchange is enabled.
+    #[inline]
+    #[must_use]
+    pub fn nm_exchange_enabled(&self) -> bool {
+        self.nm_exchange.is_enabled()
+    }
+
+    /// Evaluates the per-worker Nelder-Mead exchange gate and runs `searcher` when authorized.
+    ///
+    /// # Arguments
+    ///
+    /// * `searcher` - Owned Nelder-Mead searcher of the calling metaheuristic.
+    /// * `keys` - Candidate keys updated in place when Nelder-Mead strictly improves them.
+    /// * `cost` - Objective value of `keys`.
+    /// * `improved` - Whether the caller observed a strict improvement in the current step.
+    ///
+    /// # Returns
+    ///
+    /// `Ok(Some((refined_cost, reason)))` when the gate ran Nelder-Mead, or `Ok(None)` when skipped.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Stop` when the search stops or observes a non-finite cost.
+    pub fn try_nm_exchange(
+        &mut self,
+        searcher: &mut NelderMead,
+        keys: &mut [f64],
+        cost: f64,
+        improved: bool,
+    ) -> Result<Option<(f64, PoolReadReason)>, Stop> {
+        let target = ExchangeTarget {
+            searcher,
+            keys,
+            cost,
+            improved,
+        };
+        let env = ExchangeEnv {
+            search: self.search,
+            pool: self.pool,
+            rng: self.rng,
+        };
+        self.nm_exchange.try_exchange(target, env)
+    }
+
+    /// Runs a gated Nelder-Mead exchange when enabled, updating `current_cost`, `best_cost` and
+    /// publishing strict improvements to the shared pool; returns `Ok(false)` when disabled.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Stop` when the search stops or observes a non-finite cost.
+    pub fn exchange_incumbent(
+        &mut self,
+        searcher: &mut NelderMead,
+        keys: &mut [f64],
+        costs: (&mut f64, &mut f64),
+        improved: bool,
+    ) -> Result<bool, Stop> {
+        if !self.nm_exchange.is_enabled() {
+            return Ok(false);
+        }
+        let (current_cost, best_cost) = costs;
+        let Some((refined_cost, _)) =
+            self.try_nm_exchange(searcher, keys, *current_cost, improved)?
+        else {
+            return Ok(false);
+        };
+        *current_cost = refined_cost;
+        if refined_cost < *best_cost {
+            *best_cost = refined_cost;
+            self.publish(*best_cost, keys);
+            return Ok(true);
+        }
+        Ok(false)
     }
 
     /// Offers a verified candidate to the shared pool, stamped with this search's clock.
@@ -275,10 +369,9 @@ impl Algorithm {
         match self {
             Self::Sa => 5,
             Self::Ils | Self::Vns => 2,
-            Self::Eils => 0,
             Self::Lns | Self::Brkga | Self::BrkgaCs | Self::Pso => 4,
-            Self::Ga | Self::Grasp => 3,
-            Self::Ipr | Self::MultiStart => 0,
+            Self::Ga | Self::Grasp | Self::De => 3,
+            Self::Ipr | Self::MultiStart | Self::Eils => 0,
         }
     }
 
@@ -286,10 +379,10 @@ impl Algorithm {
         match self {
             Self::Sa => &[5],
             Self::Ils | Self::Vns | Self::Grasp => &[2],
-            Self::Eils => &[3],
             Self::Lns | Self::Brkga | Self::Pso => &[4],
             Self::BrkgaCs => &[4, 5],
-            Self::Ga => &[3],
+            Self::Ga | Self::De => &[3],
+            Self::Eils => &[3],
             Self::Ipr | Self::MultiStart => &[0],
         }
     }
@@ -314,18 +407,6 @@ impl Algorithm {
             && values.get(4).is_none_or(|sigma| unit(*sigma))
     }
 
-    /// Domain check of the single-trajectory searches (SA, ILS, VNS, LNS and E-ILS).
-    fn trajectory_values_ok(self, values: &[f64]) -> bool {
-        match self {
-            Self::Sa => sa_values_ok(values),
-            Self::Ils => unit_pair_ok(values),
-            Self::Vns => values[0] >= 1.0 && values[1] >= 0.0,
-            Self::Lns => lns_values_ok(values),
-            Self::Eils => eils::values_ok(values),
-            _ => true,
-        }
-    }
-
     /// Checks one parameter vector (`online` selects the GRASP axis layout).
     pub fn validate_values(self, values: &[f64], online: bool) -> Result<(), String> {
         let label = self.name();
@@ -345,9 +426,8 @@ impl Algorithm {
         }
         let unit = |value: f64| (0.0..=1.0).contains(&value);
         let ok = match self {
-            Self::Sa | Self::Ils | Self::Vns | Self::Lns | Self::Eils => {
-                self.trajectory_values_ok(values)
-            }
+            Self::Sa | Self::Ils | Self::Vns | Self::Eils => self.trajectory_values_ok(values),
+            Self::Lns => lns::values_ok(values),
             Self::Brkga | Self::BrkgaCs => self.genetic_values_ok(values),
             Self::Pso => {
                 values[0] >= 1.0 && values[1] >= 0.0 && values[2] >= 0.0 && values[3] >= 0.0
@@ -361,6 +441,7 @@ impl Algorithm {
                 };
                 start > 0.0 && end > 0.0 && end <= start && (!online || unit(values[0]))
             }
+            Self::De => de::values_ok(values),
             Self::Ipr | Self::MultiStart => true,
         };
         if ok {
@@ -374,85 +455,10 @@ impl Algorithm {
 }
 
 impl Spec {
-    /// Validates the offline vector or every online state before a run.
-    pub fn validate(&self) -> Result<(), String> {
-        if self.adaptive && self.algorithm.state_len() > 0 {
-            self.validate_online()
-        } else {
-            self.validate_offline()
-        }
-    }
-
-    /// Checks every online state and the adjacent action graph of an adaptive search.
-    fn validate_online(&self) -> Result<(), String> {
-        if self.states.is_empty() {
-            return Err(format!(
-                "{}: online parameters contain no feasible states",
-                self.algorithm.name()
-            ));
-        }
-        for state in &self.states {
-            self.algorithm.validate_values(state, true)?;
-        }
-        if let ActionSpace::Adjacent { axes } = &self.action_space {
-            QLearning::validate_adjacent(axes, &self.states)
-                .map_err(|message| format!("{}: {message}", self.algorithm.name()))?;
-        }
-        Ok(())
-    }
-
-    /// Checks the offline vector, refusing online control for E-ILS and any adjacent action space.
-    fn validate_offline(&self) -> Result<(), String> {
-        if self.adaptive && self.algorithm == Algorithm::Eils {
-            return Err(
-                "EILS: online (Q-learning) control is not supported; use offline parameters"
-                    .to_owned(),
-            );
-        }
-        if self.action_space != ActionSpace::Unrestricted {
-            return Err(format!(
-                "{}: the adjacent action space requires an adaptive search with online parameters",
-                self.algorithm.name()
-            ));
-        }
-        self.algorithm.validate_values(&self.offline, false)
-    }
-
     /// Runs the configured algorithm until the search budget is exhausted.
     pub fn run(&self, context: &mut Context<'_, '_>) -> Result<(), Stop> {
         RUNNERS[self.algorithm as usize](self, context)
     }
-}
-
-/// Tests whether a value lies in the closed unit interval.
-fn unit(value: f64) -> bool {
-    (0.0..=1.0).contains(&value)
-}
-
-/// Checks the simulated-annealing vector `[t0, alpha, beta_min, beta_max]` of the SA axes.
-fn sa_values_ok(values: &[f64]) -> bool {
-    values[0] >= 1.0
-        && values[1] > 0.0
-        && values[2] > 0.0
-        && values[2] < 1.0
-        && unit(values[3])
-        && unit(values[4])
-        && values[3] <= values[4]
-}
-
-/// Checks that the first two values are ordered unit-interval intensities `[beta_min, beta_max]`.
-fn unit_pair_ok(values: &[f64]) -> bool {
-    unit(values[0]) && unit(values[1]) && values[0] <= values[1]
-}
-
-/// Checks the large-neighborhood vector `[beta_min, beta_max, t0, alpha_lns]`.
-fn lns_values_ok(values: &[f64]) -> bool {
-    unit(values[0])
-        && unit(values[1])
-        && values[0] <= values[1]
-        && values[2] > 0.0
-        && values[3] > 0.0
-        && values[3] < 1.0
 }
 
 /// Online parameter selection shared by all adaptive algorithms.

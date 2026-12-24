@@ -42,15 +42,15 @@ DIMENSION = 12
 
 
 def decode(keys: np.ndarray) -> np.ndarray:
-    """Return the keys unchanged.
+    """Return the keys as an array, without transformation.
 
     Args:
         keys (np.ndarray): Random keys.
 
     Returns:
-        np.ndarray: The same keys.
+        np.ndarray: The keys as an array.
     """
-    return np.asarray(keys)
+    return np.array(keys)
 
 
 def cost(point: np.ndarray) -> float:
@@ -62,7 +62,7 @@ def cost(point: np.ndarray) -> float:
     Returns:
         float: Objective to minimize.
     """
-    return float(np.sum((np.asarray(point) - 0.3) ** 2))
+    return float(np.square(np.asarray(point) - 0.3).sum())
 
 
 def solve_with(params_dir: Path | None = None, **options: object) -> object:

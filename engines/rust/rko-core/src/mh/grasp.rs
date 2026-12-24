@@ -241,32 +241,51 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
                 improved = true;
                 context.publish(best_cost, &candidate);
             }
-            if refined_cost < current_cost {
+            if accept_grasp_candidate(
+                refined_cost,
+                current_cost,
+                budget,
+                relative,
+                &mut scale,
+                context,
+            ) {
                 current.copy_from_slice(&candidate);
                 current_cost = refined_cost;
-            } else if relative {
-                let delta = refined_cost - current_cost;
-                scale.observe(delta);
-                let temperature = (1.0 - context.search.elapsed() / budget).max(0.0);
-                if temperature > 0.0
-                    && context.rng.f64() < scale.acceptance_probability(delta, temperature)
-                {
-                    current.copy_from_slice(&candidate);
-                    current_cost = refined_cost;
-                }
-            } else {
-                let temperature = (100.0 - 100.0 * (context.search.elapsed() / budget)).max(1e-9);
-                let delta = refined_cost - current_cost;
-                if context.rng.f64() < (-delta / temperature).exp() {
-                    current.copy_from_slice(&candidate);
-                    current_cost = refined_cost;
-                }
             }
             if !improved {
                 step /= 2.0;
             }
+            context.exchange_incumbent(
+                local.nelder_mead_mut(),
+                &mut current,
+                (&mut current_cost, &mut best_cost),
+                improved,
+            )?;
         }
         adapter.finish_epoch(previous_best, best_cost, current_cost);
+    }
+}
+
+/// Evaluates the GRASP Metropolis acceptance rule (legacy absolute or relative-temperature EMA).
+fn accept_grasp_candidate(
+    refined_cost: f64,
+    current_cost: f64,
+    budget: f64,
+    relative: bool,
+    scale: &mut RelativeScale,
+    context: &mut Context<'_, '_>,
+) -> bool {
+    if refined_cost < current_cost {
+        return true;
+    }
+    let delta = refined_cost - current_cost;
+    if relative {
+        scale.observe(delta);
+        let temperature = (1.0 - context.search.elapsed() / budget).max(0.0);
+        temperature > 0.0 && context.rng.f64() < scale.acceptance_probability(delta, temperature)
+    } else {
+        let temperature = (100.0 - 100.0 * (context.search.elapsed() / budget)).max(1e-9);
+        context.rng.f64() < (-delta / temperature).exp()
     }
 }
 

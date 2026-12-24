@@ -1,0 +1,250 @@
+//! Integration tests for opt-in RVND candidate intensification of GA, BRKGA and PSO.
+//!
+//! Objective:
+//! - Verify that `Intensification::Rvnd` works per method through `run_portfolio`, keeps the
+//!   returned cost consistent with an independent decoding, respects the exact evaluation budget,
+//!   is deterministic under a fixed seed with one worker, and that the legacy Nelder-Mead policy is
+//!   the default.
+//! - Verify that each RVND policy is rejected before any search starts when its method is absent.
+//!
+//! Technical approach:
+//! - Run `run_portfolio` on a fixed Knapsack instance with one offline GA, BRKGA or PSO spec per
+//!   case; `Problem::evaluate` acts as the independent objective witness.
+//! - Check `Config::validate_portfolio` through `run_portfolio` against portfolios that lack the
+//!   method named by the policy.
+//!
+//! Flow (pseudocode):
+//! 1. Verify the default policy equals an explicit all-Nelder-Mead policy for every method.
+//! 2. For each method run RVND twice with one seed; check equality, budget and witness.
+//! 3. Run RVND under tight budgets and check the evaluation count stops exactly at the limit.
+//! 4. Verify validation rejects each RVND policy when its method is missing.
+//!
+//! Important criteria:
+//! - Tests verify contracts, determinism and budget invariants; no quality claim is made.
+//!
+//! Inputs/Outputs:
+//! - Input: fixed Knapsack instance, GA/BRKGA/PSO specs and `CandidateIntensification`.
+//! - Output: assertions over costs, keys, evaluation counts and `EngineError::Invalid`.
+
+use rko_core::engine::{Config, EngineError, run_portfolio};
+use rko_core::local_search::{CandidateIntensification, Intensification};
+use rko_core::mh::{Algorithm, Spec};
+use rko_core::problem::{Knapsack, Problem};
+use rko_core::qlearning::ActionSpace;
+
+fn knapsack() -> Knapsack {
+    let profits: Vec<i64> = (0..40).map(|i| 10 + (i * 37) % 91).collect();
+    let weights: Vec<i64> = (0..40).map(|i| 5 + (i * 53) % 47).collect();
+    Knapsack::new(&profits, &weights, 450)
+}
+
+fn spec(algorithm: Algorithm) -> Spec {
+    let offline = match algorithm {
+        Algorithm::Brkga => vec![20.0, 0.20, 0.10, 0.70],
+        Algorithm::Ga => vec![20.0, 0.8, 0.02],
+        Algorithm::Pso => vec![16.0, 1.5, 1.5, 0.7],
+        other => panic!("unsupported test algorithm {other:?}"),
+    };
+    Spec {
+        algorithm,
+        offline,
+        states: Vec::new(),
+        adaptive: false,
+        action_space: ActionSpace::Unrestricted,
+    }
+}
+
+fn rvnd_only(algorithm: Algorithm) -> CandidateIntensification {
+    let rvnd = Intensification::Rvnd;
+    let nelder_mead = Intensification::NelderMead;
+    match algorithm {
+        Algorithm::Brkga => CandidateIntensification {
+            brkga: rvnd,
+            ga: nelder_mead,
+            pso: nelder_mead,
+        },
+        Algorithm::Ga => CandidateIntensification {
+            brkga: nelder_mead,
+            ga: rvnd,
+            pso: nelder_mead,
+        },
+        _ => CandidateIntensification {
+            brkga: nelder_mead,
+            ga: nelder_mead,
+            pso: rvnd,
+        },
+    }
+}
+
+fn config_with(policies: CandidateIntensification, max_evaluations: u64, seed: u64) -> Config {
+    Config {
+        time_limit: 30.0,
+        seed,
+        pool_size: 8,
+        threads: Some(1),
+        max_evaluations: Some(max_evaluations),
+        candidate_intensification: policies,
+        ..Config::default()
+    }
+}
+
+const METHODS: [Algorithm; 3] = [Algorithm::Brkga, Algorithm::Ga, Algorithm::Pso];
+
+#[test]
+fn intensification_policy_names_parse_and_default_is_nelder_mead() {
+    assert_eq!(
+        "nelder_mead".parse::<Intensification>().unwrap(),
+        Intensification::NelderMead
+    );
+    assert_eq!(
+        "rvnd".parse::<Intensification>().unwrap(),
+        Intensification::Rvnd
+    );
+    assert!("random".parse::<Intensification>().is_err());
+    assert_eq!(
+        CandidateIntensification::default(),
+        CandidateIntensification {
+            ga: Intensification::NelderMead,
+            brkga: Intensification::NelderMead,
+            pso: Intensification::NelderMead,
+        }
+    );
+    assert_eq!(
+        Config::default().candidate_intensification,
+        CandidateIntensification::default()
+    );
+}
+
+#[test]
+fn explicit_nelder_mead_matches_default_for_every_method() {
+    let problem = knapsack();
+    let explicit = CandidateIntensification {
+        ga: Intensification::NelderMead,
+        brkga: Intensification::NelderMead,
+        pso: Intensification::NelderMead,
+    };
+    for algorithm in METHODS {
+        let spec = [spec(algorithm)];
+        let default_run = run_portfolio(
+            &problem,
+            &spec,
+            &config_with(CandidateIntensification::default(), 300, 11),
+        )
+        .unwrap();
+        let explicit_run = run_portfolio(&problem, &spec, &config_with(explicit, 300, 11)).unwrap();
+        assert_eq!(
+            default_run.best_cost, explicit_run.best_cost,
+            "{algorithm:?}"
+        );
+        assert_eq!(
+            default_run.best_keys, explicit_run.best_keys,
+            "{algorithm:?}"
+        );
+        assert_eq!(
+            default_run.reports[0].evaluations, explicit_run.reports[0].evaluations,
+            "{algorithm:?}"
+        );
+    }
+}
+
+#[test]
+fn rvnd_is_deterministic_budgeted_and_witnessed_for_each_method() {
+    let problem = knapsack();
+    for algorithm in METHODS {
+        let spec = [spec(algorithm)];
+        let policies = rvnd_only(algorithm);
+        let first = run_portfolio(&problem, &spec, &config_with(policies, 400, 19)).unwrap();
+        let second = run_portfolio(&problem, &spec, &config_with(policies, 400, 19)).unwrap();
+        assert_eq!(first.reports[0].evaluations, 400, "{algorithm:?}");
+        assert_eq!(first.best_cost, second.best_cost, "{algorithm:?}");
+        assert_eq!(first.best_keys, second.best_keys, "{algorithm:?}");
+        assert_eq!(
+            problem.evaluate(&first.best_keys),
+            first.best_cost,
+            "{algorithm:?}"
+        );
+        assert!(
+            first.best_keys.iter().all(|k| (0.0..1.0).contains(k)),
+            "{algorithm:?}"
+        );
+    }
+}
+
+#[test]
+fn rvnd_changes_the_trajectory_relative_to_nelder_mead_for_each_method() {
+    let problem = knapsack();
+    let legacy = CandidateIntensification::default();
+    for algorithm in METHODS {
+        let spec = [spec(algorithm)];
+        let baseline = run_portfolio(&problem, &spec, &config_with(legacy, 400, 19)).unwrap();
+        let rvnd =
+            run_portfolio(&problem, &spec, &config_with(rvnd_only(algorithm), 400, 19)).unwrap();
+        assert_eq!(rvnd.reports[0].evaluations, 400, "{algorithm:?}");
+        assert_ne!(baseline.best_keys, rvnd.best_keys, "{algorithm:?}");
+    }
+}
+
+#[test]
+fn rvnd_stops_exactly_at_small_evaluation_budgets_for_each_method() {
+    let problem = knapsack();
+    for algorithm in METHODS {
+        let spec = [spec(algorithm)];
+        for budget in [5_u64, 15, 30, 60] {
+            let result = run_portfolio(
+                &problem,
+                &spec,
+                &config_with(rvnd_only(algorithm), budget, 5),
+            )
+            .unwrap();
+            assert_eq!(
+                result.reports[0].evaluations, budget,
+                "{algorithm:?} {budget}"
+            );
+            assert_eq!(
+                problem.evaluate(&result.best_keys),
+                result.best_cost,
+                "{algorithm:?} {budget}"
+            );
+        }
+    }
+}
+
+#[test]
+fn rvnd_policy_is_rejected_before_search_when_its_method_is_absent() {
+    let problem = knapsack();
+    for algorithm in METHODS {
+        let policies = rvnd_only(algorithm);
+        let absent: Vec<Spec> = METHODS
+            .into_iter()
+            .filter(|&other| other != algorithm)
+            .map(spec)
+            .take(1)
+            .collect();
+        let expected = match algorithm {
+            Algorithm::Brkga => "BRKGA",
+            Algorithm::Ga => "GA",
+            _ => "PSO",
+        };
+        assert!(
+            matches!(
+                run_portfolio(&problem, &absent, &config_with(policies, 50, 1)),
+                Err(EngineError::Invalid(msg)) if msg.contains(expected)
+            ),
+            "{algorithm:?}"
+        );
+    }
+}
+
+#[test]
+fn rvnd_policy_is_accepted_when_its_method_is_part_of_a_mixed_portfolio() {
+    let problem = knapsack();
+    let portfolio = [spec(Algorithm::Ga), spec(Algorithm::Pso)];
+    let policies = CandidateIntensification {
+        ga: Intensification::Rvnd,
+        brkga: Intensification::NelderMead,
+        pso: Intensification::Rvnd,
+    };
+    let result = run_portfolio(&problem, &portfolio, &config_with(policies, 120, 3)).unwrap();
+    assert_eq!(result.reports.len(), 2);
+    assert_eq!(problem.evaluate(&result.best_keys), result.best_cost);
+}

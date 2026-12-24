@@ -31,6 +31,7 @@ from rko_solver.components.solution_pool import SolutionPool
 from rko_solver.metaheuristics.ga import GeneticAlgorithm
 from rko_solver.orchestration.configuration import MH_SPECS
 from rko_solver.orchestration.configuration import parse_run_config
+from rko_solver.orchestration.engine import RUST_ONLY_ALGORITHMS
 from rko_solver.orchestration.factory import build_metaheuristic
 
 
@@ -159,7 +160,14 @@ def test_online_brkga_skips_states_that_round_to_zero_mutants() -> None:
         build([[10.0], [0.15], [0.05], [0.70]])
 
 
-@pytest.mark.parametrize("name", [name for name, spec in MH_SPECS.items() if spec.supports_control])
+@pytest.mark.parametrize(
+    "name",
+    [
+        name
+        for name, spec in MH_SPECS.items()
+        if spec.supports_control and name not in RUST_ONLY_ALGORITHMS
+    ],
+)
 def test_actual_online_portfolio_returns_consistent_result(name: str) -> None:
     """Execute each adaptive algorithm through its budget-aware class API.
 

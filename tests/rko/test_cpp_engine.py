@@ -26,6 +26,7 @@ import numpy as np
 import pytest
 from rko_solver import RKO
 from rko_solver.orchestration.configuration import MH_SPECS
+from rko_solver.orchestration.engine import RUST_ONLY_ALGORITHMS
 
 native = pytest.importorskip("rko_solver._native")
 needs_cpp = pytest.mark.skipif(not native.cpp_available(), reason="built without the C++ engine")
@@ -68,14 +69,14 @@ def test_python_callbacks_and_every_algorithm_run_on_the_cpp_engine() -> None:
             lambda keys: keys,
             python_cost,
             len(PROFITS),
-            algorithms=list(MH_SPECS),
+            algorithms=[name for name in MH_SPECS if name not in RUST_ONLY_ALGORITHMS],
             adaptation=adaptation,
             engine="cpp",
             random_state=5,
         )
         result = solver.solve(1)
         assert python_cost(result.keys) == result.cost
-        assert len(result.searches) == len(MH_SPECS)
+        assert len(result.searches) == len(MH_SPECS) - len(RUST_ONLY_ALGORITHMS)
 
 
 @needs_cpp

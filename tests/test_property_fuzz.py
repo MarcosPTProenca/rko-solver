@@ -42,6 +42,7 @@ import shutil
 import tempfile
 import tomllib
 from hypothesis import HealthCheck
+from hypothesis import assume
 from hypothesis import example
 from hypothesis import given
 from hypothesis import settings
@@ -55,6 +56,8 @@ from rko_solver.parameters.loader import default_params_dir
 
 native = pytest.importorskip("rko_solver._native")
 ALGORITHMS = st.sampled_from(sorted(MH_SPECS))
+RUST_ONLY_ALGORITHMS = frozenset({"DE", "EILS"})
+OFFLINE_ONLY_ALGORITHMS = frozenset({"EILS"})
 ADAPTATIONS = st.sampled_from(["fixed", "adaptive"])
 SEEDS = st.integers(min_value=0, max_value=2**31 - 1)
 LIMITS = st.integers(min_value=1, max_value=300)
@@ -63,32 +66,46 @@ needs_cpp = pytest.mark.skipif(not native.cpp_available(), reason="built without
 ENGINES = ["python", "rust", pytest.param("cpp", marks=needs_cpp)]
 FILE_TO_NAME = {stem: name for name, stem in _NAME_TO_FILE.items()}
 REPEATABLE = ["python", "rust"]
+RUST_ONLY_FILES = frozenset({"de", "eils"})
 RUST_ONLY_KEYS = frozenset(
     {
         "action_space",
         "blend_kernel",
         "blend_mutation_rate",
         "brkga_cs_community",
+        "brkga_intensification",
         "brkga_parent_selection",
+        "de_best_refinement",
+        "de_metropolis",
         "brkga_population_growth",
         "chaos_local_search",
+        "ga_intensification",
         "grasp_construction",
         "qtable_export_dir",
         "qtable_import",
         "ils_acceptance",
         "improvement_schedule",
         "nelder_mead_budget",
+        "nm_exchange_gating",
         "pool_credit",
         "pool_replacement",
+        "pso_intensification",
         "pso_reflect_velocity",
         "pso_stagnation_restart",
         "pso_velocity_init",
         "relative_temperature",
+        "ipr_strategy",
+        "restart_fraction",
         "rvnd_max_sweeps",
         "rvnd_nelder_mead",
         "rvnd_order",
+        "sa_cycle_qlearning",
+        "sa_improving_level_rvnd",
+        "sa_nonimproving_cycle_restart",
         "shake_moves",
         "swap_neighborhood",
+        "tau_max_nm",
+        "tau_min_nm",
         "vns_init_starts",
         "vns_plateau_acceptance",
     }
@@ -162,6 +179,8 @@ def test_every_key_given_to_the_decoder_is_finite_and_in_the_unit_interval(
         seed (int): Random seed.
         limit (int): Evaluation limit.
     """
+    assume(engine == "rust" or algorithm not in RUST_ONLY_ALGORITHMS)
+    assume(adaptation == "fixed" or algorithm not in OFFLINE_ONLY_ALGORITHMS)
     seen: list[np.ndarray] = []
 
     def recording(keys: np.ndarray) -> np.ndarray:
@@ -212,6 +231,8 @@ def test_results_are_consistent_for_any_dimension_algorithm_and_seed(
         seed (int): Random seed.
         limit (int): Evaluation limit.
     """
+    assume(engine == "rust" or algorithm not in RUST_ONLY_ALGORITHMS)
+    assume(adaptation == "fixed" or algorithm not in OFFLINE_ONLY_ALGORITHMS)
     result = solve(
         engine,
         dimension,
@@ -249,6 +270,8 @@ def test_repeating_a_seeded_run_gives_the_same_result(
         seed (int): Random seed.
         limit (int): Evaluation limit.
     """
+    assume(engine == "rust" or algorithm not in RUST_ONLY_ALGORITHMS)
+    assume(adaptation == "fixed" or algorithm not in OFFLINE_ONLY_ALGORITHMS)
     options = {
         "algorithms": [algorithm],
         "adaptation": adaptation,
@@ -426,7 +449,7 @@ def outcome(engine: str, directory: Path, stem: str, adaptation: str) -> str:
     return "ok"
 
 
-def agrees(key: str, outcomes: dict[str, str]) -> bool:
+def agrees(key: str, outcomes: dict[str, str], stem: str = "") -> bool:
     """Decide whether the per-engine outcomes of one mutated key form an accepted pair.
 
     Shared keys must produce the same outcome on every repeatable engine. A Rust-only key may
@@ -436,13 +459,17 @@ def agrees(key: str, outcomes: dict[str, str]) -> bool:
     Args:
         key (str): Parameter key that was overwritten.
         outcomes (dict[str, str]): Outcome label per repeatable engine.
+        stem (str): Parameter file stem; files in `RUST_ONLY_FILES` name a Rust-only algorithm.
 
     Returns:
-        bool: True when the outcomes are equal, or when `key` is Rust-only and only the Python
-            engine refused it.
+        bool: True when the outcomes are equal, when `stem` names a Rust-only algorithm and the
+            Python engine refused it, or when `key` is Rust-only and only the Python engine
+            refused it.
     """
     if len(set(outcomes.values())) == 1:
         return True
+    if stem in RUST_ONLY_FILES:
+        return outcomes["python"] == "ValueError"
     return key in RUST_ONLY_KEYS and outcomes == {"python": "ValueError", "rust": "ok"}
 
 
@@ -490,4 +517,4 @@ def test_mutated_parameter_files_either_run_or_raise_value_error_on_every_engine
             engine: outcome(engine, directory, source.stem, adaptation) for engine in REPEATABLE
         }
     assert set(outcomes.values()) <= {"ok", "ValueError"}, (key, literal, outcomes)
-    assert agrees(key, outcomes), (key, literal, outcomes)
+    assert agrees(key, outcomes, source.stem), (key, literal, outcomes)

@@ -192,7 +192,7 @@ fn eils_is_selectable_but_not_in_default_enumeration() {
     assert_eq!(Algorithm::Eils.name(), "EILS");
     assert_eq!(Algorithm::parse("EILS"), Some(Algorithm::Eils));
     assert_eq!(Algorithm::parse("eils"), Some(Algorithm::Eils));
-    assert_eq!(Algorithm::all().len(), 11);
+    assert_eq!(Algorithm::all().len(), 12);
     assert!(!Algorithm::all().contains(&Algorithm::Eils));
     assert_eq!(Algorithm::Eils.state_len(), 0);
 }
@@ -276,6 +276,14 @@ fn cancellation_before_start_stops_without_evaluations() {
         brkga_cs_community: rko_core::mh::brkga_cs_community::CommunityRule::Legacy,
         relative_temperature: false,
         brkga_options: rko_core::mh::brkga::BrkgaOptions::default(),
+        de_options: rko_core::mh::de::DeOptions::default(),
+        candidate_intensification: Default::default(),
+        ipr_options: rko_core::mh::ipr::IprOptions::default(),
+        nm_exchange: rko_core::nm_exchange::NmExchangeGate::new(
+            0,
+            rko_core::nm_exchange::NmExchangeOptions::default(),
+        ),
+        sa_cycle: rko_core::mh::sa_cycle::SaCycleOptions::default(),
     };
     let stop = eils_spec(0.10, 0.40, 3.0).run(&mut context);
     assert_eq!(stop, Err(Stop::Cancelled));
@@ -297,6 +305,7 @@ fn canonical_names_and_parsing_agree_for_every_variant() {
         "GRASP",
         "IPR",
         "MultiStart",
+        "DE",
         "EILS",
     ];
     let variants: Vec<Algorithm> = Algorithm::all()

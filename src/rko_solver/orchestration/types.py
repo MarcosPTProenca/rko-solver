@@ -479,39 +479,31 @@ class RunConfig:
             trajectory; `stagnation_restart` also accepts a non-improving local optimum after
             10 consecutive non-improving iterations while keeping strict global-best updates.
             Requires the Rust engine.
-        vns_init_starts (int): Number of random initial vectors evaluated by VNS before the
-            neighborhood loop (`1` default, `10` in RKO 3.0, from 1 to 100). Requires the Rust
-            engine.
+        vns_init_starts (int): Random initial vectors VNS evaluates before its neighborhood loop
+            (`1` default, `10` in RKO 3.0, from 1 to 100). Requires the Rust engine.
         vns_plateau_acceptance (bool): `False` (default) keeps legacy strict VNS acceptance;
             `True` enables RKO 3.0 equal-cost plateau traversal, strict-improvement `k = 1`
             reset, and `[0, 1]` clamped shaking intensities. Requires the Rust engine.
         grasp_construction (str): `legacy` (default) keeps greedy 10%-sample GRASP construction;
-        brkga_cs_community (str): `legacy` (default) keeps the existing BRKGA-CS community
-            schedule; `v3` enables the RKO 3.0 trigger (after an improvement or more than ten
-            stagnant generations) and refines only the first five representatives. Requires the
-            Rust engine and a BRKGA_CS search.
-            `v3_rcl` enables RKO 3.0 partial randomization, log-sized unfixed sampling,
-            alpha-RCL selection, relative grid endpoint tolerance, and 10% construction
+        brkga_cs_community (str): `legacy` (default) keeps the existing BRKGA-CS community schedule;
+            `v3` enables the RKO 3.0 trigger (after an improvement or more than ten stagnant
+            generations) and refines only the first five representatives. Requires the Rust engine
+            and a BRKGA_CS search. `v3_rcl` enables RKO 3.0 partial randomization, log-sized unfixed
+            sampling, alpha-RCL selection, relative grid endpoint tolerance, and 10% construction
             subbudget. Requires the Rust engine.
         relative_temperature (bool): `False` (default) keeps legacy absolute Metropolis acceptance
             in SA and GRASP; `True` enables RKO 3.0 EMA-normalized relative-temperature acceptance
             (SA `0.99/0.01`, cutoff `0.01`, reheat `0.5 * T0`; GRASP `0.9/0.1`, linear cooling
             `1 - t/budget`). Requires an SA or GRASP search and the Rust engine.
-        qtable_import (str): Path of a Q-table snapshot to warm-start every adaptive search of its
-            algorithm; empty (default) is a cold start. Requires the Rust engine.
-        qtable_export_dir (str): Directory that receives one snapshot file per adaptive search;
-            empty (default) writes nothing. Requires the Rust engine.
-        pool_credit (bool): `False` (default) records nothing; `True` records per-worker
-            elite-pool publication counts and strict incumbent improvements. Requires the Rust
-            engine. Attribution is bookkeeping only and makes no causal claim.
-        brkga_parent_selection (str): `non_elite` (default) keeps legacy elite plus strictly
-            non-elite BRKGA parent selection; `mixed` enables RKO 3.0 mixed second-parent
-            selection (non-elite half the time, otherwise any distinct parent, with the
-            lower-cost parent receiving `rhoe`). Requires a BRKGA search and the Rust engine.
-        brkga_population_growth (str): `random` (default) fills new chromosomes with uniform
-            random keys when adaptive BRKGA grows `p`; `offspring` generates them by crossover
-            from the existing population. Requires adaptive control, a BRKGA search and the
-            Rust engine.
+        qtable_import (str): Path of a Q-table snapshot to warm-start adaptive searches (Rust).
+        qtable_export_dir (str): Directory receiving per-search Q-table snapshots (Rust).
+        pool_credit (bool): `True` records per-worker elite-pool publication counts (Rust only).
+        brkga_parent_selection (str): `non_elite` (default) or `mixed` (BRKGA + Rust).
+        brkga_population_growth (str): `random` (default) or `offspring` (adaptive BRKGA).
+        brkga_intensification, ga_intensification, pso_intensification (str): `nelder_mead`/`rvnd`.
+        nm_exchange_gating (bool): `True` enables interval-gated NM pool exchange (Rust only).
+        tau_min_nm, tau_max_nm (float): NM exchange progress bounds `[0, 1]` (0.005 / 0.20).
+        sa_cycle_* (bool): Opt-in SA cycle controls (require SA); de_* (require DE). Rust only.
     """
 
     control: int
@@ -549,6 +541,19 @@ class RunConfig:
     pool_credit: bool = False
     brkga_parent_selection: str = "non_elite"
     brkga_population_growth: str = "random"
+    brkga_intensification: str = "nelder_mead"
+    ga_intensification: str = "nelder_mead"
+    pso_intensification: str = "nelder_mead"
+    nm_exchange_gating: bool = False
+    tau_min_nm: float = 0.005
+    tau_max_nm: float = 0.20
+    sa_cycle_qlearning: bool = False
+    sa_improving_level_rvnd: bool = False
+    sa_nonimproving_cycle_restart: bool = False
+    restart_fraction: float = 1.0
+    ipr_strategy: str = "legacy"
+    de_metropolis: bool = False
+    de_best_refinement: bool = False
 
     def instance_multiplicities(self) -> tuple[int, ...]:
         """Return the number of independent instances of each selected algorithm.

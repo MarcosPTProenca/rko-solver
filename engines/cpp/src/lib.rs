@@ -83,19 +83,16 @@ pub fn run_portfolio(
             "at least one algorithm is required".to_owned(),
         ));
     }
-    for spec in specs {
-        spec.validate().map_err(EngineError::Invalid)?;
-        if spec.algorithm == Algorithm::Eils {
-            return Err(EngineError::Invalid(
-                "EILS is not implemented by the C++ reference backend; use engine='rust'"
-                    .to_owned(),
-            ));
-        }
-    }
+    validate_specs(specs)?;
     config.validate_for(problem.dimension())?;
     reject_rust_only_credit(config)?;
     validate_reference_settings(config)?;
     validate_qtable_settings(config)?;
+    if specs.iter().any(|spec| spec.algorithm == Algorithm::De) {
+        return Err(EngineError::Invalid(
+            "DE is supported only by the Rust engine".to_owned(),
+        ));
+    }
     if problem.dimension() < 10 && specs.iter().any(|spec| spec.algorithm == Algorithm::Ipr) {
         return Err(EngineError::Invalid(
             "the C++ reference's IPR needs at least 10 keys: its block size is dimension / 10 and \
@@ -139,6 +136,28 @@ fn reject_rust_only_credit(config: &Config) -> Result<(), EngineError> {
         return Err(EngineError::Invalid(
             "experimental pool_credit is supported only by the Rust engine".to_owned(),
         ));
+    }
+    Ok(())
+}
+
+/// Validates every search spec and rejects E-ILS, which only the Rust engine implements.
+///
+/// # Arguments
+///
+/// * `specs` - Search specifications of the requested portfolio.
+///
+/// # Errors
+///
+/// Returns `EngineError::Invalid` when a spec is invalid or selects `Algorithm::Eils`.
+fn validate_specs(specs: &[Spec]) -> Result<(), EngineError> {
+    for spec in specs {
+        spec.validate().map_err(EngineError::Invalid)?;
+        if spec.algorithm == Algorithm::Eils {
+            return Err(EngineError::Invalid(
+                "EILS is not implemented by the C++ reference backend; use engine='rust'"
+                    .to_owned(),
+            ));
+        }
     }
     Ok(())
 }
@@ -385,7 +404,9 @@ mod tests {
                 vec![0.125, 0.01],
                 vec![vec![0.1, 0.5], vec![0.125, 0.0625], vec![0.01, 0.005]],
             ),
-            Algorithm::Ipr | Algorithm::MultiStart | Algorithm::Eils => (Vec::new(), Vec::new()),
+            Algorithm::Ipr | Algorithm::MultiStart | Algorithm::De | Algorithm::Eils => {
+                (Vec::new(), Vec::new())
+            }
         };
         Spec {
             algorithm,
@@ -429,6 +450,7 @@ mod tests {
         for adaptive in [false, true] {
             let specs: Vec<Spec> = Algorithm::all()
                 .into_iter()
+                .filter(|algorithm| *algorithm != Algorithm::De)
                 .map(|algorithm| spec(algorithm, adaptive))
                 .collect();
             let result = run_portfolio(&problem, &specs, &config(1.0)).unwrap();
@@ -466,6 +488,7 @@ mod tests {
         let problem = knapsack();
         let specs: Vec<Spec> = Algorithm::all()
             .into_iter()
+            .filter(|algorithm| *algorithm != Algorithm::De)
             .map(|algorithm| spec(algorithm, false))
             .collect();
         let mut settings = config(10.0);

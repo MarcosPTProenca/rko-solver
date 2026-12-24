@@ -24,7 +24,6 @@ Inputs/Outputs:
 
 from __future__ import annotations
 
-from .configuration import RUST_ONLY_ALGORITHMS
 from .configuration import canonical_mh_name
 from .types import RunConfig
 from collections.abc import Sequence
@@ -32,6 +31,8 @@ from pathlib import Path
 from typing import Final
 
 MIN_KEYS_CPP_IPR: Final = 10
+RUST_ONLY_ALGORITHMS: Final = frozenset({"DE", "EILS"})
+OFFLINE_ONLY_ALGORITHMS: Final = frozenset({"EILS"})
 
 
 class EngineSelection:
@@ -112,6 +113,21 @@ class EngineSelection:
             raise ValueError("action_space='adjacent' is supported only by engine='rust'.")
 
     @staticmethod
+    def check_rust_only_algorithms(engine: str, algorithms: Sequence[str]) -> None:
+        """Reject the opt-in DE algorithm outside the Rust engine.
+
+        Args:
+            engine (str): Requested engine, possibly `auto`, which is refused as well.
+            algorithms (Sequence[str]): Canonical algorithm names of the active portfolio.
+
+        Raises:
+            ValueError: If `DE` is selected and `engine` is not `rust`.
+        """
+        for name in RUST_ONLY_ALGORITHMS.intersection(algorithms):
+            if engine != "rust":
+                raise ValueError(f"algorithm '{name}' is supported only by engine='rust'.")
+
+    @staticmethod
     def check_portfolio(engine: str, config: RunConfig) -> None:
         """Reject portfolio options that only the Rust engine supports.
 
@@ -120,35 +136,29 @@ class EngineSelection:
             config (RunConfig): Validated run configuration of the resolved portfolio.
 
         Raises:
-            ValueError: If instance multiplicities above one or the opt-in E-ILS are requested
-                outside the Rust engine, or E-ILS runs under online control.
+            ValueError: If instance multiplicities above one or a Rust-only algorithm are
+                requested outside the Rust engine, or E-ILS runs under online control.
         """
         EngineSelection.check_multiplicity(engine, config.instance_multiplicities())
-        EngineSelection.check_eils_selection(engine, config.active_metaheuristics, config.control)
+        EngineSelection.check_rust_only_algorithms(engine, config.active_metaheuristics)
+        EngineSelection.check_offline_only(config.active_metaheuristics, config.control)
 
     @staticmethod
-    def check_eils_selection(engine: str, algorithms: Sequence[str], control: int) -> None:
-        """Reject Rust-only algorithms outside the Rust engine or under online control.
+    def check_offline_only(algorithms: Sequence[str], control: int) -> None:
+        """Reject algorithms that support only offline parameters under Q-learning control.
 
         Args:
-            engine (str): Requested engine, possibly `auto`, which is refused as well.
-            algorithms (Sequence[str]): Canonical names of the resolved portfolio.
+            algorithms (Sequence[str]): Canonical algorithm names of the active portfolio.
             control (int): 0 for offline parameters, 1 for Q-learning control.
 
         Raises:
-            ValueError: If a Rust-only algorithm is selected and `engine` is not `rust`, or
-                `control` is 1 for it.
+            ValueError: If an offline-only algorithm is selected while `control` is 1.
         """
-        selected = sorted(RUST_ONLY_ALGORITHMS.intersection(algorithms))
-        if not selected:
-            return
-        if engine != "rust":
-            raise ValueError(f"algorithm {selected[0]!r} is supported only by engine='rust'.")
-        if control == 1:
-            raise ValueError(
-                f"algorithm {selected[0]!r} supports only offline parameters; "
-                "use adaptation='fixed'."
-            )
+        for name in OFFLINE_ONLY_ALGORITHMS.intersection(algorithms):
+            if control == 1:
+                raise ValueError(
+                    f"algorithm '{name}' supports only offline parameters; use adaptation='fixed'."
+                )
 
     @staticmethod
     def check_multiplicity(engine: str, multiplicities: Sequence[int]) -> None:

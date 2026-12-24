@@ -40,6 +40,7 @@ from rko_solver import Callbacks
 from rko_solver import Numba
 from rko_solver import problems
 from rko_solver.orchestration.configuration import MH_SPECS
+from rko_solver.orchestration.engine import RUST_ONLY_ALGORITHMS
 
 native = pytest.importorskip("rko_solver._native")
 N_ITEMS = 60
@@ -249,7 +250,9 @@ def test_rust_runs_are_identical_for_callbacks_numba_and_builtin(algorithm: str)
     assert one(builtin, algorithm, **settings) == callbacks
 
 
-@pytest.mark.parametrize("algorithm", list(MH_SPECS))
+@pytest.mark.parametrize(
+    "algorithm", [name for name in MH_SPECS if name not in RUST_ONLY_ALGORITHMS]
+)
 def test_python_runs_are_identical_for_callbacks_and_block_objective(algorithm: str) -> None:
     """The Python engine scores a block objective one row at a time, so runs coincide.
 

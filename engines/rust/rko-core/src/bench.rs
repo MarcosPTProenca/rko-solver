@@ -67,10 +67,21 @@ impl Problem for Tracked<'_> {
     }
 }
 
+/// Converts borrowed axis slices into owned benchmark grid axes.
+///
+/// # Arguments
+///
+/// * `values` - One slice of candidate values per axis.
+///
+/// # Returns
+///
+/// The axes as owned vectors, in the same order as `values`.
+fn axes(values: &[&[f64]]) -> Vec<Vec<f64>> {
+    values.iter().map(|axis| axis.to_vec()).collect()
+}
+
 fn grid(algorithm: Algorithm, flavor: &str) -> (Vec<f64>, Vec<Vec<f64>>) {
     let cpp = flavor == "cpp";
-    let axes =
-        |values: &[&[f64]]| -> Vec<Vec<f64>> { values.iter().map(|axis| axis.to_vec()).collect() };
     match algorithm {
         Algorithm::Brkga if cpp => (
             vec![987.0, 0.20, 0.15, 0.65],
@@ -195,7 +206,9 @@ fn grid(algorithm: Algorithm, flavor: &str) -> (Vec<f64>, Vec<Vec<f64>>) {
                 &[0.00098, 0.00049],
             ]),
         ),
-        Algorithm::Ipr | Algorithm::MultiStart | Algorithm::Eils => (Vec::new(), Vec::new()),
+        Algorithm::Ipr | Algorithm::MultiStart | Algorithm::De | Algorithm::Eils => {
+            (Vec::new(), Vec::new())
+        }
     }
 }
 
@@ -203,9 +216,13 @@ fn grid(algorithm: Algorithm, flavor: &str) -> (Vec<f64>, Vec<Vec<f64>>) {
 ///
 /// # Panics
 ///
-/// Panics when `name` is not a known algorithm.
+/// Panics when `name` is not a known algorithm or is `DE` or `EILS`, which have no benchmark grid.
 fn spec(name: &str, flavor: &str, adaptive: bool) -> Spec {
     let algorithm = Algorithm::parse(name).expect("unknown algorithm");
+    assert!(
+        algorithm != Algorithm::De,
+        "DE has no benchmark grid; it is verified by the Rust tests"
+    );
     let (offline, axes) = grid(algorithm, flavor);
     Spec {
         algorithm,

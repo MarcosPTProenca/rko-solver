@@ -27,8 +27,8 @@ from rko_solver import RKO
 from rko_solver import Blocks
 from rko_solver.engines.rust.runner import NativeRunner
 from rko_solver.orchestration.configuration import MH_SPECS
-from rko_solver.orchestration.configuration import RUST_ONLY_ALGORITHMS
 from rko_solver.orchestration.configuration import parse_run_config
+from rko_solver.orchestration.engine import RUST_ONLY_ALGORITHMS
 from rko_solver.parameters.loader import load_config
 
 native = pytest.importorskip("rko_solver._native")

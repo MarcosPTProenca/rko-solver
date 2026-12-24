@@ -26,7 +26,28 @@
 use super::{Adapter, Context, Spec};
 use crate::local_search::{FAREY, LocalSearch};
 use crate::operators::{PoolPolicy, random_keys};
+use crate::rng::Rng;
 use crate::search::{Search, Stop};
+
+/// Checks the LNS domains of `[beta_min, beta_max, t0, alpha_lns]`.
+///
+/// # Arguments
+///
+/// * `values` - Four LNS parameter values in axis order.
+///
+/// # Returns
+///
+/// `true` when the shaking bounds are ordered in `[0, 1]`, `t0` is positive and `alpha_lns`
+/// lies strictly between zero and one.
+pub(super) fn values_ok(values: &[f64]) -> bool {
+    let unit = |value: f64| (0.0..=1.0).contains(&value);
+    unit(values[0])
+        && unit(values[1])
+        && values[0] <= values[1]
+        && values[2] > 0.0
+        && values[3] > 0.0
+        && values[3] < 1.0
+}
 
 /// Runs LNS until the search budget ends.
 pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
@@ -36,13 +57,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
     let mut current = vec![0.0; n];
     random_keys(&mut current, context.rng);
     let first = context.search.eval(&current)?;
-    let mut current_cost = local.nelder_mead(
-        &mut current,
-        first,
-        context.search,
-        context.pool,
-        context.rng,
-    )?;
+    let mut current_cost = maybe_legacy_nm(&mut local, &mut current, first, context)?;
     let mut best_cost = current_cost;
     context.publish(best_cost, &current);
     let mut candidate = vec![0.0; n];
@@ -87,25 +102,15 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
                 &mut row_costs,
                 context.search,
             )?;
-            candidate_cost = local.nelder_mead(
-                &mut candidate,
-                candidate_cost,
-                context.search,
-                context.pool,
-                context.rng,
-            )?;
-
-            let delta = candidate_cost - current_cost;
-            let accepted = delta <= 0.0
-                || (temperature > 0.0 && context.rng.f64() < (-delta / temperature).exp());
-            if accepted {
-                current.copy_from_slice(&candidate);
-                current_cost = candidate_cost;
-                if current_cost < best_cost {
-                    best_cost = current_cost;
-                    context.publish(best_cost, &current);
-                }
-            }
+            candidate_cost = maybe_legacy_nm(&mut local, &mut candidate, candidate_cost, context)?;
+            let mut state = LnsState {
+                current: &mut current,
+                current_cost: &mut current_cost,
+                best_cost: &mut best_cost,
+                temperature,
+            };
+            candidate_cost =
+                accept_lns_candidate(&mut local, &candidate, candidate_cost, &mut state, context)?;
             temperature *= alpha;
             adapter.finish(
                 adapter.reward(previous_best, candidate_cost),
@@ -114,6 +119,65 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
             );
         }
     }
+}
+
+/// Mutable incumbent state passed to the LNS acceptance and exchange step.
+struct LnsState<'a> {
+    current: &'a mut [f64],
+    current_cost: &'a mut f64,
+    best_cost: &'a mut f64,
+    temperature: f64,
+}
+
+/// Applies LNS Metropolis acceptance, publishes improvements and runs gated Nelder-Mead exchange.
+fn accept_lns_candidate(
+    local: &mut LocalSearch,
+    candidate_keys: &[f64],
+    candidate_cost: f64,
+    state: &mut LnsState<'_>,
+    context: &mut Context<'_, '_>,
+) -> Result<f64, Stop> {
+    let accepted = metropolis_accept(
+        candidate_cost - *state.current_cost,
+        state.temperature,
+        context.rng,
+    );
+    let mut improved = false;
+    if accepted {
+        state.current.copy_from_slice(candidate_keys);
+        *state.current_cost = candidate_cost;
+        if *state.current_cost < *state.best_cost {
+            *state.best_cost = *state.current_cost;
+            improved = true;
+            context.publish(*state.best_cost, state.current);
+        }
+    }
+    context.exchange_incumbent(
+        local.nelder_mead_mut(),
+        state.current,
+        (state.current_cost, state.best_cost),
+        improved,
+    )?;
+    Ok(candidate_cost.min(*state.current_cost))
+}
+
+/// Evaluates the LNS Metropolis acceptance test for a cost change `delta`.
+#[inline]
+fn metropolis_accept(delta: f64, temperature: f64, rng: &mut Rng) -> bool {
+    delta <= 0.0 || (temperature > 0.0 && rng.f64() < (-delta / temperature).exp())
+}
+
+/// Runs legacy ungated Nelder-Mead when interval-gated exchange is disabled.
+fn maybe_legacy_nm(
+    local: &mut LocalSearch,
+    keys: &mut [f64],
+    cost: f64,
+    context: &mut Context<'_, '_>,
+) -> Result<f64, Stop> {
+    if context.nm_exchange_enabled() {
+        return Ok(cost);
+    }
+    local.nelder_mead(keys, cost, context.search, context.pool, context.rng)
 }
 
 /// Re-sets each destroyed position to the best of the Farey values, one position at a time.

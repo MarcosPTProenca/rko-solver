@@ -159,10 +159,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
     let mut candidate = vec![0.0; n];
     loop {
         let beta = schedule.beta();
-        candidate.copy_from_slice(&best);
-        context
-            .shaker
-            .shake(&mut candidate, beta, beta, context.rng);
+        context.shake_from(&best, &mut candidate, (beta, beta));
         let start = context.search.eval(&candidate)?;
         let cost = local.rvnd(
             &mut candidate,

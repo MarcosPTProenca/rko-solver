@@ -100,6 +100,7 @@ fn make_context<'a, 'b>(
         binary_epoch_reward: false,
         improvement_schedule: false,
         pso_ring_topology: false,
+        candidate_intensification: Default::default(),
         pso_motion: PsoMotionOptions {
             velocity_init,
             reflect_velocity: false,
@@ -114,6 +115,13 @@ fn make_context<'a, 'b>(
         relative_temperature: false,
         brkga_cs_community: rko_core::mh::brkga_cs_community::CommunityRule::Legacy,
         brkga_options: rko_core::mh::brkga::BrkgaOptions::default(),
+        de_options: rko_core::mh::de::DeOptions::default(),
+        ipr_options: rko_core::mh::ipr::IprOptions::default(),
+        nm_exchange: rko_core::nm_exchange::NmExchangeGate::new(
+            0,
+            rko_core::nm_exchange::NmExchangeOptions::default(),
+        ),
+        sa_cycle: rko_core::mh::sa_cycle::SaCycleOptions::default(),
     }
 }
 

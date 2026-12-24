@@ -66,6 +66,7 @@ _ONLINE_AXES: dict[str, tuple[str, ...]] = {
     "pso": ("p_size", "c1", "c2", "w"),
     "brkga_cs": ("p", "pe", "pm", "rhoe"),
     "ipr": (),
+    "de": ("p", "cr", "f"),
     "eils": (),
 }
 
@@ -84,6 +85,7 @@ _NAME_TO_FILE: dict[str, str] = {
     "PSO": "pso",
     "BRKGA_CS": "brkga_cs",
     "IPR": "ipr",
+    "DE": "de",
     "EILS": "eils",
 }
 

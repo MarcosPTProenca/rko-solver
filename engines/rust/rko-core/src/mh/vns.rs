@@ -183,6 +183,12 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
                 best_cost = cost;
                 context.publish(best_cost, &current);
             }
+            context.exchange_incumbent(
+                local.nelder_mead_mut(),
+                &mut current,
+                (&mut current_cost, &mut best_cost),
+                decision.new_best,
+            )?;
             k = decision.next_k;
         }
         adapter.finish_epoch(epoch_best, best_cost, current_cost);

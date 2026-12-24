@@ -32,6 +32,8 @@ from pathlib import Path
 from rko_solver import RKO
 from rko_solver import Callbacks
 from rko_solver.orchestration.configuration import MH_SPECS
+from rko_solver.orchestration.engine import OFFLINE_ONLY_ALGORITHMS
+from rko_solver.orchestration.engine import RUST_ONLY_ALGORITHMS
 from rko_solver.parameters.loader import default_params_dir
 from rko_solver.parameters.loader import load_offline
 from rko_solver.parameters.loader import load_online_named
@@ -45,7 +47,9 @@ ENGINES = {
     "rust": {"engine": "rust", "n_jobs": 1},
     "cpp": {"engine": "cpp"},
 }
-PARAMETRIZED = [name for name in MH_SPECS if load_offline(name)]
+PARAMETRIZED = [
+    name for name in MH_SPECS if load_offline(name) and name not in RUST_ONLY_ALGORITHMS
+]
 
 
 def decode(keys: np.ndarray) -> np.ndarray:
@@ -308,7 +312,10 @@ def test_every_engine_records_the_same_kind_of_bounded_history(engine: str, algo
         engine (str): Engine under test.
         algorithm (str): Registered algorithm name.
     """
-    report = solve(engine, algorithm, history_limit=8).searches[0]
+    if algorithm in RUST_ONLY_ALGORITHMS and engine != "rust":
+        pytest.skip(f"{algorithm} runs only on the Rust engine")
+    adaptation = "fixed" if algorithm in OFFLINE_ONLY_ALGORITHMS else "adaptive"
+    report = solve(engine, algorithm, adaptation=adaptation, history_limit=8).searches[0]
     points = report.history
     assert report.history_limit == 8
     assert 2 <= len(points) <= 8 and report.history_observations >= len(points)
@@ -321,4 +328,6 @@ def test_every_engine_records_the_same_kind_of_bounded_history(engine: str, algo
     elapsed = [point.elapsed_seconds for point in points]
     assert elapsed == sorted(elapsed) and elapsed[0] >= 0
     assert points[-1].n_evaluations <= report.n_evaluations
-    assert solve(engine, algorithm, history_limit=0).searches[0].history == ()
+    assert (
+        solve(engine, algorithm, adaptation=adaptation, history_limit=0).searches[0].history == ()
+    )

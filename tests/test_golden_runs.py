@@ -38,6 +38,8 @@ from pathlib import Path
 from rko_solver import RKO
 from rko_solver import Callbacks
 from rko_solver.orchestration.configuration import MH_SPECS
+from rko_solver.orchestration.engine import OFFLINE_ONLY_ALGORITHMS
+from rko_solver.orchestration.engine import RUST_ONLY_ALGORITHMS
 
 GOLDEN = Path(__file__).with_name("golden") / "runs.json"
 PROFITS = [10 + (index * 37) % 91 for index in range(60)]
@@ -109,6 +111,18 @@ def solve(engine: str, algorithms: list[str] | None, adaptation: str | None) -> 
     }
 
 
+def adaptations_of(algorithm: str) -> tuple[str, ...]:
+    """Return the adaptation modes frozen for an algorithm.
+
+    Args:
+        algorithm (str): Canonical algorithm name.
+
+    Returns:
+        tuple[str, ...]: `fixed` only for offline-only algorithms, otherwise both modes.
+    """
+    return ("fixed",) if algorithm in OFFLINE_ONLY_ALGORITHMS else ("fixed", "adaptive")
+
+
 def cases() -> dict[str, tuple[str, list[str] | None, str | None]]:
     """Enumerate every frozen case.
 
@@ -118,7 +132,9 @@ def cases() -> dict[str, tuple[str, list[str] | None, str | None]]:
     found: dict[str, tuple[str, list[str] | None, str | None]] = {}
     for engine in ENGINES:
         for algorithm in MH_SPECS:
-            for adaptation in ("fixed", "adaptive"):
+            if algorithm in RUST_ONLY_ALGORITHMS and ENGINES[engine]["engine"] != "rust":
+                continue
+            for adaptation in adaptations_of(algorithm):
                 found[f"{engine}/{algorithm}/{adaptation}"] = (engine, [algorithm], adaptation)
         found[f"{engine}/default-portfolio"] = (engine, None, None)
     return found
@@ -142,5 +158,8 @@ def test_every_registered_algorithm_has_golden_coverage() -> None:
     reference = json.loads(GOLDEN.read_text(encoding="utf-8"))
     for engine in ENGINES:
         for algorithm in MH_SPECS:
+            if algorithm in RUST_ONLY_ALGORITHMS and ENGINES[engine]["engine"] != "rust":
+                continue
             assert f"{engine}/{algorithm}/fixed" in reference
-            assert f"{engine}/{algorithm}/adaptive" in reference
+            for adaptation in adaptations_of(algorithm):
+                assert f"{engine}/{algorithm}/{adaptation}" in reference

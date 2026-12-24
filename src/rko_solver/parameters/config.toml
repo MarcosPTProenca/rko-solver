@@ -96,6 +96,38 @@ brkga_parent_selection = "non_elite"
 # uniform random keys; "offspring" generates them by crossover from the current population
 # (RKO 3.0 UpdatePopSize). Experimental; Rust engine only and requires adaptive BRKGA.
 brkga_population_growth = "random"
+# Per-method candidate intensification: "nelder_mead" (default, legacy) refines one random
+# individual with Nelder-Mead each generation; "rvnd" runs one RVND call on the best newly
+# evaluated candidate instead (RKO 3.0 intensification; only a strict improvement is kept).
+# Experimental; Rust engine only and each requires its own search (BRKGA, GA or PSO).
+brkga_intensification = "nelder_mead"
+ga_intensification = "nelder_mead"
+pso_intensification = "nelder_mead"
+# Interval-gated Nelder-Mead information exchange (RKO 3.0 TimeForNM): false (default) keeps
+# legacy ungated NM refinement; true gates NM pool exchanges by normalized progress intervals
+# tau_min_nm (after improvement) and tau_max_nm (stagnation fallback). Experimental; Rust only.
+nm_exchange_gating = false
+tau_min_nm = 0.005
+tau_max_nm = 0.20
+# Opt-in RKO 3.0 SA cycle controls (all false by default; Rust engine only and require SA).
+# sa_cycle_qlearning fixes one Q state per complete annealing cycle with a single binary reward
+# (requires adaptive SA); sa_improving_level_rvnd runs RVND on saved best after improving levels;
+# sa_nonimproving_cycle_restart restarts failed cycles from a pool elite or 0.3-shaken best.
+sa_cycle_qlearning = false
+sa_improving_level_rvnd = false
+sa_nonimproving_cycle_restart = false
+# Restart cycles as a fraction of time_limit: 1.0 (default, legacy) runs one cycle; a value in
+# (0, 1] runs fresh-pool cycles with independent seeds while keeping the global incumbent and the
+# per-search evaluation budget. Experimental; Rust engine only; rejects Q-table export and credit.
+restart_fraction = 1.0
+# IPR path-relinking strategy: legacy (default, original shapes) or one_way, back_and_forth,
+# mixed, grapr, truncated, external, online (opt-in RKO 3.0 path shapes). Rust engine only;
+# requires an IPR search.
+ipr_strategy = "legacy"
+# Experimental DE Metropolis selection and best-trial RVND refinement (Rust engine only; each
+# requires a DE search in the portfolio). Defaults keep greedy DE without refinement.
+de_metropolis = false
+de_best_refinement = false
 prefill_pool = false
 
 # false keeps the earlier Q-learning schedule (whole-second epsilon windows) and
