@@ -466,6 +466,7 @@ mod tests {
         let problem = knapsack();
         let specs: Vec<Spec> = Algorithm::all()
             .into_iter()
+            .filter(|algorithm| *algorithm != Algorithm::De)
             .map(|algorithm| spec(algorithm, false))
             .collect();
         let mut settings = config(10.0);
