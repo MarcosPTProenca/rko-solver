@@ -288,6 +288,9 @@ class NativeRunner:
             self.config.nm_exchange_gating,
             self.config.tau_min_nm,
             self.config.tau_max_nm,
+            self.config.sa_cycle_qlearning,
+            self.config.sa_improving_level_rvnd,
+            self.config.sa_nonimproving_cycle_restart,
         )
 
     def run(

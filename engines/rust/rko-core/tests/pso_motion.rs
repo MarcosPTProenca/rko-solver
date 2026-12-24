@@ -266,6 +266,7 @@ fn cancellation_stops_pso_with_v3_motion_cleanly() {
             0,
             rko_core::nm_exchange::NmExchangeOptions::default(),
         ),
+        sa_cycle: rko_core::mh::sa_cycle::SaCycleOptions::default(),
     };
     assert_eq!(pso_spec().run(&mut context), Err(Stop::Cancelled));
     assert_eq!(search.evaluations(), 0);

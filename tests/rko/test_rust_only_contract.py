@@ -102,6 +102,15 @@ CASES = [
         "fixed",
         id="nm_exchange_gating",
     ),
+    pytest.param("sa_cycle_qlearning", "true", True, "adaptive", id="sa_cycle_qlearning"),
+    pytest.param("sa_improving_level_rvnd", "true", True, "fixed", id="sa_improving_level_rvnd"),
+    pytest.param(
+        "sa_nonimproving_cycle_restart",
+        "true",
+        True,
+        "fixed",
+        id="sa_nonimproving_cycle_restart",
+    ),
     pytest.param("action_space", '"adjacent"', "adjacent", "adaptive", id="action_space"),
 ]
 

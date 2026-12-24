@@ -77,6 +77,7 @@ fn sample(limit: u64, scale: f64) -> (Result<Option<f64>, Stop>, u64, f64) {
             0,
             rko_core::nm_exchange::NmExchangeOptions::default(),
         ),
+        sa_cycle: rko_core::mh::sa_cycle::SaCycleOptions::default(),
     };
     let result = SaTemperature::new(0.8).calibrate(
         &start,

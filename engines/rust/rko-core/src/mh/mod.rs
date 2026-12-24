@@ -41,6 +41,7 @@ mod population;
 pub mod pso;
 pub mod pso_restart;
 pub mod sa;
+pub mod sa_cycle;
 pub mod sa_temperature;
 pub mod vns;
 
@@ -198,6 +199,8 @@ pub struct Context<'a, 'b> {
     pub candidate_intensification: crate::local_search::CandidateIntensification,
     /// Per-worker interval gate for cooperative Nelder-Mead information exchange.
     pub nm_exchange: NmExchangeGate,
+    /// Opt-in RKO 3.0 SA cycle Q-learning, improving-level RVND, and cycle restart settings.
+    pub sa_cycle: sa_cycle::SaCycleOptions,
 }
 
 impl Context<'_, '_> {

@@ -466,6 +466,19 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   benefit has been established. See
   [RKO 3.0 qualification (#279)](https://github.com/MarcosPTProenca/rko-solver/issues/279)
   and [interval-gated Nelder-Mead exchange (#246)](https://github.com/MarcosPTProenca/rko-solver/issues/246).
+- Set `sa_cycle_qlearning = true`, `sa_improving_level_rvnd = true`, and/or
+  `sa_nonimproving_cycle_restart = true` in the `[run]` table of `config.toml` (Rust engine
+  only; thirty-eighth to fortieth elements of `flags`, independently toggleable) to enable
+  RKO 3.0 Simulated Annealing cycle controls: fixing one Q-learning
+  parameter state per complete annealing cycle with a single binary reward on cycle completion
+  (requires adaptive `SA`; interrupted cycles are not rewarded), running bounded RVND on the
+  saved `SA` best incumbent after each improving temperature level, and restarting failed
+  completed cycles from a random pool elite or a `0.3`-shaken copy of the saved `SA` best while
+  retaining the saved best witness. Defaults (`false`) keep legacy `SA` unchanged, and non-Rust
+  engines or portfolios without `SA` reject `true`. These options are **experimental and
+  unqualified**: no speed or quality benefit has been established. See
+  [RKO 3.0 qualification (#279)](https://github.com/MarcosPTProenca/rko-solver/issues/279)
+  and [SA cycle controls (#263)](https://github.com/MarcosPTProenca/rko-solver/issues/263).
 - Nelder-Mead takes its two pool vertices from the best pool entries for SA, GA, LNS, PSO
   and VNS (and may return one of them when better than the incumbent), and from two
   random entries for BRKGA, BRKGA-CS, GRASP and ILS. The choice came from a Knapsack plus

@@ -41,6 +41,7 @@ from .adaptation import normalize_adaptation
 from .intensification_options import CandidateIntensificationOptions
 from .nm_exchange import NmExchangeConfig
 from .qtable_options import QTableOptions
+from .sa_cycle import SaCycleConfig
 from .types import MhSpec
 from .types import RunConfig
 
@@ -498,6 +499,7 @@ def _require_supported_keys(run_section: dict[str, object]) -> None:
         - QTableOptions.KEYS
         - CandidateIntensificationOptions.KEYS
         - NmExchangeConfig.KEYS
+        - SaCycleConfig.KEYS
     )
     if unsupported:
         raise ValueError(f"Unsupported run settings: {', '.join(sorted(unsupported))}")
@@ -512,9 +514,7 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         raise ValueError("Invalid config.toml: missing required sections.") from exc
 
     if not isinstance(run_section, dict) or not isinstance(active_section, dict):
-        raise ValueError(
-            "Invalid config.toml: sections 'run' and 'active_metaheuristics' must be tables."
-        )
+        raise ValueError("Invalid config.toml: 'run' and 'active_metaheuristics' must be tables.")
 
     _require_supported_keys(run_section)
 
@@ -533,9 +533,7 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
     if type(pool_size) is not int or pool_size <= 0:
         raise ValueError("Invalid config.toml: 'run.pool_size' must be > 0.")
     if not isinstance(active_raw, list) or not active_raw:
-        raise ValueError(
-            "Invalid config.toml: 'active_metaheuristics.list' must be a non-empty list."
-        )
+        raise ValueError("Invalid config.toml: 'active_metaheuristics.list' must be non-empty.")
 
     if any(not isinstance(name, str) for name in active_raw):
         raise ValueError("Metaheuristic names must be strings.")
@@ -596,4 +594,5 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         brkga_population_growth=_require_brkga_population_growth(run_section, control),
         **CandidateIntensificationOptions.settings(run_section),
         **NmExchangeConfig.settings(run_section),
+        **SaCycleConfig.settings(run_section, control),
     )
