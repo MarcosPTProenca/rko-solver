@@ -92,6 +92,7 @@ fn build_context<'a, 'b>(
         relative_temperature: config.relative_temperature,
         brkga_cs_community: config.brkga_cs_community,
         brkga_options: config.brkga_options,
+        de_options: config.de_options,
     }
 }
 

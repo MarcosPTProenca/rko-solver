@@ -30,6 +30,7 @@ pub mod brkga_cs;
 pub mod brkga_cs_community;
 mod community_clock;
 mod community_graph;
+pub mod de;
 pub mod ga;
 pub mod grasp;
 pub mod grasp_rcl;
@@ -51,6 +52,9 @@ use crate::pool_credit::PublicationStamp;
 use crate::qlearning::{ActionSpace, ExportedController, QLearning, Schedule};
 use crate::rng::Rng;
 use crate::search::{Search, Stop};
+
+/// Dispatch target of one algorithm, run with its parameter spec and context.
+type Runner = fn(&Spec, &mut Context<'_, '_>) -> Result<(), Stop>;
 
 /// Algorithms implemented natively.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -77,62 +81,56 @@ pub enum Algorithm {
     Ipr,
     /// Random multi-start.
     MultiStart,
+    /// Differential evolution over random keys (opt-in, not in any default portfolio).
+    De,
 }
+
+/// Catalogue row per variant, in declaration order: algorithm, canonical name, dispatch.
+const CATALOG: [(Algorithm, &str, Runner); 12] = [
+    (Algorithm::Sa, "SA", sa::run),
+    (Algorithm::Ils, "ILS", ils::run),
+    (Algorithm::Vns, "VNS", vns::run),
+    (Algorithm::Lns, "LNS", lns::run),
+    (Algorithm::Brkga, "BRKGA", brkga::run),
+    (Algorithm::BrkgaCs, "BRKGA_CS", brkga_cs::run),
+    (Algorithm::Pso, "PSO", pso::run),
+    (Algorithm::Ga, "GA", ga::run),
+    (Algorithm::Grasp, "GRASP", grasp::run),
+    (Algorithm::Ipr, "IPR", ipr::run),
+    (Algorithm::MultiStart, "MultiStart", multi_start::run),
+    (Algorithm::De, "DE", de::run),
+];
 
 impl Algorithm {
     /// Canonical display name, matching the Python registry.
     #[must_use]
     pub fn name(self) -> &'static str {
-        match self {
-            Self::Sa => "SA",
-            Self::Ils => "ILS",
-            Self::Vns => "VNS",
-            Self::Lns => "LNS",
-            Self::Brkga => "BRKGA",
-            Self::BrkgaCs => "BRKGA_CS",
-            Self::Pso => "PSO",
-            Self::Ga => "GA",
-            Self::Grasp => "GRASP",
-            Self::Ipr => "IPR",
-            Self::MultiStart => "MultiStart",
-        }
+        CATALOG[self as usize].1
     }
 
     /// Parses a name case-insensitively, accepting `-` or `_` separators.
     #[must_use]
     pub fn parse(name: &str) -> Option<Self> {
-        match name.to_ascii_uppercase().replace('-', "_").as_str() {
-            "SA" => Some(Self::Sa),
-            "ILS" => Some(Self::Ils),
-            "VNS" => Some(Self::Vns),
-            "LNS" => Some(Self::Lns),
-            "BRKGA" => Some(Self::Brkga),
-            "BRKGA_CS" => Some(Self::BrkgaCs),
-            "PSO" => Some(Self::Pso),
-            "GA" => Some(Self::Ga),
-            "GRASP" => Some(Self::Grasp),
-            "IPR" => Some(Self::Ipr),
-            "MULTISTART" | "MULTI_START" => Some(Self::MultiStart),
-            _ => None,
+        let key = name.replace('-', "_");
+        if key.eq_ignore_ascii_case("MULTI_START") {
+            return Some(Self::MultiStart);
         }
+        CATALOG
+            .iter()
+            .find(|(_, label, _)| label.eq_ignore_ascii_case(&key))
+            .map(|(algorithm, _, _)| *algorithm)
     }
 
     /// Every implemented algorithm in canonical order.
     #[must_use]
-    pub fn all() -> [Self; 11] {
-        [
-            Self::Sa,
-            Self::Ils,
-            Self::Vns,
-            Self::Lns,
-            Self::Brkga,
-            Self::BrkgaCs,
-            Self::Pso,
-            Self::Ga,
-            Self::Grasp,
-            Self::Ipr,
-            Self::MultiStart,
-        ]
+    pub fn all() -> [Self; 12] {
+        CATALOG.map(|(algorithm, _, _)| algorithm)
+    }
+
+    /// Dispatch function that runs this algorithm.
+    #[must_use]
+    fn runner(self) -> Runner {
+        CATALOG[self as usize].2
     }
 }
 
@@ -193,6 +191,8 @@ pub struct Context<'a, 'b> {
     pub relative_temperature: bool,
     /// Opt-in RKO 3.0 BRKGA parent-selection and adaptive population-growth settings.
     pub brkga_options: brkga::BrkgaOptions,
+    /// Opt-in RKO 3.0 DE Metropolis selection and best-trial refinement settings.
+    pub de_options: de::DeOptions,
 }
 
 impl Context<'_, '_> {
@@ -244,6 +244,26 @@ impl Context<'_, '_> {
     }
 }
 
+/// Checks the LNS domains of `[beta_min, beta_max, t0, alpha_lns]`.
+///
+/// # Arguments
+///
+/// * `values` - Four LNS parameter values in axis order.
+///
+/// # Returns
+///
+/// `true` when the shaking bounds are ordered in `[0, 1]`, `t0` is positive and `alpha_lns`
+/// lies strictly between zero and one.
+fn lns_values_ok(values: &[f64]) -> bool {
+    let unit = |value: f64| (0.0..=1.0).contains(&value);
+    unit(values[0])
+        && unit(values[1])
+        && values[0] <= values[1]
+        && values[2] > 0.0
+        && values[3] > 0.0
+        && values[3] < 1.0
+}
+
 impl Algorithm {
     /// Number of values in an online state vector for this algorithm.
     #[must_use]
@@ -254,6 +274,7 @@ impl Algorithm {
             Self::Lns | Self::Brkga | Self::BrkgaCs | Self::Pso => 4,
             Self::Ga | Self::Grasp => 3,
             Self::Ipr | Self::MultiStart => 0,
+            Self::De => 3,
         }
     }
 
@@ -265,6 +286,7 @@ impl Algorithm {
             Self::BrkgaCs => &[4, 5],
             Self::Ga => &[3],
             Self::Ipr | Self::MultiStart => &[0],
+            Self::De => &[3],
         }
     }
 
@@ -318,14 +340,7 @@ impl Algorithm {
             }
             Self::Ils => unit(values[0]) && unit(values[1]) && values[0] <= values[1],
             Self::Vns => values[0] >= 1.0 && values[1] >= 0.0,
-            Self::Lns => {
-                unit(values[0])
-                    && unit(values[1])
-                    && values[0] <= values[1]
-                    && values[2] > 0.0
-                    && values[3] > 0.0
-                    && values[3] < 1.0
-            }
+            Self::Lns => lns_values_ok(values),
             Self::Brkga | Self::BrkgaCs => self.genetic_values_ok(values),
             Self::Pso => {
                 values[0] >= 1.0 && values[1] >= 0.0 && values[2] >= 0.0 && values[3] >= 0.0
@@ -339,6 +354,7 @@ impl Algorithm {
                 };
                 start > 0.0 && end > 0.0 && end <= start && (!online || unit(values[0]))
             }
+            Self::De => de::values_ok(values),
             Self::Ipr | Self::MultiStart => true,
         };
         if ok {
@@ -382,19 +398,7 @@ impl Spec {
 
     /// Runs the configured algorithm until the search budget is exhausted.
     pub fn run(&self, context: &mut Context<'_, '_>) -> Result<(), Stop> {
-        match self.algorithm {
-            Algorithm::Sa => sa::run(self, context),
-            Algorithm::Ils => ils::run(self, context),
-            Algorithm::Vns => vns::run(self, context),
-            Algorithm::Lns => lns::run(self, context),
-            Algorithm::Brkga => brkga::run(self, context),
-            Algorithm::BrkgaCs => brkga_cs::run(self, context),
-            Algorithm::Pso => pso::run(self, context),
-            Algorithm::Ga => ga::run(self, context),
-            Algorithm::Grasp => grasp::run(self, context),
-            Algorithm::Ipr => ipr::run(self, context),
-            Algorithm::MultiStart => multi_start::run(self, context),
-        }
+        (self.algorithm.runner())(self, context)
     }
 }
 
@@ -493,5 +497,21 @@ impl Adapter {
             controller.update(self.state, self.action, reward, timing);
             self.state = next;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn catalog_rows_follow_variant_order() {
+        for (index, (algorithm, _, _)) in CATALOG.iter().enumerate() {
+            assert_eq!(*algorithm as usize, index);
+            assert_eq!(Algorithm::parse(algorithm.name()), Some(*algorithm));
+        }
+        assert_eq!(Algorithm::parse("multi-start"), Some(Algorithm::MultiStart));
+        assert_eq!(Algorithm::parse("brkga-cs"), Some(Algorithm::BrkgaCs));
+        assert_eq!(Algorithm::parse("nope"), None);
     }
 }

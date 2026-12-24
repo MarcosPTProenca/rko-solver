@@ -194,6 +194,8 @@ class SolverPreparation:
             ("pool_credit", False),
             ("brkga_parent_selection", "non_elite"),
             ("brkga_population_growth", "random"),
+            ("de_metropolis", False),
+            ("de_best_refinement", False),
         )
         for key, default in defaults:
             if run_section.get(key, default) != default:

@@ -215,6 +215,7 @@ fn offline_and_adaptive_v3_rcl_respect_budget_witness_and_cancellation() {
         brkga_cs_community: rko_core::mh::brkga_cs_community::CommunityRule::Legacy,
         relative_temperature: false,
         brkga_options: rko_core::mh::brkga::BrkgaOptions::default(),
+        de_options: rko_core::mh::de::DeOptions::default(),
     };
     assert_eq!(grasp_spec(false).run(&mut context), Err(Stop::Cancelled));
     assert_eq!(search.evaluations(), 0);

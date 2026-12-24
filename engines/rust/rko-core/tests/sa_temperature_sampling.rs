@@ -72,6 +72,7 @@ fn sample(limit: u64, scale: f64) -> (Result<Option<f64>, Stop>, u64, f64) {
         brkga_cs_community: rko_core::mh::brkga_cs_community::CommunityRule::Legacy,
         relative_temperature: false,
         brkga_options: rko_core::mh::brkga::BrkgaOptions::default(),
+        de_options: rko_core::mh::de::DeOptions::default(),
     };
     let result = SaTemperature::new(0.8).calibrate(
         &start,

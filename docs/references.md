@@ -74,6 +74,19 @@ paper" refers to the arXiv version of the framework paper above.
   random-key genetic algorithm and with random-key encoding for permutation problems.
 - Convergence of the mutant channel: see [guarantees](guarantees.md).
 
+### Differential evolution (DE)
+
+- Implemented in `src/rko_solver/metaheuristics/de.py` (registry and validation) and
+  `engines/rust/rko-core/src/mh/de.rs` (search). The RKO 3.0 reference `mh/DE.h` is not vendored
+  in this repository; the C++ v2 vendor tree has no DE header.
+- **Journal article.** R. Storn, K. Price. "Differential evolution: a simple and efficient heuristic
+  for global optimization over continuous spaces." *Journal of Global Optimization* 11(4), 341–359,
+  1997. [DOI](https://doi.org/10.1023/A:1008202821328). The DE/rand/1 and DE/current-to-best/1
+  mutations and binomial crossover follow this paper.
+- The RKO 3.0 variant differs from the paper in synchronous generations, a Nelder-Mead call omitted
+  for the clock-free engine, and reflection repair; see `docs/native.md` for the full list.
+  DE is experimental and unqualified (tracker #279).
+
 ### BRKGA with community structure (BRKGA-CS)
 
 - Implemented in `src/rko_solver/metaheuristics/brkga_cs.py`,

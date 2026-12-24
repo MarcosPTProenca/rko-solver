@@ -35,12 +35,14 @@ Inputs/Outputs:
 import numpy as np
 import pytest
 from hypothesis import HealthCheck
+from hypothesis import assume
 from hypothesis import given
 from hypothesis import settings
 from hypothesis import strategies as st
 from rko_solver import RKO
 from rko_solver import Callbacks
 from rko_solver.orchestration.configuration import MH_SPECS
+from rko_solver.orchestration.engine import RUST_ONLY_ALGORITHMS
 
 native = pytest.importorskip("rko_solver._native")
 SETTINGS = {"python": {"execution": "sequential"}, "rust": {"n_jobs": 1}, "cpp": {}}
@@ -113,6 +115,7 @@ def test_the_reported_best_is_the_lowest_objective_ever_evaluated(
         seed (int): Random seed.
         limit (int): Evaluation limit per search.
     """
+    assume(engine == "rust" or not RUST_ONLY_ALGORITHMS.intersection(algorithms))
     if engine == "cpp" and "IPR" in algorithms:
         dimension = max(dimension, 10)
     result, seen = solve_recorded(

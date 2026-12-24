@@ -145,8 +145,10 @@ def test_oversized_flags_are_rejected() -> None:
         "non_elite",
         "random",
         False,
+        False,
+        False,
     )
-    with pytest.raises(TypeError, match="2 to 31"):
+    with pytest.raises(TypeError, match="2 to 33"):
         run_ils(flags)
 
 

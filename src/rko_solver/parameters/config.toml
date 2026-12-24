@@ -96,6 +96,13 @@ brkga_parent_selection = "non_elite"
 # uniform random keys; "offspring" generates them by crossover from the current population
 # (RKO 3.0 UpdatePopSize). Experimental; Rust engine only and requires adaptive BRKGA.
 brkga_population_growth = "random"
+# DE selection: false keeps greedy selection (legacy DE); true accepts worse trials with the
+# spread-scaled Metropolis probability (RKO 3.0 DE). Experimental; Rust engine only and
+# requires DE in the portfolio. DE is not in the default active list.
+de_metropolis = false
+# DE best-trial refinement: false (default) keeps DE without refinement; true runs RVND on the
+# best trial of each generation (RKO 3.0 DE). Experimental; Rust engine only and requires DE.
+de_best_refinement = false
 prefill_pool = false
 
 # false keeps the earlier Q-learning schedule (whole-second epsilon windows) and

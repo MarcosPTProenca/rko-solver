@@ -47,12 +47,15 @@ class ParameterValidator:
 
     Attributes:
         INTEGER_MINIMUMS (dict[str, int]): Lower bounds for discrete parameters.
+        ALGORITHM_MINIMUMS (dict[str, dict[str, int]]): Stricter bounds of single algorithms.
         PROBABILITIES (set[str]): Inclusive unit-interval parameters.
         POSITIVE (set[str]): Strictly positive scalar parameters.
     """
 
     INTEGER_MINIMUMS = {"sa_max": 1, "k_max": 1, "p": 2, "size_pop": 3, "p_size": 1}
+    ALGORITHM_MINIMUMS: dict[str, dict[str, int]] = {"DE": {"p": 4}}
     PROBABILITIES = {
+        "cr",
         "pe",
         "pm",
         "rhoe",
@@ -62,7 +65,7 @@ class ParameterValidator:
         "beta_max",
         "alpha_grasp",
     }
-    POSITIVE = {"t0", "hs", "he", "sigma"}
+    POSITIVE = {"t0", "hs", "he", "sigma", "f"}
 
     @classmethod
     def check(cls, algorithm: MetaheuristicBase, name: str) -> Callable[[list[float]], bool] | None:
@@ -164,17 +167,16 @@ class ParameterValidator:
             ValueError: If an individual or coupled constraint is violated.
         """
         numeric_values: dict[str, int | float] = {}
+        minimums = cls.INTEGER_MINIMUMS | cls.ALGORITHM_MINIMUMS.get(name, {})
         for key, value in values.items():
             if isinstance(value, bool) or not isinstance(value, Real) or not math.isfinite(value):
                 raise ValueError(f"{name}: '{key}' must be a finite number, not a boolean.")
             numeric_value = cast(int | float, value)
             numeric_values[key] = numeric_value
-            if key in cls.INTEGER_MINIMUMS and (
-                int(numeric_value) != numeric_value or numeric_value < cls.INTEGER_MINIMUMS[key]
+            if key in minimums and (
+                int(numeric_value) != numeric_value or numeric_value < minimums[key]
             ):
-                raise ValueError(
-                    f"{name}: '{key}' must be integral and >= {cls.INTEGER_MINIMUMS[key]}."
-                )
+                raise ValueError(f"{name}: '{key}' must be integral and >= {minimums[key]}.")
             if key in cls.PROBABILITIES and not 0 <= numeric_value <= 1:
                 raise ValueError(f"{name}: '{key}' must be in [0, 1].")
             if key in cls.POSITIVE and numeric_value <= 0:

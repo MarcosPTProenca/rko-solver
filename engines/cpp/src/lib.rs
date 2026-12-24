@@ -90,6 +90,11 @@ pub fn run_portfolio(
     reject_rust_only_credit(config)?;
     validate_reference_settings(config)?;
     validate_qtable_settings(config)?;
+    if specs.iter().any(|spec| spec.algorithm == Algorithm::De) {
+        return Err(EngineError::Invalid(
+            "DE is supported only by the Rust engine".to_owned(),
+        ));
+    }
     if problem.dimension() < 10 && specs.iter().any(|spec| spec.algorithm == Algorithm::Ipr) {
         return Err(EngineError::Invalid(
             "the C++ reference's IPR needs at least 10 keys: its block size is dimension / 10 and \
@@ -379,7 +384,7 @@ mod tests {
                 vec![0.125, 0.01],
                 vec![vec![0.1, 0.5], vec![0.125, 0.0625], vec![0.01, 0.005]],
             ),
-            Algorithm::Ipr | Algorithm::MultiStart => (Vec::new(), Vec::new()),
+            Algorithm::Ipr | Algorithm::MultiStart | Algorithm::De => (Vec::new(), Vec::new()),
         };
         Spec {
             algorithm,
@@ -423,6 +428,7 @@ mod tests {
         for adaptive in [false, true] {
             let specs: Vec<Spec> = Algorithm::all()
                 .into_iter()
+                .filter(|algorithm| *algorithm != Algorithm::De)
                 .map(|algorithm| spec(algorithm, adaptive))
                 .collect();
             let result = run_portfolio(&problem, &specs, &config(1.0)).unwrap();

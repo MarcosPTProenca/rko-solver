@@ -512,6 +512,9 @@ class RunConfig:
             random keys when adaptive BRKGA grows `p`; `offspring` generates them by crossover
             from the existing population. Requires adaptive control, a BRKGA search and the
             Rust engine.
+        de_metropolis (bool): `True` enables spread-scaled Metropolis acceptance; default `False`.
+        de_best_refinement (bool): `True` runs RVND on each best trial; default `False`.
+        Both DE flags require a DE search and the Rust engine.
     """
 
     control: int
@@ -549,6 +552,8 @@ class RunConfig:
     pool_credit: bool = False
     brkga_parent_selection: str = "non_elite"
     brkga_population_growth: str = "random"
+    de_metropolis: bool = False
+    de_best_refinement: bool = False
 
     def instance_multiplicities(self) -> tuple[int, ...]:
         """Return the number of independent instances of each selected algorithm.

@@ -282,6 +282,8 @@ class NativeRunner:
             self.config.pool_credit,
             self.config.brkga_parent_selection,
             self.config.brkga_population_growth,
+            self.config.de_metropolis,
+            self.config.de_best_refinement,
         )
 
     def run(

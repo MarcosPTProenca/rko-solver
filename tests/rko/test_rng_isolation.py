@@ -29,6 +29,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from rko_solver import RKO
 from rko_solver.orchestration.configuration import MH_SPECS
+from rko_solver.orchestration.engine import RUST_ONLY_ALGORITHMS
 
 
 def global_state() -> bytes:
@@ -41,7 +42,9 @@ def global_state() -> bytes:
 
 
 @pytest.mark.parametrize("execution", ["sequential", "thread"])
-@pytest.mark.parametrize("algorithm", list(MH_SPECS))
+@pytest.mark.parametrize(
+    "algorithm", [name for name in MH_SPECS if name not in RUST_ONLY_ALGORITHMS]
+)
 @pytest.mark.parametrize("control", [0, 1])
 def test_callbacks_never_observe_library_global_reseeding(
     execution: str, algorithm: str, control: int

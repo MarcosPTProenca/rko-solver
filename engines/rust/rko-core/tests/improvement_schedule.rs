@@ -201,6 +201,7 @@ fn schedule_run<'a>(
             brkga_cs_community: rko_core::mh::brkga_cs_community::CommunityRule::Legacy,
             relative_temperature: false,
             brkga_options: rko_core::mh::brkga::BrkgaOptions::default(),
+            de_options: rko_core::mh::de::DeOptions::default(),
         };
         ils_spec(true).run(&mut context)
     };

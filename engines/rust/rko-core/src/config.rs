@@ -26,6 +26,7 @@ use crate::engine::EngineError;
 use crate::local_search::{MAX_RVND_MAX_SWEEPS, RvndOptions, SwapNeighborhood};
 use crate::mh::brkga::{BrkgaOptions, BrkgaParentSelection, BrkgaPopulationGrowth};
 use crate::mh::brkga_cs_community::CommunityRule;
+use crate::mh::de::DeOptions;
 use crate::mh::grasp_rcl::GraspConstruction;
 use crate::mh::ils::IlsAcceptance;
 use crate::mh::pso::{PsoMotionOptions, PsoVelocityInit};
@@ -128,6 +129,8 @@ pub struct Config {
     pub pool_credit: bool,
     /// Opt-in RKO 3.0 BRKGA parent-selection and adaptive population-growth settings.
     pub brkga_options: BrkgaOptions,
+    /// Opt-in RKO 3.0 DE Metropolis selection and best-trial refinement; both require a DE search.
+    pub de_options: DeOptions,
 }
 
 impl Default for Config {
@@ -169,6 +172,7 @@ impl Default for Config {
             qtable_export: false,
             pool_credit: false,
             brkga_options: BrkgaOptions::default(),
+            de_options: DeOptions::default(),
         }
     }
 }
@@ -262,6 +266,17 @@ impl Config {
             .find_map(|(violated, message)| violated.then_some(message))
     }
 
+    /// Returns the first DE-specific portfolio rule violated by these settings.
+    fn de_rule(&self, de: bool) -> Option<&'static str> {
+        let rules = [(
+            (self.de_options.metropolis || self.de_options.best_refinement) && !de,
+            "DE metropolis selection and best-trial refinement require a DE search",
+        )];
+        rules
+            .into_iter()
+            .find_map(|(violated, message)| violated.then_some(message))
+    }
+
     /// Returns the first cross-setting rule that the portfolio violates.
     ///
     /// # Arguments
@@ -275,6 +290,7 @@ impl Config {
         let adaptive = specs.iter().any(|spec| spec.adaptive);
         let pso = specs.iter().any(|spec| spec.algorithm == Algorithm::Pso);
         let brkga = specs.iter().any(|spec| spec.algorithm == Algorithm::Brkga);
+        let de = specs.iter().any(|spec| spec.algorithm == Algorithm::De);
         let adaptive_brkga = specs
             .iter()
             .any(|spec| spec.algorithm == Algorithm::Brkga && spec.adaptive);
@@ -316,6 +332,7 @@ impl Config {
             .or_else(|| self.pso_rule(pso))
             .or_else(|| self.temperature_rule(sa_or_grasp))
             .or_else(|| self.brkga_rule(brkga, adaptive_brkga))
+            .or_else(|| self.de_rule(de))
     }
 
     /// Reports whether some adaptive search of the imported snapshot's algorithm is present.
