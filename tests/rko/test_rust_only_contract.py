@@ -112,6 +112,7 @@ CASES = [
         id="sa_nonimproving_cycle_restart",
     ),
     pytest.param("restart_fraction", "0.5", 0.5, "fixed", id="restart_fraction"),
+    pytest.param("ipr_strategy", '"online"', "online", "fixed", id="ipr_strategy"),
     pytest.param("action_space", '"adjacent"', "adjacent", "adaptive", id="action_space"),
 ]
 

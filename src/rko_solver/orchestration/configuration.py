@@ -36,7 +36,9 @@ from ..metaheuristics.pso import PSO
 from ..metaheuristics.sa import SA
 from ..metaheuristics.vns import VNS
 from .adaptation import normalize_adaptation
+from .brkga_options import BrkgaGrowthOptions
 from .intensification_options import CandidateIntensificationOptions
+from .ipr_strategies import IprStrategyOptions
 from .nm_exchange import NmExchangeConfig
 from .qtable_options import QTableOptions
 from .restart_options import RestartOptions
@@ -424,27 +426,6 @@ def _require_rvnd_max_sweeps(run_section: dict[str, object]) -> int:
     raise ValueError("'run.rvnd_max_sweeps' must be an integer between 0 and 10000; 0 disables it.")
 
 
-def _require_brkga_population_growth(run_section: dict[str, object], control: int) -> str:
-    """Validate the BRKGA population-growth policy and require adaptive control for `offspring`.
-
-    Args:
-        run_section (dict[str, object]): Parsed run settings.
-        control (int): Validated control mode, 0 offline or 1 adaptive.
-
-    Returns:
-        str: Validated growth policy, `random` or `offspring`.
-
-    Raises:
-        ValueError: If the value is unknown or `offspring` is requested without adaptive control.
-    """
-    policy = _require_choice(
-        run_section, "brkga_population_growth", "random", ("random", "offspring")
-    )
-    if policy == "offspring" and control != 1:
-        raise ValueError("'run.brkga_population_growth = \"offspring\"' requires adaptive control.")
-    return policy
-
-
 SUPPORTED_RUN_KEYS: frozenset[str] = frozenset(
     {
         "control",
@@ -500,6 +481,7 @@ def _require_supported_keys(run_section: dict[str, object]) -> None:
         - NmExchangeConfig.KEYS
         - SaCycleConfig.KEYS
         - RestartOptions.KEYS
+        - IprStrategyOptions.KEYS
     )
     if unsupported:
         raise ValueError(f"Unsupported run settings: {', '.join(sorted(unsupported))}")
@@ -591,9 +573,10 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         brkga_parent_selection=_require_choice(
             run_section, "brkga_parent_selection", "non_elite", ("non_elite", "mixed")
         ),
-        brkga_population_growth=_require_brkga_population_growth(run_section, control),
+        brkga_population_growth=BrkgaGrowthOptions.policy(run_section, control),
         **CandidateIntensificationOptions.settings(run_section),
         **NmExchangeConfig.settings(run_section),
         **SaCycleConfig.settings(run_section, control),
         restart_fraction=RestartOptions.fraction(run_section),
+        ipr_strategy=IprStrategyOptions.strategy(run_section),
     )

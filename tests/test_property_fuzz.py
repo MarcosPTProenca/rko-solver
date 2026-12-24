@@ -88,6 +88,7 @@ RUST_ONLY_KEYS = frozenset(
         "pso_stagnation_restart",
         "pso_velocity_init",
         "relative_temperature",
+        "ipr_strategy",
         "restart_fraction",
         "rvnd_max_sweeps",
         "rvnd_nelder_mead",

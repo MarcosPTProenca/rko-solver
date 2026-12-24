@@ -120,6 +120,10 @@ sa_nonimproving_cycle_restart = false
 # (0, 1] runs fresh-pool cycles with independent seeds while keeping the global incumbent and the
 # per-search evaluation budget. Experimental; Rust engine only; rejects Q-table export and credit.
 restart_fraction = 1.0
+# IPR path-relinking strategy: legacy (default, original shapes) or one_way, back_and_forth,
+# mixed, grapr, truncated, external, online (opt-in RKO 3.0 path shapes). Rust engine only;
+# requires an IPR search.
+ipr_strategy = "legacy"
 prefill_pool = false
 
 # false keeps the earlier Q-learning schedule (whole-second epsilon windows) and

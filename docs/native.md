@@ -491,6 +491,19 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   unqualified**: no speed or quality benefit has been established. See
   [RKO 3.0 qualification (#279)](https://github.com/MarcosPTProenca/rko-solver/issues/279)
   and [SA cycle controls (#263)](https://github.com/MarcosPTProenca/rko-solver/issues/263).
+- Set `ipr_strategy` in the `[run]` table of `config.toml` (Rust engine only; forty-second element
+  of `flags`) to select an opt-in IPR path shape. `"legacy"` (default) keeps the greedy one-way
+  path over `floor(0.1 n)` blocks, publishes every path result and consumes the same random
+  stream, so seeded runs match the previous engine. The RKO 3.0 strategies (`one_way`,
+  `back_and_forth`, `mixed`, `grapr`, `truncated`, `external`, `online`) use `ceil(alpha n)` blocks,
+  break ties toward the forward path, draw GRAPR and online choices from the private stream, and
+  publish only a path best that strictly beats both endpoints. Deviations from the RKO 3.0 source
+  (`IPR.h`): the block size uses the ceiling stated in issue 255 where the C++ source truncates;
+  the GRAPR restricted list is ordered by (cost, position) instead of an unstable sort; and
+  `online` uses an epsilon-greedy sample-average bandit (epsilon 0.1, round-robin over the 18 arms)
+  instead of the shared Q-learning controller, with no Q-table import or export. Non-legacy values
+  require an `IPR` search in the portfolio and are rejected by other engines. Experimental and
+  unqualified: no speed or quality benefit has been established (issue 255, research tracker 279).
 - Nelder-Mead takes its two pool vertices from the best pool entries for SA, GA, LNS, PSO
   and VNS (and may return one of them when better than the incumbent), and from two
   random entries for BRKGA, BRKGA-CS, GRASP and ILS. The choice came from a Knapsack plus

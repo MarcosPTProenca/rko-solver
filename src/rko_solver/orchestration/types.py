@@ -505,8 +505,7 @@ class RunConfig:
         brkga_intensification, ga_intensification, pso_intensification (str): `nelder_mead`/`rvnd`.
         nm_exchange_gating (bool): `True` enables interval-gated NM pool exchange (Rust only).
         tau_min_nm, tau_max_nm (float): NM exchange progress bounds `[0, 1]` (0.005 / 0.20).
-        sa_cycle_qlearning, sa_improving_level_rvnd, sa_nonimproving_cycle_restart (bool):
-            Opt-in RKO 3.0 SA cycle controls (Rust only; require SA).
+        sa_cycle_* (bool): Opt-in RKO 3.0 SA cycle controls (Rust only; require SA).
     """
 
     control: int
@@ -554,6 +553,7 @@ class RunConfig:
     sa_improving_level_rvnd: bool = False
     sa_nonimproving_cycle_restart: bool = False
     restart_fraction: float = 1.0
+    ipr_strategy: str = "legacy"
 
     def instance_multiplicities(self) -> tuple[int, ...]:
         """Return the number of independent instances of each selected algorithm.

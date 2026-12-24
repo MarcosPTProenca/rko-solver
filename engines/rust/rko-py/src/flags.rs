@@ -5,7 +5,7 @@
 //!   keeping every documented shorter shape working.
 //!
 //! Technical approach:
-//! - Require a tuple of two to forty-one elements and read each position with `field`, which
+//! - Require a tuple of two to forty-two elements and read each position with `field`, which
 //!   falls back to the default when the tuple is shorter than that position.
 //! - Element types are checked by extraction, so a wrong type is reported as a `TypeError`.
 //! - Positions 29 and 30 hold the opt-in BRKGA parent-selection (`non_elite` or `mixed`) and
@@ -15,7 +15,7 @@
 //!
 //! Flow (pseudocode):
 //! 1. A missing flags argument yields the defaults.
-//! 2. Reject any value that is not a tuple, and any tuple outside two to forty-one elements.
+//! 2. Reject any value that is not a tuple, and any tuple outside two to forty-two elements.
 //! 3. Read positions 0 to 33 with their defaults into `RunFlags` and apply them onto `Config`.
 //!
 //! Important criteria:
@@ -32,13 +32,14 @@ use pyo3::types::PyTuple;
 use rko_core::engine::Config;
 use rko_core::local_search::CandidateIntensification;
 use rko_core::mh::brkga::BrkgaOptions;
+use rko_core::mh::ipr::IprOptions;
 use rko_core::mh::sa_cycle::SaCycleOptions;
 use rko_core::nm_exchange::{DEFAULT_TAU_MAX_NM, DEFAULT_TAU_MIN_NM, NmExchangeOptions};
 use rko_core::operators::BlendSettings;
 
 mod mh_policies;
 
-use mh_policies::{read_brkga_options, read_candidate_intensification};
+use mh_policies::{read_brkga_options, read_candidate_intensification, read_ipr_options};
 
 /// Parsed run flags for `rko_core::engine::Config`.
 pub(crate) struct RunFlags {
@@ -67,6 +68,7 @@ pub(crate) struct RunFlags {
     pub(crate) rvnd_options: rko_core::local_search::RvndOptions,
     pub(crate) pool_credit: bool,
     pub(crate) brkga_options: BrkgaOptions,
+    pub(crate) ipr_options: IprOptions,
     pub(crate) candidate_intensification: CandidateIntensification,
     pub(crate) nm_exchange: NmExchangeOptions,
     pub(crate) sa_cycle: SaCycleOptions,
@@ -119,6 +121,7 @@ impl RunFlags {
         config.rvnd_options = self.rvnd_options;
         config.pool_credit = self.pool_credit;
         config.brkga_options = self.brkga_options;
+        config.ipr_options = self.ipr_options;
         config.candidate_intensification = self.candidate_intensification;
         config.nm_exchange = self.nm_exchange;
         config.sa_cycle = self.sa_cycle;
@@ -128,11 +131,11 @@ impl RunFlags {
 }
 
 /// Parses run flags: `(prefill, progress_schedule)`, optionally followed by experimental
-/// native-engine options up to forty-one elements.
+/// native-engine options up to forty-two elements.
 ///
 /// # Arguments
 ///
-/// * `flags` - Tuple of two to forty-one elements, or `None` for the defaults.
+/// * `flags` - Tuple of two to forty-two elements, or `None` for the defaults.
 ///
 /// # Returns
 ///
@@ -141,7 +144,7 @@ impl RunFlags {
 /// # Errors
 ///
 /// Returns a PyO3 `TypeError` when the value is not a tuple, its length is outside two to
-/// forty-one, or an element has the wrong type, or a PyO3 `ValueError` when a policy name
+/// forty-two, or an element has the wrong type, or a PyO3 `ValueError` when a policy name
 /// is unknown.
 pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags> {
     let Some(flags) = flags else {
@@ -170,6 +173,7 @@ pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags
         brkga_options,
         nm_exchange,
         sa_cycle,
+        ipr_options,
     ) = read_extended_tail(&tuple)?;
     let candidate_intensification = read_candidate_intensification(&tuple)?;
     Ok(RunFlags {
@@ -202,6 +206,7 @@ pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags
         nm_exchange,
         sa_cycle,
         restart_fraction: field(&tuple, 40, 1.0_f64)?,
+        ipr_options,
     })
 }
 
@@ -328,6 +333,7 @@ type ExtendedTail = (
     BrkgaOptions,
     NmExchangeOptions,
     SaCycleOptions,
+    IprOptions,
 );
 
 /// Reads positions 25 to 27 for RVND order, sweep cap and inline Nelder-Mead.
@@ -352,6 +358,7 @@ fn read_extended_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<ExtendedTail> {
     let brkga_options = read_brkga_options(tuple)?;
     let nm_exchange = read_nm_exchange_options(tuple)?;
     let sa_cycle = read_sa_cycle_options(tuple)?;
+    let ipr_options = read_ipr_options(tuple)?;
     Ok((
         brkga_cs_community,
         qtable_import,
@@ -361,6 +368,7 @@ fn read_extended_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<ExtendedTail> {
         brkga_options,
         nm_exchange,
         sa_cycle,
+        ipr_options,
     ))
 }
 
@@ -494,7 +502,7 @@ fn read_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<(bool, String, u64, String)
     ))
 }
 
-/// Casts the flags value to a tuple and checks that it has two to forty-one elements.
+/// Casts the flags value to a tuple and checks that it has two to forty-two elements.
 ///
 /// # Arguments
 ///
@@ -506,14 +514,14 @@ fn read_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<(bool, String, u64, String)
 ///
 /// # Errors
 ///
-/// Returns a PyO3 `TypeError` when the value is not a tuple or its length is outside two to forty-one.
+/// Returns a PyO3 `TypeError` when the value is not a tuple or its length is outside two to forty-two.
 fn checked_tuple<'py>(flags: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyTuple>> {
     let tuple = flags.cast::<PyTuple>()?.clone();
-    if (2..=41).contains(&tuple.len()) {
+    if (2..=42).contains(&tuple.len()) {
         Ok(tuple)
     } else {
         Err(PyTypeError::new_err(format!(
-            "run flags must be a tuple of 2 to 41 elements, got {}",
+            "run flags must be a tuple of 2 to 42 elements, got {}",
             tuple.len()
         )))
     }
@@ -582,6 +590,7 @@ fn defaults(prefill: bool, progress_schedule: bool) -> RunFlags {
         rvnd_options: rko_core::local_search::RvndOptions::default(),
         pool_credit: false,
         brkga_options: BrkgaOptions::default(),
+        ipr_options: IprOptions::default(),
         candidate_intensification: CandidateIntensification::default(),
         nm_exchange: NmExchangeOptions::default(),
         sa_cycle: SaCycleOptions::default(),

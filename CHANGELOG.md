@@ -5,6 +5,10 @@ versions must be verified against their tag, manifest and package-index metadata
 
 ## Unreleased
 
+### Added
+
+- Experimental `[run] ipr_strategy` (`"legacy"` default; `"one_way"`, `"back_and_forth"`, `"mixed"`, `"grapr"`, `"truncated"`, `"external"`, `"online"`; Rust engine only; forty-second element of the native `flags` tuple) exposes RKO 3.0 IPR path shapes with `ceil(alpha n)` blocks and strict publication below both endpoints; `online` chooses block size and path shape per relinking. The legacy strategy keeps the greedy one-way path and publishes every result. Non-legacy values require an `IPR` search, and other engines reject them (issue 255).
+
 ## 0.3.0a5 - 2026-12-23
 
 ### Changed
