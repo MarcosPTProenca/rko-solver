@@ -39,8 +39,14 @@ use std::sync::mpsc::channel;
 use std::thread::spawn;
 use std::time::{Duration, Instant};
 
+/// Population size of the GA, and so the evaluations of its initial population.
 const POPULATION: usize = 10;
 
+/// Builds the deterministic 30-item Knapsack shared by the tests.
+///
+/// # Returns
+///
+/// The problem instance.
 fn knapsack() -> Knapsack {
     let profits: Vec<i64> = (0..30).map(|index| 10 + (index * 37) % 91).collect();
     let weights: Vec<i64> = (0..30).map(|index| 5 + (index * 53) % 47).collect();
@@ -55,10 +61,24 @@ struct CancelAfterPopulation {
 }
 
 impl Problem for CancelAfterPopulation {
+    /// Forwards the dimension of the wrapped Knapsack.
+    ///
+    /// # Returns
+    ///
+    /// The number of keys.
     fn dimension(&self) -> usize {
         self.inner.dimension()
     }
 
+    /// Scores `keys` and raises the cancel flag on evaluation number `POPULATION`.
+    ///
+    /// # Arguments
+    ///
+    /// * `keys` - Random keys to score.
+    ///
+    /// # Returns
+    ///
+    /// The cost of the wrapped Knapsack.
     fn evaluate(&self, keys: &[f64]) -> f64 {
         if self.calls.fetch_add(1, Ordering::Relaxed) + 1 == POPULATION {
             self.cancel.store(true, Ordering::Relaxed);
@@ -67,6 +87,11 @@ impl Problem for CancelAfterPopulation {
     }
 }
 
+/// Builds an offline GA specification with zero crossover probability.
+///
+/// # Returns
+///
+/// The specification.
 fn spec() -> Spec {
     Spec {
         algorithm: Algorithm::Ga,
@@ -77,6 +102,11 @@ fn spec() -> Spec {
     }
 }
 
+/// Selects RVND as the GA intensification, keeping the other methods at their defaults.
+///
+/// # Returns
+///
+/// The intensification policies.
 fn rvnd() -> CandidateIntensification {
     CandidateIntensification {
         ga: Intensification::Rvnd,
@@ -84,6 +114,11 @@ fn rvnd() -> CandidateIntensification {
     }
 }
 
+/// Requires a portfolio run without per-generation evaluations to stop at its deadline.
+///
+/// # Panics
+///
+/// Panics when the run does not finish in time or reports another stop or evaluation count.
 #[test]
 fn ga_without_evaluations_per_generation_honors_the_time_limit() {
     let (sender, receiver) = channel();
@@ -107,6 +142,11 @@ fn ga_without_evaluations_per_generation_honors_the_time_limit() {
     assert_eq!(result.reports[0].evaluations, POPULATION as u64);
 }
 
+/// Requires a direct GA run without per-generation evaluations to observe cancellation.
+///
+/// # Panics
+///
+/// Panics when the run does not finish in time, is not cancelled or loses its incumbent.
 #[test]
 fn ga_without_evaluations_per_generation_honors_cancellation() {
     let (sender, receiver) = channel();
