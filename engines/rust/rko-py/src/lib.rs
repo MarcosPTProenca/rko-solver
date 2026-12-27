@@ -515,5 +515,9 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     register_compiled_problems(module)?;
     module.add_function(wrap_pyfunction!(run, module)?)?;
     module.add_function(wrap_pyfunction!(cpp_available, module)?)?;
+    module.add_function(wrap_pyfunction!(
+        flags::inspect::parsed_flags_debug,
+        module
+    )?)?;
     Ok(())
 }

@@ -36,9 +36,8 @@ use rko_core::mh::sa_cycle::SaCycleOptions;
 use rko_core::nm_exchange::NmExchangeOptions;
 use rko_core::operators::BlendSettings;
 
+pub(crate) mod inspect;
 mod mh_policies;
-#[cfg(test)]
-mod slot_tests;
 mod tail;
 
 use mh_policies::read_candidate_intensification;
