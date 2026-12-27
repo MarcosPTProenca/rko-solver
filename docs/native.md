@@ -374,9 +374,11 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   blending calls, such as Nelder-Mead, and is **experimental and unqualified**: no speed or
   quality benefit has been established, and no 1% versus 2% comparison is claimed. The rate is
   independent of the kernel: `blend_kernel = "dense"` with `blend_mutation_rate = 0.01` selects
-  the dense kernel at 1%, and the legacy `"dense"` / `0.02` pair is unchanged. The paired
-  kernel-by-rate grid is reproduced by `benchmarks/engines/blend_kernel_study.py`, which emits
-  raw rows with an independent objective witness and makes no quality or speed claim. See
+  the dense kernel at 1%, and the legacy `"dense"` / `0.02` pair is unchanged. The 1% versus 2%
+  and sparse versus dense comparison is run with the existing gate, `--candidate-option` and
+  `--baseline-option` (see `benchmarks/README.md`); it makes no quality or speed claim. The v3
+  `Blending` source (`Method.h`) uses a fixed 0.01 rate with the same gap, parent-bit and complement
+  clamp; the 2% default is RKO's legacy setting. See
   [RKO 3.0 qualification (#279)](https://github.com/MarcosPTProenca/rko-solver/issues/279).
 - Set `boundary = "reflect"` in the `[run]` table of `config.toml` (Rust engine only; the
   native `run` takes it as the twelfth element of `flags`) to fold a PSO position proposal

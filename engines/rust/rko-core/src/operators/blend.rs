@@ -295,12 +295,14 @@ fn geometric_gap_from_uniform(mutation_rate: f64, uniform: f64) -> f64 {
 mod tests {
     use super::*;
 
+    /// A uniform of one (a zero random draw) gives a zero gap for every rate.
     #[test]
     fn zero_random_draw_gives_a_zero_gap() {
         assert_eq!(geometric_gap_from_uniform(0.02, 1.0), 0.0);
         assert_eq!(geometric_gap_from_uniform(1e-9, 1.0), 0.0);
     }
 
+    /// Rate 0 gives an infinite gap and rate 1 gives a zero gap.
     #[test]
     fn rate_bounds_short_circuit_the_gap() {
         assert_eq!(geometric_gap_from_uniform(0.0, 0.5), f64::INFINITY);
@@ -308,6 +310,7 @@ mod tests {
         assert_eq!(geometric_gap_from_uniform(1.0, 1e-300), 0.0);
     }
 
+    /// The smallest uniform gives a non-NaN, non-negative gap for every positive rate.
     #[test]
     fn smallest_uniform_gives_a_finite_gap_for_every_positive_rate() {
         let smallest = 1.0 / 9_007_199_254_740_992.0;
@@ -326,6 +329,7 @@ mod tests {
         }
     }
 
+    /// A smaller uniform draw gives a larger geometric gap.
     #[test]
     fn gap_is_monotone_in_the_uniform_draw() {
         let rate = 0.02;

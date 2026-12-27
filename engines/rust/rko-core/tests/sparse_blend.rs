@@ -55,6 +55,7 @@ enum Origin {
     Mutated,
 }
 
+/// Maps a sentinel-parent gene value to its origin class.
 fn origin(value: f64) -> Origin {
     if value == PARENT_A {
         Origin::FromA
@@ -65,10 +66,12 @@ fn origin(value: f64) -> Origin {
     }
 }
 
+/// Builds validated blending settings, panicking on an invalid rate.
 fn settings(kernel: BlendKernel, rate: f64) -> BlendSettings {
     BlendSettings::new(kernel, rate).expect("valid settings")
 }
 
+/// Blends the sentinel parents with a seed and returns the origin of every gene.
 fn origins(settings: BlendSettings, seed: u64, width: usize) -> Vec<Origin> {
     let parent_a = vec![PARENT_A; width];
     let parent_b = vec![PARENT_B; width];
@@ -84,6 +87,7 @@ fn origins(settings: BlendSettings, seed: u64, width: usize) -> Vec<Origin> {
     child.iter().map(|&value| origin(value)).collect()
 }
 
+/// Counts mutated genes over many seeds and returns the (mutated, total) pair.
 fn mutation_stats(settings: BlendSettings) -> (u64, u64) {
     let mut mutated = 0_u64;
     let mut total = 0_u64;
@@ -96,11 +100,13 @@ fn mutation_stats(settings: BlendSettings) -> (u64, u64) {
     (mutated, total)
 }
 
+/// Checks that an observed frequency lies within `sigmas` binomial standard errors.
 fn within_sigma(observed: f64, expected: f64, samples: u64, sigmas: f64) -> bool {
     let sd = (expected * (1.0 - expected) / samples as f64).sqrt();
     (observed - expected).abs() <= sigmas * sd
 }
 
+/// The default settings equal the dense kernel at 2% and reproduce the legacy blend bit for bit.
 #[test]
 fn default_settings_reproduce_the_legacy_dense_crossover() {
     assert_eq!(BlendSettings::default(), settings(BlendKernel::Dense, 0.02));
@@ -130,6 +136,7 @@ fn default_settings_reproduce_the_legacy_dense_crossover() {
     }
 }
 
+/// Both kernels mutate at the configured 1% and 2% rates within six sigma.
 #[test]
 fn both_kernels_match_the_target_mutation_rate() {
     for rate in [0.01, 0.02] {
@@ -144,6 +151,7 @@ fn both_kernels_match_the_target_mutation_rate() {
     }
 }
 
+/// Sparse inherited genes come from each parent with equal frequency.
 #[test]
 fn sparse_parent_choice_is_fair_for_inherited_genes() {
     let mut from_a = 0_u64;
@@ -167,6 +175,7 @@ fn sparse_parent_choice_is_fair_for_inherited_genes() {
     );
 }
 
+/// Sparse mutations show no lag-one dependence between neighbouring genes.
 #[test]
 fn sparse_mutations_are_independent_between_neighbours() {
     for rate in [0.01, 0.02] {
@@ -194,6 +203,7 @@ fn sparse_mutations_are_independent_between_neighbours() {
     }
 }
 
+/// Sparse gaps between mutations have the geometric mean `(1 - rate) / rate`.
 #[test]
 fn sparse_gaps_between_mutations_follow_the_geometric_mean() {
     let rate = 0.01;
@@ -223,6 +233,7 @@ fn sparse_gaps_between_mutations_follow_the_geometric_mean() {
     );
 }
 
+/// Rate 0 never mutates and rate 1 always mutates, for both kernels.
 #[test]
 fn probability_zero_never_mutates_and_one_always_mutates() {
     for kernel in [BlendKernel::Dense, BlendKernel::Sparse] {
@@ -233,6 +244,7 @@ fn probability_zero_never_mutates_and_one_always_mutates() {
     }
 }
 
+/// Every tail width keeps the output keys inside `[0, 1)` for both kernels.
 #[test]
 fn every_tail_width_is_handled_inside_the_unit_interval() {
     let widths = [0, 1, 2, 63, 64, 65, 127, 128, 129, 1_000];
@@ -261,6 +273,7 @@ fn every_tail_width_is_handled_inside_the_unit_interval() {
     }
 }
 
+/// A million-gene sparse blend at a tiny rate mutates at most one gene and stays in range.
 #[test]
 fn sparse_handles_a_very_long_vector_with_a_tiny_rate() {
     let width = 1_000_000;
@@ -283,6 +296,7 @@ fn sparse_handles_a_very_long_vector_with_a_tiny_rate() {
     assert!(mutated <= 1, "mutated {mutated}");
 }
 
+/// The sparse kernel gives identical origins for the same seed.
 #[test]
 fn sparse_is_reproducible_for_a_fixed_seed() {
     let first = origins(settings(BlendKernel::Sparse, 0.02), 42, WIDTH);
@@ -290,6 +304,7 @@ fn sparse_is_reproducible_for_a_fixed_seed() {
     assert_eq!(first, second);
 }
 
+/// NaN, infinite and out-of-range rates are rejected for both kernels.
 #[test]
 fn invalid_rates_are_rejected_before_use() {
     for rate in [
@@ -312,6 +327,7 @@ fn invalid_rates_are_rejected_before_use() {
     assert!(BlendSettings::new(BlendKernel::Sparse, 1.0).is_ok());
 }
 
+/// `Config::validate` rejects a NaN blend rate and accepts a valid one.
 #[test]
 fn configuration_rejects_an_invalid_blend_rate() {
     let invalid = Config {
@@ -330,6 +346,7 @@ fn configuration_rejects_an_invalid_blend_rate() {
     assert_eq!(Config::default().blend, BlendSettings::default());
 }
 
+/// Kernel names parse exactly as `dense` or `sparse` and reject all others.
 #[test]
 fn kernel_names_parse_and_reject_unknown_values() {
     assert_eq!("dense".parse::<BlendKernel>(), Ok(BlendKernel::Dense));
@@ -339,6 +356,7 @@ fn kernel_names_parse_and_reject_unknown_values() {
     }
 }
 
+/// A sparse portfolio run stays within its evaluation cap, is reproducible and returns a witnessed cost.
 #[test]
 fn portfolio_with_sparse_blending_stays_within_budget_and_verifies() {
     let profits: Vec<i64> = (0..12).map(|index| 5 + (index * 17) % 23).collect();
@@ -374,6 +392,7 @@ fn portfolio_with_sparse_blending_stays_within_budget_and_verifies() {
     assert_eq!(first.best_cost, problem.evaluate(&first.best_keys));
 }
 
+/// An explicit dense 2% configuration gives the same portfolio result as the default configuration.
 #[test]
 fn default_portfolio_is_unchanged_by_the_explicit_dense_default() {
     let profits: Vec<i64> = (0..12).map(|index| 5 + (index * 17) % 23).collect();
@@ -403,6 +422,7 @@ fn default_portfolio_is_unchanged_by_the_explicit_dense_default() {
     assert_eq!(legacy.best_cost, named.best_cost);
 }
 
+/// Subnormal and near-one rates keep both kernels finite, in range, and free of gap overflow.
 #[test]
 fn subnormal_and_near_one_rates_keep_gaps_finite_and_keys_in_range() {
     for rate in [f64::MIN_POSITIVE, 5e-324, 1e-300, 1.0 - f64::EPSILON] {
@@ -429,12 +449,14 @@ fn subnormal_and_near_one_rates_keep_gaps_finite_and_keys_in_range() {
     assert!(tiny.iter().all(|&gene| gene != Origin::Mutated));
 }
 
+/// Returns the fixed 12-item Knapsack profits and weights used by the search tests.
 fn portfolio_knapsack() -> (Vec<i64>, Vec<i64>) {
     let profits = (0..12).map(|index| 5 + (index * 17) % 23).collect();
     let weights = (0..12).map(|index| 3 + (index * 11) % 19).collect();
     (profits, weights)
 }
 
+/// A cancel flag raised before the call stops cooperative Nelder-Mead with zero evaluations. Cancellation is reachable only at `Search` level: `run_portfolio` and the Python entry point create their own cancel flag and expose no caller cancel.
 #[test]
 fn sparse_nelder_mead_stops_with_zero_evaluations_when_cancelled() {
     let (profits, weights) = portfolio_knapsack();
@@ -457,6 +479,7 @@ fn sparse_nelder_mead_stops_with_zero_evaluations_when_cancelled() {
     assert_eq!(search.evaluations(), 0);
 }
 
+/// Cooperative Nelder-Mead never scores more vectors than its nested budget or the global cap, and its returned cost equals the independent re-evaluation of its keys. The nested bound is exact because `NelderMead` charges each batch against `ends_at = start + budget` and refuses any batch that would exceed it (`operators.rs` `charge`); the test starts from zero evaluations, so `ends_at` equals the budget.
 #[test]
 fn sparse_nelder_mead_respects_nested_and_global_budgets_with_witness() {
     let (profits, weights) = portfolio_knapsack();
@@ -486,7 +509,7 @@ fn sparse_nelder_mead_respects_nested_and_global_budgets_with_witness() {
                 search.evaluations()
             );
             assert!(
-                search.evaluations() <= nested.saturating_add(2),
+                search.evaluations() <= nested,
                 "{kernel:?} nested {nested}: {}",
                 search.evaluations()
             );
