@@ -244,3 +244,76 @@ def test_public_solver_refuses_sparse_blending_outside_rust(tmp_path: Path) -> N
             max_evaluations=9,
             random_state=3,
         ).solve(30.0)
+
+
+@pytest.mark.parametrize(
+    ("kernel", "rate"),
+    [("dense", 0.01), ("sparse", 0.01), ("dense", 0.02), ("sparse", 0.02)],
+)
+def test_rate_and_kernel_are_selected_independently(kernel: str, rate: float) -> None:
+    """Every kernel accepts the 1% and 2% rates, so the rate is independent of the kernel.
+
+    Args:
+        kernel (str): Blending kernel written to `run.blend_kernel`.
+        rate (float): Mutation rate written to `run.blend_mutation_rate`.
+    """
+    parsed = parsed_run_config(blend_kernel=kernel, blend_mutation_rate=rate)
+    assert parsed.blend_kernel == kernel
+    assert parsed.blend_mutation_rate == rate
+    result = run_lns(kernel, rate, seed=9)
+    assert np.isfinite(result["cost"])
+
+
+@pytest.mark.parametrize("kernel", ["dense", "sparse"])
+@pytest.mark.parametrize("rate", [0.0, 1.0])
+def test_probability_bounds_run_through_the_native_boundary(kernel: str, rate: float) -> None:
+    """Rates 0 and 1 complete the bounded run within the evaluation cap for both kernels.
+
+    Args:
+        kernel (str): Blending kernel under test.
+        rate (float): Boundary mutation probability.
+    """
+    result = run_lns(kernel, rate, seed=4)
+    for report in result["reports"]:
+        assert report["evaluations"] <= MAX_EVALUATIONS
+    assert np.isfinite(result["cost"])
+
+
+def deterministic_fields(report: dict) -> dict:
+    """Drops the wall-clock fields of a native per-search report.
+
+    Args:
+        report (dict): Native per-search report.
+
+    Returns:
+        dict: Report without the `elapsed` and `budget` timing entries.
+    """
+    return {key: value for key, value in report.items() if key not in ("elapsed", "budget")}
+
+
+@pytest.mark.parametrize("kernel", ["dense", "sparse"])
+def test_seeded_single_worker_run_is_reproducible(kernel: str) -> None:
+    """The same seed, kernel and rate give identical keys, cost and per-search reports.
+
+    Args:
+        kernel (str): Blending kernel under test.
+    """
+    first = run_lns(kernel, 0.01, seed=12)
+    second = run_lns(kernel, 0.01, seed=12)
+    assert first["cost"] == second["cost"]
+    assert np.array_equal(first["keys"], second["keys"])
+    assert [deterministic_fields(report) for report in first["reports"]] == [
+        deterministic_fields(report) for report in second["reports"]
+    ]
+
+
+@pytest.mark.parametrize("kernel", ["dense", "sparse"])
+def test_returned_cost_is_independently_verified(kernel: str) -> None:
+    """The reported cost equals the independent native objective evaluated on the returned keys.
+
+    Args:
+        kernel (str): Blending kernel under test.
+    """
+    problem = native.KnapsackProblem(PROFITS, WEIGHTS, CAPACITY)
+    result = run_lns(kernel, 0.01, seed=15)
+    assert problem.evaluate(result["keys"]) == pytest.approx(result["cost"])

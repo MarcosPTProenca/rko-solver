@@ -34,10 +34,14 @@
 use rko_core::config::Config;
 use rko_core::engine::run_portfolio;
 use rko_core::mh::{Algorithm, Spec};
-use rko_core::operators::{BlendKernel, BlendSettings, blend, blend_with};
+use rko_core::operators::{BlendKernel, BlendSettings, NelderMead, PoolPolicy, blend, blend_with};
+use rko_core::pool::Pool;
 use rko_core::problem::{Knapsack, Problem};
 use rko_core::qlearning::ActionSpace;
 use rko_core::rng::Rng;
+use rko_core::search::{Search, Stop};
+use std::sync::atomic::AtomicBool;
+use std::time::{Duration, Instant};
 
 const PARENT_A: f64 = 0.25;
 const PARENT_B: f64 = 0.75;
@@ -397,4 +401,98 @@ fn default_portfolio_is_unchanged_by_the_explicit_dense_default() {
     let named = run_portfolio(&problem, std::slice::from_ref(&spec), &explicit).expect("runs");
     assert_eq!(legacy.best_keys, named.best_keys);
     assert_eq!(legacy.best_cost, named.best_cost);
+}
+
+#[test]
+fn subnormal_and_near_one_rates_keep_gaps_finite_and_keys_in_range() {
+    for rate in [f64::MIN_POSITIVE, 5e-324, 1e-300, 1.0 - f64::EPSILON] {
+        for kernel in [BlendKernel::Dense, BlendKernel::Sparse] {
+            for seed in 0..4 {
+                let (parent_a, parent_b) = (vec![PARENT_A; 4_096], vec![PARENT_B; 4_096]);
+                let mut child = vec![-1.0; 4_096];
+                blend_with(
+                    &parent_a,
+                    &parent_b,
+                    true,
+                    &mut child,
+                    &mut Rng::new(seed),
+                    settings(kernel, rate),
+                );
+                assert!(
+                    child.iter().all(|key| (0.0..1.0).contains(key)),
+                    "{kernel:?} rate {rate} seed {seed}"
+                );
+            }
+        }
+    }
+    let tiny = origins(settings(BlendKernel::Sparse, 1e-300), 7, 4_096);
+    assert!(tiny.iter().all(|&gene| gene != Origin::Mutated));
+}
+
+fn portfolio_knapsack() -> (Vec<i64>, Vec<i64>) {
+    let profits = (0..12).map(|index| 5 + (index * 17) % 23).collect();
+    let weights = (0..12).map(|index| 3 + (index * 11) % 19).collect();
+    (profits, weights)
+}
+
+#[test]
+fn sparse_nelder_mead_stops_with_zero_evaluations_when_cancelled() {
+    let (profits, weights) = portfolio_knapsack();
+    let problem = Knapsack::new(&profits, &weights, 30);
+    let cancel = AtomicBool::new(true);
+    let pool = Pool::new(4);
+    let mut rng = Rng::new(3);
+    let now = Instant::now();
+    let mut search = Search::new(&problem, &cancel, now, now + Duration::from_secs(30), 0)
+        .with_blend(settings(BlendKernel::Sparse, 0.01));
+    let mut keys = vec![0.5; 12];
+    let outcome = NelderMead::new(PoolPolicy::Elite).run_exchange(
+        &mut keys,
+        f64::INFINITY,
+        &mut search,
+        &pool,
+        &mut rng,
+    );
+    assert_eq!(outcome, Err(Stop::Cancelled));
+    assert_eq!(search.evaluations(), 0);
+}
+
+#[test]
+fn sparse_nelder_mead_respects_nested_and_global_budgets_with_witness() {
+    let (profits, weights) = portfolio_knapsack();
+    let problem = Knapsack::new(&profits, &weights, 30);
+    for kernel in [BlendKernel::Dense, BlendKernel::Sparse] {
+        for (global, nested) in [(500_u64, 5_u64), (3, 5), (500, 1)] {
+            let cancel = AtomicBool::new(false);
+            let pool = Pool::new(4);
+            let mut rng = Rng::new(17);
+            let now = Instant::now();
+            let mut search = Search::new(&problem, &cancel, now, now + Duration::from_secs(30), 0)
+                .with_max_evaluations(global)
+                .with_nelder_mead_budget(Some(nested))
+                .with_blend(settings(kernel, 0.01));
+            let mut keys = vec![0.5; 12];
+            let start = problem.evaluate(&keys);
+            let outcome = NelderMead::new(PoolPolicy::Elite).run_exchange(
+                &mut keys,
+                start,
+                &mut search,
+                &pool,
+                &mut rng,
+            );
+            assert!(
+                search.evaluations() <= global,
+                "{kernel:?} global {global}: {}",
+                search.evaluations()
+            );
+            assert!(
+                search.evaluations() <= nested.saturating_add(2),
+                "{kernel:?} nested {nested}: {}",
+                search.evaluations()
+            );
+            if let Ok(cost) = outcome {
+                assert_eq!(cost, problem.evaluate(&keys), "{kernel:?} witness");
+            }
+        }
+    }
 }

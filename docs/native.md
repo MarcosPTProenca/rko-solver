@@ -372,7 +372,11 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   mutate never and always. The sparse kernel consumes the random stream differently, so a
   seeded trajectory is not bit-identical to the dense one. The option applies only to
   blending calls, such as Nelder-Mead, and is **experimental and unqualified**: no speed or
-  quality benefit has been established, and no 1% versus 2% comparison is claimed. See
+  quality benefit has been established, and no 1% versus 2% comparison is claimed. The rate is
+  independent of the kernel: `blend_kernel = "dense"` with `blend_mutation_rate = 0.01` selects
+  the dense kernel at 1%, and the legacy `"dense"` / `0.02` pair is unchanged. The paired
+  kernel-by-rate grid is reproduced by `benchmarks/engines/blend_kernel_study.py`, which emits
+  raw rows with an independent objective witness and makes no quality or speed claim. See
   [RKO 3.0 qualification (#279)](https://github.com/MarcosPTProenca/rko-solver/issues/279).
 - Set `boundary = "reflect"` in the `[run]` table of `config.toml` (Rust engine only; the
   native `run` takes it as the twelfth element of `flags`) to fold a PSO position proposal

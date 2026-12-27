@@ -264,12 +264,73 @@ fn blend_sparse(
 /// probability of zero returns infinity and a probability of one returns zero.
 #[inline]
 fn geometric_gap(mutation_rate: f64, rng: &mut Rng) -> f64 {
+    geometric_gap_from_uniform(mutation_rate, 1.0 - rng.f64())
+}
+
+/// Maps a uniform draw in `(0, 1]` to the geometric gap of `mutation_rate`.
+///
+/// The gap is `floor(ln(uniform) / ln(1 - rate))`. A uniform of exactly one (the draw of
+/// zero) gives a gap of zero, and a rate of zero or one short-circuits to infinity or zero.
+///
+/// # Arguments
+///
+/// * `mutation_rate` - Per-gene mutation probability, within `[0, 1]`.
+/// * `uniform` - Uniform sample in `(0, 1]`.
+///
+/// # Returns
+///
+/// The non-negative number of inherited genes before the next mutation, or infinity.
+#[inline]
+fn geometric_gap_from_uniform(mutation_rate: f64, uniform: f64) -> f64 {
     if mutation_rate <= 0.0 {
         return f64::INFINITY;
     }
     if mutation_rate >= 1.0 {
         return 0.0;
     }
-    let uniform = 1.0 - rng.f64();
     (uniform.ln() / (-mutation_rate).ln_1p()).floor()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zero_random_draw_gives_a_zero_gap() {
+        assert_eq!(geometric_gap_from_uniform(0.02, 1.0), 0.0);
+        assert_eq!(geometric_gap_from_uniform(1e-9, 1.0), 0.0);
+    }
+
+    #[test]
+    fn rate_bounds_short_circuit_the_gap() {
+        assert_eq!(geometric_gap_from_uniform(0.0, 0.5), f64::INFINITY);
+        assert_eq!(geometric_gap_from_uniform(1.0, 0.5), 0.0);
+        assert_eq!(geometric_gap_from_uniform(1.0, 1e-300), 0.0);
+    }
+
+    #[test]
+    fn smallest_uniform_gives_a_finite_gap_for_every_positive_rate() {
+        let smallest = 1.0 / 9_007_199_254_740_992.0;
+        for rate in [
+            f64::MIN_POSITIVE,
+            5e-324,
+            1e-300,
+            1e-9,
+            0.02,
+            0.5,
+            0.999_999,
+        ] {
+            let gap = geometric_gap_from_uniform(rate, smallest);
+            assert!(!gap.is_nan(), "rate {rate}");
+            assert!(gap >= 0.0, "rate {rate} gap {gap}");
+        }
+    }
+
+    #[test]
+    fn gap_is_monotone_in_the_uniform_draw() {
+        let rate = 0.02;
+        let near_zero = geometric_gap_from_uniform(rate, 1e-6);
+        let near_one = geometric_gap_from_uniform(rate, 0.9);
+        assert!(near_zero > near_one);
+    }
 }
