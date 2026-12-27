@@ -334,8 +334,8 @@ instead of the whole-second windows or the progress cosine. Epsilon starts at 0.
 adaptive epoch whose best cost strictly improves on the best it held at the epoch start, epsilon
 becomes `max(0.1, epsilon * (1 - delta))`, where `delta` is the relative improvement
 `(previous - candidate) / |previous|` capped at 0.1. A previous cost whose magnitude is below
-`f64::MIN_POSITIVE` (in practice, zero) has no relative scale and uses the cap; any other previous
-cost, negative or positive, uses the relative formula. Equal and worse epochs leave epsilon
+`f64::MIN_POSITIVE` (the Rust `REWARD_SCALE_FLOOR`, in practice exact zero) has no relative scale
+and uses the cap; any other previous cost, negative or positive, uses the relative formula. Equal and worse epochs leave epsilon
 unchanged, non-finite costs are ignored, and epsilon never falls below 0.1. A constant objective
 therefore keeps epsilon at 0.95 for the whole run.
 
@@ -353,6 +353,27 @@ Cancellation: `run_portfolio` creates its own cancel flag, so a caller cannot ca
 public entry point. The schedule's stop behavior is tested through the per-worker path, with a
 caller-owned `Search` cancel flag, which proves the run stops and keeps a witnessed incumbent. The
 public-API cancellation is a stated limitation and is not covered.
+
+Known deviations from the owner-supplied RKO 3.0 source (`src/lib/ql/QLearning.h`, `ComputeDelta`
+and `SetQLParameter`; `src/mh/ILS.h` and `src/mh/GA.h` callers). They are documented, not
+corrected; each is pinned or stated by a test or code path:
+
+- Epoch gain versus per-step maximum. v3 computes `delta` as the maximum of the capped relative
+  gains of each individual best improvement inside the iteration (`delta = max(delta,
+  ComputeDelta(...))`, GA and ILS), and applies `epsilon * (1 - delta)` once per iteration. The
+  Rust engine caps the single gain from the epoch start to the epoch end. Two successive 7%
+  improvements in one epoch therefore give epsilon `* 0.90` in Rust (cap) and `* 0.93` in v3
+  (pinned by `qlearning/tests.rs`, `improvement_schedule_caps_the_whole_epoch_gain_once`).
+- Zero threshold. v3 treats an old best with `|old| < 1e-12` (absolute) as zero and uses the cap.
+  Rust uses `|previous| < f64::MIN_POSITIVE`, so a small non-zero previous cost such as `1e-13` uses
+  the relative formula in Rust and the cap in v3.
+- Non-finite and worsening values. v3 has no guard for them; Rust ignores non-finite pairs and any
+  epoch without a strict improvement, which is a safety deviation.
+- v3 ILS assigns, rather than maximizes, the delta of its local-best update before the current-best
+  update; Rust uses the epoch-level gain described above and does not reproduce that ordering.
+- Learning factor. v3 decays the learning factor with elapsed time over `MAXTIME * restart`; Rust
+  uses the search progress, the larger of the time and evaluation fractions of the current restart
+  cycle. Both clamp to `[0.1, 1]`; the difference is not changed by this option.
 
 This option is experimental and unqualified. It carries no performance or solution-quality claim.
 The implementation is tracked in issue 242; scientific qualification against the time, progress and
