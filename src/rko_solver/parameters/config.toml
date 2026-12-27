@@ -103,6 +103,10 @@ brkga_population_growth = "random"
 brkga_intensification = "nelder_mead"
 ga_intensification = "nelder_mead"
 pso_intensification = "nelder_mead"
+# GA generation policy: "legacy" (default) mutates only crossed pairs without elitism; "v3"
+# mutates every offspring and keeps the previous elite (RKO 3.0). Experimental and unqualified;
+# Rust engine only and requires GA.
+ga_generation = "legacy"
 # Interval-gated Nelder-Mead information exchange (RKO 3.0 TimeForNM): false (default) keeps
 # legacy ungated NM refinement; true gates NM pool exchanges by normalized progress intervals
 # tau_min_nm (after improvement) and tau_max_nm (stagnation fallback). Experimental; Rust only.

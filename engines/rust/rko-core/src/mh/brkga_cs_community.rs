@@ -282,6 +282,7 @@ pub(crate) mod tests {
             binary_epoch_reward: false,
             improvement_schedule: false,
             pso_ring_topology: false,
+            ga_generation: Default::default(),
             candidate_intensification: Default::default(),
             sa_t0_auto: false,
             shaker: crate::operators::Shaker::new(crate::operators::ShakeMoves::Classic),

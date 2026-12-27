@@ -277,6 +277,7 @@ fn cancellation_before_start_stops_without_evaluations() {
         relative_temperature: false,
         brkga_options: rko_core::mh::brkga::BrkgaOptions::default(),
         de_options: rko_core::mh::de::DeOptions::default(),
+        ga_generation: Default::default(),
         candidate_intensification: Default::default(),
         ipr_options: rko_core::mh::ipr::IprOptions::default(),
         nm_exchange: rko_core::nm_exchange::NmExchangeGate::new(

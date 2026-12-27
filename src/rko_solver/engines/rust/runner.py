@@ -295,6 +295,7 @@ class NativeRunner:
             self.config.ipr_strategy,
             self.config.de_metropolis,
             self.config.de_best_refinement,
+            self.config.ga_generation,
         )
 
     def run(

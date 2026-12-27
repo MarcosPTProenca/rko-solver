@@ -216,6 +216,10 @@ Three experimental Rust-only `[run]` options choose the per-generation refinemen
 newly evaluated candidate of the generation instead. Each `"rvnd"` value requires its matching
 search (`BRKGA`, `GA` or `PSO`). Unqualified; see [native engine notes](native.md#behavior-to-know).
 
+The experimental Rust-only `[run] ga_generation` option selects the `GA` generation policy:
+`"legacy"` (default) mutates only crossed pairs and has no elitism; `"v3"` requires a `GA` search.
+Unqualified; see [native engine notes](native.md#behavior-to-know).
+
 Three experimental Rust-only `[run]` options control interval-gated Nelder-Mead information
 exchange (`TimeForNM`): `nm_exchange_gating` (`false` default), `tau_min_nm` (`0.005` default,
 minimum normalized progress interval after an improvement) and `tau_max_nm` (`0.20` default,

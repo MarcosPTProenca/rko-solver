@@ -225,6 +225,7 @@ fn cancellation_stops_de_before_any_evaluation() {
         brkga_cs_community: rko_core::mh::brkga_cs_community::CommunityRule::Legacy,
         relative_temperature: false,
         brkga_options: rko_core::mh::brkga::BrkgaOptions::default(),
+        ga_generation: Default::default(),
         candidate_intensification: Default::default(),
         ipr_options: rko_core::mh::ipr::IprOptions::default(),
         nm_exchange: rko_core::nm_exchange::NmExchangeGate::new(

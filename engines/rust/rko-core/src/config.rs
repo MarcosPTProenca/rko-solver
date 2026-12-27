@@ -30,6 +30,7 @@ use crate::local_search::{
 use crate::mh::brkga::{BrkgaOptions, BrkgaParentSelection, BrkgaPopulationGrowth};
 use crate::mh::brkga_cs_community::CommunityRule;
 use crate::mh::de::DeOptions;
+use crate::mh::ga::GaGeneration;
 use crate::mh::grasp_rcl::GraspConstruction;
 use crate::mh::ils::IlsAcceptance;
 use crate::mh::ipr::{IprOptions, IprStrategy};
@@ -137,6 +138,8 @@ pub struct Config {
     pub brkga_options: BrkgaOptions,
     /// Opt-in RKO 3.0 path-relinking strategy of the IPR search; `Legacy` keeps the original.
     pub ipr_options: IprOptions,
+    /// Experimental GA generation policy; `Legacy` keeps the seeded trajectory, `V3` requires GA.
+    pub ga_generation: GaGeneration,
     /// Opt-in per-method RVND intensification of GA, BRKGA and PSO; `NelderMead` keeps legacy.
     pub candidate_intensification: CandidateIntensification,
     /// Opt-in RKO 3.0 interval-gated Nelder-Mead information exchange settings.
@@ -188,6 +191,7 @@ impl Default for Config {
             qtable_export: false,
             pool_credit: false,
             brkga_options: BrkgaOptions::default(),
+            ga_generation: GaGeneration::Legacy,
             candidate_intensification: CandidateIntensification::default(),
             nm_exchange: NmExchangeOptions::default(),
             sa_cycle: SaCycleOptions::default(),
@@ -318,6 +322,10 @@ impl Config {
     fn intensification_rule(&self, ga: bool, brkga: bool, pso: bool) -> Option<&'static str> {
         let policies = self.candidate_intensification;
         let rules = [
+            (
+                self.ga_generation == GaGeneration::V3 && !ga,
+                "ga_generation v3 requires a GA search",
+            ),
             (
                 policies.ga == Intensification::Rvnd && !ga,
                 "RVND GA intensification requires a GA search",

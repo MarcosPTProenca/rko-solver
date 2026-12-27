@@ -491,6 +491,21 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   replaced, not gated. Experimental and **unqualified**: no speed or quality benefit has been
   established. See [issue #279](https://github.com/MarcosPTProenca/rko-solver/issues/279) and
   [issue #257](https://github.com/MarcosPTProenca/rko-solver/issues/257).
+- Set `ga_generation = "v3"` in the `[run]` table of `config.toml` (Rust engine only; forty-fifth
+  element of `flags`; requires a `GA` search) for the RKO 3.0 mutation and elitism of the genetic
+  algorithm (`Program/src/mh/GA.h`): each gene of every offspring, including the unpaired one of an
+  odd population, is redrawn with probability below `prob_mut` whether or not the pair crossed;
+  only crossed or mutated offspring are scored; with `ga_intensification = "rvnd"` only the best of
+  them is refined; the best individual of the previous population replaces the worst offspring when
+  strictly cheaper (when no offspring is more expensive, its keys are not carried over); and an
+  adaptive population shrink keeps the cheapest individuals. Deviations from the C++ 3.0 source:
+  crossover keeps this engine's two independent exchange draws per gene instead of one swap; the
+  in-generation refinement follows `ga_intensification` (default `"nelder_mead"` still refines one
+  random offspring, which C++ 3.0 does not); and Nelder-Mead exchange gating and Q-learning remain
+  this engine's. The default `"legacy"` keeps the seeded trajectory and other engines reject
+  `"v3"`. Experimental and **unqualified**: no speed or quality benefit has been established; see
+  [issue #279](https://github.com/MarcosPTProenca/rko-solver/issues/279) and
+  [issue #333](https://github.com/MarcosPTProenca/rko-solver/issues/333).
 - Set `nm_exchange_gating = true` (and optionally `tau_min_nm`, `tau_max_nm` in `[0, 1]` with
   `tau_min_nm <= tau_max_nm`, defaults `0.005` and `0.20`) in the `[run]` table of `config.toml`
   (Rust engine only; thirty-fifth to thirty-seventh elements of `flags`) to enable RKO 3.0

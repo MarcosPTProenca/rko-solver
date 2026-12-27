@@ -12,45 +12,41 @@
 //!   only crossed children are re-evaluated.
 //! - Optional Q-learning adapts `(size_pop, prob_cros, prob_mut)`.
 //! - Opt-in `Intensification::Rvnd` replaces the random-individual Nelder-Mead refinement by one
-//!   RVND call on the best re-evaluated (crossed) offspring; only a strict improvement overwrites
+//!   RVND call on the best re-evaluated (modified) offspring; only a strict improvement overwrites
 //!   that slot, and unchanged offspring keep their inherited cost without re-evaluation.
+//! - Opt-in, experimental and unqualified `GaGeneration::V3` follows the mutation and elitism of
+//!   RKO C++ 3.0: every offspring, including the unpaired last one of an odd population, redraws
+//!   each gene with probability strictly below `prob_mut` independently of crossover; an offspring
+//!   counts as modified when it crossed or redrew a gene; the best individual of the previous
+//!   population replaces the worst offspring when strictly cheaper; an adaptive shrink keeps the
+//!   cheapest individuals.
+//! - Deviations of `V3` from RKO C++ 3.0: crossover keeps this engine's two independent exchange
+//!   draws per gene (C++ swaps both genes on one draw), and the refinement follows
+//!   `Intensification`, the Nelder-Mead exchange gate and the Q-learning reward of this engine.
 //!
 //! Flow (pseudocode):
 //! 1. Score a random population and publish the best.
-//! 2. Select, cross/mutate, refine one individual (or the best crossed offspring under RVND),
-//!    replace the generation.
+//! 2. Select, cross/mutate, refine one individual (or the best modified offspring under RVND),
+//!    restore the previous elite under `V3`, replace the generation.
 //! 3. Publish a better best, apply the Q-learning reward and check the budget.
 //!
 //! Important criteria:
 //! - Population size must be at least three for tournament selection.
+//! - `Legacy` mutates only crossed pairs and keeps its seeded trajectory.
 //! - Every generation ends with `Search::check`, so the deadline and cancellation are honoured
-//!   even when it evaluates nothing (no crossed pair and no refinement).
+//!   even when it evaluates nothing (no modified offspring and no refinement).
 //!
 //! Inputs/Outputs:
 //! - Input: `Spec` with axes `[size_pop, prob_cros, prob_mut]` and a search `Context`.
 //! - Output: `Result<(), Stop>`; the incumbent and pool carry the result.
 
+pub use super::ga_generation::GaGeneration;
+use super::ga_generation::{Individuals, cheapest_slot};
 use super::{Adapter, Context, Spec};
 use crate::local_search::{Intensification, LocalSearch};
 use crate::operators::{PoolPolicy, random_keys};
+use crate::rng::Rng;
 use crate::search::Stop;
-
-/// Returns the crossed offspring slot with the lowest cost, or `None` when no pair crossed.
-///
-/// # Arguments
-///
-/// * `crossed` - Indices of the pairs that were crossed and re-evaluated this generation.
-/// * `costs` - Cost of every offspring slot of the generation.
-///
-/// # Returns
-///
-/// The slot index of the best re-evaluated offspring, or `None` when `crossed` is empty.
-fn best_crossed_slot(crossed: &[usize], costs: &[f64]) -> Option<usize> {
-    crossed
-        .iter()
-        .flat_map(|&pair| [pair, pair + 1])
-        .min_by(|&left, &right| costs[left].total_cmp(&costs[right]))
-}
 
 /// Applies the configured GA intensification to the generation's offspring.
 ///
@@ -58,14 +54,14 @@ fn best_crossed_slot(crossed: &[usize], costs: &[f64]) -> Option<usize> {
 ///
 /// * `offspring` - Flat keys of the generation, `refined.len()` genes per slot.
 /// * `offspring_costs` - Cost of every offspring slot; the refined slot is updated in place.
-/// * `crossed` - Indices of the pairs that were crossed and re-evaluated this generation.
+/// * `modified` - Ascending slots that were re-evaluated this generation.
 /// * `local` - Local-search engine with its Elite-policy Nelder-Mead arena.
 /// * `refined` - Reusable scratch buffer of length `n`.
 /// * `context` - Search context supplying the intensification policy, budget, pool and RNG.
 ///
 /// # Returns
 ///
-/// The cost of the refined offspring, or `f64::INFINITY` when RVND has no crossed offspring.
+/// The cost of the refined offspring, or `f64::INFINITY` when RVND has no modified offspring.
 ///
 /// # Errors
 ///
@@ -73,7 +69,7 @@ fn best_crossed_slot(crossed: &[usize], costs: &[f64]) -> Option<usize> {
 fn intensify_offspring(
     offspring: &mut [f64],
     offspring_costs: &mut [f64],
-    crossed: &[usize],
+    modified: &[usize],
     local: &mut LocalSearch,
     refined: &mut [f64],
     context: &mut Context<'_, '_>,
@@ -82,9 +78,14 @@ fn intensify_offspring(
         Intensification::NelderMead => {
             refine_random_individual(offspring, offspring_costs, local, refined, context)
         }
-        Intensification::Rvnd => {
-            refine_best_crossed(offspring, offspring_costs, crossed, local, refined, context)
-        }
+        Intensification::Rvnd => refine_best_modified(
+            offspring,
+            offspring_costs,
+            modified,
+            local,
+            refined,
+            context,
+        ),
     }
 }
 
@@ -130,35 +131,35 @@ fn refine_random_individual(
     Ok(refined_cost)
 }
 
-/// Runs one RVND call on the best crossed offspring and reinserts it only when it improves.
+/// Runs one RVND call on the best modified offspring and reinserts it only when it improves.
 ///
 /// # Arguments
 ///
 /// * `offspring` - Flat keys of the generation, `refined.len()` genes per slot.
 /// * `offspring_costs` - Cost of every offspring slot; updated in place on improvement.
-/// * `crossed` - Indices of the pairs that were crossed and re-evaluated this generation.
+/// * `modified` - Ascending slots that were re-evaluated this generation.
 /// * `local` - Local-search engine with its Elite-policy Nelder-Mead arena.
 /// * `refined` - Reusable scratch buffer of length `n` receiving the candidate keys.
 /// * `context` - Search context supplying the RVND strategy, budget, pool and RNG.
 ///
 /// # Returns
 ///
-/// The cost of the best crossed offspring after refinement, or `f64::INFINITY` when no pair
-/// crossed this generation.
+/// The cost of the best modified offspring after refinement, or `f64::INFINITY` when no
+/// offspring changed this generation.
 ///
 /// # Errors
 ///
 /// Propagates `Stop` if RVND hits cancellation or the search budget.
-fn refine_best_crossed(
+fn refine_best_modified(
     offspring: &mut [f64],
     offspring_costs: &mut [f64],
-    crossed: &[usize],
+    modified: &[usize],
     local: &mut LocalSearch,
     refined: &mut [f64],
     context: &mut Context<'_, '_>,
 ) -> Result<f64, Stop> {
     let n = refined.len();
-    let Some(slot) = best_crossed_slot(crossed, offspring_costs) else {
+    let Some(slot) = cheapest_slot(modified.iter().copied(), offspring_costs) else {
         return Ok(f64::INFINITY);
     };
     let cost = offspring_costs[slot];
@@ -197,27 +198,199 @@ fn leader_slot(costs: &[f64]) -> usize {
     leader
 }
 
+/// Fills `selected` with the winners of one three-way tournament per slot.
+///
+/// # Arguments
+///
+/// * `population` - Current generation, at least three individuals.
+/// * `selected` - Receives one winner per slot.
+/// * `rng` - Private random stream of the search.
+fn select_parents(population: &Individuals, selected: &mut Individuals, rng: &mut Rng) {
+    let size = population.costs.len();
+    let n = population.keys.len() / size;
+    selected.keys.resize(n * size, 0.0);
+    selected.costs.resize(size, 0.0);
+    for slot in 0..size {
+        let first = rng.below(size);
+        let mut second = rng.below(size - 1);
+        if second >= first {
+            second += 1;
+        }
+        let mut third = rng.below(size - 2);
+        let (low, high) = if first < second {
+            (first, second)
+        } else {
+            (second, first)
+        };
+        if third >= low {
+            third += 1;
+        }
+        if third >= high {
+            third += 1;
+        }
+        let mut winner = first;
+        for rival in [second, third] {
+            if population.costs[rival] < population.costs[winner] {
+                winner = rival;
+            }
+        }
+        selected.keys[slot * n..(slot + 1) * n]
+            .copy_from_slice(&population.keys[winner * n..(winner + 1) * n]);
+        selected.costs[slot] = population.costs[winner];
+    }
+}
+
+/// Reusable buffers that replace one generation with the next.
+///
+/// Responsibilities:
+/// - Select, vary, score and refine the offspring, apply the policy's elitism and swap them in.
+///
+/// Attributes:
+///     selected (Individuals): Tournament winners.
+///     offspring (Individuals): Generation being built.
+///     gathered (Vec<f64>): Flat keys of the modified slots.
+///     gathered_costs (Vec<f64>): Costs of the modified slots.
+///     local (LocalSearch): Local search used for refinement and pool exchange.
+///     refined (Vec<f64>): Scratch keys of the refined individual.
+struct Breeder {
+    selected: Individuals,
+    offspring: Individuals,
+    gathered: Vec<f64>,
+    gathered_costs: Vec<f64>,
+    local: LocalSearch,
+    refined: Vec<f64>,
+}
+
+impl Breeder {
+    /// Creates empty buffers for `n` genes per individual.
+    fn new(n: usize) -> Self {
+        Self {
+            selected: Individuals::default(),
+            offspring: Individuals::default(),
+            gathered: Vec::new(),
+            gathered_costs: Vec::new(),
+            local: LocalSearch::with_policy(PoolPolicy::Elite),
+            refined: vec![0.0; n],
+        }
+    }
+
+    /// Replaces `population` with its offspring.
+    ///
+    /// # Arguments
+    ///
+    /// * `population` - Current generation, replaced in place.
+    /// * `rates` - Crossover probability per pair and mutation probability per gene.
+    /// * `context` - Search context supplying the policies, budget, pool and RNG.
+    ///
+    /// # Returns
+    ///
+    /// The best offspring cost after refinement; `Legacy` ignores an unpaired last slot.
+    ///
+    /// # Errors
+    ///
+    /// Propagates `Stop` if scoring or refinement hits cancellation or the search budget.
+    fn breed(
+        &mut self,
+        population: &mut Individuals,
+        rates: (f64, f64),
+        context: &mut Context<'_, '_>,
+    ) -> Result<f64, Stop> {
+        let size = population.costs.len();
+        let n = self.refined.len();
+        let policy = context.ga_generation;
+        select_parents(population, &mut self.selected, context.rng);
+        let offspring = &mut self.offspring;
+        offspring.keys.clone_from(&self.selected.keys);
+        offspring.costs.clone_from(&self.selected.costs);
+        policy.vary(&self.selected, offspring, rates, context.rng);
+        self.gathered.clear();
+        for &slot in &offspring.modified {
+            self.gathered
+                .extend_from_slice(&offspring.keys[slot * n..(slot + 1) * n]);
+        }
+        self.gathered_costs.resize(offspring.modified.len(), 0.0);
+        context
+            .search
+            .eval_rows(&self.gathered, &mut self.gathered_costs)?;
+        for (&slot, &cost) in offspring.modified.iter().zip(&self.gathered_costs) {
+            offspring.costs[slot] = cost;
+        }
+        let ranked = match policy {
+            GaGeneration::Legacy => size - size % 2,
+            GaGeneration::V3 => size,
+        };
+        let best_offspring = offspring.costs[..ranked]
+            .iter()
+            .fold(f64::INFINITY, |best, &cost| best.min(cost));
+        let refined_cost = intensify_offspring(
+            &mut offspring.keys,
+            &mut offspring.costs,
+            &offspring.modified,
+            &mut self.local,
+            &mut self.refined,
+            context,
+        )?;
+        if policy == GaGeneration::V3 {
+            offspring.keep_elite(population);
+        }
+        std::mem::swap(population, offspring);
+        Ok(best_offspring.min(refined_cost))
+    }
+}
+
+/// Applies an adaptive population-size change, scoring new random individuals.
+///
+/// # Arguments
+///
+/// * `population` - Current generation, resized in place.
+/// * `size` - Requested number of individuals.
+/// * `context` - Search context supplying the generation policy, budget and RNG.
+///
+/// # Errors
+///
+/// Propagates `Stop` if scoring new individuals hits cancellation or the search budget.
+fn resize_population(
+    population: &mut Individuals,
+    size: usize,
+    context: &mut Context<'_, '_>,
+) -> Result<(), Stop> {
+    let n = context.search.dimension();
+    let current = population.costs.len();
+    if current < size {
+        population.keys.resize(n * size, 0.0);
+        population.costs.resize(size, 0.0);
+        random_keys(&mut population.keys[current * n..], context.rng);
+        context.search.eval_rows(
+            &population.keys[current * n..],
+            &mut population.costs[current..],
+        )?;
+    } else if current > size && context.ga_generation == GaGeneration::V3 {
+        population.keep_cheapest(size);
+    } else if current > size {
+        population.keys.truncate(n * size);
+        population.costs.truncate(size);
+    }
+    Ok(())
+}
+
 /// Runs the genetic algorithm until the search budget ends.
 pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
     let n = context.search.dimension();
     let mut adapter = Adapter::new(spec, context)?;
-    let mut local = LocalSearch::with_policy(PoolPolicy::Elite);
     let size = adapter.params()[0] as usize;
-    let mut population = vec![0.0; n * size];
-    let mut costs = vec![0.0; size];
-    random_keys(&mut population, context.rng);
-    context.search.eval_rows(&population, &mut costs)?;
-    let leader = leader_slot(&costs);
-    let mut best_cost = costs[leader];
-    context.publish(best_cost, &population[leader * n..(leader + 1) * n]);
-    let mut selected = vec![0.0; n * size];
-    let mut selected_costs = vec![0.0; size];
-    let mut offspring = vec![0.0; n * size];
-    let mut offspring_costs = vec![0.0; size];
-    let mut refined = vec![0.0; n];
-    let mut crossed: Vec<usize> = Vec::new();
-    let mut gathered: Vec<f64> = Vec::new();
-    let mut gathered_costs: Vec<f64> = Vec::new();
+    let mut population = Individuals {
+        keys: vec![0.0; n * size],
+        costs: vec![0.0; size],
+        ..Individuals::default()
+    };
+    random_keys(&mut population.keys, context.rng);
+    context
+        .search
+        .eval_rows(&population.keys, &mut population.costs)?;
+    let leader = leader_slot(&population.costs);
+    let mut best_cost = population.costs[leader];
+    context.publish(best_cost, &population.keys[leader * n..(leader + 1) * n]);
+    let mut breeder = Breeder::new(n);
 
     loop {
         adapter.begin(context);
@@ -226,151 +399,30 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
             (params[0] as usize, params[1], params[2])
         };
         if adapter.adaptive() {
-            let current = costs.len();
-            if current < size_pop {
-                population.resize(n * size_pop, 0.0);
-                costs.resize(size_pop, 0.0);
-                random_keys(&mut population[current * n..size_pop * n], context.rng);
-                context.search.eval_rows(
-                    &population[current * n..size_pop * n],
-                    &mut costs[current..size_pop],
-                )?;
-            } else if current > size_pop {
-                population.truncate(n * size_pop);
-                costs.truncate(size_pop);
-            }
+            resize_population(&mut population, size_pop, context)?;
         }
-        let size = costs.len();
-        selected.resize(n * size, 0.0);
-        selected_costs.resize(size, 0.0);
-        offspring.resize(n * size, 0.0);
-        offspring_costs.resize(size, 0.0);
+        let mut best_offspring = breeder.breed(&mut population, (crossover, mutation), context)?;
 
-        for slot in 0..size {
-            let first = context.rng.below(size);
-            let mut second = context.rng.below(size - 1);
-            if second >= first {
-                second += 1;
-            }
-            let mut third = context.rng.below(size - 2);
-            let (low, high) = if first < second {
-                (first, second)
-            } else {
-                (second, first)
-            };
-            if third >= low {
-                third += 1;
-            }
-            if third >= high {
-                third += 1;
-            }
-            let mut winner = first;
-            for rival in [second, third] {
-                if costs[rival] < costs[winner] {
-                    winner = rival;
-                }
-            }
-            selected[slot * n..(slot + 1) * n]
-                .copy_from_slice(&population[winner * n..(winner + 1) * n]);
-            selected_costs[slot] = costs[winner];
-        }
-        offspring.copy_from_slice(&selected);
-        offspring_costs.copy_from_slice(&selected_costs);
-
-        crossed.clear();
-        let mut pair = 0;
-        while pair + 1 < size {
-            if context.rng.f64() < crossover {
-                let (head, tail) = offspring.split_at_mut((pair + 1) * n);
-                let first = &mut head[pair * n..];
-                let second = &mut tail[..n];
-                let parent_a = &selected[pair * n..(pair + 1) * n];
-                let parent_b = &selected[(pair + 1) * n..(pair + 2) * n];
-                for gene in 0..n {
-                    if context.rng.f64() < 0.5 {
-                        first[gene] = parent_b[gene];
-                    }
-                    if context.rng.f64() < 0.5 {
-                        second[gene] = parent_a[gene];
-                    }
-                    if context.rng.f64() <= mutation {
-                        first[gene] = context.rng.f64();
-                    }
-                    if context.rng.f64() <= mutation {
-                        second[gene] = context.rng.f64();
-                    }
-                }
-                crossed.push(pair);
-            }
-            pair += 2;
-        }
-        gathered.clear();
-        for &pair in &crossed {
-            gathered.extend_from_slice(&offspring[pair * n..(pair + 2) * n]);
-        }
-        gathered_costs.resize(crossed.len() * 2, 0.0);
-        context.search.eval_rows(&gathered, &mut gathered_costs)?;
-        for (slot, &pair) in crossed.iter().enumerate() {
-            offspring_costs[pair] = gathered_costs[2 * slot];
-            offspring_costs[pair + 1] = gathered_costs[2 * slot + 1];
-        }
-        let mut best_offspring = f64::INFINITY;
-        let mut pair = 0;
-        while pair + 1 < size {
-            best_offspring = best_offspring
-                .min(offspring_costs[pair])
-                .min(offspring_costs[pair + 1]);
-            pair += 2;
-        }
-
-        let refined_cost = intensify_offspring(
-            &mut offspring,
-            &mut offspring_costs,
-            &crossed,
-            &mut local,
-            &mut refined,
-            context,
-        )?;
-        best_offspring = best_offspring.min(refined_cost);
-
-        std::mem::swap(&mut population, &mut offspring);
-        std::mem::swap(&mut costs, &mut offspring_costs);
-        let leader = leader_slot(&costs);
+        let leader = leader_slot(&population.costs);
         let epoch_best = best_cost;
-        let improved = costs[leader] < best_cost;
+        let improved = population.costs[leader] < best_cost;
         if improved {
-            best_cost = costs[leader];
-            context.publish(best_cost, &population[leader * n..(leader + 1) * n]);
+            best_cost = population.costs[leader];
+            context.publish(best_cost, &population.keys[leader * n..(leader + 1) * n]);
         }
-        let leader_keys = &mut population[leader * n..(leader + 1) * n];
+        let leader_keys = &mut population.keys[leader * n..(leader + 1) * n];
         context.exchange_incumbent(
-            local.nelder_mead_mut(),
+            breeder.local.nelder_mead_mut(),
             leader_keys,
-            (&mut costs[leader], &mut best_cost),
+            (&mut population.costs[leader], &mut best_cost),
             improved,
         )?;
-        best_offspring = best_offspring.min(costs[leader]);
+        best_offspring = best_offspring.min(population.costs[leader]);
         adapter.finish_epoch(epoch_best, best_cost, best_offspring);
         context.search.check()?;
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::best_crossed_slot;
-
-    #[test]
-    fn selects_the_cheapest_crossed_slot_and_ignores_unchanged_offspring() {
-        let costs = [9.0, 4.0, 1.0, 0.5, 7.0, 8.0];
-        assert_eq!(best_crossed_slot(&[0], &costs), Some(1));
-        assert_eq!(best_crossed_slot(&[0, 2], &costs), Some(3));
-        assert_eq!(best_crossed_slot(&[2], &costs), Some(3));
-        assert_eq!(best_crossed_slot(&[], &costs), None);
-    }
-
-    #[test]
-    fn prefers_the_first_slot_on_equal_costs() {
-        let costs = [2.0, 2.0, 3.0, 2.0];
-        assert_eq!(best_crossed_slot(&[0, 2], &costs), Some(0));
-    }
-}
+#[path = "ga_tests.rs"]
+mod tests;

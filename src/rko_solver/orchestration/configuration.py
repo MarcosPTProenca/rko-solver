@@ -474,6 +474,7 @@ SUPPORTED_RUN_KEYS: frozenset[str] = frozenset(
         "brkga_population_growth",
         "de_metropolis",
         "de_best_refinement",
+        "ga_generation",
     }
 )
 
@@ -595,4 +596,5 @@ def parse_run_config(cfg: dict[str, object]) -> RunConfig:
         ipr_strategy=IprStrategyOptions.strategy(run_section),
         de_metropolis=_require_bool(run_section, "de_metropolis"),
         de_best_refinement=_require_bool(run_section, "de_best_refinement"),
+        ga_generation=_require_choice(run_section, "ga_generation", "legacy", ("legacy", "v3")),
     )

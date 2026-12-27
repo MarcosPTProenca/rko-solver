@@ -33,6 +33,7 @@ mod community_graph;
 pub mod de;
 pub mod eils;
 pub mod ga;
+mod ga_generation;
 pub mod grasp;
 pub mod grasp_rcl;
 pub mod ils;
@@ -228,6 +229,8 @@ pub struct Context<'a, 'b> {
     pub brkga_options: brkga::BrkgaOptions,
     /// Opt-in RKO 3.0 path-relinking strategy of the IPR search.
     pub ipr_options: ipr::IprOptions,
+    /// Experimental GA generation policy; `Legacy` keeps the seeded trajectory.
+    pub ga_generation: ga::GaGeneration,
     /// Opt-in per-method RVND intensification; `NelderMead` keeps the legacy refinement.
     pub candidate_intensification: crate::local_search::CandidateIntensification,
     /// Per-worker interval gate for cooperative Nelder-Mead information exchange.
