@@ -25,6 +25,7 @@ File layout (one TOML file per metaheuristic plus one global config):
 - ``brkga_cs.toml``      – BRKGA-CS parameters
 - ``ipr.toml``           – IPR (no parameters)
 - ``eils.toml``          – E-ILS, Rust engine only (offline parameters, no online grid)
+- ``ts.toml``            – TS, Rust engine only (offline and online parameters)
 
 Flow (pseudocode):
 1. Resolve the algorithm filename in the requested parameter directory.
@@ -68,6 +69,7 @@ _ONLINE_AXES: dict[str, tuple[str, ...]] = {
     "ipr": (),
     "de": ("p", "cr", "f"),
     "eils": (),
+    "ts": ("max_no_improvement", "tabu_tenure", "neighborhood_size", "beta_min", "beta_max"),
 }
 
 _PARAMS_DIR: Path = Path(__file__).parent
@@ -87,6 +89,7 @@ _NAME_TO_FILE: dict[str, str] = {
     "IPR": "ipr",
     "DE": "de",
     "EILS": "eils",
+    "TS": "ts",
 }
 
 

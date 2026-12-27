@@ -140,7 +140,7 @@ fn reject_rust_only_credit(config: &Config) -> Result<(), EngineError> {
     Ok(())
 }
 
-/// Validates every search spec and rejects E-ILS, which only the Rust engine implements.
+/// Validates every search spec and rejects algorithms that only the Rust engine implements.
 ///
 /// # Arguments
 ///
@@ -148,15 +148,16 @@ fn reject_rust_only_credit(config: &Config) -> Result<(), EngineError> {
 ///
 /// # Errors
 ///
-/// Returns `EngineError::Invalid` when a spec is invalid or selects `Algorithm::Eils`.
+/// Returns `EngineError::Invalid` when a spec is invalid or selects `Algorithm::Eils` or
+/// `Algorithm::Ts`.
 fn validate_specs(specs: &[Spec]) -> Result<(), EngineError> {
     for spec in specs {
         spec.validate().map_err(EngineError::Invalid)?;
-        if spec.algorithm == Algorithm::Eils {
-            return Err(EngineError::Invalid(
-                "EILS is not implemented by the C++ reference backend; use engine='rust'"
-                    .to_owned(),
-            ));
+        if matches!(spec.algorithm, Algorithm::Eils | Algorithm::Ts) {
+            return Err(EngineError::Invalid(format!(
+                "{} is not implemented by the C++ reference backend; use engine='rust'",
+                spec.algorithm.name()
+            )));
         }
     }
     Ok(())
@@ -404,9 +405,11 @@ mod tests {
                 vec![0.125, 0.01],
                 vec![vec![0.1, 0.5], vec![0.125, 0.0625], vec![0.01, 0.005]],
             ),
-            Algorithm::Ipr | Algorithm::MultiStart | Algorithm::De | Algorithm::Eils => {
-                (Vec::new(), Vec::new())
-            }
+            Algorithm::Ipr
+            | Algorithm::MultiStart
+            | Algorithm::De
+            | Algorithm::Eils
+            | Algorithm::Ts => (Vec::new(), Vec::new()),
         };
         Spec {
             algorithm,

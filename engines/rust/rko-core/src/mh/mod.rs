@@ -48,6 +48,8 @@ pub mod sa;
 pub mod sa_cycle;
 pub mod sa_temperature;
 mod trajectory_domain;
+pub mod ts;
+mod ts_moves;
 mod validation;
 pub mod vns;
 
@@ -89,13 +91,15 @@ pub enum Algorithm {
     De,
     /// Enhanced iterated local search with level-based escalation (opt-in; absent from `all()`).
     Eils,
+    /// Adaptive tabu search over random keys (opt-in; absent from `all()`).
+    Ts,
 }
 
 /// Search entry point signature shared by every algorithm.
 type Runner = fn(&Spec, &mut Context<'_, '_>) -> Result<(), Stop>;
 
 /// Canonical display names indexed by the discriminant of [`Algorithm`].
-const NAMES: [&str; 13] = [
+const NAMES: [&str; 14] = [
     "SA",
     "ILS",
     "VNS",
@@ -109,10 +113,11 @@ const NAMES: [&str; 13] = [
     "MultiStart",
     "DE",
     "EILS",
+    "TS",
 ];
 
 /// Search entry point of each algorithm, indexed by the discriminant of [`Algorithm`].
-const RUNNERS: [Runner; 13] = [
+const RUNNERS: [Runner; 14] = [
     sa::run,
     ils::run,
     vns::run,
@@ -126,6 +131,7 @@ const RUNNERS: [Runner; 13] = [
     multi_start::run,
     de::run,
     eils::run,
+    ts::run,
 ];
 
 impl Algorithm {
@@ -146,7 +152,7 @@ impl Algorithm {
         };
         Self::all()
             .into_iter()
-            .chain([Self::Eils])
+            .chain([Self::Eils, Self::Ts])
             .find(|algorithm| algorithm.name().to_ascii_uppercase() == key)
     }
 
@@ -370,7 +376,7 @@ impl Algorithm {
     #[must_use]
     pub fn state_len(self) -> usize {
         match self {
-            Self::Sa => 5,
+            Self::Sa | Self::Ts => 5,
             Self::Ils | Self::Vns => 2,
             Self::Lns | Self::Brkga | Self::BrkgaCs | Self::Pso => 4,
             Self::Ga | Self::Grasp | Self::De => 3,
@@ -380,7 +386,7 @@ impl Algorithm {
 
     fn offline_lens(self) -> &'static [usize] {
         match self {
-            Self::Sa => &[5],
+            Self::Sa | Self::Ts => &[5],
             Self::Ils | Self::Vns | Self::Grasp => &[2],
             Self::Lns | Self::Brkga | Self::Pso => &[4],
             Self::BrkgaCs => &[4, 5],
@@ -429,7 +435,9 @@ impl Algorithm {
         }
         let unit = |value: f64| (0.0..=1.0).contains(&value);
         let ok = match self {
-            Self::Sa | Self::Ils | Self::Vns | Self::Eils => self.trajectory_values_ok(values),
+            Self::Sa | Self::Ils | Self::Vns | Self::Eils | Self::Ts => {
+                self.trajectory_values_ok(values)
+            }
             Self::Lns => lns::values_ok(values),
             Self::Brkga | Self::BrkgaCs => self.genetic_values_ok(values),
             Self::Pso => {

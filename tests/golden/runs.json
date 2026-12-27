@@ -550,6 +550,28 @@
    ]
   ]
  },
+ "rust-one-worker/TS/adaptive": {
+  "cost": -1313.0,
+  "keys_sha256": "633c422d0cb54608",
+  "searches": [
+   [
+    "TS",
+    400,
+    "max_evaluations"
+   ]
+  ]
+ },
+ "rust-one-worker/TS/fixed": {
+  "cost": -1361.0,
+  "keys_sha256": "039f5324cf42ce81",
+  "searches": [
+   [
+    "TS",
+    400,
+    "max_evaluations"
+   ]
+  ]
+ },
  "rust-one-worker/VNS/adaptive": {
   "cost": -1561.0,
   "keys_sha256": "e988b1bd8bddf120",
