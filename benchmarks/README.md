@@ -260,6 +260,7 @@ uv run python -m benchmarks.engines.gate --candidate rust/SA --baseline rust/ILS
 uv run python -m benchmarks.engines.gate --candidate rust --baseline rust --families ackley,rosenbrock --budgets evals --evaluations 20000 --instances 3 --replicates 2 --split test --output gate-continuous-pilot.jsonl
 uv run python -m benchmarks.engines.gate --candidate rust --baseline gate-main.jsonl --families knapsack,rastrigin --budgets 2,10,evals --replicates 3 --output gate-branch.jsonl
 uv run python -m benchmarks.engines.gate --candidate rust --baseline rust --candidate-option progress_schedule=true --baseline-option progress_schedule=false --quick --output /tmp/gate-ab.jsonl
+uv run python -m benchmarks.engines.gate --candidate rust --baseline rust --candidate-option improvement_schedule=true --baseline-option improvement_schedule=false --quick --output /tmp/gate-improvement-ab.jsonl
 uv run python -m benchmarks.runtime.overhead --quick
 ```
 

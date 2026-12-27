@@ -3,8 +3,9 @@
 //! Objective:
 //! - Check through the public `run_portfolio` entry point that the improvement schedule is
 //!   reproducible under one seeded worker, keeps the exact evaluation budget, returns witnessed
-//!   solutions, is refused without an adaptive search or alongside the progress schedule, and
-//!   leaves the default run unchanged.
+//!   solutions, is refused without an adaptive search or alongside the progress schedule, leaves
+//!   the default run unchanged, keeps the exact budget across restart cycles and stays finite and
+//!   budgeted for constant zero and negative objectives.
 //!
 //! Technical approach:
 //! - Run one adaptive ILS search on a fixed Knapsack instance over a grid of online states built
@@ -19,6 +20,8 @@
 //!
 //! Important criteria:
 //! - The epsilon trajectory is validated by unit tests; this file checks only public behavior.
+//! - Each restart cycle builds its own controller, so the schedule restarts from its ceiling per
+//!   cycle while the evaluation budget of each search spans all cycles.
 //! - No quality or speed claim is made; the scientific qualification is tracked in issue 279.
 //! - `run_portfolio` owns its cancel flag, so the public entry point cannot be cancelled by a
 //!   caller. Cancellation is tested through `Spec::run` with a caller-owned `Search` cancel flag,
@@ -144,6 +147,77 @@ fn improvement_schedule_is_refused_with_the_progress_schedule() {
         error,
         EngineError::Invalid(ref message) if message.contains("improvement schedule")
     ));
+}
+
+/// Objective that returns one constant cost for every key vector.
+struct Constant {
+    dimension: usize,
+    value: f64,
+}
+
+impl Problem for Constant {
+    fn dimension(&self) -> usize {
+        self.dimension
+    }
+
+    fn evaluate(&self, _keys: &[f64]) -> f64 {
+        self.value
+    }
+}
+
+/// Knapsack that delays every evaluation, so restart cycle boundaries are observable.
+struct DelayedKnapsack {
+    inner: Knapsack,
+    delay: Duration,
+}
+
+impl Problem for DelayedKnapsack {
+    fn dimension(&self) -> usize {
+        self.inner.dimension()
+    }
+
+    fn evaluate(&self, keys: &[f64]) -> f64 {
+        std::thread::sleep(self.delay);
+        self.inner.evaluate(keys)
+    }
+}
+
+/// A constant zero or negative objective never improves, so epsilon keeps its ceiling; the run
+/// stays finite, spends exactly the configured evaluations and returns a witnessed incumbent.
+#[test]
+fn zero_and_negative_constant_objectives_keep_the_schedule_finite_and_budgeted() {
+    for value in [0.0, -7.5] {
+        let problem = Constant {
+            dimension: 40,
+            value,
+        };
+        let specs = vec![ils_spec(true)];
+        let result = run_portfolio(&problem, &specs, &config(true, false)).unwrap();
+        assert_eq!(result.reports[0].evaluations, EVALUATIONS);
+        assert_eq!(result.best_cost, value);
+        assert_eq!(problem.evaluate(&result.best_keys), result.best_cost);
+        assert!(result.reports[0].best_cost.is_finite());
+    }
+}
+
+/// With restart cycles the schedule runs in every cycle while each search keeps the exact global
+/// evaluation budget across them, and the returned incumbent is witnessed by the objective.
+#[test]
+fn improvement_schedule_keeps_the_exact_budget_across_restart_cycles() {
+    let problem = DelayedKnapsack {
+        inner: instance(),
+        delay: Duration::from_millis(5),
+    };
+    let specs = vec![ils_spec(true)];
+    let mut settings = config(true, false);
+    settings.time_limit = 1.2;
+    settings.restart_fraction = 0.5;
+    settings.max_evaluations = Some(150);
+    let result = run_portfolio(&problem, &specs, &settings).unwrap();
+    assert_eq!(result.cycles, 2);
+    assert_eq!(result.reports[0].evaluations, 150);
+    assert_eq!(result.reports[0].stop, Stop::MaxEvaluations);
+    assert_eq!(problem.evaluate(&result.best_keys), result.best_cost);
 }
 
 /// Knapsack that raises the caller's cancel flag once it has scored `after` vectors.

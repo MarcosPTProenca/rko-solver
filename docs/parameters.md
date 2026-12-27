@@ -333,13 +333,18 @@ qualification is tracked in issue 279 (implementation issue 241).
 instead of the whole-second windows or the progress cosine. Epsilon starts at 0.95. After an
 adaptive epoch whose best cost strictly improves on the best it held at the epoch start, epsilon
 becomes `max(0.1, epsilon * (1 - delta))`, where `delta` is the relative improvement
-`(previous - candidate) / |previous|` capped at 0.1. A zero previous cost has no relative scale and
-uses the cap. Equal and worse epochs leave epsilon unchanged, and epsilon never falls below 0.1.
+`(previous - candidate) / |previous|` capped at 0.1. A previous cost whose magnitude is below
+`f64::MIN_POSITIVE` (in practice, zero) has no relative scale and uses the cap; any other previous
+cost, negative or positive, uses the relative formula. Equal and worse epochs leave epsilon
+unchanged, non-finite costs are ignored, and epsilon never falls below 0.1. A constant objective
+therefore keeps epsilon at 0.95 for the whole run.
 
 - The learning factor is `1 - 0.9 * progress` and the discount factor is 0.8, as in the progress
   schedule.
 - The reward is independent: `binary_epoch_reward` and the magnitude reward keep their meaning, and
   the cosine restart counter and the algorithms' own restart rules are not changed.
+- With `restart_fraction` below one, every restart cycle builds a fresh controller, so epsilon
+  starts again at 0.95 in each cycle; the per-search evaluation budget still spans all cycles.
 - It requires `control = 1`, the Rust engine and at least one adaptive search. It cannot be
   combined with `progress_schedule = true`; that pair, offline configurations and other engines are
   rejected instead of falling back. The default `false` keeps the earlier schedule.
