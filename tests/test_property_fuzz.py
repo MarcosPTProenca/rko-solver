@@ -56,7 +56,7 @@ from rko_solver.parameters.loader import default_params_dir
 
 native = pytest.importorskip("rko_solver._native")
 ALGORITHMS = st.sampled_from(sorted(MH_SPECS))
-RUST_ONLY_ALGORITHMS = frozenset({"DE", "EILS", "TS", "EDA"})
+RUST_ONLY_ALGORITHMS = frozenset({"DE", "EILS", "TS", "EDA", "ACOR"})
 OFFLINE_ONLY_ALGORITHMS = frozenset({"EILS"})
 ADAPTATIONS = st.sampled_from(["fixed", "adaptive"])
 SEEDS = st.integers(min_value=0, max_value=2**31 - 1)
@@ -66,7 +66,7 @@ needs_cpp = pytest.mark.skipif(not native.cpp_available(), reason="built without
 ENGINES = ["python", "rust", pytest.param("cpp", marks=needs_cpp)]
 FILE_TO_NAME = {stem: name for name, stem in _NAME_TO_FILE.items()}
 REPEATABLE = ["python", "rust"]
-RUST_ONLY_FILES = frozenset({"de", "eils", "ts", "eda"})
+RUST_ONLY_FILES = frozenset({"de", "eils", "ts", "eda", "acor"})
 RUST_ONLY_KEYS = frozenset(
     {
         "action_space",

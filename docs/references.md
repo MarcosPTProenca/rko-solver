@@ -169,6 +169,20 @@ paper" refers to the arXiv version of the framework paper above.
 - Applicability is limited to order-based phenotypes; no automatic selection is performed
   (issue 190). No scientific claim is made; qualification is tracked in issue 279.
 
+### Continuous ant colony optimization (ACOR)
+
+- Implemented in `src/rko_solver/metaheuristics/acor.py` and `engines/rust/rko-core/src/mh/acor.rs`
+  as an opt-in, Rust-only selection following RKO 3.0 `Program/src/mh/ACO.h` (MIT, Chaves and
+  Resende; not redistributed here).
+- **Journal article.** K. Socha, M. Dorigo. "Ant colony optimization for continuous domains."
+  *European Journal of Operational Research* 185(3), 1155–1173, 2008.
+  [DOI](https://doi.org/10.1016/j.ejor.2006.06.046).
+- Maintains a ranked archive of `k` random-key vectors with Gaussian rank weights (`q`),
+  per-coordinate dispersion (`xi`, floored at `1e-3`), bounded-retry truncated sampling into
+  `[0, 1)`, shared [RVND](#random-variable-neighborhood-descent-rvnd) on the best ant, and
+  optional Q-learning over `(k, m, q, xi)`. Experimental and unqualified; qualification is
+  tracked in issue 279.
+
 ### Variable neighborhood search (VNS)
 
 - Implemented in `src/rko_solver/metaheuristics/vns.py`, `engines/rust/rko-core/src/mh/vns.rs`,

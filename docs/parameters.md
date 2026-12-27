@@ -321,6 +321,23 @@ disabled; `4` matches RKO 3.0 injection every third generation). The `[online]` 
 automatic selection (issue 190). The option is experimental and unqualified; qualification is
 tracked in issue 279 (see `docs/native.md`).
 
+### ACOR — continuous ant colony optimization (experimental, Rust engine only)
+
+Selected with `algorithms=["ACOR"]` on `engine="rust"`; it is not in the default portfolio.
+Both `adaptation="fixed"` and `adaptation="adaptive"` (Q-learning) are supported from
+`acor.toml`.
+
+| Key | Default | Valid domain | Meaning |
+| --- | --- | --- | --- |
+| `k` | 50 | integer >= 2 | Ranked solution archive size retained across generations |
+| `m` | 2 | integer >= 1 | Number of ant solutions constructed per generation |
+| `q` | 0.01 | > 0 | Intensification factor controlling Gaussian rank-weight decay |
+| `xi` | 0.85 | > 0 | Convergence-speed multiplier on per-coordinate archive dispersion |
+
+The packaged `[online]` grid covers `k = [50.0, 75.0]`, `m = [2.0, 3.0]`,
+`q = [0.01, 0.1, 0.3]` and `xi = [0.80, 0.85]`. The option is experimental and unqualified;
+qualification is tracked in issue 279 (see `docs/native.md`).
+
 ### IPR and MultiStart
 
 Neither exposes tunable fixed/adaptive search hyperparameters. IPR depends on

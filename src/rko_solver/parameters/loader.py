@@ -27,6 +27,7 @@ File layout (one TOML file per metaheuristic plus one global config):
 - ``eils.toml``          – E-ILS, Rust engine only (offline parameters, no online grid)
 - ``ts.toml``            – TS, Rust engine only (offline and online parameters)
 - ``eda.toml``           – EDA, Rust engine only (offline parameters and online grid)
+- ``acor.toml``          – ACOR, Rust engine only (offline and online Q-Learning parameters)
 
 Flow (pseudocode):
 1. Resolve the algorithm filename in the requested parameter directory.
@@ -72,6 +73,7 @@ _ONLINE_AXES: dict[str, tuple[str, ...]] = {
     "eils": (),
     "ts": ("max_no_improvement", "tabu_tenure", "neighborhood_size", "beta_min", "beta_max"),
     "eda": ("p", "cut", "alpha", "epsilon"),
+    "acor": ("k", "m", "q", "xi"),
 }
 
 _PARAMS_DIR: Path = Path(__file__).parent
@@ -93,6 +95,7 @@ _NAME_TO_FILE: dict[str, str] = {
     "EILS": "eils",
     "TS": "ts",
     "EDA": "eda",
+    "ACOR": "acor",
 }
 
 

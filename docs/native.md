@@ -285,6 +285,19 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   where relative key adjacency carries structure; there is no automatic selection without issue
   190. The option is **experimental and unqualified**: it makes no speed or quality claim, and
   scientific qualification is deferred to issue 279 (issue 250).
+- Select `"ACOR"` in `algorithms` on the Rust engine to run the opt-in Continuous Ant Colony
+  Optimization over random keys (`Program/src/mh/ACO.h`; `mh/acor.rs`). It maintains a ranked
+  archive of `k` solutions, computes Gaussian rank weights `w_l` parameterized by `q`, constructs
+  `m` ants per generation using per-coordinate mean absolute dispersion scaled by `xi` (with
+  positive floor `1e-3`), refines the best ant with the shared RVND, retains the top `k`
+  solutions, and supports optional Q-learning over `(k, m, q, xi)` as well as interval-gated
+  Nelder-Mead leader exchange when `nm_exchange_gating = true`. Documented safety deviation from
+  `ACO.h`: truncated Gaussian rejection sampling into `[0, 1)` is bounded to `64` retries per
+  coordinate with a uniform `[0, 1)` fallback so extreme dispersion cannot spin unboundedly, and
+  `k >= 2` is enforced at configuration validation. ACOR is **not** part of the default
+  portfolio, and other engines (`python`, `cpp`, `auto`) reject it. The C++ reference backend
+  does not implement it. The option is **experimental and unqualified**: it makes no speed or
+  quality claim, and scientific qualification is deferred to issue 279 (issue 249).
 - With `RKO(..., engine="rust", params_dir=...)`, two independent `[run]` options expose
   RKO 3.0 VNS behavior (`Program/src/mh/VNS.h`, Rust engine only; native `run` accepts them
   as the fourteenth and fifteenth elements of `flags`):
