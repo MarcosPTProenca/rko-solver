@@ -508,16 +508,30 @@ fn register_compiled_problems(module: &Bound<'_, PyModule>) -> PyResult<()> {
     Ok(())
 }
 
+/// Registers the module functions that run no search.
+///
+/// # Arguments
+///
+/// * `module` - Native module being initialized.
+///
+/// # Errors
+///
+/// Returns the PyO3 error of a failed registration.
+fn register_utilities(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(cpp_available, module)?)?;
+    module.add_function(wrap_pyfunction!(
+        flags::inspect::parsed_flags_debug,
+        module
+    )?)?;
+    Ok(())
+}
+
 /// Native engine module.
 #[pymodule]
 fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     register_base_problems(module)?;
     register_compiled_problems(module)?;
     module.add_function(wrap_pyfunction!(run, module)?)?;
-    module.add_function(wrap_pyfunction!(cpp_available, module)?)?;
-    module.add_function(wrap_pyfunction!(
-        flags::inspect::parsed_flags_debug,
-        module
-    )?)?;
+    register_utilities(module)?;
     Ok(())
 }
