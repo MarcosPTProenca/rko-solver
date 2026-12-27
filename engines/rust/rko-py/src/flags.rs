@@ -37,6 +37,8 @@ use rko_core::nm_exchange::NmExchangeOptions;
 use rko_core::operators::BlendSettings;
 
 mod mh_policies;
+#[cfg(test)]
+mod slot_tests;
 mod tail;
 
 use mh_policies::read_candidate_intensification;
