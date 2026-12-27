@@ -154,6 +154,21 @@ paper" refers to the arXiv version of the framework paper above.
   stagnation shaking with tabu memory reset. Experimental and unqualified: no speed or
   solution-quality claim is made; qualification is tracked in issue 279 (issue 251).
 
+### Estimation of distribution algorithm (EDA)
+
+- Implemented in `src/rko_solver/metaheuristics/eda.py` and `engines/rust/rko-core/src/mh/eda.rs`
+  as an opt-in, Rust-only selection following the owner-supplied RKO 3.0 C++ source
+  `Program/src/mh/EDA.h` (MIT), which is not redistributed here.
+- **Conference paper.** S. Tsutsui. "Probabilistic Model-Building Genetic Algorithms in
+  Permutation Representation Domain Using Edge Histogram" (EHBSA/WT), *PPSN VII*, LNCS 2439,
+  224–233, Springer, 2002. [DOI](https://doi.org/10.1007/3-540-45712-7_22). Adapted to
+  continuous random keys via bounded top-32 circular edge histograms, top-40% elite learning,
+  template key reuse, RVND on the best offspring per generation, optional Q-learning over
+  `(p, cut, alpha, epsilon)`, and an explicit separate `pool_injection` policy (default `0`,
+  disabled; `4` for RKO 3.0 every third generation).
+- Applicability is limited to order-based phenotypes; no automatic selection is performed
+  (issue 190). No scientific claim is made; qualification is tracked in issue 279.
+
 ### Variable neighborhood search (VNS)
 
 - Implemented in `src/rko_solver/metaheuristics/vns.py`, `engines/rust/rko-core/src/mh/vns.rs`,

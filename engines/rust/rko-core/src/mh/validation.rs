@@ -46,6 +46,9 @@ impl Spec {
         for state in &self.states {
             self.algorithm.validate_values(state, true)?;
         }
+        if self.algorithm == Algorithm::Eda && !self.offline.is_empty() {
+            self.algorithm.validate_values(&self.offline, false)?;
+        }
         if let ActionSpace::Adjacent { axes } = &self.action_space {
             QLearning::validate_adjacent(axes, &self.states)
                 .map_err(|message| format!("{}: {message}", self.algorithm.name()))?;

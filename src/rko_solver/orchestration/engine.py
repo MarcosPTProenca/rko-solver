@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Final
 
 MIN_KEYS_CPP_IPR: Final = 10
-RUST_ONLY_ALGORITHMS: Final = frozenset({"DE", "EILS", "TS"})
+RUST_ONLY_ALGORITHMS: Final = frozenset({"DE", "EILS", "TS", "EDA"})
 OFFLINE_ONLY_ALGORITHMS: Final = frozenset({"EILS"})
 
 

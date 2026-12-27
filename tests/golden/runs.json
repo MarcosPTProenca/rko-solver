@@ -363,6 +363,28 @@
    ]
   ]
  },
+ "rust-one-worker/EDA/adaptive": {
+  "cost": -1505.0,
+  "keys_sha256": "8310abe5687e37e8",
+  "searches": [
+   [
+    "EDA",
+    400,
+    "max_evaluations"
+   ]
+  ]
+ },
+ "rust-one-worker/EDA/fixed": {
+  "cost": -1545.0,
+  "keys_sha256": "39f7ef1fb77c4226",
+  "searches": [
+   [
+    "EDA",
+    400,
+    "max_evaluations"
+   ]
+  ]
+ },
  "rust-one-worker/EILS/fixed": {
   "cost": -1423.0,
   "keys_sha256": "5dfa72c5cfd8aff7",

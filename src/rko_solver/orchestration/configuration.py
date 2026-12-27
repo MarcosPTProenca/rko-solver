@@ -27,6 +27,7 @@ import math
 from ..metaheuristics.brkga import BRKGA
 from ..metaheuristics.brkga_cs import BRKGA_CS
 from ..metaheuristics.de import DE
+from ..metaheuristics.eda import EDA
 from ..metaheuristics.eils import EILS
 from ..metaheuristics.ga import GeneticAlgorithm
 from ..metaheuristics.grasp import GRASP
@@ -49,9 +50,7 @@ from .sa_cycle import SaCycleConfig
 from .types import MhSpec
 from .types import RunConfig
 
-MH_ALIASES: dict[str, str] = {
-    "GeneticAlgorithm": "GA",
-}
+MH_ALIASES: dict[str, str] = {"GeneticAlgorithm": "GA"}
 
 MAX_INSTANCES_PER_ALGORITHM = 8
 MAX_TOTAL_INSTANCES = 32
@@ -64,11 +63,7 @@ MH_SPECS: dict[str, MhSpec] = {
         supports_control=True,
     ),
     "MultiStart": MhSpec(constructor=MultiStart),
-    "ILS": MhSpec(
-        constructor=ILS,
-        float_params=("beta_min", "beta_max"),
-        supports_control=True,
-    ),
+    "ILS": MhSpec(constructor=ILS, float_params=("beta_min", "beta_max"), supports_control=True),
     "VNS": MhSpec(
         constructor=VNS,
         int_params=("k_max",),
@@ -80,11 +75,7 @@ MH_SPECS: dict[str, MhSpec] = {
         float_params=("beta_min", "beta_max", "t0", "alpha_lns"),
         supports_control=True,
     ),
-    "GRASP": MhSpec(
-        constructor=GRASP,
-        float_params=("hs", "he"),
-        supports_control=True,
-    ),
+    "GRASP": MhSpec(constructor=GRASP, float_params=("hs", "he"), supports_control=True),
     "BRKGA": MhSpec(
         constructor=BRKGA,
         int_params=("p",),
@@ -116,9 +107,12 @@ MH_SPECS: dict[str, MhSpec] = {
         float_params=("cr", "f"),
         supports_control=True,
     ),
-    "EILS": MhSpec(
-        constructor=EILS,
-        float_params=("beta_min", "beta_max", "nmax"),
+    "EILS": MhSpec(constructor=EILS, float_params=("beta_min", "beta_max", "nmax")),
+    "EDA": MhSpec(
+        constructor=EDA,
+        int_params=("p",),
+        float_params=("cut", "alpha", "epsilon", "pool_injection"),
+        supports_control=True,
     ),
     "TS": MhSpec(
         constructor=TS,
