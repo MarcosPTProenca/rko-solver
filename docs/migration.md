@@ -30,7 +30,7 @@ changes.
 | Benchmark driver `rko_bench` and allocation probe, developer tooling | `rko-core/src/bin`, `engines/rust/rko-probe` | Keep |
 | Agent skills `rko-problem` and `rko-evolve` | `skills/` | Keep |
 | Python bindings `rko_solver._native` | `engines/rust/rko-py` | Keep, optional |
-| C++ v2 reference engine, `engine="cpp"` | `engines/cpp` | Keep as reference |
+| C++ v2 reference engine, `engine="cpp"` | `research/cpp-reference` | Keep as reference |
 
 ### Python package `rko-solver`
 
@@ -117,7 +117,7 @@ the labels describe only the state before that work.
 | Retired | Kept as |
 | --- | --- |
 | `rko_solver`, `rko-py`, wheels, service, Numba, callbacks, block objectives, model frontends | Source at revision `284653b` and the published prereleases |
-| `engines/cpp` as a backend | Pinned reference sources under `research/` |
+| `research/cpp-reference` as a backend | Pinned reference sources under `research/` |
 | `benchmarks/` as maintained tooling | Frozen research with its data and raw results, run against `284653b` |
 
 Publishing a release stays a separate decision (issue 108).

@@ -9,7 +9,7 @@ is retained here as the license requires. The algorithms are inspired by RKO C++
 Reference fixtures in the source repository (examples/instances/, not part of the
 distributions) retain their separate upstream MIT license and provenance.
 
-engines/cpp/vendor/rko_cpp_v2 contains the algorithm headers of RKO C++ v2.0
+research/cpp-reference/vendor/rko_cpp_v2 contains the algorithm headers of RKO C++ v2.0
 (github.com/RKO-solver/RKO_Cpp_v2.0, revision 126e35873e50dc308795b58b8c75d37f8de4c857),
 copied byte for byte under their MIT license (Copyright (c) 2025 RKO solver), whose
 text is kept beside them. They are compiled only when the optional C++ backend is
