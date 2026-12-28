@@ -44,7 +44,7 @@ pub const DEFAULT_PORTFOLIO: [Algorithm; 10] = [
 ];
 
 /// Parameter tables, indexed by the discriminant of [`Algorithm`].
-const TABLES: [Table; 17] = [
+const TABLES: [Table; 18] = [
     (
         &[
             1027.0,
@@ -131,6 +131,10 @@ const TABLES: [Table; 17] = [
     (
         &[50.0, 2.0, 0.01, 0.85],
         &[&[50.0, 75.0], &[2.0, 3.0], &[0.01, 0.1, 0.3], &[0.80, 0.85]],
+    ),
+    (
+        &[0.20, 0.25, 10.0],
+        &[&[0.10, 0.20, 0.35], &[0.10, 0.25, 0.50], &[5.0, 10.0, 20.0]],
     ),
     (
         &[0.10, 0.30, 0.50, 0.90],

@@ -121,6 +121,8 @@ fn every_algorithm_and_the_default_portfolio_are_frozen() {
         Algorithm::Ts,
         Algorithm::Eda,
         Algorithm::Acor,
+        Algorithm::Ails2,
+        Algorithm::Alns,
     ]);
     for algorithm in names {
         let case = format!("{}/fixed ", algorithm.name());
