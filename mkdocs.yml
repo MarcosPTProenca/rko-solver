@@ -41,6 +41,7 @@ nav:
       - Development status and limitations: status.md
   - Native product:
       - Architecture and repository map: architecture.md
+      - Coding agents and Self-Evolve: coding-agents.md
       - Native decoder evolution (experimental): self-evolve.md
       - Existing native IR compilation: ir_compilation.md
       - Convergence guarantees: guarantees.md

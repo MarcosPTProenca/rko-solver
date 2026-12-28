@@ -53,6 +53,9 @@ are compiled before solving. Existing native IR and VM are retained without a se
 
 ## Use with coding agents
 
+Follow the [coding-agent and Self-Evolve workflow](https://marcosptproenca.github.io/rko-solver/coding-agents/)
+or load the portable skills directly into Claude Code, Codex, Pi or another harness:
+
 - [`rko-problem`](skills/rko-problem/SKILL.md): scaffold a problem, confirm its mathematical
   formulation, implement typed readers/decoders and independent checks, test and solve.
 - [`rko-evolve`](skills/rko-evolve/SKILL.md): experimental native decoder hill climbing
