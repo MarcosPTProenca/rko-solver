@@ -52,6 +52,16 @@ struct Saved {
     objective: Option<SavedObjective>,
 }
 
+impl Saved {
+    /// Whether the claimed feasibility and objective agree with the claimed profit.
+    fn is_consistent(&self) -> bool {
+        self.feasible == Some(true)
+            && self.objective.as_ref().is_some_and(|objective| {
+                objective.direction == "maximize" && objective.value == self.profit
+            })
+    }
+}
+
 /// Objective of a saved solve document.
 #[derive(Deserialize)]
 struct SavedObjective {
@@ -193,10 +203,7 @@ pub fn saved_claim(bytes: &[u8]) -> Result<(Claim, u64), String> {
     if saved.schema_version != SCHEMA_VERSION {
         return Err(format!("solution schema_version must be {SCHEMA_VERSION}"));
     }
-    let consistent = saved.feasible == Some(true)
-        && saved.objective.is_some_and(|objective| {
-            objective.direction == "maximize" && objective.value == saved.profit
-        });
+    let consistent = saved.is_consistent();
     match (
         saved.status.as_str(),
         saved.selected,
