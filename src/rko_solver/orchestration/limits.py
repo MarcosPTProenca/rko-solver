@@ -91,7 +91,7 @@ class RunLimits:
     MAX_EVALUATIONS = 2**63 - 1
     MAX_POPULATION = 1_000_000
     MAX_CELLS = 100_000_000
-    POPULATION_KEYS = frozenset({"p", "size_pop", "p_size"})
+    POPULATION_KEYS = frozenset({"p", "size_pop", "p_size", "k", "m"})
 
     @classmethod
     def seconds(cls, name: str, value: object) -> None:

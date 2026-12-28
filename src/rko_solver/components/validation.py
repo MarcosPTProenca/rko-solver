@@ -60,6 +60,8 @@ class ParameterValidator:
         "p_size": 1,
         "max_no_improvement": 1,
         "tabu_tenure": 0,
+        "k": 2,
+        "m": 1,
     }
     ALGORITHM_MINIMUMS: dict[str, dict[str, int]] = {
         "DE": {"p": 4},
@@ -82,7 +84,7 @@ class ParameterValidator:
             "alpha_grasp",
         }
     )
-    POSITIVE = frozenset({"t0", "hs", "he", "sigma", "f", "neighborhood_size"})
+    POSITIVE = frozenset({"t0", "hs", "he", "sigma", "f", "neighborhood_size", "q", "xi"})
     _BOUNDS: tuple[tuple[frozenset[str], Callable[[float], bool], str], ...] = (
         (PROBABILITIES, lambda value: 0 <= value <= 1, "must be in [0, 1]."),
         (POSITIVE, lambda value: value > 0, "must be positive."),

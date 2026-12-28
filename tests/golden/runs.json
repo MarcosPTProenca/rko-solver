@@ -297,6 +297,28 @@
    ]
   ]
  },
+ "rust-one-worker/ACOR/adaptive": {
+  "cost": -1587.0,
+  "keys_sha256": "b061050dc43339d1",
+  "searches": [
+   [
+    "ACOR",
+    400,
+    "max_evaluations"
+   ]
+  ]
+ },
+ "rust-one-worker/ACOR/fixed": {
+  "cost": -1621.0,
+  "keys_sha256": "7932ac14c5401573",
+  "searches": [
+   [
+    "ACOR",
+    400,
+    "max_evaluations"
+   ]
+  ]
+ },
  "rust-one-worker/BRKGA/adaptive": {
   "cost": -1973.0,
   "keys_sha256": "432d38e0a04fcb38",
