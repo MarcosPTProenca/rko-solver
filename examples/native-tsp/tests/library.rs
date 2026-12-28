@@ -101,6 +101,7 @@ fn bounded(problem: &PackageProblem, threads: usize, seed: u64) -> Solution {
         time_limit: 600.0,
         max_evaluations: Some(2_000),
         threads: Some(threads),
+        ..Settings::default()
     };
     solve(problem, &settings).unwrap()
 }

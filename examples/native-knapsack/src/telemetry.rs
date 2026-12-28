@@ -19,7 +19,6 @@
 
 use crate::solve::Settings;
 use crate::solve::Solution;
-use crate::solve::portfolio;
 use serde_json::Value;
 use serde_json::json;
 
@@ -79,7 +78,8 @@ fn evaluations(solution: &Solution) -> Value {
 
 /// Effective run configuration.
 fn configuration(settings: &Settings, solution: &Solution) -> Value {
-    let searches: Vec<Value> = portfolio()
+    let searches: Vec<Value> = solution
+        .specs
         .iter()
         .map(|spec| {
             json!({
@@ -94,6 +94,8 @@ fn configuration(settings: &Settings, solution: &Solution) -> Value {
         "max_evaluations_per_search": settings.max_evaluations,
         "requested_threads": settings.threads,
         "workers": solution.result.workers,
+        "adaptation": settings.adaptation.label(),
+        "pool_size": settings.pool_size,
         "portfolio": searches,
     })
 }
