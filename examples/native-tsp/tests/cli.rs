@@ -142,7 +142,7 @@ fn prints_help_with_exit_zero() {
 #[test]
 fn solves_reports_and_replays() {
     let document = solve("5");
-    assert_eq!(document["schema_version"], 1);
+    assert_eq!(document["schema_version"], 2);
     assert_eq!(document["status"], "ok");
     assert_eq!(document["feasible"], true);
     assert_eq!(
@@ -164,6 +164,14 @@ fn solves_reports_and_replays() {
     let replay = success(verify("solution.json", &document.to_string()));
     let replay: Value = serde_json::from_str(&replay).unwrap();
     assert_eq!(replay["status"], "verified");
+}
+
+#[test]
+fn reads_back_the_numbers_it_writes() {
+    for number in [227.12865020548986, 201.94366859358973, 110.99720202964103] {
+        let text = json!(number).to_string();
+        assert_eq!(serde_json::from_str::<f64>(&text).unwrap(), number);
+    }
 }
 
 #[test]

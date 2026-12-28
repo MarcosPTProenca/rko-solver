@@ -33,7 +33,7 @@ use serde_json::Value;
 use serde_json::json;
 
 /// Version of every document this binary writes and accepts.
-pub const SCHEMA_VERSION: u64 = 1;
+pub const SCHEMA_VERSION: u64 = 2;
 
 /// Problem-independent claims of a saved solve document.
 #[derive(Deserialize)]
