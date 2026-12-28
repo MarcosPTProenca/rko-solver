@@ -1,5 +1,7 @@
 # ADR: Declarative Decoder Compiler Contract and Architecture (Slice 0, #208)
 
+> **Scientific/reference scope (Full Rust, 2026-12-28):** Preserve the original revision, hypotheses, measurements, independent oracles and code references below. Python/C++ comparisons and historical authoring paths are isolated research or transition evidence, not active product interfaces. The Rust-only consolidation ([#356](https://github.com/MarcosPTProenca/rko-solver/issues/356)) does not establish new performance or quality claims. See [migration](migration.md).
+
 - **Status:** Proposed (Issue #208, Slice 0).
 - **Date:** 2026-12-12
 - **Base revision:** `66c4f920792ca7c376f73b2bc51e69db2ec0c833` (`origin/main`)

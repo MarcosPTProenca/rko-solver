@@ -1,5 +1,7 @@
 # Parameter reference
 
+> **Full Rust product transition (2026-12-28):** Retain applicable underlying Rust algorithm contracts; the Python-facing API/examples are legacy. The final migration is tracked in [#356](https://github.com/MarcosPTProenca/rko-solver/issues/356). See [native CLI](native-cli.md) and [migration](migration.md). This note does not assert that legacy code has already been removed.
+
 [Documentation index](index.md) · [Standalone algorithms](standalone.md)
 
 ## Fixed versus adaptive
