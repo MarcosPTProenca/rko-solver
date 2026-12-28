@@ -61,19 +61,39 @@ class ParameterValidator:
         "max_no_improvement": 1,
         "tabu_tenure": 0,
     }
-    ALGORITHM_MINIMUMS: dict[str, dict[str, int]] = {"DE": {"p": 4}}
-    PROBABILITIES = {
-        "cr",
-        "pe",
-        "pm",
-        "rhoe",
-        "prob_cros",
-        "prob_mut",
-        "beta_min",
-        "beta_max",
-        "alpha_grasp",
+    ALGORITHM_MINIMUMS: dict[str, dict[str, int]] = {
+        "DE": {"p": 4},
+        "EDA": {"p": 6, "pool_injection": 0},
     }
-    POSITIVE = {"t0", "hs", "he", "sigma", "f", "neighborhood_size"}
+    EXTRA_OFFLINE: dict[str, tuple[str, ...]] = {
+        "BRKGA_CS": ("sigma",),
+        "EDA": ("pool_injection",),
+    }
+    PROBABILITIES = frozenset(
+        {
+            "cr",
+            "pe",
+            "pm",
+            "rhoe",
+            "prob_cros",
+            "prob_mut",
+            "beta_min",
+            "beta_max",
+            "alpha_grasp",
+        }
+    )
+    POSITIVE = frozenset({"t0", "hs", "he", "sigma", "f", "neighborhood_size"})
+    _BOUNDS: tuple[tuple[frozenset[str], Callable[[float], bool], str], ...] = (
+        (PROBABILITIES, lambda value: 0 <= value <= 1, "must be in [0, 1]."),
+        (POSITIVE, lambda value: value > 0, "must be positive."),
+        (
+            frozenset({"alpha", "alpha_lns"}),
+            lambda value: 0 < value < 1,
+            "must be strictly between 0 and 1.",
+        ),
+        (frozenset({"cut"}), lambda value: 0 < value <= 1, "must be in (0, 1]."),
+        (frozenset({"c1", "c2", "w", "epsilon"}), lambda value: value >= 0, "must be nonnegative."),
+    )
 
     @classmethod
     def check(cls, algorithm: MetaheuristicBase, name: str) -> Callable[[list[float]], bool] | None:
@@ -100,8 +120,8 @@ class ParameterValidator:
         axes = _ONLINE_AXES[_NAME_TO_FILE[name]]
         offline_names = ("hs", "he") if name == "GRASP" else axes
         values = {key: getattr(algorithm, key) for key in offline_names}
-        if name == "BRKGA_CS":
-            values["sigma"] = algorithm.sigma
+        for extra in cls.EXTRA_OFFLINE.get(name, ()):
+            values[extra] = getattr(algorithm, extra)
         for key in cls.INTEGER_MINIMUMS.keys() & values.keys():
             if type(values[key]) is not int:
                 raise ValueError(f"{name}: offline '{key}' must be an integer.")
@@ -177,30 +197,78 @@ class ParameterValidator:
         numeric_values: dict[str, int | float] = {}
         minimums = cls.INTEGER_MINIMUMS | cls.ALGORITHM_MINIMUMS.get(name, {})
         for key, value in values.items():
-            if isinstance(value, bool) or not isinstance(value, Real) or not math.isfinite(value):
-                raise ValueError(f"{name}: '{key}' must be a finite number, not a boolean.")
-            numeric_value = cast(int | float, value)
-            numeric_values[key] = numeric_value
-            if key in minimums and (
-                int(numeric_value) != numeric_value or numeric_value < minimums[key]
-            ):
-                raise ValueError(f"{name}: '{key}' must be integral and >= {minimums[key]}.")
-            if key in cls.PROBABILITIES and not 0 <= numeric_value <= 1:
-                raise ValueError(f"{name}: '{key}' must be in [0, 1].")
-            if key in cls.POSITIVE and numeric_value <= 0:
-                raise ValueError(f"{name}: '{key}' must be positive.")
-            if key in ("alpha", "alpha_lns") and not 0 < numeric_value < 1:
-                raise ValueError(f"{name}: '{key}' must be strictly between 0 and 1.")
-            if key in ("c1", "c2", "w") and numeric_value < 0:
-                raise ValueError(f"{name}: '{key}' must be nonnegative.")
-        if not check_joint:
-            return
+            numeric_values[key] = cls._check_scalar(name, key, value, minimums)
+        if check_joint:
+            cls._check_joint(name, numeric_values)
+
+    @classmethod
+    def _check_joint(cls, name: str, numeric_values: dict[str, int | float]) -> None:
+        """Check coupled parameter constraints across validated scalar values.
+
+        Args:
+            name (str): Canonical algorithm identifier.
+            numeric_values (dict[str, int | float]): Validated scalar parameter map.
+
+        Raises:
+            ValueError: If a coupled ordering or population constraint is violated.
+        """
         if "beta_max" in numeric_values and numeric_values["beta_min"] > numeric_values["beta_max"]:
             raise ValueError(f"{name}: beta_min must not exceed beta_max.")
         if "he" in numeric_values and numeric_values["he"] > numeric_values["hs"]:
             raise ValueError(f"{name}: he must not exceed hs.")
         if name in ("BRKGA", "BRKGA_CS"):
             cls._genetic_population(name, numeric_values)
+
+    @staticmethod
+    def _as_finite_number(name: str, key: str, value: object) -> int | float:
+        """Require `value` to be a finite real number and not a boolean.
+
+        Args:
+            name (str): Canonical algorithm identifier.
+            key (str): Parameter name.
+            value (object): Candidate parameter value.
+
+        Returns:
+            int | float: Validated finite numeric value.
+
+        Raises:
+            ValueError: If `value` is a boolean, non-numeric or non-finite.
+        """
+        if isinstance(value, bool) or not isinstance(value, Real) or not math.isfinite(value):
+            raise ValueError(f"{name}: '{key}' must be a finite number, not a boolean.")
+        return cast(int | float, value)
+
+    @classmethod
+    def _check_scalar(
+        cls,
+        name: str,
+        key: str,
+        value: object,
+        minimums: dict[str, int],
+    ) -> int | float:
+        """Validate one scalar parameter value against its numeric domain.
+
+        Args:
+            name (str): Canonical algorithm identifier.
+            key (str): Parameter name.
+            value (object): Candidate parameter value.
+            minimums (dict[str, int]): Integer lower bounds by parameter name.
+
+        Returns:
+            int | float: Validated finite numeric value.
+
+        Raises:
+            ValueError: If the value is non-numeric, non-finite or outside its domain.
+        """
+        numeric_value = cls._as_finite_number(name, key, value)
+        if key in minimums and (
+            int(numeric_value) != numeric_value or numeric_value < minimums[key]
+        ):
+            raise ValueError(f"{name}: '{key}' must be integral and >= {minimums[key]}.")
+        for keys, predicate, message in cls._BOUNDS:
+            if key in keys and not predicate(float(numeric_value)):
+                raise ValueError(f"{name}: '{key}' {message}")
+        return numeric_value
 
     @staticmethod
     def _genetic_population(name: str, values: dict[str, int | float]) -> None:

@@ -18,6 +18,10 @@
 //! - Input: key dimension and population size.
 //! - Output: slot/rank accessors over keys and costs.
 
+use super::Context;
+use crate::operators::random_keys;
+use crate::search::Stop;
+
 pub(super) struct Population {
     pub(super) n: usize,
     pub(super) keys: Vec<f64>,
@@ -74,5 +78,26 @@ impl Population {
         std::mem::swap(&mut self.keys, scratch);
         self.costs = costs;
         self.order = (0..self.costs.len()).collect();
+    }
+
+    pub(super) fn resize_and_rank(
+        &mut self,
+        size: usize,
+        scratch: &mut Vec<f64>,
+        context: &mut Context<'_, '_>,
+    ) -> Result<(), Stop> {
+        let old = self.costs.len();
+        if size < old {
+            self.compact(size, scratch);
+        } else {
+            self.resize(size);
+            let n = self.n;
+            random_keys(&mut self.keys[old * n..size * n], context.rng);
+            context
+                .search
+                .eval_rows(&self.keys[old * n..size * n], &mut self.costs[old..size])?;
+        }
+        self.rank(size);
+        Ok(())
     }
 }

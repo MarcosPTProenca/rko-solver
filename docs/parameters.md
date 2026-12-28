@@ -308,6 +308,19 @@ iterations tolerated per level (an integer of at least 1). The defaults are `0.1
 `3`. The `[online]` grid is empty because Q-learning control is not supported. The option is
 experimental and unqualified; see `docs/native.md`.
 
+### EDA — sparse edge-histogram estimation of distribution (experimental, Rust engine only)
+
+Selected with `algorithms=["EDA"]` in either `fixed` or `adaptive` mode; it is not in the
+default portfolio. Offline values come from `[offline]` in `eda.toml`: `p` is the population
+size (integer `>= 6`, default `40`), `cut` is the template cut ratio (`0 < cut <= 1`, default
+`0.35`), `alpha` is the edge-histogram EMA learning rate (`0 < alpha < 1`, default `0.20`),
+`epsilon` is the uniform exploration smoothing weight (`>= 0`, default `0.10`), and
+`pool_injection` is the explicit shared-pool elite injection count (integer `>= 0`, default `0`
+disabled; `4` matches RKO 3.0 injection every third generation). The `[online]` grid adapts
+`(p, cut, alpha, epsilon)`. Applicability is intended for order-based phenotypes without
+automatic selection (issue 190). The option is experimental and unqualified; qualification is
+tracked in issue 279 (see `docs/native.md`).
+
 ### IPR and MultiStart
 
 Neither exposes tunable fixed/adaptive search hyperparameters. IPR depends on

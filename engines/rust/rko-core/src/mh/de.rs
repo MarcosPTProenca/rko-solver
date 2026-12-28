@@ -262,43 +262,6 @@ fn accepts(trial: f64, parent: f64, temperature: f64, rng: &mut Rng) -> bool {
     temperature > 0.0 && rng.f64() < (-(trial - parent) / temperature).exp()
 }
 
-/// Resizes the population to `size`, keeping the best ranked vectors when it shrinks.
-///
-/// Growth appends uniform random keys and evaluates only the new slots through the budgeted
-/// search. The population must be ranked on entry, and it is ranked again on exit.
-///
-/// # Arguments
-///
-/// * `current` - Population to resize.
-/// * `size` - Requested population size, at least `MIN_POPULATION`.
-/// * `scratch` - Reusable buffer for compaction.
-/// * `context` - Search context supplying evaluation and the random stream.
-///
-/// # Errors
-///
-/// Propagates `Stop` when the search budget or cancellation ends during growth.
-fn resize_population(
-    current: &mut Population,
-    size: usize,
-    scratch: &mut Vec<f64>,
-    context: &mut Context<'_, '_>,
-) -> Result<(), Stop> {
-    let old = current.costs.len();
-    if size < old {
-        current.compact(size, scratch);
-    } else {
-        current.resize(size);
-        let n = current.n;
-        random_keys(&mut current.keys[old * n..size * n], context.rng);
-        context.search.eval_rows(
-            &current.keys[old * n..size * n],
-            &mut current.costs[old..size],
-        )?;
-    }
-    current.rank(size);
-    Ok(())
-}
-
 /// Reusable per-run buffers holding the trial vectors, their costs and the refined best trial.
 struct Buffers {
     trials: Vec<f64>,
@@ -525,7 +488,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
         adapter.begin(context);
         let next = Parameters::from(adapter.params());
         if next.p != current.costs.len() {
-            resize_population(&mut current, next.p, &mut scratch, context)?;
+            current.resize_and_rank(next.p, &mut scratch, context)?;
         }
         params = next;
         buffers.fit(n, params.p);

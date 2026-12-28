@@ -31,6 +31,8 @@ pub mod brkga_cs_community;
 mod community_clock;
 mod community_graph;
 pub mod de;
+pub mod eda;
+mod eda_model;
 pub mod eils;
 pub mod ga;
 mod ga_generation;
@@ -93,13 +95,15 @@ pub enum Algorithm {
     Eils,
     /// Adaptive tabu search over random keys (opt-in; absent from `all()`).
     Ts,
+    /// Sparse edge-histogram estimation of distribution (opt-in; absent from `all()`).
+    Eda,
 }
 
 /// Search entry point signature shared by every algorithm.
 type Runner = fn(&Spec, &mut Context<'_, '_>) -> Result<(), Stop>;
 
 /// Canonical display names indexed by the discriminant of [`Algorithm`].
-const NAMES: [&str; 14] = [
+const NAMES: [&str; 15] = [
     "SA",
     "ILS",
     "VNS",
@@ -114,10 +118,11 @@ const NAMES: [&str; 14] = [
     "DE",
     "EILS",
     "TS",
+    "EDA",
 ];
 
 /// Search entry point of each algorithm, indexed by the discriminant of [`Algorithm`].
-const RUNNERS: [Runner; 14] = [
+const RUNNERS: [Runner; 15] = [
     sa::run,
     ils::run,
     vns::run,
@@ -132,6 +137,7 @@ const RUNNERS: [Runner; 14] = [
     de::run,
     eils::run,
     ts::run,
+    eda::run,
 ];
 
 impl Algorithm {
@@ -152,7 +158,7 @@ impl Algorithm {
         };
         Self::all()
             .into_iter()
-            .chain([Self::Eils, Self::Ts])
+            .chain([Self::Eils, Self::Ts, Self::Eda])
             .find(|algorithm| algorithm.name().to_ascii_uppercase() == key)
     }
 
@@ -378,7 +384,7 @@ impl Algorithm {
         match self {
             Self::Sa | Self::Ts => 5,
             Self::Ils | Self::Vns => 2,
-            Self::Lns | Self::Brkga | Self::BrkgaCs | Self::Pso => 4,
+            Self::Lns | Self::Brkga | Self::BrkgaCs | Self::Pso | Self::Eda => 4,
             Self::Ga | Self::Grasp | Self::De => 3,
             Self::Ipr | Self::MultiStart | Self::Eils => 0,
         }
@@ -389,7 +395,7 @@ impl Algorithm {
             Self::Sa | Self::Ts => &[5],
             Self::Ils | Self::Vns | Self::Grasp => &[2],
             Self::Lns | Self::Brkga | Self::Pso => &[4],
-            Self::BrkgaCs => &[4, 5],
+            Self::BrkgaCs | Self::Eda => &[4, 5],
             Self::Ga | Self::De => &[3],
             Self::Eils => &[3],
             Self::Ipr | Self::MultiStart => &[0],
@@ -453,6 +459,7 @@ impl Algorithm {
                 start > 0.0 && end > 0.0 && end <= start && (!online || unit(values[0]))
             }
             Self::De => de::values_ok(values),
+            Self::Eda => eda::values_ok(values),
             Self::Ipr | Self::MultiStart => true,
         };
         if ok {
