@@ -48,6 +48,7 @@ DOC_ALLOW = frozenset(
         "LICENSE.md",
         "docs/installation.md",
         "docs/native-cli.md",
+        "docs/coding-agents.md",
         "docs/migration.md",
         "docs/local-search-budgets.md",
         "docs/references.md",
