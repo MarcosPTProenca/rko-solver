@@ -45,6 +45,36 @@ pub const MAX_SPEC_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_INSTANCE_BYTES: u64 = 64 * 1024;
 /// Largest accepted number of instances and of solver seeds.
 const MAX_AXIS: usize = 8;
+/// Largest accepted custom decoder contract text.
+const MAX_CONTRACT_BYTES: usize = 2000;
+/// Largest accepted family identifier length.
+const MAX_FAMILY_BYTES: usize = 64;
+
+/// Optimization direction of a problem's original verified objective.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Direction {
+    /// Lower verified objective values are better.
+    Minimize,
+    /// Higher verified objective values are better.
+    Maximize,
+}
+
+impl Direction {
+    /// Canonical lowercase label matching `report::Claim::DIRECTION`.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Minimize => "minimize",
+            Self::Maximize => "maximize",
+        }
+    }
+}
+
+/// Default optimization direction for legacy Knapsack specifications.
+fn default_direction() -> Direction {
+    Direction::Maximize
+}
 
 /// Ceilings of one campaign.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -102,6 +132,18 @@ impl Limits {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Configuration {
+    /// Problem family; defaults to `"knapsack"`.
+    #[serde(default)]
+    family: Option<String>,
+    /// Objective direction; defaults to `"maximize"` for `"knapsack"`, required otherwise.
+    #[serde(default)]
+    objective_direction: Option<Direction>,
+    /// Optional positive per-instance reference objectives for normalized external scoring.
+    #[serde(default)]
+    references: Option<Vec<f64>>,
+    /// Optional decoder contract text handed to proposers in request documents.
+    #[serde(default)]
+    decoder_contract: Option<String>,
     /// Content id of the runtime image.
     image: String,
     /// Existing decoder to improve.
@@ -130,10 +172,15 @@ pub struct PanelInstance {
     pub sha256: String,
     /// Exact file content.
     pub content: String,
-    /// Optimal profit.
-    pub optimum: u64,
-    /// Loss of the constructive control.
-    pub control_loss: f64,
+    /// Optimal profit, when the built-in Knapsack reference applies.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub optimum: Option<u64>,
+    /// Loss of the constructive control, when the built-in Knapsack reference applies.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub control_loss: Option<f64>,
+    /// Optional positive reference objective for normalized external scoring.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference: Option<f64>,
 }
 
 /// Frozen protocol.
@@ -144,6 +191,12 @@ pub struct Spec {
     pub schema_version: u64,
     /// Problem family.
     pub family: String,
+    /// Optimization direction of the verified objective.
+    #[serde(default = "default_direction")]
+    pub direction: Direction,
+    /// Optional custom decoder contract handed to proposers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decoder_contract: Option<String>,
     /// Content id of the runtime image.
     pub image: String,
     /// Identity of the search core linked into this controller.
@@ -163,6 +216,76 @@ pub struct Spec {
 }
 
 impl Spec {
+    /// Whether this campaign uses the built-in Knapsack verifier and exact DP reference.
+    #[must_use]
+    pub fn is_knapsack(&self) -> bool {
+        self.family == "knapsack"
+    }
+
+    /// Whether zero loss is a proven unreachable-below optimum for every panel instance.
+    #[must_use]
+    pub fn has_exact_optimum(&self) -> bool {
+        self.is_knapsack()
+    }
+
+    /// Decoder interface contract handed to proposers in request documents.
+    #[must_use]
+    pub fn interface_contract(&self) -> &str {
+        if let Some(contract) = &self.decoder_contract {
+            return contract.as_str();
+        }
+        if self.is_knapsack() {
+            "Keep `pub struct Scratch` with `Default` and the exact signature of `pub fn decode`. \
+             `selected` is all false on entry and must describe a selection whose weight fits the \
+             capacity."
+        } else {
+            "Keep `pub struct Scratch` with `Default` and the exact signature of `pub fn decode` \
+             in `src/decoder.rs`. Output must be a feasible decision representation verified by \
+             the package's independent `verify` command."
+        }
+    }
+
+    /// Human-readable description of the scoring rule handed to proposers.
+    #[must_use]
+    pub fn score_description(&self) -> &'static str {
+        if self.is_knapsack() {
+            return "Mean over instances of the mean over seeds of (optimum - profit) / optimum. \
+                Lower is better. Every witness is verified independently.";
+        }
+        let has_reference = self.panel.iter().any(|entry| entry.reference.is_some());
+        match (self.direction, has_reference) {
+            (Direction::Minimize, true) => {
+                "Mean over instances of the mean over seeds of (verified_objective - reference) / \
+                 reference. Lower is better. Every witness is verified independently."
+            }
+            (Direction::Maximize, true) => {
+                "Mean over instances of the mean over seeds of (reference - verified_objective) / \
+                 reference. Lower is better. Every witness is verified independently."
+            }
+            (Direction::Minimize, false) => {
+                "Mean over instances of the mean over seeds of the verified objective (minimize). \
+                 Lower is better. Every witness is verified independently."
+            }
+            (Direction::Maximize, false) => {
+                "Mean over instances of the mean over seeds of the negated verified objective \
+                 (maximize). Lower is better. Every witness is verified independently."
+            }
+        }
+    }
+
+    /// Constructive control entries for built-in Knapsack instances.
+    #[must_use]
+    pub fn controls(&self) -> Vec<Value> {
+        self.panel
+            .iter()
+            .filter_map(|entry| {
+                entry.control_loss.map(|control_loss| {
+                    serde_json::json!({ "instance": entry.name, "greedy_loss": control_loss })
+                })
+            })
+            .collect()
+    }
+
     /// Number of panel cells.
     #[must_use]
     pub fn cells(&self) -> usize {
@@ -191,22 +314,45 @@ fn read_text(path: &Path, limit: u64) -> Result<String, String> {
     String::from_utf8(bytes).map_err(|_| format!("'{}' is not UTF-8", path.display()))
 }
 
-/// Loads one development instance with its reference and control.
-fn panel_instance(path: &Path) -> Result<PanelInstance, String> {
+/// Loads one built-in Knapsack development instance with its exact reference and control.
+fn knapsack_instance(path: &Path) -> Result<PanelInstance, String> {
     let content = read_text(path, MAX_INSTANCE_BYTES)?;
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     let entry = || -> Result<PanelInstance, String> {
         let instance = Instance::parse(content.as_bytes()).map_err(|error| error.to_string())?;
         let optimum = reference::optimum(&instance)?;
+        let control_loss = reference::loss(optimum, reference::greedy(&instance))?;
         Ok(PanelInstance {
             name: name.clone().into_owned(),
             sha256: sha256(content.as_bytes()),
-            optimum,
-            control_loss: reference::loss(optimum, reference::greedy(&instance))?,
+            optimum: Some(optimum),
+            control_loss: Some(control_loss),
+            reference: None,
             content: content.clone(),
         })
     };
     entry().map_err(|error| format!("instance '{name}': {error}"))
+}
+
+/// Loads one external-package development instance without assuming a problem schema.
+fn external_instance(path: &Path, reference: Option<f64>) -> Result<PanelInstance, String> {
+    let content = read_text(path, MAX_INSTANCE_BYTES)?;
+    let name = path
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
+    if content.trim().is_empty() {
+        return Err(format!("instance '{name}': file is empty"));
+    }
+    Ok(PanelInstance {
+        name,
+        sha256: sha256(content.as_bytes()),
+        content,
+        optimum: None,
+        control_loss: None,
+        reference,
+    })
 }
 
 /// Checks that an axis of the panel is not empty, not too long and has no duplicates.
@@ -218,35 +364,124 @@ fn check_axis<T: std::hash::Hash + Eq>(name: &str, values: &[T]) -> Result<(), S
     Ok(())
 }
 
+/// Resolves and validates the family slug and optimization direction.
+fn resolve_problem(configuration: &Configuration) -> Result<(String, Direction), String> {
+    let family = configuration
+        .family
+        .clone()
+        .unwrap_or_else(|| "knapsack".to_owned());
+    let valid_slug = (1..=MAX_FAMILY_BYTES).contains(&family.len())
+        && family
+            .bytes()
+            .all(|byte| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'-'));
+    if !valid_slug {
+        return Err(
+            "family must be 1 to 64 lowercase ASCII letters, digits, '-' or '_'".to_owned(),
+        );
+    }
+    if family == "knapsack" {
+        if configuration.objective_direction == Some(Direction::Minimize) {
+            return Err("knapsack objective_direction must be 'maximize'".to_owned());
+        }
+        return Ok((family, Direction::Maximize));
+    }
+    let direction = configuration.objective_direction.ok_or_else(|| {
+        "objective_direction ('minimize' or 'maximize') is required for external packages"
+            .to_owned()
+    })?;
+    Ok((family, direction))
+}
+
+/// Validates optional per-instance references and the optional decoder contract.
+fn check_external_options(configuration: &Configuration, family: &str) -> Result<(), String> {
+    if let Some(references) = &configuration.references {
+        if family == "knapsack" {
+            return Err("knapsack computes exact references automatically".to_owned());
+        }
+        if references.len() != configuration.instances.len() {
+            return Err("references must have the same length as instances".to_owned());
+        }
+        if references
+            .iter()
+            .any(|value| !value.is_finite() || *value <= 0.0)
+        {
+            return Err("each reference must be finite and positive".to_owned());
+        }
+    }
+    if let Some(contract) = &configuration.decoder_contract {
+        let valid = !contract.trim().is_empty()
+            && contract.len() <= MAX_CONTRACT_BYTES
+            && contract
+                .bytes()
+                .all(|byte| matches!(byte, b' '..=b'~' | b'\n' | b'\t'));
+        if !valid {
+            return Err(format!(
+                "decoder_contract must be 1 to {MAX_CONTRACT_BYTES} printable ASCII bytes"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Checks `min_improvement` for normalized `[0, 1)` or raw `[0, inf)` scoring.
+fn check_margin(margin: f64, normalized: bool) -> Result<(), String> {
+    if normalized && !(0.0..1.0).contains(&margin) {
+        return Err("min_improvement must be at least 0 and below 1".to_owned());
+    }
+    if !normalized && (!margin.is_finite() || margin < 0.0) {
+        return Err("min_improvement must be finite and at least 0".to_owned());
+    }
+    Ok(())
+}
+
 /// Checks the values that do not depend on other files.
-fn check(configuration: &Configuration) -> Result<(), String> {
+fn check(configuration: &Configuration) -> Result<(String, Direction), String> {
     configuration.limits.check()?;
     check_axis("solver_seeds", &configuration.solver_seeds)?;
+    let (family, direction) = resolve_problem(configuration)?;
+    check_external_options(configuration, &family)?;
     if !is_sha256(&configuration.image) {
         return Err("image must be the 64-digit content id of a local image".to_owned());
     }
     if !(1..=1_000_000).contains(&configuration.max_evaluations) {
         return Err("max_evaluations must be from 1 to 1000000".to_owned());
     }
-    if !(0.0..1.0).contains(&configuration.min_improvement) {
-        return Err("min_improvement must be at least 0 and below 1".to_owned());
-    }
-    Ok(())
+    let normalized = family == "knapsack" || configuration.references.is_some();
+    check_margin(configuration.min_improvement, normalized)?;
+    Ok((family, direction))
 }
 
 /// Reads and checks a configuration file.
-fn configuration(path: &Path) -> Result<Configuration, String> {
+fn configuration(path: &Path) -> Result<(Configuration, String, Direction), String> {
     let text = read_text(path, MAX_SPEC_BYTES)?;
     let Object(configuration): Object<Configuration> =
         serde_json::from_str(&text).map_err(|error| format!("malformed configuration: {error}"))?;
-    check(&configuration)?;
-    Ok(configuration)
+    let (family, direction) = check(&configuration)?;
+    Ok((configuration, family, direction))
 }
 
 /// Loads the panel, which must not repeat an instance.
-fn panel(base: &Path, files: &[PathBuf]) -> Result<Vec<PanelInstance>, String> {
-    let entries = files.iter().map(|file| panel_instance(&base.join(file)));
-    let panel = entries.collect::<Result<Vec<_>, _>>()?;
+fn panel(
+    base: &Path,
+    family: &str,
+    files: &[PathBuf],
+    references: Option<&[f64]>,
+) -> Result<Vec<PanelInstance>, String> {
+    let panel = if family == "knapsack" {
+        files
+            .iter()
+            .map(|file| knapsack_instance(&base.join(file)))
+            .collect::<Result<Vec<_>, _>>()?
+    } else {
+        files
+            .iter()
+            .enumerate()
+            .map(|(index, file)| {
+                let reference = references.map(|values| values[index]);
+                external_instance(&base.join(file), reference)
+            })
+            .collect::<Result<Vec<_>, _>>()?
+    };
     let hashes: Vec<&str> = panel.iter().map(|entry| entry.sha256.as_str()).collect();
     check_axis("instances", &hashes)?;
     Ok(panel)
@@ -258,17 +493,25 @@ fn panel(base: &Path, files: &[PathBuf]) -> Result<Vec<PanelInstance>, String> {
 ///
 /// Returns the first invalid value, instance or seed source.
 pub fn freeze(path: &Path) -> Result<(Spec, Source), String> {
-    let configuration = configuration(path)?;
+    let (configuration, family, direction) = configuration(path)?;
     let base = path.parent().unwrap_or(Path::new(""));
     let seed = read_text(&base.join(&configuration.seed_decoder), MAX_BYTES as u64)?;
     let seed = Source::parse(seed.as_bytes()).map_err(|error| format!("seed decoder: {error}"))?;
+    let panel = panel(
+        base,
+        &family,
+        &configuration.instances,
+        configuration.references.as_deref(),
+    )?;
     let spec = Spec {
         schema_version: SCHEMA_VERSION,
-        family: "knapsack".to_owned(),
+        family,
+        direction,
+        decoder_contract: configuration.decoder_contract,
         image: configuration.image,
         core: telemetry::core_identity(),
         seed_sha256: seed.sha256().to_owned(),
-        panel: panel(base, &configuration.instances)?,
+        panel,
         solver_seeds: configuration.solver_seeds,
         max_evaluations: configuration.max_evaluations,
         min_improvement: configuration.min_improvement,

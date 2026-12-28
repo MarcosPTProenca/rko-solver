@@ -1,14 +1,25 @@
 FROM docker.io/library/rust:1.90-slim-bookworm@sha256:64232e656c058f4468e8d024e990acff04f0fd5a5c0a88a574dc37773d7325c9
 ARG RKO_CORE_REVISION
+ARG PACKAGE_DIR=examples/native-knapsack
+ARG PACKAGE_BIN=rko-knapsack
 LABEL org.opencontainers.image.revision=$RKO_CORE_REVISION
-ENV RKO_CORE_REVISION=$RKO_CORE_REVISION CARGO_NET_OFFLINE=true
-COPY Cargo.toml /opt/rko/Cargo.toml
-COPY engines/rust/rko-core /opt/rko/engines/rust/rko-core
-COPY examples/native-knapsack /opt/rko/examples/native-knapsack
+LABEL io.rko.evolve.package_dir=$PACKAGE_DIR
+LABEL io.rko.evolve.binary=$PACKAGE_BIN
+ENV RKO_CORE_REVISION=$RKO_CORE_REVISION \
+    RKO_EVOLVE_PACKAGE_DIR=$PACKAGE_DIR \
+    RKO_EVOLVE_PACKAGE_BIN=$PACKAGE_BIN \
+    CARGO_NET_OFFLINE=true
+COPY . /opt/rko
 RUN test -n "$RKO_CORE_REVISION" \
-    && mkdir -p /opt/rko/.cargo \
-    && cd /opt/rko/examples/native-knapsack \
+    && test -f "/opt/rko/$PACKAGE_DIR/Cargo.toml" \
+    && test -f "/opt/rko/$PACKAGE_DIR/src/decoder.rs" \
+    && mkdir -p /opt/rko/.cargo /opt/rko/bin \
+    && cd "/opt/rko/$PACKAGE_DIR" \
     && CARGO_NET_OFFLINE=false cargo vendor --locked /opt/vendor > /opt/rko/.cargo/config.toml \
+    && cargo build --release --locked --offline \
+    && cp "target/release/$PACKAGE_BIN" /opt/rko/bin/verifier \
+    && rm -rf target \
     && chmod -R a+rX /opt/rko /opt/vendor \
+    && chmod 0555 /opt/rko/bin/verifier \
     && mkdir --mode=1777 /work
 ENV CARGO_HOME=/work/.cargo-home HOME=/work TMPDIR=/work

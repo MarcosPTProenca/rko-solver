@@ -246,7 +246,9 @@ impl Campaign {
             Some("every proposal was used".to_owned())
         } else if limits.patience.is_some_and(|limit| state.stale >= limit) {
             Some("the declared patience was reached".to_owned())
-        } else if state.lineage.last().is_some_and(|best| best.loss <= margin) {
+        } else if self.spec.has_exact_optimum()
+            && state.lineage.last().is_some_and(|best| best.loss <= margin)
+        {
             Some("no candidate can improve the incumbent by the margin".to_owned())
         } else {
             self.exhausted()
@@ -366,6 +368,8 @@ impl Campaign {
             .collect();
         Ok(json!({
             "schema_version": SCHEMA_VERSION,
+            "family": spec.family,
+            "objective_direction": spec.direction.as_str(),
             "attempt": self.state().attempts + 1,
             "task": "Return one complete replacement of src/decoder.rs that lowers the mean \
                 loss of the parent, and one sentence with the hypothesis behind it.",
@@ -375,9 +379,7 @@ impl Campaign {
                 "source": self.source(parent)?.text(),
             },
             "contract": {
-                "interface": "Keep `pub struct Scratch` with `Default` and the exact signature \
-                    of `pub fn decode`. `selected` is all false on entry and must describe a \
-                    selection whose weight fits the capacity.",
+                "interface": spec.interface_contract(),
                 "local_work": "Deterministic, no allocation per call beyond Scratch, at most \
                     two improvement passes of n*n+n moves, no restarts and no nested search.",
                 "max_bytes": MAX_BYTES,
@@ -385,8 +387,7 @@ impl Campaign {
                 "package_paths": "only crate::instance",
                 "forbidden_identifiers": FORBIDDEN,
             },
-            "score": "Mean over instances of the mean over seeds of (optimum - profit) / optimum. \
-                Lower is better. Every witness is verified independently.",
+            "score": spec.score_description(),
             "min_improvement": spec.min_improvement,
             "panel": panel,
             "solver_seeds": spec.solver_seeds,
@@ -574,10 +575,6 @@ impl Campaign {
             Phase::Submitted(sha256) => ("awaiting_review", Some(sha256)),
             Phase::Evaluating(sha256, _) => ("evaluation_unknown", Some(sha256)),
         };
-        let controls = self.spec.panel.iter();
-        let controls: Vec<Value> = controls
-            .map(|entry| json!({ "instance": entry.name, "greedy_loss": entry.control_loss }))
-            .collect();
         json!({
             "schema_version": SCHEMA_VERSION,
             "status": phase,
@@ -585,7 +582,7 @@ impl Campaign {
             "stop_reason": self.stop_reason(),
             "incumbent": state.lineage.last(),
             "lineage": state.lineage,
-            "controls": controls,
+            "controls": self.spec.controls(),
             "attempts": { "used": state.attempts, "limit": limits.proposals },
             "cpu_seconds": { "charged": state.charged, "limit": limits.cpu_seconds },
             "elapsed_seconds": { "used": self.elapsed(), "limit": limits.elapsed_seconds },

@@ -86,6 +86,29 @@ fn exits_are_classified() {
     assert!(matches!(compile("c125"), Err(RunError::Infrastructure(_))));
 }
 
+#[test]
+fn verify_runs_isolated_with_instance_and_solution_on_stdin() {
+    let text = String::from_utf8(
+        Podman::new(FAKE)
+            .verify(&image("a"), b"INST_DATA", b"{\"status\":\"ok\"}")
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(text.contains("/opt/rko/bin/verifier verify"), "{text}");
+    assert!(text.ends_with("INST_DATA{\"status\":\"ok\"}"), "{text}");
+    for argument in ["--network=none", "--read-only", "--user=65534:65534"] {
+        assert!(text.contains(argument), "{argument}");
+    }
+    assert!(matches!(
+        Podman::new(FAKE).verify(&image("c65"), b"INST", b"{}"),
+        Err(RunError::Candidate(_))
+    ));
+    assert!(matches!(
+        Podman::new(FAKE).verify(&image("c125"), b"INST", b"{}"),
+        Err(RunError::Infrastructure(_))
+    ));
+}
+
 /// Runs a shell command within short bounds.
 fn shell(script: &str) -> Result<process::Finished, String> {
     let bounds = Bounds {

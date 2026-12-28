@@ -5,11 +5,12 @@
 
 ## Native Rust decoders
 
-`rko-evolve` improves `src/decoder.rs` of the [native Knapsack package](native-problems.md)
-by hill climbing. A coding harness that you already use, such as Claude Code, Codex or Pi,
-writes the proposals in its own session. RKO calls no model, stores no key and needs no Python
-here. The command is experimental, supports only this problem family, runs on Linux and is built
-from a checkout:
+`rko-evolve` improves `src/decoder.rs` of any [native problem package](native-problems.md)
+following the `rko new` contract (defaulting to `examples/native-knapsack`, and supporting
+external packages such as `examples/native-tsp`) by hill climbing. A coding harness that
+you already use, such as Claude Code, Codex or Pi, writes the proposals in its own session.
+RKO calls no model, stores no key and needs no Python here. The command is experimental,
+runs on Linux and is built from a checkout:
 
 ```bash
 git clone https://github.com/MarcosPTProenca/rko-solver
@@ -36,6 +37,21 @@ git archive "$revision" Cargo.toml engines/rust/rko-core examples/native-knapsac
 podman build --tag localhost/rko-native-evolve --build-arg RKO_CORE_REVISION="$revision" \
   --file "$context/engines/rust/rko-evolve/Containerfile" "$context"
 podman image inspect --format '{{.Id}}' localhost/rko-native-evolve
+```
+
+For another native problem package (for example `examples/native-tsp` or a package created
+with `rko new`), pass `PACKAGE_DIR` and `PACKAGE_BIN` as build arguments. The image builds
+an immutable `/opt/rko/bin/verifier` binary from the untouched package at image build time
+so candidate decoders can never modify or bypass `verify.rs`, `objective.rs` or `instance.rs`:
+
+```bash
+git archive "$revision" Cargo.toml engines/rust/rko-core examples/native-knapsack \
+  examples/native-tsp engines/rust/rko-evolve/Containerfile | tar -x -C "$context"
+podman build --tag localhost/rko-native-evolve-tsp \
+  --build-arg RKO_CORE_REVISION="$revision" \
+  --build-arg PACKAGE_DIR=examples/native-tsp \
+  --build-arg PACKAGE_BIN=rko-tsp \
+  --file "$context/engines/rust/rko-evolve/Containerfile" "$context"
 ```
 
 `qualify` checks the restrictions from inside a container and names the first one that is
@@ -70,7 +86,13 @@ evaluations per search, the margin and the limits. `calibrate` measures the seed
 reserves one attempt before the harness sees it, and only one can be open. `submit` screens the
 file without running it. `approve` runs it; `reject` closes the attempt instead.
 
-The loss of a cell is `(optimum - verified profit) / optimum`. The score is the mean over
+The loss of a cell for the built-in Knapsack family is `(optimum - verified profit) / optimum`.
+For external packages (`family` other than `"knapsack"`), set `objective_direction` to
+`"minimize"` or `"maximize"` and optionally provide per-instance positive `references`: with
+references, loss is `(verified - reference) / reference` (minimize) or
+`(reference - verified) / reference` (maximize); without references, loss is the verified
+objective (minimize) or its negation (maximize). In every case, lower loss is better and
+every witness is verified independently by the immutable verifier. The score is the mean over
 instances of the mean over seeds. A candidate becomes the incumbent only if its score is lower
 than the current incumbent by more than `min_improvement`. A tie, a candidate that only beats
 the seed, and any failed, partial or unverifiable cell are rejections.

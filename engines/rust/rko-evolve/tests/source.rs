@@ -20,11 +20,14 @@
 use problem_package::instance::Instance;
 use rko_evolve::reference;
 use rko_evolve::source::Source;
+use rko_evolve::spec::Direction;
 
 #[test]
 fn accepts_the_maintained_decoder_and_harmless_words() {
     let seed = include_bytes!("../../../../examples/native-knapsack/src/decoder.rs");
     assert!(Source::parse(seed).is_ok());
+    let tsp_seed = include_bytes!("../../../../examples/native-tsp/src/decoder.rs");
+    assert!(Source::parse(tsp_seed).is_ok());
     for text in [
         "/// Reads no file with std::fs.\npub(crate) fn f() {}",
         "const NAME: &str = \"unsafe extern static\";",
@@ -123,4 +126,22 @@ fn the_reference_matches_enumeration() {
     assert!(reference::greedy(&instance) <= best);
     assert_eq!(reference::loss(10, 7), Ok(0.3));
     assert!(reference::loss(10, 11).is_err());
+    assert_eq!(
+        reference::external_loss(Direction::Minimize, Some(100.0), 125.0),
+        Ok(0.25)
+    );
+    assert_eq!(
+        reference::external_loss(Direction::Maximize, Some(100.0), 80.0),
+        Ok(0.20)
+    );
+    assert_eq!(
+        reference::external_loss(Direction::Minimize, None, 42.0),
+        Ok(42.0)
+    );
+    assert_eq!(
+        reference::external_loss(Direction::Maximize, None, 42.0),
+        Ok(-42.0)
+    );
+    assert!(reference::external_loss(Direction::Minimize, Some(0.0), 10.0).is_err());
+    assert!(reference::external_loss(Direction::Minimize, None, f64::NAN).is_err());
 }

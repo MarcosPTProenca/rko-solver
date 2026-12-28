@@ -199,3 +199,71 @@ fn hostile_sources_stay_contained() {
         .unwrap();
     assert!(left.status.success() && left.stdout.is_empty(), "{left:?}");
 }
+
+#[test]
+#[ignore = "needs rootless Podman and RKO_NATIVE_EVOLVE_TSP_IMAGE"]
+fn tsp_external_package_improves_and_replays() {
+    let image = std::env::var("RKO_NATIVE_EVOLVE_TSP_IMAGE")
+        .expect("RKO_NATIVE_EVOLVE_TSP_IMAGE names the TSP runtime image");
+    let workspace = Workspace::new("isolation-tsp");
+    let package = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../examples/native-tsp");
+    let seed = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/weak_tsp_decoder.rs");
+    let configuration = json!({
+        "family": "tsp",
+        "objective_direction": "minimize",
+        "image": image,
+        "seed_decoder": seed,
+        "instances": [
+            package.join("instances/tiny.tsp"),
+            package.join("instances/grid36.tsp"),
+        ],
+        "solver_seeds": [1, 2],
+        "max_evaluations": 2000,
+    });
+    let config = workspace.0.join("config.json");
+    fs::write(&config, configuration.to_string()).unwrap();
+    let campaign = workspace.directory();
+    let campaign = campaign.to_str().unwrap();
+    evolve(&["create", campaign, "--config", config.to_str().unwrap()]);
+    let baseline = evolve(&["calibrate", campaign]);
+    let before = baseline["incumbent"]["loss"].as_f64().unwrap();
+    let request = evolve(&["request", campaign]);
+    let request = request["request_sha256"].as_str().unwrap();
+    let better = package.join("src/decoder.rs");
+    let submitted = evolve(&[
+        "submit",
+        campaign,
+        "--request",
+        request,
+        "--source",
+        better.to_str().unwrap(),
+        "--hypothesis",
+        "Sort cities by random key instead of returning the fixed identity tour.",
+    ]);
+    let hash = submitted["source_sha256"].as_str().unwrap();
+    let result = evolve(&[
+        "approve",
+        campaign,
+        "--sha256",
+        hash,
+        "--reviewed-local-work",
+    ]);
+    assert_eq!(result["status"], "advanced", "{result}");
+    assert!(result["incumbent"]["loss"].as_f64().unwrap() < before);
+    let export = workspace.0.join("export");
+    let export = export.to_str().unwrap();
+    evolve(&["export", campaign, "--output", export]);
+    let instance = package.join("instances/tiny.tsp");
+    let replayed = evolve(&[
+        "replay",
+        export,
+        "--sha256",
+        hash,
+        "--instance",
+        instance.to_str().unwrap(),
+        "--seed",
+        "3",
+    ]);
+    assert_eq!(replayed["status"], "verified");
+    assert_eq!(replayed["objective"]["direction"], "minimize");
+}
