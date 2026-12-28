@@ -42,5 +42,6 @@
   {"slot": 40, "name": "restart_fraction", "default": 1.0, "option": 0.5, "field": "restart_fraction", "reaches": {"restart_fraction": "0.5"}, "needs": []},
   {"slot": 41, "name": "ipr_strategy", "default": "legacy", "option": "grapr", "field": "ipr_options.strategy", "reaches": {"ipr_options.strategy": "Grapr"}, "needs": []},
   {"slot": 42, "name": "de_metropolis", "default": false, "option": true, "field": "de_options.metropolis", "reaches": {"de_options.metropolis": "true"}, "needs": []},
-  {"slot": 43, "name": "de_best_refinement", "default": false, "option": true, "field": "de_options.best_refinement", "reaches": {"de_options.best_refinement": "true"}, "needs": []}
+  {"slot": 43, "name": "de_best_refinement", "default": false, "option": true, "field": "de_options.best_refinement", "reaches": {"de_options.best_refinement": "true"}, "needs": []},
+  {"slot": 44, "name": "ga_generation", "default": "legacy", "option": "v3", "field": "ga_generation", "reaches": {"ga_generation": "V3"}, "needs": []}
 ]
