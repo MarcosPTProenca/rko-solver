@@ -119,6 +119,9 @@ streams, adaptation and neighborhood policies; no unchanged-trajectory promise i
   isolated evaluation and original-source witness checks. Fake-process tests do not
   qualify live provider access, terms, account eligibility or isolation. Broader runtime
   qualification, sealed-test confirmation and production promotion remain separate.
+  The native `rko-evolve` command covers one Knapsack package, needs rootless Podman on
+  Linux and is not part of any distribution; its containers reduce risk but it is not a
+  service for hostile code.
   See [the pilot](self-evolve.md) and [locked-study tooling](confirmation-study.md).
 - **The core distribution stays lightweight, and the optional code stays in the wheel.**
   The only runtime requirement is `numpy`; `fastapi`, `uvicorn` and `threadpoolctl` are

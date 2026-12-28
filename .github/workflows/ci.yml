@@ -413,6 +413,54 @@ jobs:
           command: check
           manifest-path: examples/native-tsp/Cargo.toml
 
+  native-self-evolve:
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
+    runs-on: ubuntu-latest
+    env:
+      MANIFEST: engines/rust/rko-evolve/Cargo.toml
+    steps:
+      - name: Checkout v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Format
+        run: cargo fmt --manifest-path "$MANIFEST" --check
+      - name: Lint every target
+        run: cargo clippy --manifest-path "$MANIFEST" --all-targets --release --locked -- -D warnings
+      - name: Function complexity, length and parameter limits
+        env:
+          CLIPPY_CONF_DIR: ${{ github.workspace }}/tools/rust-clippy
+        run: cargo clippy --manifest-path "$MANIFEST" --release --locked -- -D warnings -D clippy::cognitive_complexity -D clippy::too_many_lines -D clippy::too_many_arguments
+      - name: Tests without a container or a model
+        run: cargo test --manifest-path "$MANIFEST" --release --locked
+      - name: Rust dependencies (advisories, licenses, bans, sources) v2.1.1
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa
+        with:
+          command: check
+          manifest-path: engines/rust/rko-evolve/Cargo.toml
+      - name: Start a user session with the cgroup controllers that the isolation needs
+        run: |
+          sudo mkdir -p /etc/systemd/system/user@.service.d
+          printf '[Service]\nDelegate=cpu cpuset io memory pids\n' | sudo tee /etc/systemd/system/user@.service.d/delegate.conf
+          sudo systemctl daemon-reload
+          sudo loginctl enable-linger "$(id -un)"
+          sudo systemctl start "user@$(id -u).service"
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+          echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus" >> "$GITHUB_ENV"
+      - name: Build the runtime image from the checked-out commit
+        run: |
+          podman info
+          mkdir "$RUNNER_TEMP/context"
+          git archive HEAD Cargo.toml engines/rust/rko-core examples/native-knapsack engines/rust/rko-evolve/Containerfile \
+            | tar -x -C "$RUNNER_TEMP/context"
+          podman build --tag localhost/rko-native-evolve:ci --build-arg RKO_CORE_REVISION="$(git rev-parse HEAD)" \
+            --file "$RUNNER_TEMP/context/engines/rust/rko-evolve/Containerfile" "$RUNNER_TEMP/context"
+          echo "RKO_NATIVE_EVOLVE_IMAGE=$(podman image inspect --format '{{.Id}}' localhost/rko-native-evolve:ci)" >> "$GITHUB_ENV"
+      - name: Evolve, replay and contain hostile decoders in rootless Podman
+        run: |
+          systemd-run --user --wait --pipe --collect --property=Delegate=yes --working-directory="$PWD" \
+            --setenv=PATH --setenv=HOME --setenv=RKO_NATIVE_EVOLVE_IMAGE \
+            cargo test --manifest-path "$MANIFEST" --release --locked --test isolation -- --ignored --test-threads 1
+
   cpp-backend:
     needs: changes
     if: needs.changes.outputs.python == 'true'

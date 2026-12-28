@@ -1,0 +1,24 @@
+[workspace]
+
+[package]
+name = "rko-evolve"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+license = "Apache-2.0"
+publish = false
+description = "Experimental, isolated and review-gated evolution of a native Knapsack decoder."
+
+[dependencies]
+proc-macro2 = { version = "1", default-features = false }
+rko-knapsack = { path = "../../../examples/native-knapsack" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+sha2 = { version = "0.10", default-features = false }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

@@ -35,5 +35,6 @@ results/
 /.idea/
 /target/
 /examples/native-*/target/
+/engines/rust/rko-evolve/target/
 *.so
 *.pyd

@@ -1,0 +1,47 @@
+#!/bin/sh
+behavior=
+memory=
+pids=
+for argument in "$@"; do
+  case "$argument" in
+    --memory=*) memory=${argument#--memory=} ;;
+    --pids-limit=*) pids=${argument#--pids-limit=} ;;
+    *000000000000000000000000000000000000000000000000000000000000) behavior=${argument%%0*} ;;
+  esac
+done
+
+probe() {
+  printf 'uid 65534\npid 1\nnetwork lo\nNoNewPrivs 1\nSeccomp 2\n'
+  for set in CapInh CapPrm CapEff CapBnd CapAmb; do echo "$set 0000000000000000"; done
+  printf 'memory.max %s\nmemory.swap.max 0\npids.max %s\ncpu.max 100000 100000\n' "$memory" "$pids"
+  printf 'mount / overlay ro\nmount /work tmpfs rw\n'
+  if [ "$behavior" = bad ]; then echo 'mount /home/user ext4 rw'; fi
+}
+
+run() {
+  case "$behavior" in
+    c125) echo 'cannot start' >&2; exit 125 ;;
+    c64) exit 64 ;;
+    c65) echo 'error[E0425]: not found' >&2; exit 65 ;;
+    c137) exit 137 ;;
+    ddd) echo 'not an executable' ;;
+    fff) ;;
+    *) printf '\177ELF'; env; printf 'arguments: %s\n' "$*"; cat ;;
+  esac
+}
+
+case "$1 $*" in
+  info*)
+    printf '{"host":{"security":{"rootless":true},"serviceIsRemote":false,"cgroupVersion":"v2",'
+    printf '"cgroupControllers":["cpu","memory","pids"]},"version":{"Version":"fake"}}' ;;
+  image*)
+    revision=0123456789abcdef0123456789abcdef01234567
+    if [ "$behavior" = dead ]; then revision=unknown; fi
+    printf '[{"Id":"%s","Labels":{"org.opencontainers.image.revision":"%s"}}]' "$3" "$revision" ;;
+  run*rko-probe*) probe ;;
+  run*) run "$@" ;;
+  rm*)
+    for argument in "$@"; do name=$argument; done
+    [ "$name" ] ;;
+  *) exit 1 ;;
+esac

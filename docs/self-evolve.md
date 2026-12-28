@@ -9,6 +9,141 @@ explicit human review before any candidate evaluation.
 The opt-in namespace is `rko_solver.experimental.self_evolve`. Existing RKO imports and
 callback workflows are unchanged. No extra Python dependency is added to the core.
 
+There are two separate workflows. New work on native Rust decoders uses the
+[native command](#native-rust-decoders). The Python workflow in the other sections keeps its
+behavior, artifacts and evidence; the two do not read each other's files.
+
+## Native Rust decoders
+
+`rko-evolve` improves `src/decoder.rs` of the [native Knapsack package](native.md#standalone-native-problem-packages)
+by hill climbing. A coding harness that you already use, such as Claude Code, Codex or Pi,
+writes the proposals in its own session. RKO calls no model, stores no key and needs no Python
+here. The command is experimental, supports only this problem family, runs on Linux and is built
+from a checkout:
+
+```bash
+git clone https://github.com/MarcosPTProenca/rko-solver
+cd rko-solver
+cargo install --locked --path engines/rust/rko-evolve
+```
+
+### Build the runtime image
+
+Candidates are compiled and run only in rootless Podman with cgroup v2 and the `cpu`, `memory`
+and `pids` controllers delegated to your user. Without them every command that would run a
+candidate fails; there is no host fallback and no option that adds one. If `rko-evolve qualify`
+reports a missing controller although `podman info` lists it, the current session or unit was
+started without delegation; run the command through
+`systemd-run --user --wait --pipe --property=Delegate=yes`. The image contains the
+toolchain, the vendored dependencies and the trusted sources of one commit. Build it from the
+commit that built the command:
+
+```bash
+revision=$(git rev-parse HEAD)
+context=$(mktemp -d)
+git archive "$revision" Cargo.toml engines/rust/rko-core examples/native-knapsack \
+  engines/rust/rko-evolve/Containerfile | tar -x -C "$context"
+podman build --tag localhost/rko-native-evolve --build-arg RKO_CORE_REVISION="$revision" \
+  --file "$context/engines/rust/rko-evolve/Containerfile" "$context"
+podman image inspect --format '{{.Id}}' localhost/rko-native-evolve
+```
+
+`qualify` checks the restrictions from inside a container and names the first one that is
+missing. It also refuses mounts that the engine adds by configuration: on Fedora and RHEL,
+an empty `~/.config/containers/mounts.conf` removes the default `/run/secrets`.
+
+The build downloads the base image and the locked crates. Later containers have no network. The
+command compares the revision label of the image with its own, so keep both for the life of a
+campaign and of its exports.
+
+### Run a campaign
+
+`skills/rko-evolve/SKILL.md` has the configuration, the steps for an agent and the resume table.
+Copy or link its directory into the skill directory of your harness. In short:
+
+```bash
+rko-evolve create "$CAMPAIGN" --config "$CONFIG"
+rko-evolve qualify "$CAMPAIGN"
+rko-evolve calibrate "$CAMPAIGN"
+rko-evolve request "$CAMPAIGN"
+rko-evolve submit "$CAMPAIGN" --request "$REQUEST" --source "$SOURCE" --hypothesis "$HYPOTHESIS"
+rko-evolve approve "$CAMPAIGN" --sha256 "$HASH" --reviewed-local-work
+rko-evolve reject "$CAMPAIGN" --reason "$REASON"
+rko-evolve status "$CAMPAIGN"
+rko-evolve stop "$CAMPAIGN"
+rko-evolve export "$CAMPAIGN" --output "$EXPORT"
+rko-evolve replay "$EXPORT" --sha256 "$HASH" --instance "$INSTANCE"
+```
+
+`create` freezes the seed, the instances with their exact optima, the solver seeds, the
+evaluations per search, the margin and the limits. `calibrate` measures the seed. Each `request`
+reserves one attempt before the harness sees it, and only one can be open. `submit` screens the
+file without running it. `approve` runs it; `reject` closes the attempt instead.
+
+The loss of a cell is `(optimum - verified profit) / optimum`. The score is the mean over
+instances of the mean over seeds. A candidate becomes the incumbent only if its score is lower
+than the current incumbent by more than `min_improvement`. A tie, a candidate that only beats
+the seed, and any failed, partial or unverifiable cell are rejections.
+
+| Limit | Default | Ceiling |
+| --- | --- | --- |
+| `proposals` | 10 | 10 |
+| `cpu_seconds`, charged as container wall time on one processor | 1800 | 1800 |
+| `elapsed_seconds` since `calibrate`, reviews included | 5400 | 5400 |
+| `compile_seconds` | 300 | 600 |
+| `cell_seconds` | 20 | 60 |
+| `patience`, consecutive attempts without progress | none | 10 |
+
+Work starts only if its worst case still fits, and that reservation is written before it starts.
+If the controller dies during an evaluation, the reservation stays charged and the campaign
+blocks. Check that nothing runs, then give the attempt up:
+
+```bash
+podman ps --all --filter label=io.rko.evolve
+rko-evolve reject "$CAMPAIGN" --reason "$REASON" --confirmed-stopped
+```
+
+A runtime failure, such as a container that cannot be removed, ends the campaign. `approve` and
+`reject` exit 0 when they reach a verdict, so read `status` in the document.
+
+### Threat model of the native command
+
+Trusted: the owner and their account, the campaign directory, the installed command, the image,
+Podman, the kernel, and the Rust toolchain inside the image. Untrusted: the bytes of a proposed
+`decoder.rs`, the compiler output, the executable and everything it prints.
+
+| Attempt of a hostile `decoder.rs` | Defense |
+| --- | --- |
+| Change the reader, objective, verifier, core, manifest, lockfile or tests | One bounded file replaces `src/decoder.rs` in a copy that dies with its container. The originals are in a read-only image. |
+| Read host files with `include_str!`, `#[path]` or `std::fs` | No host path is mounted; source, executable, instance and results travel through pipes. |
+| Read credentials or `env!` | The host environment is not passed on. |
+| Use the network | Containers have only a loopback interface. |
+| Use `unsafe`, `extern` or link attributes | The package forbids `unsafe`; the container also has no capabilities, `no_new_privs`, seccomp and an unprivileged user. |
+| Hang, exhaust memory, fork or flood the output | Time, memory, process and output limits, enforced inside and outside the container. |
+| Leave files or symbolic links for the evaluator | The evaluator reads no file from a container, and every cell has a new one. |
+| Print a forged result or exit early | The command verifies the witness against its own copy of the instance and recomputes the profit. |
+| Hide code from the reviewer | Only printable ASCII is accepted, and the approved hash is checked again on the bytes that are compiled. |
+
+`submit` also refuses identifiers such as `include_str`, `fs`, `process`, `extern`, `unsafe`,
+`static` and every package path except `crate::instance`. This narrows a review. It is not the
+security boundary.
+
+What it does **not** stop:
+
+- A candidate runs in the same process as the search. It can lie about evaluations or seeds, or
+  search in ways the contract forbids. Its solution is still feasible and its profit is correct,
+  but its work is not proven. The review has to find this.
+- A candidate can memorize or fit the development instances. Held-out instances are needed for
+  any wider claim; see [locked studies](confirmation-study.md).
+- A flaw in the kernel, Podman or its helpers can break the isolation. This is not a service for
+  hostile code.
+- The command cannot know who runs `approve`. A harness that can run commands in your account can
+  also write to the campaign directory. Restrict its permissions if that matters to you.
+- Harness, model and usage are what the submitter declares.
+
+The image and the frozen files identify an evaluation. Hashes prove identity, not safety. A
+campaign gives development evidence only, no statistical result and no change of a default.
+
 ## Delivered and intentionally deferred
 
 Delivered: source/contract preflight, versioned non-pickle artifacts, three trusted

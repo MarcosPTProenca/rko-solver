@@ -104,8 +104,14 @@ def test_dependency_automation_covers_every_ecosystem_without_rewriting_pins() -
     assert config["version"] == 2
     updates = {item["package-ecosystem"]: item for item in config["updates"]}
     assert set(updates) == set(ECOSYSTEM_MANIFESTS)
-    examples = sorted(path.parent.name for path in ROOT.glob("examples/*/Cargo.lock"))
-    cargo_directories = ["/", *(f"/examples/{name}" for name in examples)]
+    standalone = [
+        *sorted(ROOT.glob("examples/*/Cargo.lock")),
+        *sorted(ROOT.glob("engines/rust/*/Cargo.lock")),
+    ]
+    cargo_directories = [
+        "/",
+        *(f"/{path.parent.relative_to(ROOT).as_posix()}" for path in standalone),
+    ]
     assert updates["cargo"]["directories"] == cargo_directories
     for ecosystem, item in updates.items():
         assert ecosystem == "cargo" or item["directory"] == "/"
@@ -162,9 +168,9 @@ def test_document_noise_gate_admits_the_scientific_reference_index() -> None:
     assert document_noise_gate._noise_paths(listing) == ["docs/references-notes.md"]
 
 
-def test_document_noise_gate_admits_the_authoring_skill() -> None:
-    """The portable skill is a maintained document; any other skill file stays flagged."""
-    listing = "skills/rko-problem/SKILL.md\nskills/other/SKILL.md"
+def test_document_noise_gate_admits_the_maintained_skills() -> None:
+    """The portable skills are maintained documents; any other skill file stays flagged."""
+    listing = "skills/rko-problem/SKILL.md\nskills/rko-evolve/SKILL.md\nskills/other/SKILL.md"
     assert document_noise_gate._noise_paths(listing) == ["skills/other/SKILL.md"]
 
 
