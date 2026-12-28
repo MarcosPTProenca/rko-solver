@@ -13,6 +13,7 @@ This is the **development site for `main`**. Start with
 | --- | --- |
 | Build and install | [Installation](installation.md), [native command line](native-cli.md) |
 | Write a problem | [Native problem packages](native-problems.md) |
+| Work with a coding agent | [Coding agents and Self-Evolve](coding-agents.md) |
 | Coming from the Python package | [Migration guide](migration.md) |
 | Improve a decoder with a coding agent | [Experimental evolution](self-evolve.md) |
 

@@ -42,6 +42,7 @@ nav:
   - Develop:
       - Architecture: architecture.md
       - Extending the core: extending.md
+      - Coding agents and Self-Evolve: coding-agents.md
       - Experimental decoder evolution: self-evolve.md
       - Building and publishing these docs: documentation-site.md
   - Reference:

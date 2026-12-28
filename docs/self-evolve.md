@@ -1,6 +1,9 @@
 # Experimental decoder evolution
 
-[Documentation index](index.md) · [Native problem packages](native-problems.md)
+[Documentation index](index.md) · [Native problem packages](native-problems.md) ·
+[Coding agents workflow](coding-agents.md)
+
+## Native Rust decoders
 
 `rko-evolve` improves `src/decoder.rs` of the [native Knapsack package](native-problems.md)
 by hill climbing. A coding harness that you already use, such as Claude Code, Codex or Pi,
