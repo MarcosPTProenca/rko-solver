@@ -21,6 +21,7 @@ updates:
       - /
       - /examples/native-knapsack
       - /examples/native-tsp
+      - /engines/rust/rko-evolve
     versioning-strategy: lockfile-only
     schedule:
       interval: weekly
