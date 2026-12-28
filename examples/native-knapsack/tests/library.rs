@@ -259,6 +259,8 @@ fn repeats_single_worker_runs() {
     let second = bounded(&problem, 1, 11);
     assert_eq!(first.result.best_keys, second.result.best_keys);
     assert_eq!(first.witness, second.witness);
+    let other = bounded(&problem, 1, 12);
+    assert_ne!(first.result.best_keys, other.result.best_keys);
 }
 
 #[test]
