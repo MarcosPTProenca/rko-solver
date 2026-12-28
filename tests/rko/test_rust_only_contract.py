@@ -72,6 +72,7 @@ CASES = [
     ),
     pytest.param("grasp_construction", '"v3_rcl"', "v3_rcl", "fixed", id="grasp_construction"),
     pytest.param("brkga_cs_community", '"v3"', "v3", "fixed", id="brkga_cs_community"),
+    pytest.param("ga_generation", '"v3"', "v3", "fixed", id="ga_generation"),
     pytest.param("pso_velocity_init", '"symmetric"', "symmetric", "fixed", id="pso_velocity_init"),
     pytest.param(
         "pso_stagnation_restart",

@@ -104,6 +104,7 @@ fn build_context<'a, 'b>(
         brkga_options: config.brkga_options,
         de_options: config.de_options,
         ipr_options: config.ipr_options,
+        ga_generation: config.ga_generation,
         candidate_intensification: config.candidate_intensification,
         nm_exchange: crate::nm_exchange::NmExchangeGate::new(source, config.nm_exchange),
         sa_cycle: config.sa_cycle,

@@ -495,15 +495,14 @@ class RunConfig:
             in SA and GRASP; `True` enables RKO 3.0 EMA-normalized relative-temperature acceptance
             (SA `0.99/0.01`, cutoff `0.01`, reheat `0.5 * T0`; GRASP `0.9/0.1`, linear cooling
             `1 - t/budget`). Requires an SA or GRASP search and the Rust engine.
-        qtable_import (str): Path of a Q-table snapshot to warm-start adaptive searches (Rust).
-        qtable_export_dir (str): Directory receiving per-search Q-table snapshots (Rust).
+        qtable_import, qtable_export_dir (str): Q-table warm-start file and export directory (Rust).
         pool_credit (bool): `True` records per-worker elite-pool publication counts (Rust only).
         brkga_parent_selection (str): `non_elite` (default) or `mixed` (BRKGA + Rust).
         brkga_population_growth (str): `random` (default) or `offspring` (adaptive BRKGA).
         brkga_intensification, ga_intensification, pso_intensification (str): `nelder_mead`/`rvnd`.
         nm_exchange_gating (bool): `True` enables interval-gated NM pool exchange (Rust only).
         tau_min_nm, tau_max_nm (float): NM exchange progress bounds `[0, 1]` (0.005 / 0.20).
-        sa_cycle_* (bool): Opt-in SA cycle controls (require SA); de_* (require DE). Rust only.
+        sa_cycle_*, de_* (bool), ga_generation (`legacy`/`v3`): require SA, DE, GA. Rust only.
     """
 
     control: int
@@ -554,6 +553,7 @@ class RunConfig:
     ipr_strategy: str = "legacy"
     de_metropolis: bool = False
     de_best_refinement: bool = False
+    ga_generation: str = "legacy"
 
     def instance_multiplicities(self) -> tuple[int, ...]:
         """Return the number of independent instances of each selected algorithm.

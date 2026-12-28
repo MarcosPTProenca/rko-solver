@@ -207,6 +207,7 @@ class SolverPreparation:
             ("ipr_strategy", "legacy"),
             ("de_metropolis", False),
             ("de_best_refinement", False),
+            ("ga_generation", "legacy"),
         )
         for key, default in defaults:
             if run_section.get(key, default) != default:

@@ -108,6 +108,7 @@ fn make_context<'a, 'b>(
         brkga_options: rko_core::mh::brkga::BrkgaOptions::default(),
         de_options: rko_core::mh::de::DeOptions::default(),
         ipr_options: rko_core::mh::ipr::IprOptions::default(),
+        ga_generation: Default::default(),
         candidate_intensification: rko_core::local_search::CandidateIntensification::default(),
         nm_exchange: rko_core::nm_exchange::NmExchangeGate::new(
             0,

@@ -79,6 +79,7 @@ RUST_ONLY_KEYS = frozenset(
         "de_metropolis",
         "brkga_population_growth",
         "chaos_local_search",
+        "ga_generation",
         "ga_intensification",
         "grasp_construction",
         "qtable_export_dir",

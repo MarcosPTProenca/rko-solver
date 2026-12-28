@@ -2,8 +2,8 @@
 //!
 //! Objective:
 //! - Read the positional BRKGA parent-selection and population-growth names and the per-method
-//!   intensification names (BRKGA, GA and PSO), and the IPR strategy name, into typed
-//!   `rko_core` values.
+//!   intensification names (BRKGA, GA and PSO), the IPR strategy name and the GA generation
+//!   policy, into typed `rko_core` values.
 //!
 //! Technical approach:
 //! - Each position is read with the parent module's `field` helper, which falls back to the
@@ -12,9 +12,10 @@
 //! Flow (pseudocode):
 //! 1. Read positions 29 and 30 into `BrkgaOptions` and position 41 into `IprOptions`.
 //! 2. Read positions 31 (BRKGA), 32 (GA) and 33 (PSO) into `CandidateIntensification`.
+//! 3. Read position 44 into `GaGeneration`.
 //!
 //! Important criteria:
-//! - Omitted positions keep `non_elite`, `random` and `nelder_mead`, so legacy callers are unaffected.
+//! - Omitted positions keep `non_elite`, `random`, `nelder_mead` and `legacy`, so legacy callers are unaffected.
 //!
 //! Inputs/Outputs:
 //! - Input: a validated flags tuple.
@@ -26,6 +27,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 use rko_core::local_search::{CandidateIntensification, Intensification};
 use rko_core::mh::brkga::{BrkgaOptions, BrkgaParentSelection, BrkgaPopulationGrowth};
+use rko_core::mh::ga::GaGeneration;
 use rko_core::mh::ipr::{IprOptions, IprStrategy};
 
 /// Reads positions 29 and 30 for BRKGA parent selection and adaptive population growth.
@@ -70,7 +72,7 @@ pub(super) fn read_brkga_options(tuple: &Bound<'_, PyTuple>) -> PyResult<BrkgaOp
 ///
 /// Returns a PyO3 `TypeError` when an element has the wrong type, or a PyO3 `ValueError` when
 /// a policy name is unknown.
-pub(super) fn read_candidate_intensification(
+fn read_candidate_intensification(
     tuple: &Bound<'_, PyTuple>,
 ) -> PyResult<CandidateIntensification> {
     let policy = |index: usize| -> PyResult<Intensification> {
@@ -104,4 +106,47 @@ pub(super) fn read_ipr_options(tuple: &Bound<'_, PyTuple>) -> PyResult<IprOption
         .parse::<IprStrategy>()
         .map_err(PyValueError::new_err)?;
     Ok(IprOptions { strategy })
+}
+
+/// Reads position 44 for the GA generation policy name.
+///
+/// # Arguments
+///
+/// * `tuple` - Validated flags tuple.
+///
+/// # Returns
+///
+/// The `GaGeneration` named at position 44, defaulting to `legacy`.
+///
+/// # Errors
+///
+/// Returns a PyO3 `TypeError` when the element is not a string, or a PyO3 `ValueError` when the
+/// policy name is unknown.
+fn read_ga_generation(tuple: &Bound<'_, PyTuple>) -> PyResult<GaGeneration> {
+    field(tuple, 44, "legacy".to_owned())?
+        .parse::<GaGeneration>()
+        .map_err(PyValueError::new_err)
+}
+
+/// Reads the per-generation policies: intensification (positions 31 to 33) and GA generation (44).
+///
+/// # Arguments
+///
+/// * `tuple` - Validated flags tuple.
+///
+/// # Returns
+///
+/// The `CandidateIntensification` and `GaGeneration`, each at its legacy default when absent.
+///
+/// # Errors
+///
+/// Returns a PyO3 `TypeError` when an element has the wrong type, or a PyO3 `ValueError` when
+/// a policy name is unknown.
+pub(super) fn read_generation_policies(
+    tuple: &Bound<'_, PyTuple>,
+) -> PyResult<(CandidateIntensification, GaGeneration)> {
+    Ok((
+        read_candidate_intensification(tuple)?,
+        read_ga_generation(tuple)?,
+    ))
 }

@@ -183,6 +183,7 @@ fn ga_without_evaluations_per_generation_honors_cancellation() {
             relative_temperature: false,
             brkga_options: Default::default(),
             ipr_options: Default::default(),
+            ga_generation: Default::default(),
             candidate_intensification: rvnd(),
             nm_exchange: NmExchangeGate::new(0, NmExchangeOptions::default()),
             sa_cycle: Default::default(),

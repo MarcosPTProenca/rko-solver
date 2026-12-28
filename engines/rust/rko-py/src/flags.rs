@@ -5,17 +5,18 @@
 //!   keeping every documented shorter shape working.
 //!
 //! Technical approach:
-//! - Require a tuple of two to forty-four elements and read each position with `field`, which
+//! - Require a tuple of two to forty-five elements and read each position with `field`, which
 //!   falls back to the default when the tuple is shorter than that position.
 //! - Element types are checked by extraction, so a wrong type is reported as a `TypeError`.
 //! - Positions 29 and 30 hold the opt-in BRKGA parent-selection (`non_elite` or `mixed`) and
 //!   adaptive population-growth (`random` or `offspring`) policy names.
 //! - Positions 31 to 33 hold the per-method intensification names (`nelder_mead` or `rvnd`).
+//! - Position 44 holds the GA generation policy name (`legacy` or `v3`).
 //!
 //! Flow (pseudocode):
 //! 1. A missing flags argument yields the defaults.
-//! 2. Reject any value that is not a tuple, and any tuple outside two to forty-four elements.
-//! 3. Read positions 0 to 43 with their defaults into `RunFlags` and apply them onto `Config`.
+//! 2. Reject any value that is not a tuple, and any tuple outside two to forty-five elements.
+//! 3. Read positions 0 to 44 with their defaults into `RunFlags` and apply them onto `Config`.
 //!
 //! Important criteria:
 //! - Shorter tuples keep the defaults, so existing callers are unaffected.
@@ -31,6 +32,7 @@ use pyo3::types::PyTuple;
 use rko_core::engine::Config;
 use rko_core::local_search::CandidateIntensification;
 use rko_core::mh::brkga::BrkgaOptions;
+use rko_core::mh::ga::GaGeneration;
 use rko_core::mh::ipr::IprOptions;
 use rko_core::mh::sa_cycle::SaCycleOptions;
 use rko_core::nm_exchange::NmExchangeOptions;
@@ -39,7 +41,7 @@ use rko_core::operators::BlendSettings;
 mod mh_policies;
 mod tail;
 
-use mh_policies::read_candidate_intensification;
+use mh_policies::read_generation_policies;
 use tail::read_extended_tail;
 
 /// Parsed run flags for `rko_core::engine::Config`.
@@ -71,6 +73,7 @@ pub(crate) struct RunFlags {
     pub(crate) brkga_options: BrkgaOptions,
     pub(crate) ipr_options: IprOptions,
     pub(crate) candidate_intensification: CandidateIntensification,
+    pub(crate) ga_generation: GaGeneration,
     pub(crate) nm_exchange: NmExchangeOptions,
     pub(crate) sa_cycle: SaCycleOptions,
     pub(crate) restart_fraction: f64,
@@ -125,6 +128,7 @@ impl RunFlags {
         config.brkga_options = self.brkga_options;
         config.ipr_options = self.ipr_options;
         config.candidate_intensification = self.candidate_intensification;
+        config.ga_generation = self.ga_generation;
         config.nm_exchange = self.nm_exchange;
         config.sa_cycle = self.sa_cycle;
         config.restart_fraction = self.restart_fraction;
@@ -137,7 +141,7 @@ impl RunFlags {
 ///
 /// # Arguments
 ///
-/// * `flags` - Tuple of two to forty-four elements, or `None` for the defaults.
+/// * `flags` - Tuple of two to forty-five elements, or `None` for the defaults.
 ///
 /// # Returns
 ///
@@ -146,7 +150,7 @@ impl RunFlags {
 /// # Errors
 ///
 /// Returns a PyO3 `TypeError` when the value is not a tuple, its length is outside two to
-/// forty-four, or an element has the wrong type; a `ValueError` for an unknown policy name.
+/// forty-five, or an element has the wrong type; a `ValueError` for an unknown policy name.
 pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags> {
     let Some(flags) = flags else {
         return Ok(defaults(false, false));
@@ -177,7 +181,7 @@ pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags
         ipr_options,
         de_options,
     ) = read_extended_tail(&tuple)?;
-    let candidate_intensification = read_candidate_intensification(&tuple)?;
+    let (candidate_intensification, ga_generation) = read_generation_policies(&tuple)?;
     Ok(RunFlags {
         prefill,
         progress_schedule,
@@ -205,6 +209,7 @@ pub(crate) fn parse_flags(flags: Option<&Bound<'_, PyAny>>) -> PyResult<RunFlags
         pool_credit,
         brkga_options,
         candidate_intensification,
+        ga_generation,
         nm_exchange,
         sa_cycle,
         restart_fraction: field(&tuple, 40, 1.0_f64)?,
@@ -408,7 +413,7 @@ fn read_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<(bool, String, u64, String)
     ))
 }
 
-/// Casts the flags value to a tuple and checks that it has two to forty-four elements.
+/// Casts the flags value to a tuple and checks that it has two to forty-five elements.
 ///
 /// # Arguments
 ///
@@ -420,14 +425,14 @@ fn read_tail(tuple: &Bound<'_, PyTuple>) -> PyResult<(bool, String, u64, String)
 ///
 /// # Errors
 ///
-/// Returns a PyO3 `TypeError` when the value is not a tuple or its length is outside two to forty-four.
+/// Returns a PyO3 `TypeError` when the value is not a tuple or its length is outside two to forty-five.
 fn checked_tuple<'py>(flags: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyTuple>> {
     let tuple = flags.cast::<PyTuple>()?.clone();
-    if (2..=44).contains(&tuple.len()) {
+    if (2..=45).contains(&tuple.len()) {
         Ok(tuple)
     } else {
         Err(PyTypeError::new_err(format!(
-            "run flags must be a tuple of 2 to 44 elements, got {}",
+            "run flags must be a tuple of 2 to 45 elements, got {}",
             tuple.len()
         )))
     }
@@ -498,6 +503,7 @@ fn defaults(prefill: bool, progress_schedule: bool) -> RunFlags {
         brkga_options: BrkgaOptions::default(),
         ipr_options: IprOptions::default(),
         candidate_intensification: CandidateIntensification::default(),
+        ga_generation: GaGeneration::default(),
         nm_exchange: NmExchangeOptions::default(),
         sa_cycle: SaCycleOptions::default(),
         restart_fraction: 1.0,
