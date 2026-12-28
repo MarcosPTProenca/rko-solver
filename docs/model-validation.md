@@ -1,9 +1,10 @@
 # Historical mathematical model validation
 
-> **Scientific/reference scope (Full Rust, 2026-12-28):** Preserve the original revision, hypotheses, measurements, independent oracles and code references below. Python/C++ comparisons and historical authoring paths are isolated research or transition evidence, not active product interfaces. The Rust-only consolidation ([#356](https://github.com/MarcosPTProenca/rko-solver/issues/356)) does not establish new performance or quality claims. See [migration](migration.md).
+> **Historical record** from the mixed-language repository. The code, commands and APIs named
+> here exist at revision [`284653b`](https://github.com/MarcosPTProenca/rko-solver/tree/284653b), not on `main`.
 
 This page preserves an identified historical campaign, not a fresh qualification
-of every current source revision. See [current model contracts](modeling.md) and
+of every current source revision. See [current model contracts](https://github.com/MarcosPTProenca/rko-solver/blob/284653b/docs/modeling.md) and
 [version boundaries](installation.md).
 
 The preview was exercised with actual **Pyomo 6.10.1, PuLP 4.2.0 and
@@ -297,4 +298,4 @@ Timed outcomes depend on available work/hardware; exact objective replay is not
 promised. The source, inputs, settings, seed list, failures and counts are fully
 recorded for inspection. Local platform qualification does not replace hosted CI,
 larger application instances or the owner's sanitized real-model acceptance.
-See [model conversion contracts](modeling.md) and [current limitations](status.md).
+See [model conversion contracts](https://github.com/MarcosPTProenca/rko-solver/blob/284653b/docs/modeling.md) and [current limitations](status.md).

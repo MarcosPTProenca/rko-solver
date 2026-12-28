@@ -82,7 +82,8 @@ paper" refers to the arXiv version of the framework paper above.
   1997. [DOI](https://doi.org/10.1023/A:1008202821328). The DE/rand/1 and DE/current-to-best/1
   mutations and binomial crossover follow this paper.
 - The RKO 3.0 variant differs from the paper in synchronous generations, a Nelder-Mead call omitted
-  for the clock-free engine, and reflection repair; see `docs/native.md` for the full list.
+  for the clock-free engine, and reflection repair; the full list is in the
+  [former engine guide](https://github.com/MarcosPTProenca/rko-solver/blob/284653b/docs/native.md).
   DE is experimental and unqualified (tracker #279).
 
 ### BRKGA with community structure (BRKGA-CS)
@@ -222,7 +223,7 @@ paper" refers to the arXiv version of the framework paper above.
   Annealing." *Science* 220(4598), 671–680, 1983.
   [DOI](https://doi.org/10.1126/science.220.4598.671).
 - Temperature control by Q-learning: see [Q-learning](#q-learning-parameter-control) and
-  [SA control](sa-control.md).
+  [SA control](https://github.com/MarcosPTProenca/rko-solver/blob/284653b/docs/sa-control.md).
 
 ### Implicit path relinking (IPR)
 

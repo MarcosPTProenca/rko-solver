@@ -1,5 +1,5 @@
 site_name: RKO
-site_description: Rust-native, CLI-first random-key optimization; development and scientific reference.
+site_description: Development documentation for the general-purpose random-key optimization library.
 site_url: https://marcosptproenca.github.io/rko-solver/
 repo_url: https://github.com/MarcosPTProenca/rko-solver
 repo_name: MarcosPTProenca/rko-solver
@@ -35,54 +35,33 @@ exclude_docs: |
 nav:
   - Start:
       - Overview: index.md
+      - Installation: installation.md
       - Native command line: native-cli.md
-      - Installation and versions: installation.md
-      - Migration and retirement: migration.md
-      - Development status and limitations: status.md
-  - Native product:
-      - Architecture and repository map: architecture.md
-      - Coding agents and Self-Evolve: coding-agents.md
-      - Native decoder evolution (experimental): self-evolve.md
-      - Existing native IR compilation: ir_compilation.md
-      - Convergence guarantees: guarantees.md
+      - Native problem packages: native-problems.md
+      - Migration from 0.3: migration.md
   - Develop:
-      - Extending the library (transition reference): extending.md
+      - Architecture: architecture.md
+      - Extending the core: extending.md
+      - Coding agents and Self-Evolve: coding-agents.md
+      - Experimental decoder evolution: self-evolve.md
       - Building and publishing these docs: documentation-site.md
-  - Legacy Python and C++ (transition and reference):
-      - First solve (Python): getting-started.md
-      - Portfolio usage (legacy): usage.md
-      - Individual solvers (legacy): standalone.md
-      - Backend and native package reference: native.md
-      - Numba decoders and objectives: numba-decoders.md
-      - Declarative decoder builder: declarative-decoder.md
-      - Running legacy scripts: running.md
-      - Process workers and budgets: process-workers.md
-      - Cooperative local-search budgets: local-search-budgets.md
-      - Native thread resources: native-threads.md
-      - Optional pool initialization: driver-initialization.md
-      - Parameter reference: parameters.md
-      - Simulated annealing control: sa-control.md
-      - Elite diversity: elite-diversity.md
-      - Application data pipeline: problem-adapters.md
-      - Bounded model conversion: modeling.md
-      - Optional solution checks: solution-validation.md
-      - Static decoder diagrams: decoder-diagrams.md
-      - Observed decoder decisions: decision-traces.md
-      - Private FastAPI/Docker service: service.md
-      - Interactive reports: reporting.md
-      - C++ compatibility reference: cpp-compatibility.md
-  - Scientific reference and diagnostics:
+  - Reference:
+      - Current limitations: status.md
+      - Convergence guarantees: guarantees.md
       - Scientific references: references.md
-      - Performance boundaries: performance.md
-      - Historical model qualification: model-validation.md
-      - Locked artifact studies: confirmation-study.md
-      - Declarative decoder ADR (Slice 0): declarative-decoder-adr.md
-      - General IR specification and ADR (PR 0): declarative-ir-spec.md
+  - Historical research:
+      - Performance criteria: performance.md
       - Performance baseline: performance-baseline.md
       - Invocation profiling: invocation-profile.md
       - GRASP alpha: grasp-alpha.md
       - GRASP line search: grasp-line-search.md
       - IPR diagnosis: ipr-diagnosis.md
       - IPR block pruning: ipr-block-pruning.md
-      - Expanded prefill work: prefill-expanded-work.md
       - Matched prefill work: prefill-matched-work.md
+      - Expanded prefill work: prefill-expanded-work.md
+      - Driver initialization: driver-initialization.md
+      - Locked artifact studies: confirmation-study.md
+      - Model qualification: model-validation.md
+      - C++ compatibility: cpp-compatibility.md
+      - Declarative decoder ADR: declarative-decoder-adr.md
+      - IR specification: declarative-ir-spec.md

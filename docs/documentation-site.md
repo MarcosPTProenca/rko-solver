@@ -13,7 +13,7 @@ This is one **development** site, not versioned stable-release documentation.
 From the repository root, with uv available:
 
 ```bash
-uv run --locked --only-group docs mkdocs serve
+uvx mkdocs@1.6.1 serve
 ```
 
 The server reports its local address, normally
@@ -25,7 +25,7 @@ installing the optimizer, NumPy, Plotly or development test tools.
 Build the static site without serving:
 
 ```bash
-uv run --locked --only-group docs mkdocs build --strict
+uvx mkdocs@1.6.1 build --strict
 ```
 
 Output goes to ignored `site/`. Both commands use locked docs dependencies; normal
@@ -52,15 +52,15 @@ files are **not copied into the website**. Avoid `../README.md` or similar escap
 site links. Use maintained documentation links or deliberate repository URLs.
 
 The same docs-only hook adds a development warning to every built page using the
-version from `pyproject.toml`. It does not import optimizer code, execute examples
+version from `engines/rust/rko-core/Cargo.toml`. It does not import optimizer code, execute examples
 or read instance data. The warning points to source installation and support/release
 limitations. It must never imply that main equals a published stable PyPI package.
 
 ## Validation
 
 ```bash
-uv run --locked --group docs pytest tests/test_documentation_site.py -q
-uv run --locked --only-group docs mkdocs build --strict
+uv run --no-project --with mkdocs==1.6.1 --with pytest==9.2.0 --with pyyaml==6.0.3 pytest tests/test_documentation_site.py -q
+uvx mkdocs@1.6.1 build --strict
 ```
 
 The first command uses the existing dev test tools plus the explicit docs group.
@@ -90,7 +90,7 @@ For a first deployment in a new repository or fork, the owner must:
    **main** after enabling Pages. Watch its build and deployment jobs.
 4. Open the successful deployment URL and verify navigation/search and the development
    warning under the configured project path. Keep the verified URL in README and
-   project metadata synchronized. Do not invent a stable release or PyPI command.
+   crate metadata synchronized. Do not invent a stable release or an install command.
 
 The workflow builds/checks PRs with read-only repository permissions. Only its
 main-only deployment job requests `pages: write` and `id-token: write`, uses the
@@ -111,4 +111,4 @@ operation in this repository.
 
 Custom domains, translated/versioned documentation, Material/mkdocstrings, a web
 playground and public report demos are intentionally deferred. Package publishing,
-licensing confirmation and service/Docker deployment remain separate plans.
+and licensing confirmation remain separate plans.

@@ -1,7 +1,7 @@
 //! Repository-only initial-temperature experiment for offline simulated annealing.
 //!
 //! Objective:
-//! - Estimate a local uphill acceptance temperature without changing public Python options.
+//! - Estimate a local uphill acceptance temperature without changing public options.
 //!
 //! Technical approach:
 //! - Solve the empirical mean Metropolis acceptance equation for finite positive deltas.

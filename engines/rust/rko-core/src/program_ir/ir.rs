@@ -12,7 +12,7 @@
 //!   and explicit feasibility violation recording.
 //!
 //! Flow (pseudocode):
-//! 1. Construct `ProgramPlan` from validated Python builder output or JSON IR.
+//! 1. Construct `ProgramPlan` in Rust.
 //! 2. Validate types, slot bounds, acyclic call graph, and fuel limits in `validate`.
 //! 3. Execute deterministically with thread-local scratch in `vm`.
 //!
@@ -424,7 +424,7 @@ pub enum Stmt {
     },
 }
 
-/// Complete compiled decoder program plan transferred once from Python to Rust.
+/// Complete compiled decoder program plan transferred once to the engine.
 #[derive(Clone, Debug)]
 pub struct ProgramPlan {
     /// Schema version (must equal `PROGRAM_IR_SCHEMA_VERSION`).

@@ -19,7 +19,7 @@
 //! 4. Return scalar `score` (`Problem::evaluate` / `evaluate_checked`) or `DecodedAssignment` (`decode`).
 //!
 //! Important criteria:
-//! - Zero `unsafe` code, zero Python callbacks, and zero per-evaluation heap allocations.
+//! - Zero `unsafe` code, zero callbacks, and zero per-evaluation heap allocations.
 //!
 //! Inputs/Outputs:
 //! - Input: Validated `DecoderPlan` and candidate `&[f64]` key vector.

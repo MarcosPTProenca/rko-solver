@@ -174,7 +174,7 @@ impl CompiledDecoderProgram {
         &self.plan
     }
 
-    /// Checked scalar evaluation for direct Python or API callers.
+    /// Checked scalar evaluation for direct API callers.
     pub fn evaluate_checked(&self, keys: &[f64]) -> Result<f64, ProgramError> {
         validate_keys(keys, self.plan.key_dimension)?;
         VM_SCRATCH.with(|cell| {

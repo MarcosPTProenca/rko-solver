@@ -1,6 +1,7 @@
 # Full-driver initialization: Python and the pinned C++ reference
 
-> **Full Rust product transition (2026-12-28):** Use the native problem/CLI workflow for new code. Existing commands below remain only for legacy compatibility and historical reproducibility. The final migration is tracked in [#356](https://github.com/MarcosPTProenca/rko-solver/issues/356). See [native CLI](native-cli.md) and [migration](migration.md). This note does not assert that legacy code has already been removed.
+> **Historical record** from the mixed-language repository. The code, commands and APIs named
+> here exist at revision [`284653b`](https://github.com/MarcosPTProenca/rko-solver/tree/284653b), not on `main`.
 
 ## Scope and outcome
 
@@ -33,7 +34,7 @@ in the initial sorted pool. The source implies P+T decoder calls, between P and
 2P-1 inclusive; a flat objective gives 2P-1 calls. These are source-derived
 bounds, not measured application counts. Equal costs and duplicate chromosomes
 can remain. The stock C++ insertion policy also rejects repeated objective costs;
-Python instead retains [one best observation per chromosome](elite-diversity.md).
+Python instead retains [one best observation per chromosome](https://github.com/MarcosPTProenca/rko-solver/blob/284653b/docs/elite-diversity.md).
 Copying these policies blindly would undo an explicit Python diversity contract.
 
 The driver records `pool[0]` as its initial best. If a run restarts, it can call

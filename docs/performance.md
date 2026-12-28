@@ -1,6 +1,7 @@
 # Performance target and native-backend evaluation
 
-> **Scientific/reference scope (Full Rust, 2026-12-28):** Preserve the original revision, hypotheses, measurements, independent oracles and code references below. Python/C++ comparisons and historical authoring paths are isolated research or transition evidence, not active product interfaces. The Rust-only consolidation ([#356](https://github.com/MarcosPTProenca/rko-solver/issues/356)) does not establish new performance or quality claims. See [migration](migration.md).
+> **Historical record** from the mixed-language repository. The code, commands and APIs named
+> here exist at revision [`284653b`](https://github.com/MarcosPTProenca/rko-solver/tree/284653b), not on `main`.
 
 **Status: an optional native Rust engine exists; C++ parity or better is established only for
 the [measured regimes](https://github.com/MarcosPTProenca/rko-solver/blob/main/benchmarks/README.md#native-engine-versus-c-and-python).**
@@ -26,7 +27,7 @@ callback wrappers) spread over every algorithm, not to one kernel. A single opti
 kernel therefore could not remove the cost, and the implemented route is the one this
 page lists as a whole Rust engine: search loops, operators, per-search RNG streams, the
 shared pool, Q-learning and a thread scheduler in `engines/rust/rko-core`, bound to Python
-through PyO3 (`engine="rust"`, [guide](native.md)). Python callbacks still run
+through PyO3 (`engine="rust"`, [guide](https://github.com/MarcosPTProenca/rko-solver/blob/284653b/docs/native.md)). Python callbacks still run
 through the interpreter and serialize when its global lock is enabled;
 block-scored NumPy objectives amortize
 the call; Numba objectives and native problems run without the lock.
@@ -133,7 +134,7 @@ search/local-search candidate
 ```
 
 These protections are real behavior in
-[`SearchSession`](https://github.com/MarcosPTProenca/rko-solver/blob/main/src/rko_solver/orchestration/search.py), not disposable overhead.
+[`SearchSession`](https://github.com/MarcosPTProenca/rko-solver/blob/284653b/src/rko_solver/orchestration/search.py), not disposable overhead.
 Moving the search loop into Rust still calls Python for arbitrary existing
 callbacks. On GIL-enabled CPython those calls require interpreter attachment/GIL
 access. Rust-only work can detach; ordinary Python callbacks cannot execute while
@@ -144,7 +145,7 @@ For plain Python callbacks (no `Numba`, `Blocks` or built-in problem), one measu
 (issue 74; 7 instances, 7 to 245 keys, 6 cores) found `engine="python", execution="process"`
 2x to 7x faster in evaluations per second than `engine="rust"` or `engine="cpp"`, with equal
 final objectives. Treat `process` as the first choice for such callbacks and measure on your
-own workload; see [native engines](native.md).
+own workload; see [native engines](https://github.com/MarcosPTProenca/rko-solver/blob/284653b/docs/native.md).
 
 A useful bound for a **kernel-only** change is `S = 1 / (u + (1-u)/s)`, where `u`
 is the measured unchanged fraction and `s` is that kernel's speedup. If unchanged

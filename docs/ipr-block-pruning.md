@@ -1,5 +1,8 @@
 # IPR unchanged-block evaluation pruning
 
+> **Historical record** from the mixed-language repository. The code, commands and APIs named
+> here exist at revision [`284653b`](https://github.com/MarcosPTProenca/rko-solver/tree/284653b), not on `main`.
+
 IPR now omits decoder/objective calls when assigning a guide block would leave the
 current chromosome's representation unchanged. It reuses the last completed cost
 of that current chromosome. This is local path bookkeeping, not a persistent

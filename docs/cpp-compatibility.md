@@ -1,6 +1,7 @@
 # C++ reference and compatibility
 
-> **Full Rust product transition (2026-12-28):** Pinned C++ v2/v3 source and behavior remain independent scientific references, not active product backends. The final migration is tracked in [#356](https://github.com/MarcosPTProenca/rko-solver/issues/356). See [native CLI](native-cli.md) and [migration](migration.md). This note does not assert that legacy code has already been removed.
+> **Historical record** from the mixed-language repository. The code, commands and APIs named
+> here exist at revision [`284653b`](https://github.com/MarcosPTProenca/rko-solver/tree/284653b), not on `main`.
 
 Behavioral reference: [RKO_Cpp_v2.0](https://github.com/RKO-solver/RKO_Cpp_v2.0),
 revision `126e35873e50dc308795b58b8c75d37f8de4c857`. Compare executable behavior,
@@ -74,7 +75,7 @@ This restores usable standalone relinking, **not full-driver parity**: C++ seeds
 its configured pool population, whereas Python only bootstraps the missing pair
 locally in IPR. A [fixed-work diagnosis](ipr-diagnosis.md) exposed clone collapse
 and redundant block evaluations. Stock Python pools now enforce
-[chromosome uniqueness](elite-diversity.md), retaining different tied-cost vectors;
+[chromosome uniqueness](https://github.com/MarcosPTProenca/rko-solver/blob/284653b/docs/elite-diversity.md), retaining different tied-cost vectors;
 IPR skips identical effective parents. C++ update rejects objective duplicates,
 which is a different policy. Python's [unchanged-block pruning](ipr-block-pruning.md)
 reuses known current costs for representation-identical moves while retaining
@@ -87,7 +88,7 @@ feasibility repairs; no C++-matching quality claim follows from this correction.
 ## SA adaptive and GRASP construction audit
 
 SA now implements online actions rather than silently falling back to fixed
-settings. [The SA control contract](sa-control.md) describes actual parameter
+settings. [The SA control contract](https://github.com/MarcosPTProenca/rko-solver/blob/284653b/docs/sa-control.md) describes actual parameter
 application and migration to `control=0` for the legacy path. Python uses the
 sampled initial Q state, credits completed levels including refinement with the
 shared sign-safe reward, and applies selected t0 to the next schedule. C++ leaves
@@ -174,7 +175,7 @@ and [scoped floating error handling](https://numpy.org/doc/2.4/reference/generat
   owned search RNGs and CPU-bounded remaining-time process scheduling are implemented.
 - Mapping additional C++ run settings into actual Python functionality rather
   than accepting unsupported fields. Current terminal/configuration usage is in
-  [running.md](running.md).
+  [running.md](https://github.com/MarcosPTProenca/rko-solver/blob/284653b/docs/running.md).
 - Matched-work, multi-instance measurements with strong optimization baselines.
 
 These remain [release limitations](status.md). No competitive-quality or

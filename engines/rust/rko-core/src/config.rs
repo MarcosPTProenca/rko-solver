@@ -6,7 +6,7 @@
 //!
 //! Technical approach:
 //! - `Config` is a plain data record; `Config::validate` applies fixed upper bounds that match
-//!   the Python layer (`RunLimits`): one year of seconds, which also keeps the value convertible
+//!   `RunLimits` of the former Python layer: one year of seconds, which also keeps the value convertible
 //!   to a `Duration`, a pool of at most one million entries, and a positive evaluation limit.
 //!
 //! Flow (pseudocode):
@@ -82,7 +82,7 @@ pub struct Config {
     /// Drive adaptive epsilon from the best-cost improvement of each epoch instead of the clock;
     /// false keeps the earlier schedule. Requires an adaptive search and excludes `progress_schedule`.
     pub improvement_schedule: bool,
-    /// Repository-only offline SA calibration experiment; no Python option exposes this.
+    /// Repository-only offline SA calibration experiment; no command line exposes this.
     pub sa_t0_auto: bool,
     /// Caller-supplied key rows evaluated once and offered to the pool before the searches.
     pub initial_keys: Vec<Vec<f64>>,

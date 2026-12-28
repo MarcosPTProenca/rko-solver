@@ -324,7 +324,7 @@ No historical JSON source hashes or package paths were rewritten. Current featur
 and API tests run in the canonical checkout, but the stricter structure/type gate
 still fails on transferred code. Refactor without weakening its ratchet, then
 refresh full platform/package/performance evidence before calling the port ready.
-[Model contracts](../docs/modeling.md) and [historical results](../docs/model-validation.md)
+[Model contracts](https://github.com/MarcosPTProenca/rko-solver/blob/284653b/docs/modeling.md) and [historical results](../docs/model-validation.md)
 explain bounds, integer limits, independent checks and publication restrictions.
 
 ## Original-decoder decision recording overhead
@@ -338,7 +338,7 @@ whole-process RSS or generic engine speedup claim follows from these observation
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run --locked python -m benchmarks.runtime.decision_traces --evaluations 1000 --dimension 64 --repeats 3
 ```
 
-See [recording limits and interpretation](../docs/decision-traces.md). Keep raw JSON
+See [recording limits and interpretation](https://github.com/MarcosPTProenca/rko-solver/blob/284653b/docs/decision-traces.md). Keep raw JSON
 and its source/runtime context when comparing runs; measure process transport
 separately for your workload.
 
@@ -360,7 +360,7 @@ Do not run competing experiments on the protected historical benchmark's host.
 
 ## Hosted fixed-work baseline screening
 
-The [baseline workflow](../.github/workflows/performance-study.yml) collects 216
+The [baseline workflow](https://github.com/MarcosPTProenca/rko-solver/blob/284653b/.github/workflows/performance-study.yml) collects 216
 plain/profiled observations on hosted runners, never on the protected historical
 benchmark's host. It retains raw JSONL and host observations, validates 108 exact
 replay pairs across 36 groups, and uploads a compact report. Profile totals include
@@ -379,7 +379,7 @@ from truncated top lists. See [scope and limits](../docs/performance-baseline.md
 
 ## Invocation and resource study
 
-The [hosted invocation workflow](../.github/workflows/invocation-study.yml) reuses
+The [hosted invocation workflow](https://github.com/MarcosPTProenca/rko-solver/blob/284653b/.github/workflows/invocation-study.yml) reuses
 `startup_stages.py`, `process_budget.py` and `native_threads.py`. It validates six
 startup solves, twelve portfolio/resource solves and 36 native-callback prefix
 observations plus two parent-only controls, preserving raw stdout/stderr, helper/
@@ -432,11 +432,11 @@ load affect timings; preliminary runs varied substantially. Budgets differ by
 worker cap and timed trajectories may differ: these are not equal-work throughput,
 RSS, quality or native-Windows results. Imports and spawn remain nonzero even in
 the fastest layout. No import protocol, worker architecture or validation was
-changed. See [WSL setup guidance](../docs/running.md#wsl-startup-and-virtual-environment-placement).
+changed. See [WSL setup guidance](https://github.com/MarcosPTProenca/rko-solver/blob/284653b/docs/running.md#wsl-startup-and-virtual-environment-placement).
 
 ## Native engine versus C++ and Python
 
-The compiled engine (`engine="rust"`, [guide](../docs/native.md)) was compared with the
+The compiled engine (`engine="rust"`, [guide](https://github.com/MarcosPTProenca/rko-solver/blob/284653b/docs/native.md)) was compared with the
 pinned C++ reference and with the Python engine on three problem families and four ways of
 defining a problem. **Every claim is limited to the named problems, budgets, machine and
 parameter grids.** The library is general and Knapsack is only an example problem, so no
@@ -952,7 +952,7 @@ uv run python -m benchmarks.engines.native_report render --check  # exit 1 when 
 
 ## Automatic engine
 
-`engine="auto"` ([guide](../docs/native.md#automatic-engine)) runs short probes of every
+`engine="auto"` ([guide](https://github.com/MarcosPTProenca/rko-solver/blob/284653b/docs/native.md#automatic-engine)) runs short probes of every
 candidate on the user's own problem and then the full budget on the winner.
 `benchmarks/engines/auto_engine_study.py` measures it against every fixed candidate at **equal total
 compute time**: auto runs first, then each fixed candidate gets the search seconds plus the
@@ -1346,7 +1346,7 @@ filesystem migration or fixed-work throughput/quality result. All 36 solves
 retained the full selection; different slices and live cooperation change search
 work/results. RSS sums double-count shared pages and are sampled, not unique
 physical memory or exact peaks. No native-thread cap or machine-wide admission
-control is implied. See [migration/limits](../docs/process-workers.md).
+control is implied. See [migration/limits](https://github.com/MarcosPTProenca/rko-solver/blob/284653b/docs/process-workers.md).
 
 The historical reference below predates automatic defaults and compares explicit
 four-worker scheduling against the then-default ten dedicated workers:
@@ -1429,7 +1429,7 @@ algorithm budgets change trajectories. Broader scientific-quality validation rem
 open. Early-return reuse is covered by deterministic worker tests; built-in searches
 generally consume their limit, so these real measurements primarily test shorter groups.
 
-See [allocation contract and migration limits](../docs/process-workers.md).
+See [allocation contract and migration limits](https://github.com/MarcosPTProenca/rko-solver/blob/284653b/docs/process-workers.md).
 
 ## Native-thread launch controls
 
@@ -1468,7 +1468,7 @@ uv run --locked --with threadpoolctl==3.7.0 python -m benchmarks.runtime.native_
 ```
 
 No Windows performance comparison or automatic library-level native cap is claimed.
-See [launch recipes, scope and sources](../docs/native-threads.md).
+See [launch recipes, scope and sources](https://github.com/MarcosPTProenca/rko-solver/blob/284653b/docs/native-threads.md).
 
 ## Adaptive state-graph initialization and startup
 
@@ -1984,7 +1984,7 @@ combining larger populations with duplicate rejection has mixed relative outcome
 See [diagnostic contracts and findings](../docs/ipr-diagnosis.md) for seed-prefix
 matching, source fingerprints, work accounting and reference-source limitations.
 The diagnosis itself changed no production policy or active Knapsack benchmark.
-The subsequent [chromosome-uniqueness correction](../docs/elite-diversity.md) is
+The subsequent [chromosome-uniqueness correction](https://github.com/MarcosPTProenca/rko-solver/blob/284653b/docs/elite-diversity.md) is
 recorded separately in `https://github.com/MarcosPTProenca/rko-solver/releases/download/references-v1/ipr-unique-elites-reference.jsonl`: all 36 cases retain
 unique chromosomes and select zero identical-parent pairs. Equal-budget production
 traces now match the isolated control; initialization remains fully charged. Scores

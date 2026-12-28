@@ -9,7 +9,7 @@
 //!   detection), and `vm` (thread-local scratch interpreter implementing `Problem`).
 //!
 //! Flow (pseudocode):
-//! 1. Build a `ProgramPlan` from Python or Rust.
+//! 1. Build a `ProgramPlan` in Rust.
 //! 2. Validate types, bounds, fuel limits, and acyclic pure functions in `compile`.
 //! 3. Execute deterministically in `Problem::evaluate` or `decode`.
 //!

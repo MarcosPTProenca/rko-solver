@@ -10,11 +10,9 @@ Represent a candidate by keys in `[0, 1)`, define how those keys become a soluti
 and let the cooperating metaheuristics search. You or a coding agent implement the problem,
 not the search algorithms.
 
-**Product direction: Rust-only, CLI-first, AI-first.** The native command line and external
-Rust problem packages are implemented and experimental. The final removal of redundant
-Python/C++ product paths is tracked in [#356](https://github.com/MarcosPTProenca/rko-solver/issues/356);
-those paths still exist during migration. Prior Python releases and pinned C++ scientific
-references are preserved. No new Python/C++ product engine or required LLM integration.
+**Rust-only, CLI-first, AI-first.** The native command line and external Rust problem packages
+are experimental. A compiled problem needs no Python, C++ compiler or language model to run.
+Coming from the Python package? Read the [migration guide](docs/migration.md).
 
 ## Get started
 
@@ -51,6 +49,43 @@ the algorithms, worker coordination, elite pool, budgets, reproducible random st
 No subprocess or interpreter is called per objective evaluation. Custom readers and decoders
 are compiled before solving. Existing native IR and VM are retained without a second search engine.
 
+## Use the library
+
+`rko-core` is a dependency-free crate. Implement `Problem`, pick searches from
+`rko_core::presets` and run them:
+
+```rust
+use rko_core::engine::{Config, run_portfolio};
+use rko_core::presets;
+use rko_core::problem::Problem;
+
+struct Sorted;
+
+impl Problem for Sorted {
+    fn dimension(&self) -> usize {
+        16
+    }
+
+    fn evaluate(&self, keys: &[f64]) -> f64 {
+        keys.windows(2).filter(|pair| pair[0] > pair[1]).count() as f64
+    }
+}
+
+fn main() {
+    let config = Config {
+        time_limit: 1.0,
+        seed: 7,
+        ..Config::default()
+    };
+    let result = run_portfolio(&Sorted, &presets::portfolio(), &config).expect("valid settings");
+    println!("{}", result.best_cost);
+}
+```
+
+The default portfolio is SA, ILS, VNS, LNS, BRKGA, BRKGA-CS, PSO, GA, GRASP and IPR with
+Q-learning parameter control. `presets::spec` also selects MultiStart, DE, E-ILS, TS, EDA or
+ACOR, fixed or adaptive.
+
 ## Use with coding agents
 
 Follow the [coding-agent and Self-Evolve workflow](https://marcosptproenca.github.io/rko-solver/coding-agents/)
@@ -66,22 +101,20 @@ or load the portable skills directly into Claude Code, Codex, Pi or another harn
 ## Architecture and roadmap
 
 - [Native architecture](https://marcosptproenca.github.io/rko-solver/architecture/), [native CLI](https://marcosptproenca.github.io/rko-solver/native-cli/) and [migration](https://marcosptproenca.github.io/rko-solver/migration/).
-- [#356 — Final Rust-only consolidation](https://github.com/MarcosPTProenca/rko-solver/issues/356): remove redundant product build/runtime/packaging paths once retained functionality has verified replacements; do not rewrite the core.
 - [#192 — Roadmap](https://github.com/MarcosPTProenca/rko-solver/issues/192): RKO v3 adaptation, bounded Vector-Guided RKO and optional Self-Evolve.
 - [Current limitations](https://marcosptproenca.github.io/rko-solver/status/): native template limits, compatibility and outstanding qualification.
 - [Contributing](CONTRIBUTING.md) · [Release policy](RELEASING.md).
 
-Older Python/C++ usage is documented for transition and reproducibility in the
-[migration guide](https://marcosptproenca.github.io/rko-solver/migration/), not as an alternative
-future product. A previous release and a checkout at a later revision are different artifacts.
+The earlier Python prereleases stay on PyPI and are no longer developed; see the
+[migration guide](https://marcosptproenca.github.io/rko-solver/migration/).
 
 ## Evidence and attribution
 
 RKO is inspired by [RKO C++ v2](https://github.com/RKO-solver/RKO_Cpp_v2.0) and adapts the
 supplied v3 reference. The [benchmarks](benchmarks/README.md) retain source identities,
-fixed-work/equal-time methodology, raw results and limitations; no universal speed or
-solution-quality claim follows from using Rust or passing tests. Independent Python oracles
-and pinned C++ references remain scientific assets, not product backends.
+fixed-work/equal-time methodology, raw results and limitations; reproduce them at revision
+`284653b`. No universal speed or solution-quality claim follows from using Rust or passing
+tests. The pinned C++ reference in `research/` is a scientific asset, not a product backend.
 
 See [LICENSE](LICENSE), [NOTICE](NOTICE) and [scientific references](https://marcosptproenca.github.io/rko-solver/references/).
 Report reproducible issues through [GitHub](https://github.com/MarcosPTProenca/rko-solver/issues).
