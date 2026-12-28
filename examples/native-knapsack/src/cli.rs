@@ -29,6 +29,7 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::Read;
+use std::num::NonZeroUsize;
 use std::path::Path;
 use std::str::FromStr;
 use std::time::Instant;
@@ -42,6 +43,19 @@ pub const USAGE: &str = "usage:
 
 /// Largest accepted solution file.
 pub const MAX_SOLUTION_BYTES: u64 = 32 * 1024 * 1024;
+
+/// Flags accepted by `solve`.
+const SOLVE_FLAGS: &[&str] = &[
+    "--instance",
+    "--seed",
+    "--max-evaluations",
+    "--time-limit",
+    "--threads",
+    "--format",
+];
+
+/// Handler of one command.
+type Command = fn(&Flags) -> Result<Value, Failure>;
 
 /// Failed command.
 #[derive(Debug, PartialEq, Eq)]
@@ -119,25 +133,16 @@ impl Flags {
 ///
 /// Returns `Failure` for usage, data, engine or verification errors.
 pub fn run(arguments: &[String]) -> Result<Value, Failure> {
-    let Some((command, rest)) = arguments.split_first() else {
+    let Some((name, rest)) = arguments.split_first() else {
         return Err(Failure::usage("a command is required"));
     };
-    match command.as_str() {
-        "validate" => validate_command(&Flags::parse(rest, &["--instance"])?),
-        "solve" => solve_command(&Flags::parse(
-            rest,
-            &[
-                "--instance",
-                "--seed",
-                "--max-evaluations",
-                "--time-limit",
-                "--threads",
-                "--format",
-            ],
-        )?),
-        "verify" => verify_command(&Flags::parse(rest, &["--instance", "--solution"])?),
-        other => Err(Failure::usage(format!("unknown command '{other}'"))),
-    }
+    let (allowed, command): (&[&str], Command) = match name.as_str() {
+        "validate" => (&["--instance"], validate_command),
+        "solve" => (SOLVE_FLAGS, solve_command),
+        "verify" => (&["--instance", "--solution"], verify_command),
+        other => return Err(Failure::usage(format!("unknown command '{other}'"))),
+    };
+    command(&Flags::parse(rest, allowed)?)
 }
 
 /// Loads the instance named by `--instance`.
@@ -150,24 +155,27 @@ fn validate_command(flags: &Flags) -> Result<Value, Failure> {
     Ok(report::validation(&load(flags)?))
 }
 
+/// Rejects output formats other than JSON.
+fn check_format(flags: &Flags) -> Result<(), Failure> {
+    match flags.optional::<String>("--format")? {
+        Some(format) if format != "json" => Err(Failure::usage("--format supports only json")),
+        _ => Ok(()),
+    }
+}
+
 /// Builds the run settings from the flags.
 fn settings(flags: &Flags) -> Result<Settings, Failure> {
+    check_format(flags)?;
     let defaults = Settings::default();
-    let format: Option<String> = flags.optional("--format")?;
-    if format.is_some_and(|format| format != "json") {
-        return Err(Failure::usage("--format supports only json"));
-    }
-    let threads = flags.optional("--threads")?;
-    if threads == Some(0) {
-        return Err(Failure::usage("--threads must be positive"));
-    }
     Ok(Settings {
         seed: flags.optional("--seed")?.unwrap_or(defaults.seed),
         time_limit: flags
             .optional("--time-limit")?
             .unwrap_or(defaults.time_limit),
         max_evaluations: flags.optional("--max-evaluations")?,
-        threads,
+        threads: flags
+            .optional::<NonZeroUsize>("--threads")?
+            .map(NonZeroUsize::get),
     })
 }
 
@@ -186,10 +194,8 @@ fn solve_command(flags: &Flags) -> Result<Value, Failure> {
     ))
 }
 
-/// Replays a saved solve document against an instance.
-fn verify_command(flags: &Flags) -> Result<Value, Failure> {
-    let path = flags.required("--solution")?;
-    let instance = load(flags)?;
+/// Reads a saved solve document with a bounded read.
+fn read_solution(path: &Path) -> Result<Vec<u8>, Failure> {
     let mut bytes = Vec::new();
     File::open(path)
         .and_then(|file| file.take(MAX_SOLUTION_BYTES + 1).read_to_end(&mut bytes))
@@ -197,6 +203,14 @@ fn verify_command(flags: &Flags) -> Result<Value, Failure> {
     if bytes.len() as u64 > MAX_SOLUTION_BYTES {
         return Err(Failure::run("solution file is too large"));
     }
+    Ok(bytes)
+}
+
+/// Replays a saved solve document against an instance.
+fn verify_command(flags: &Flags) -> Result<Value, Failure> {
+    let path = flags.required("--solution")?;
+    let instance = load(flags)?;
+    let bytes = read_solution(path)?;
     let (claim, capacity) = report::saved_claim(&bytes).map_err(Failure::run)?;
     if capacity != instance.capacity() {
         return Err(Failure::run(
