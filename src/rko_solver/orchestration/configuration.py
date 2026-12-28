@@ -36,6 +36,7 @@ from ..metaheuristics.lns import LNS
 from ..metaheuristics.multi_start import MultiStart
 from ..metaheuristics.pso import PSO
 from ..metaheuristics.sa import SA
+from ..metaheuristics.ts import TS
 from ..metaheuristics.vns import VNS
 from .adaptation import normalize_adaptation
 from .brkga_options import BrkgaGrowthOptions
@@ -119,6 +120,12 @@ MH_SPECS: dict[str, MhSpec] = {
         constructor=EILS,
         float_params=("beta_min", "beta_max", "nmax"),
     ),
+    "TS": MhSpec(
+        constructor=TS,
+        int_params=("max_no_improvement", "tabu_tenure"),
+        float_params=("neighborhood_size", "beta_min", "beta_max"),
+        supports_control=True,
+    ),
 }
 
 
@@ -144,27 +151,13 @@ def parse_mh_entry(entry: str) -> tuple[str, int]:
     name, separator, count_text = entry.partition(":")
     if not separator:
         return canonical_mh_name(name), 1
-    if not (count_text.isascii() and count_text.isdigit()):
-        raise ValueError(_multiplicity_message(entry))
-    count = int(count_text)
+    count = int(count_text) if count_text.isascii() and count_text.isdigit() else 0
     if not 1 <= count <= MAX_INSTANCES_PER_ALGORITHM:
-        raise ValueError(_multiplicity_message(entry))
+        raise ValueError(
+            f"Invalid metaheuristic entry {entry!r}: instance multiplicity must be an integer "
+            f"from 1 to {MAX_INSTANCES_PER_ALGORITHM}."
+        )
     return canonical_mh_name(name), count
-
-
-def _multiplicity_message(entry: str) -> str:
-    """Describe a rejected `NAME:K` entry with the accepted range.
-
-    Args:
-        entry (str): The entry that failed validation.
-
-    Returns:
-        str: Message naming the entry and the valid multiplicity range.
-    """
-    return (
-        f"Invalid metaheuristic entry {entry!r}: instance multiplicity must be an integer "
-        f"from 1 to {MAX_INSTANCES_PER_ALGORITHM}."
-    )
 
 
 def _require_bool(run_section: dict[str, object], key: str, default: bool = False) -> bool:

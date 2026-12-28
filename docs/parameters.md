@@ -146,6 +146,21 @@ schedule, not a reset of an active temperature. See [SA control](sa-control.md).
 | `beta_min` | 0.10 | [0, 1] | Minimum shaking-intensity factor before RVND refinement |
 | `beta_max` | 0.20 | [0, 1], >= `beta_min` | Maximum shaking-intensity factor; larger intervals encourage escaping the incumbent basin |
 
+### TS — adaptive tabu search (experimental, Rust engine only)
+
+| Key | Default | Valid domain | Meaning |
+| --- | --- | --- | --- |
+| `max_no_improvement` | 1000 | integer >= 1 | Stagnant iterations before shaking the current solution and clearing tabu memory |
+| `tabu_tenure` | 20 | integer >= 0 | Iterations a changed key stays tabu (capped at `max(1, floor(0.25 * n))`) |
+| `neighborhood_size` | 0.50 | > 0 | Multiplier `nu` for `max(1, ceil(nu * n))` sampled neighbors per iteration |
+| `beta_min` | 0.05 | [0, 1] | Minimum stagnation-shaking intensity |
+| `beta_max` | 0.25 | [0, 1], >= `beta_min` | Maximum stagnation-shaking intensity |
+
+`TS` is opt-in (absent from the default portfolio), runs only on `engine="rust"`, and supports
+both fixed (`ts.toml` `[offline]`) and adaptive Q-learning (`ts.toml` `[online]`) modes. It is
+**experimental and unqualified**: no speed or solution-quality claim is made; scientific
+qualification is tracked in [issue #279](https://github.com/MarcosPTProenca/rko-solver/issues/279).
+
 ### VNS — variable neighborhood search
 
 | Key | Default | Valid domain | Meaning |

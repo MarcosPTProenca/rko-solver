@@ -251,6 +251,25 @@ problem means implementing the `Problem` trait in `engines/rust/rko-core` (optio
   (`python`, `cpp`, `auto`) reject it. The C++ reference backend does not implement it. The
   option is **experimental and unqualified**: it makes no speed or quality claim, and its
   comparison against fixed-intensity ILS is deferred to issue 279 (issue 252).
+- Select `"TS"` in `algorithms` on the Rust engine to run the opt-in Adaptive Tabu Search
+  (`Program/src/mh/TS.h`, MIT License, Chaves and Resende; `mh/ts.rs`). Each iteration samples
+  `max(1, ceil(neighborhood_size * n))` neighbors using roulette-wheel selection over five
+  random-key move families (swap, sorted-midpoint insert, sorted-order block reversal up to
+  `0.2 * n` keys, uniform/reflected-step reassign, and mirror). Changed keys stay tabu for
+  `min(tabu_tenure, max(1, floor(0.25 * n)))` iterations unless a tabu neighbor strictly
+  improves the global best (aspiration), with best-tabu fallback if every sampled neighbor is
+  tabu. Move weights update every 20 iterations (`reaction = 0.1`, floor `0.05`, scores
+  `33`/`9`/`1`). A new global best runs RVND on a copy while the tabu trajectory continues,
+  and `max_no_improvement` consecutive stagnant iterations shake the current solution in
+  `[beta_min, beta_max]` and clear the tabu memory. Both `adaptation="fixed"` and
+  `adaptation="adaptive"` (Q-learning over all five parameters in `ts.toml`) are supported;
+  Q-learning rewards follow the shared `Adapter` contract (`binary_epoch_reward` when enabled,
+  otherwise the active schedule reward) rather than hardcoding binary reward, and stagnation
+  shaking also updates the tracked incumbent if it happens to beat it. TS is **not** part of
+  the default portfolio, and other engines (`python`, `cpp`, `auto`) reject it. The C++
+  reference backend does not implement it. The option is **experimental and unqualified**: it
+  makes no speed or quality claim, and its scientific qualification is deferred to issue 279
+  (issue 251).
 - With `RKO(..., engine="rust", params_dir=...)`, two independent `[run]` options expose
   RKO 3.0 VNS behavior (`Program/src/mh/VNS.h`, Rust engine only; native `run` accepts them
   as the fourteenth and fifteenth elements of `flags`):

@@ -23,16 +23,17 @@
 //! - Input: an `Algorithm` and an offline parameter slice.
 //! - Output: `bool`; `true` when the vector satisfies the family domain.
 
-use super::{Algorithm, eils};
+use super::{Algorithm, eils, ts};
 
 impl Algorithm {
-    /// Domain check of the single-trajectory searches (SA, ILS, VNS and E-ILS).
+    /// Domain check of the single-trajectory searches (SA, ILS, VNS, E-ILS and TS).
     pub(super) fn trajectory_values_ok(self, values: &[f64]) -> bool {
         match self {
             Self::Sa => sa_values_ok(values),
             Self::Ils => unit_pair_ok(values),
             Self::Vns => values[0] >= 1.0 && values[1] >= 0.0,
             Self::Eils => eils::values_ok(values),
+            Self::Ts => ts::values_ok(values),
             _ => true,
         }
     }

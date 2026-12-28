@@ -1,0 +1,22 @@
+# Parameters for Adaptive Tabu Search (TS), Rust engine only.
+# [offline]  — values used when adaptation = "fixed" (control = 0).
+#              max_no_improvement: stagnant iterations before shaking and tabu reset, integer >= 1.
+#              tabu_tenure: iterations a changed key stays tabu (capped at 0.25 * n), integer >= 0.
+#              neighborhood_size: sampled neighbors per iteration as multiplier of n, > 0.
+#              beta_min, beta_max: shaking intensity bounds, 0 <= beta_min <= beta_max <= 1.
+# [online]   — discrete Q-Learning grid used when adaptation = "adaptive" (control = 1).
+#              TS is opt-in only and is not part of any default portfolio.
+
+[offline]
+max_no_improvement = 1000
+tabu_tenure = 20
+neighborhood_size = 0.50
+beta_min = 0.05
+beta_max = 0.25
+
+[online]
+max_no_improvement = [500, 1000]
+tabu_tenure = [10, 20]
+neighborhood_size = [0.70, 0.80, 0.90]
+beta_min = [0.05]
+beta_max = [0.25]

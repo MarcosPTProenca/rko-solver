@@ -52,7 +52,15 @@ class ParameterValidator:
         POSITIVE (set[str]): Strictly positive scalar parameters.
     """
 
-    INTEGER_MINIMUMS = {"sa_max": 1, "k_max": 1, "p": 2, "size_pop": 3, "p_size": 1}
+    INTEGER_MINIMUMS = {
+        "sa_max": 1,
+        "k_max": 1,
+        "p": 2,
+        "size_pop": 3,
+        "p_size": 1,
+        "max_no_improvement": 1,
+        "tabu_tenure": 0,
+    }
     ALGORITHM_MINIMUMS: dict[str, dict[str, int]] = {"DE": {"p": 4}}
     PROBABILITIES = {
         "cr",
@@ -65,7 +73,7 @@ class ParameterValidator:
         "beta_max",
         "alpha_grasp",
     }
-    POSITIVE = {"t0", "hs", "he", "sigma", "f"}
+    POSITIVE = {"t0", "hs", "he", "sigma", "f", "neighborhood_size"}
 
     @classmethod
     def check(cls, algorithm: MetaheuristicBase, name: str) -> Callable[[list[float]], bool] | None:

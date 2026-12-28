@@ -140,6 +140,20 @@ paper" refers to the arXiv version of the framework paper above.
   [RVND](#random-variable-neighborhood-descent-rvnd) and strict-improvement acceptance. No
   scientific claim is made; qualification against fixed-intensity ILS is tracked in issue 279.
 
+### Adaptive tabu search (TS)
+
+- Implemented in `src/rko_solver/metaheuristics/ts.py` and `engines/rust/rko-core/src/mh/ts.rs`
+  as an opt-in, Rust-only selection (offline and online Q-learning modes). No published reference:
+  follows the owner-supplied RKO 3.0 C++ source `Program/src/mh/TS.h` (MIT License, Chaves and
+  Resende), which is not redistributed here.
+- Samples `max(1, ceil(neighborhood_size * n))` neighbors per iteration across five random-key
+  move families (swap, sorted-midpoint insert, sorted-order block reversal, uniform/reflected-step
+  reassign, mirror) with adaptive roulette weights updated every 20 iterations, changed-key tabu
+  tenure capped at `0.25 * n`, aspiration on global-best improvement, best-tabu fallback, copy-based
+  [RVND](#random-variable-neighborhood-descent-rvnd) refinement of new global incumbents, and
+  stagnation shaking with tabu memory reset. Experimental and unqualified: no speed or
+  solution-quality claim is made; qualification is tracked in issue 279 (issue 251).
+
 ### Variable neighborhood search (VNS)
 
 - Implemented in `src/rko_solver/metaheuristics/vns.py`, `engines/rust/rko-core/src/mh/vns.rs`,
