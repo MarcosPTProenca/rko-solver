@@ -35,6 +35,7 @@ use serde_json::json;
 use std::fs;
 use std::panic::AssertUnwindSafe;
 use std::panic::catch_unwind;
+use std::time::Duration;
 
 /// Campaign whose seed was measured.
 fn calibrated(workspace: &Workspace, limits: serde_json::Value) -> Campaign {
@@ -100,6 +101,7 @@ fn dishonest_or_failed_work_never_advances() {
         ("overweight", "exceeds capacity"),
         ("repeated", "duplicate id"),
         ("invented", "unknown id"),
+        ("verbose", "unknown id '?x"),
         ("stale", "another seed"),
         ("partial", "partial"),
         ("short", "partial"),
@@ -115,6 +117,7 @@ fn dishonest_or_failed_work_never_advances() {
         for (count, (behavior, reason)) in behaviors.iter().enumerate() {
             let result = attempt(&mut campaign, &source(behavior));
             assert_eq!(result["status"], "rejected", "{behavior}: {result}");
+            assert!(result.to_string().len() < 10_000, "{behavior}");
             let text = result["reason"].as_str().unwrap();
             assert!(text.contains(reason), "{behavior}: {text}");
             assert_eq!(campaign.state().attempts as usize, count + 1);
@@ -294,6 +297,28 @@ fn limits_are_enforced_before_work_starts() {
     let workspace = Workspace::new("small");
     let mut campaign = workspace.campaign(json!({ "cpu_seconds": 579 }));
     assert!(campaign.calibrate(&mut Mock::default()).is_err());
+}
+
+#[test]
+fn a_slow_qualification_cannot_extend_the_campaign() {
+    let workspace = Workspace::new("slow");
+    let mut campaign = calibrated(&workspace, json!({ "elapsed_seconds": 582 }));
+    let request = campaign.request().unwrap();
+    let request = request["request_sha256"].as_str().unwrap();
+    let text = source("p80");
+    campaign
+        .submit(request, text.as_bytes(), provenance())
+        .unwrap();
+    let mut mock = Mock {
+        delay: Duration::from_secs(4),
+        ..Mock::default()
+    };
+    let error = campaign
+        .approve(&sha256(text.as_bytes()), &mut mock)
+        .unwrap_err();
+    assert!(error.contains("elapsed time"), "{error}");
+    assert_eq!(mock.solved, 0);
+    assert_eq!(campaign.status()["status"], "awaiting_review");
 }
 
 #[test]

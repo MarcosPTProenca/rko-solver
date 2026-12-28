@@ -23,6 +23,7 @@
 //! - Output: `Evaluation` with every cell completed so far.
 
 use crate::podman::GRACE_SECONDS;
+use crate::podman::printable;
 use crate::reference;
 use crate::runner::Job;
 use crate::runner::RunError;
@@ -130,8 +131,14 @@ fn check_work(document: &[u8], job: &Job) -> Result<(), String> {
 ///
 /// # Errors
 ///
-/// Returns a message for malformed output, another or unfinished job, or a false claim.
+/// Returns a bounded, printable message for malformed output, another or unfinished job, or a
+/// false claim. It may quote the document.
 pub fn verified_profit(document: &[u8], job: &Job) -> Result<u64, String> {
+    check_document(document, job).map_err(|error| printable(error.as_bytes()))
+}
+
+/// Checks a document, quoting its text without a bound in the message of a failure.
+fn check_document(document: &[u8], job: &Job) -> Result<u64, String> {
     let instance = Instance::parse(job.instance).map_err(|error| error.to_string())?;
     let claim = report::saved_claim(&instance, document)?;
     verify(&instance, &claim).map_err(|error| error.to_string())?;

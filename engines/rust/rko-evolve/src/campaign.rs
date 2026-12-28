@@ -313,6 +313,14 @@ impl Campaign {
         self.exhausted().map_or(Ok(()), Err)
     }
 
+    /// Qualifies the runtime and requires that an evaluation still fits afterwards.
+    fn admit(&self, runner: &mut dyn Runner) -> Result<Runtime, String> {
+        self.check_budget()?;
+        let runtime = self.check_runtime(runner)?;
+        self.check_budget()?;
+        Ok(runtime)
+    }
+
     /// Reserves an attempt and returns the document for the proposer.
     ///
     /// # Errors
@@ -506,9 +514,8 @@ impl Campaign {
         if self.state().phase != Phase::Submitted(approved_sha256.to_owned()) {
             return Err("the approved hash is not the source that waits for review".to_owned());
         }
-        self.check_budget()?;
         let source = self.source(approved_sha256)?;
-        let runtime = self.check_runtime(runner)?;
+        let runtime = self.admit(runner)?;
         let incumbent = self.state().incumbent()?.loss;
         self.journal.append(Event::EvaluationStarted {
             source_sha256: approved_sha256.to_owned(),

@@ -47,9 +47,11 @@ fn compile(behavior: &str) -> Result<Vec<u8>, RunError> {
 #[test]
 fn qualification_fails_closed() {
     let runtime = Podman::new(FAKE).qualify(&image("a")).unwrap();
-    assert_eq!(runtime.revision, "abc");
+    assert_eq!(runtime.revision, "0123456789abcdef0123456789abcdef01234567");
     let error = Podman::new(FAKE).qualify(&image("bad")).unwrap_err();
     assert!(error.contains("/home/user"), "{error}");
+    let error = Podman::new(FAKE).qualify(&image("dead")).unwrap_err();
+    assert!(error.contains("full commit"), "{error}");
     assert!(Podman::new(FAKE).qualify("rko-evolve:latest").is_err());
     for program in ["/nonexistent/podman", "/bin/false", "/bin/true"] {
         assert!(Podman::new(program).qualify(&image("a")).is_err());

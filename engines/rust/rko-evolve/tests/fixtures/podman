@@ -11,7 +11,7 @@ for argument in "$@"; do
 done
 
 probe() {
-  printf 'uid 65534\nnetwork lo\nNoNewPrivs 1\nSeccomp 2\n'
+  printf 'uid 65534\npid 1\nnetwork lo\nNoNewPrivs 1\nSeccomp 2\n'
   for set in CapInh CapPrm CapEff CapBnd CapAmb; do echo "$set 0000000000000000"; done
   printf 'memory.max %s\nmemory.swap.max 0\npids.max %s\ncpu.max 100000 100000\n' "$memory" "$pids"
   printf 'mount / overlay ro\nmount /work tmpfs rw\n'
@@ -34,7 +34,10 @@ case "$1 $*" in
   info*)
     printf '{"host":{"security":{"rootless":true},"serviceIsRemote":false,"cgroupVersion":"v2",'
     printf '"cgroupControllers":["cpu","memory","pids"]},"version":{"Version":"fake"}}' ;;
-  image*) printf '[{"Id":"%s","Labels":{"org.opencontainers.image.revision":"abc"}}]' "$3" ;;
+  image*)
+    revision=0123456789abcdef0123456789abcdef01234567
+    if [ "$behavior" = dead ]; then revision=unknown; fi
+    printf '[{"Id":"%s","Labels":{"org.opencontainers.image.revision":"%s"}}]' "$3" "$revision" ;;
   run*rko-probe*) probe ;;
   run*) run "$@" ;;
   rm*)

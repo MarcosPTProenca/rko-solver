@@ -34,6 +34,7 @@ use serde_json::json;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
+use std::time::Duration;
 
 /// Image named by the test campaigns.
 pub const IMAGE: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -146,6 +147,8 @@ pub fn document(selected: &[&str], profit: u64, seed: u64) -> Value {
 pub struct Mock {
     /// Number of cells solved so far.
     pub solved: usize,
+    /// Pause of every qualification.
+    pub delay: Duration,
 }
 
 impl Mock {
@@ -160,6 +163,7 @@ impl Mock {
             "overweight" => honest = document(&["p85", "p100"], 185, seed),
             "repeated" => honest = document(&["p100", "p100"], 200, seed),
             "invented" => honest = document(&["p999"], 999, seed),
+            "verbose" => honest = document(&[&"\u{1b}x".repeat(100_000)], 100, seed),
             "stale" => honest = document(&["p100"], 100, seed + 1),
             "partial" => honest["searches"][1]["stop_reason"] = json!("time_limit"),
             "short" => honest["searches"][0]["evaluations"] = json!(99),
@@ -186,6 +190,7 @@ fn behavior(binary: &[u8]) -> String {
 
 impl Runner for Mock {
     fn qualify(&mut self, image: &str) -> Result<Runtime, String> {
+        std::thread::sleep(self.delay);
         let core = telemetry::core_identity();
         Ok(Runtime {
             image: image.to_owned(),

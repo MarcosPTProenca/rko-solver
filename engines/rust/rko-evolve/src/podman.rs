@@ -80,6 +80,7 @@ const MOUNT_POINTS: [&str; 7] = [
 /// Prints the restrictions in force, one per line.
 const PROBE: &str = r#"
 echo "uid $(id -u)"
+echo "pid $$"
 echo "network $(echo $(ls /sys/class/net))"
 while read -r key value; do
   case "$key" in NoNewPrivs:|Cap*:|Seccomp:) echo "${key%:} $value" ;; esac
@@ -167,7 +168,7 @@ struct Task<'a> {
 }
 
 /// Keeps a bounded, printable part of an untrusted diagnostic.
-fn printable(bytes: &[u8]) -> String {
+pub(crate) fn printable(bytes: &[u8]) -> String {
     let kept = &bytes[..bytes.len().min(MAX_MESSAGE)];
     let text = kept.iter().map(|byte| match byte {
         b'\n' | b' '..=b'~' => char::from(*byte),
@@ -191,6 +192,8 @@ fn restrictions(profile: &Profile) -> Vec<String> {
         "--pull=never",
         "--network=none",
         "--no-hosts",
+        "--pid=private",
+        "--ipc=private",
         "--http-proxy=false",
         "--read-only",
         "--read-only-tmpfs=false",
@@ -242,6 +245,7 @@ fn check_probe(report: &str, profile: &Profile) -> Result<(), String> {
     let none = "0000000000000000";
     let expected = [
         "uid 65534".to_owned(),
+        "pid 1".to_owned(),
         "network lo".to_owned(),
         "NoNewPrivs 1".to_owned(),
         "Seccomp 2".to_owned(),
@@ -300,10 +304,11 @@ fn check_image(inspected: &Value, image: &str) -> Result<String, String> {
     if id.trim_start_matches("sha256:") != image {
         return Err("Podman resolved another image than the pinned one".to_owned());
     }
-    entry["Labels"]["org.opencontainers.image.revision"]
-        .as_str()
+    let revision = entry["Labels"]["org.opencontainers.image.revision"].as_str();
+    revision
+        .filter(|text| text.len() >= 40 && text.bytes().all(|byte| byte.is_ascii_hexdigit()))
         .map(str::to_owned)
-        .ok_or_else(|| "image does not name the revision of its sources".to_owned())
+        .ok_or_else(|| "image does not name the full commit of its sources".to_owned())
 }
 
 /// Rootless Podman command line.
@@ -511,7 +516,7 @@ mod tests {
     fn report() -> String {
         let none = "0000000000000000";
         format!(
-            "uid 65534\nnetwork lo\nNoNewPrivs 1\nCapInh {none}\nCapPrm {none}\nCapEff {none}\n\
+            "uid 65534\npid 1\nnetwork lo\nNoNewPrivs 1\nCapInh {none}\nCapPrm {none}\nCapEff {none}\n\
              CapBnd {none}\nCapAmb {none}\nSeccomp 2\nmemory.max 268435456\nmemory.swap.max 0\n\
              pids.max 16\ncpu.max 100000 100000\nmount / overlay ro,nodev\n\
              mount /proc/sys proc ro\nmount /work tmpfs rw,nosuid,nodev\n"
@@ -524,6 +529,7 @@ mod tests {
         assert!(check_probe(&report(), &COMPILER).is_err());
         for (from, to) in [
             ("uid 65534", "uid 0"),
+            ("pid 1", "pid 4321"),
             ("network lo", "network eth0 lo"),
             ("NoNewPrivs 1", "NoNewPrivs 0"),
             ("CapEff 0000000000000000", "CapEff 00000000a80425fb"),
@@ -555,7 +561,11 @@ mod tests {
                     .any(|flag| argument.starts_with(flag))
             };
             assert_eq!(arguments.iter().find(mounts), None);
-            for required in ["--network=none", "--read-only", "--cap-drop=all"] {
+            for required in "--rm --pull=never --network=none --pid=private --ipc=private \
+                --read-only --read-only-tmpfs=false --user=65534:65534 --cap-drop=all \
+                --security-opt=no-new-privileges"
+                .split(' ')
+            {
                 assert!(arguments.iter().any(|argument| argument == required));
             }
         }
