@@ -1,6 +1,6 @@
 # Rust and C++ engines
 
-> **Full Rust product transition (2026-12-28):** The standalone native problem-package sections remain relevant; the old engine selectors/bindings and measured legacy comparisons are transition/reference material. The final migration is tracked in [#357](https://github.com/MarcosPTProenca/rko-solver/issues/357). See [native CLI](native-cli.md) and [migration](migration.md). This note does not assert that legacy code has already been removed.
+> **Full Rust product transition (2026-12-28):** The standalone native problem-package sections remain relevant; the old engine selectors/bindings and measured legacy comparisons are transition/reference material. The final migration is tracked in [#356](https://github.com/MarcosPTProenca/rko-solver/issues/356). See [native CLI](native-cli.md) and [migration](migration.md). This note does not assert that legacy code has already been removed.
 
 `engine="rust"` runs the eleven algorithms, Q-learning control and the shared elite
 pool in a compiled Rust extension (`rko_solver._native`, sources in `engines/`). The Python API,

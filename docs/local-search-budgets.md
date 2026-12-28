@@ -1,6 +1,6 @@
 # Cooperative budgets for standalone local search
 
-> **Full Rust product transition (2026-12-28):** Use the native problem/CLI workflow for new code. Existing commands below remain only for legacy compatibility and historical reproducibility. The final migration is tracked in [#357](https://github.com/MarcosPTProenca/rko-solver/issues/357). See [native CLI](native-cli.md) and [migration](migration.md). This note does not assert that legacy code has already been removed.
+> **Full Rust product transition (2026-12-28):** Use the native problem/CLI workflow for new code. Existing commands below remain only for legacy compatibility and historical reproducibility. The final migration is tracked in [#356](https://github.com/MarcosPTProenca/rko-solver/issues/356). See [native CLI](native-cli.md) and [migration](migration.md). This note does not assert that legacy code has already been removed.
 
 The `should_stop` keyword lets a caller bound standalone Python local-search components
 without changing their existing default behavior. It accepts a zero-argument predicate

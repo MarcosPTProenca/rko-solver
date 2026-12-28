@@ -21,16 +21,14 @@ algorithmic changes; RKO owns the evidence required to promote changes.
 - Do not promote an algorithmic, modeling, performance or adaptive-policy change on tests alone; apply the scientific protocol below, including equal-work and equal-wall-time evidence where relevant. For documentation, CI and correctness-only changes, state why no optimization-performance claim is made and provide the corresponding verification evidence.
 - For owner-authorized backlog triage, close duplicate, superseded or out-of-scope issues with an explicit reason and link to retained work/evidence where relevant; never describe unimplemented or unverified research as completed.
 
-## Rust-only product consolidation (owner decision, 2026-12-28)
+## CLI-first native migration (owner decision, 2026-12-27)
 
-- Follow VISION.md and #357; #283/#345/#346/#335/#347 are completed initial native slices, not proof that redundant product paths are removed. Continue v3 in the existing Rust core, native CLI and external problem projects. No new engine, Python SDK, dynamic plugin, C++ backend, service, or provider API.
-- Retire active Python execution, callbacks/blocks/Numba, PyO3/Maturin/wheel and C++ backend paths through reviewed versioned migration. Do not port redundant features; port only justified retained gaps. Keep previous releases, isolated scientific oracles/benchmarks and pinned C++ references with licenses and raw evidence. The final product build, distribution and runtime must not require Python or a C++ compiler.
-- Native problem packages use a pinned core, typed validated reader, deterministic compiled decoder, original objective and independent verifier. Keep native Self-Evolve opt-in, decoder-only, protected and review-gated; compile/run generated code only in qualified isolation. No direct LLM API or credentials in RKO. Retain existing native IR/VM without new compiler/parser.
-- One focused implementation PR per coherent slice; compile, test, verify witnesses, run applicable Cargo and required repository CI gates, document exact evidence, open the PR. Scientific campaigns (#105/#179/#279), unavailable quiet host and LLM quota never block a correct code PR. Do not bypass real correctness, security or CI failures. Retire obsolete Python/product CI gates only with the corresponding retired code and reviewed equivalent retained coverage. Legacy/reference Python checks apply only where those paths are still present and affected or required by existing CI; no mandatory new Python checks for the Rust product.
+- Follow VISION.md and #283. First #345 (one standalone native problem and CLI), then #346 (scaffold/verification skill); #335 (isolated decoder-only Self-Evolve) and #347 (distribution/legacy migration) follow. Keep v3 adaptation and #279 separate and on the same core. Reuse existing `Problem`, engine, budgets, configuration and reports; no duplicate engine, dynamic plugin loader, or new required Python/provider integration.
+- Native problem authoring uses an external Cargo package with pinned core. The reader prepares immutable typed data once, decoder maps keys, objective and independent verifier preserve original semantics. Native CLI delivers validated JSON results and actual resource counts without Python at runtime. Keep reader/instance/evaluator/verifier/test/core/build files outside the Self-Evolve proposal scope; compile and run generated decoder source only in qualified isolation, review exact source and never bypass protected evaluation or sealed test rules.
+- Python and Numba are optional/maintenance-only for retained users and research, not a mandatory dependency of new native CLI execution. Do not delete supported interfaces or break defaults without documented versioned migration and owner/reviewer approval. Existing IR and benchmark oracles are retained. No need to port historical Python scientific tooling.
+- Each technical slice finishes with one reviewed PR, reproducible failing-before/passing-after proof, bounded fixed-work smoke when applicable and required CI. Long equal-time/statistical campaigns, quiet host, live LLM quota or positive scientific effects are not implementation finish gates; link #105/#179/#279 as applicable. Real correctness/security/required CI failures remain blockers. Scope tests to touched paths plus affected shared/public contracts; do not disable repository CI.
 
 ## DO
-
-Python-specific templates and commands below apply only to retained legacy/reference Python files until retirement; Rust code follows the native rules. No expansion of legacy product API.
 
 - Write production-grade code, prioritizing readability, consistency, and maintainability.
 - Every class and every function must include a clear, objective docstring describing purpose, parameters, return values, and possible exceptions.
@@ -42,7 +40,7 @@ Python-specific templates and commands below apply only to retained legacy/refer
 - Always use complete type hints: inputs and outputs must be typed in functions, methods, and public signatures.
 - Organize imports at the top of the file, one import per line, in this exact order: external libraries first, then internal imports, with no blank lines between them.
 - For Python changes or affected Python contracts, run Ruff and only consider the task complete when lint passes with no errors. Native-only changes follow Rust gates and required repository CI.
-- While retained Python code or tooling has applicable Ruff/pre-commit checks, keep them working until a reviewed retirement; do not make Ruff a requirement for the final native product.
+- Keep Ruff configured and mandatory in the pre-commit workflow for automatic validation before each commit.
 - For a single logical responsibility, centralize the implementation in one cohesive class, avoiding fragmentation into multiple loose functions.
 - The agent output must be entirely in English (responses, explanations, summaries, and generated text).
 - For Python tooling use `uv run ...`; for native Rust, run `cargo` from the repository root (or an external problem package where documented). Do not make Python a runtime dependency of native CLI deliverables.
@@ -120,7 +118,7 @@ uv run pytest tests -q
 
 ## Rust (native engines in `engines/`)
 
-- Native core lives in `engines/rust/rko-core` (pure Rust, no dependencies, `unsafe` forbidden); `engines/rust/rko-py` (PyO3) is a legacy removal target under #357. CLI and external problem examples use the existing core from the Cargo workspace or documented external package; keep boundary dependencies outside the core. Run workspace `cargo` from the repository root.
+- Native core lives in `engines/rust/rko-core` (pure Rust, no dependencies, `unsafe` forbidden), and optional bindings in `engines/rust/rko-py` (PyO3). CLI and external problem examples use the existing core from the Cargo workspace or documented external package; keep boundary dependencies outside the core. Run workspace `cargo` from the repository root.
 - Every public item and every module carries rustdoc; a `//!` header states objective,
   approach, flow, criteria and inputs/outputs like the Python module template. No `//` comments.
 - Hot loops must not allocate per evaluation: reuse caller-owned buffers, route every

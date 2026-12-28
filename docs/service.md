@@ -1,6 +1,6 @@
 # Optional private FastAPI/Docker service
 
-> **Full Rust product transition (2026-12-28):** This private service is a retirement target, not a product or deployment recommendation. The final migration is tracked in [#357](https://github.com/MarcosPTProenca/rko-solver/issues/357). See [native CLI](native-cli.md) and [migration](migration.md). This note does not assert that legacy code has already been removed.
+> **Full Rust product transition (2026-12-28):** This private service is a retirement target, not a product or deployment recommendation. The final migration is tracked in [#356](https://github.com/MarcosPTProenca/rko-solver/issues/356). See [native CLI](native-cli.md) and [migration](migration.md). This note does not assert that legacy code has already been removed.
 
 The service is an **optional local/private single-tenant reference**, not a public
 SaaS, a hostile-Python sandbox or a production-readiness certificate. Core RKO does

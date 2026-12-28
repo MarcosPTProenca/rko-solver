@@ -6,7 +6,7 @@ native `rko-evolve` executable and a portable skill; an external authenticated c
 harness proposes source, RKO calls no LLM API. The current native workflow is experimental
 and review-gated, currently Knapsack only. The previous Python/Pi pilot and independent
 locked studies are retained as historical research/compatibility evidence until the
-versioned retirement in [#357](https://github.com/MarcosPTProenca/rko-solver/issues/357).
+versioned retirement in [#356](https://github.com/MarcosPTProenca/rko-solver/issues/356).
 Their artifacts are distinct, not silently reinterpreted as native qualification.
 
 ## Native Rust decoders

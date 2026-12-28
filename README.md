@@ -12,7 +12,7 @@ not the search algorithms.
 
 **Product direction: Rust-only, CLI-first, AI-first.** The native command line and external
 Rust problem packages are implemented and experimental. The final removal of redundant
-Python/C++ product paths is tracked in [#357](https://github.com/MarcosPTProenca/rko-solver/issues/357);
+Python/C++ product paths is tracked in [#356](https://github.com/MarcosPTProenca/rko-solver/issues/356);
 those paths still exist during migration. Prior Python releases and pinned C++ scientific
 references are preserved. No new Python/C++ product engine or required LLM integration.
 
@@ -63,7 +63,7 @@ are compiled before solving. Existing native IR and VM are retained without a se
 ## Architecture and roadmap
 
 - [Native architecture](https://marcosptproenca.github.io/rko-solver/architecture/), [native CLI](https://marcosptproenca.github.io/rko-solver/native-cli/) and [migration](https://marcosptproenca.github.io/rko-solver/migration/).
-- [#357 — Final Rust-only consolidation](https://github.com/MarcosPTProenca/rko-solver/issues/357): remove redundant product build/runtime/packaging paths once retained functionality has verified replacements; do not rewrite the core.
+- [#356 — Final Rust-only consolidation](https://github.com/MarcosPTProenca/rko-solver/issues/356): remove redundant product build/runtime/packaging paths once retained functionality has verified replacements; do not rewrite the core.
 - [#192 — Roadmap](https://github.com/MarcosPTProenca/rko-solver/issues/192): RKO v3 adaptation, bounded Vector-Guided RKO and optional Self-Evolve.
 - [Current limitations](https://marcosptproenca.github.io/rko-solver/status/): native template limits, compatibility and outstanding qualification.
 - [Contributing](CONTRIBUTING.md) · [Release policy](RELEASING.md).

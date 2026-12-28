@@ -3,7 +3,7 @@
 ## Primary product workflow — Rust-only
 
 Read [VISION](VISION.md) and [AGENTS](AGENTS.md); the final selective consolidation
-is tracked by [#357](https://github.com/MarcosPTProenca/rko-solver/issues/357). Build
+is tracked by [#356](https://github.com/MarcosPTProenca/rko-solver/issues/356). Build
 new features in the single Rust core, native CLI and external problem crates; do not
 add Python/C++ product interfaces, backends or provider APIs. See [native CLI](docs/native-cli.md)
 and [migration](docs/migration.md). Run Cargo formatting, Clippy, tests and affected

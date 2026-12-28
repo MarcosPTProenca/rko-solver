@@ -2,7 +2,7 @@
 
 ## Current release direction — native Rust CLI
 
-[Issue #357](https://github.com/MarcosPTProenca/rko-solver/issues/357) owns the final Rust-only
+[Issue #356](https://github.com/MarcosPTProenca/rko-solver/issues/356) owns the final Rust-only
 product transition; [#108](https://github.com/MarcosPTProenca/rko-solver/issues/108)
 tracks the next native release candidate. The native archive is experimental and
 unpublished. Prepare a reviewed version/changelog and migration notes, immutable

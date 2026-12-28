@@ -2,7 +2,7 @@
 
 ## Native installation (primary product path)
 
-The Rust-only, CLI-first target is tracked by [#357](https://github.com/MarcosPTProenca/rko-solver/issues/357).
+The Rust-only, CLI-first target is tracked by [#356](https://github.com/MarcosPTProenca/rko-solver/issues/356).
 Build and install from a committed checkout using [the native CLI guide](native-cli.md),
 which documents the Linux archive, checksums and verified example executables. Custom
 problem packages use Cargo and a pinned core. Running the compiled native executables

@@ -9,7 +9,7 @@ unpublished. Custom problem crates need Cargo and a linker to compile. The nativ
 coverage is not identical to the legacy Python API; [migration](migration.md) lists gaps.
 
 The final Rust-only product retirement of Python/C++ active engines, bindings and packaging
-is **pending** in [#357](https://github.com/MarcosPTProenca/rko-solver/issues/357). Do not claim
+is **pending** in [#356](https://github.com/MarcosPTProenca/rko-solver/issues/356). Do not claim
 all product build dependencies are removed or every native feature qualified. v3 completion,
 vector research, sealed Self-Evolve confirmation and comparative studies remain independent
 tracks. Preserve isolated Python oracles and pinned C++ reference evidence. The older dated

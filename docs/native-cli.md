@@ -3,7 +3,7 @@
 [Documentation index](index.md) · [Migration guide](migration.md)
 
 New problem projects start here: a Rust problem package statically linked to `rko-core`,
-run from the command line. Using a compiled executable needs no Python. This is the primary Rust-only product interface. Legacy Python/C++ product paths remain temporarily available during the versioned retirement tracked in [#357](https://github.com/MarcosPTProenca/rko-solver/issues/357); their current behavior has not been removed by this documentation change.
+run from the command line. Using a compiled executable needs no Python. This is the primary Rust-only product interface. Legacy Python/C++ product paths remain temporarily available during the versioned retirement tracked in [#356](https://github.com/MarcosPTProenca/rko-solver/issues/356); their current behavior has not been removed by this documentation change.
 
 This path is experimental and unpublished. No package registry or GitHub release carries it:
 build the archive from a checkout, or take the `rko-native-linux` artifact of a continuous

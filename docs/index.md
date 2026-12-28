@@ -3,7 +3,7 @@
 RKO is a **Rust-only product in transition**, CLI-first and designed for humans and coding
 agents. Define typed data, a random-key decoder, original objective and independent verifier;
 the shared Rust core owns the search. One product engine, no mandatory Python, C++ or LLM.
-The native CLI exists today; [#357](https://github.com/MarcosPTProenca/rko-solver/issues/357)
+The native CLI exists today; [#356](https://github.com/MarcosPTProenca/rko-solver/issues/356)
 tracks final legacy removal. This is development `main`, not a published or stable native release.
 
 ## Start here

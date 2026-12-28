@@ -1,6 +1,6 @@
 # Historical mathematical model validation
 
-> **Scientific/reference scope (Full Rust, 2026-12-28):** Preserve the original revision, hypotheses, measurements, independent oracles and code references below. Python/C++ comparisons and historical authoring paths are isolated research or transition evidence, not active product interfaces. The Rust-only consolidation ([#357](https://github.com/MarcosPTProenca/rko-solver/issues/357)) does not establish new performance or quality claims. See [migration](migration.md).
+> **Scientific/reference scope (Full Rust, 2026-12-28):** Preserve the original revision, hypotheses, measurements, independent oracles and code references below. Python/C++ comparisons and historical authoring paths are isolated research or transition evidence, not active product interfaces. The Rust-only consolidation ([#356](https://github.com/MarcosPTProenca/rko-solver/issues/356)) does not establish new performance or quality claims. See [migration](migration.md).
 
 This page preserves an identified historical campaign, not a fresh qualification
 of every current source revision. See [current model contracts](modeling.md) and

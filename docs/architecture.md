@@ -2,7 +2,7 @@
 
 ## Native architecture (primary product)
 
-The Rust-only target ([#357](https://github.com/MarcosPTProenca/rko-solver/issues/357))
+The Rust-only target ([#356](https://github.com/MarcosPTProenca/rko-solver/issues/356))
 uses one existing Rust engine: `engines/rust/rko-core`. `rko-cli` scaffolds an external
 Rust package with reader/typed instance, decoder, objective and independent verifier.
 A compiled problem uses the existing `Problem` and portfolio contracts, with one pinned
