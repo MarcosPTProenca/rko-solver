@@ -74,7 +74,7 @@ jobs:
   quality-gate:
     runs-on: ubuntu-latest
     env:
-      PYTHON_TOOLS: --no-project --python 3.12 --with lizard==1.25.1 --with vulture==2.14
+      PYTHON_TOOLS: --no-project --python 3.12 --with lizard==1.25.1 --with vulture==2.14 --with mypy==1.19.1 --with mkdocs==1.6.1
     steps:
       - name: Checkout v7.0.1
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -92,18 +92,20 @@ jobs:
         env:
           BASE_REF: ${{ github.event.pull_request.base.sha }}
         run: python3 tools/comment_gate.py --require-base
-      - name: Structure and comment ratchet
-        run: uv run $PYTHON_TOOLS python tools/quality_gate.py --skip-types
+      - name: Structure, comment and type-error ratchet
+        run: uv run $PYTHON_TOOLS python tools/quality_gate.py
       - name: Rust function complexity, length and parameter ratchet
         run: python3 tools/rust_function_gate.py
       - name: Debt counter
         run: uv run $PYTHON_TOOLS python tools/debt_counter.py
+      - name: Dead code
+        run: uv run $PYTHON_TOOLS vulture tools --min-confidence 80 --ignore-names page
       - name: Developer tool lint
         run: |
           uvx ruff@0.15.7 check tools tests
           uvx ruff@0.15.7 format --check tools tests
       - name: Developer tool and repository contract tests
-        run: uv run $PYTHON_TOOLS --with mypy==1.19.1 --with pytest==9.2.0 --with pyyaml==6.0.3 pytest tests -q --ignore=tests/test_documentation_site.py
+        run: uv run $PYTHON_TOOLS --with pytest==9.2.0 --with pyyaml==6.0.3 pytest tests -q --ignore=tests/test_documentation_site.py
       - name: Third-party license inventory is current
         run: python3 tools/third_party_licenses.py --check
       - name: Rust dependencies (advisories, licenses, bans, sources) v2.1.1

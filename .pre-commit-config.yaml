@@ -26,6 +26,19 @@ repos:
         language: system
         pass_filenames: false
         types: [markdown]
+      - id: dead-code
+        name: dead code
+        entry: uv run --no-project --python 3.12 --with vulture==2.14 vulture tools --min-confidence 80 --ignore-names page
+        language: system
+        pass_filenames: false
+        types: [python]
+      - id: quality-gate-types
+        name: quality gate (type-error ratchet)
+        entry: uv run --no-project --python 3.12 --with lizard==1.25.1 --with mypy==1.19.1 --with mkdocs==1.6.1 python tools/quality_gate.py
+        language: system
+        pass_filenames: false
+        types_or: [python, rust]
+        stages: [pre-push]
       - id: rust-lint
         name: rust lint
         entry: cargo clippy --workspace --all-targets --release --locked -- -D warnings

@@ -33,6 +33,7 @@ LOCAL_CHECKS = (
     "quality_gate.py",
     "rust_function_gate.py",
     "debt_counter.py",
+    "vulture",
 )
 NETWORK_AUDITS = ("cargo-deny",)
 ECOSYSTEM_MANIFESTS = {
@@ -80,7 +81,7 @@ def test_slow_checks_run_before_push_and_both_hook_types_install() -> None:
     assert set(config["default_install_hook_types"]) == {"pre-commit", "pre-push"}
     by_entry = {hook["entry"]: hook for hook in local_hooks()}
     pushed = {hook["id"] for hook in by_entry.values() if hook.get("stages") == ["pre-push"]}
-    assert {"debt-counter", "rust-lint", "rust-functions"} <= pushed
+    assert {"debt-counter", "quality-gate-types", "rust-lint", "rust-functions"} <= pushed
     commit = [hook for hook in by_entry.values() if "stages" not in hook]
     assert any("document_noise_gate.py" in hook["entry"] for hook in commit)
     assert any("quality_gate.py" in hook["entry"] for hook in commit)

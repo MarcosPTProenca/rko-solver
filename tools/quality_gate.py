@@ -103,7 +103,7 @@ class QualityGate:
             "comment-baseline", ".quality/comment-baseline.json"
         )
         self.types_baseline = self.root / table.get("types-baseline", ".quality/mypy-baseline.json")
-        self.type_paths = list(table.get("type-paths", ["src/rko_solver", "tools"]))
+        self.type_paths = list(table.get("type-paths", ["tools"]))
 
     def _table(self) -> Json:
         """Read the optional `[tool.quality]` table.
