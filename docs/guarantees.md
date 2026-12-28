@@ -77,7 +77,7 @@ With `p = 15` and `pm = 0.05` the mutant count rounds down to zero, so the call 
 
 ## How this is checked
 
-`test_brkga_survival_bound.py` uses a five-bit threshold target, `mu = 1/32`, which is the only
+`tests/test_brkga_survival_bound.py`, at revision `284653b`, uses a five-bit threshold target, `mu = 1/32`, which is the only
 kind of target whose mass is exactly known.
 
 - On the Python algorithm, an injected local step costs exactly one evaluation, so a budget of

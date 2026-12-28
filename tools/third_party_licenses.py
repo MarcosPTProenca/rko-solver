@@ -1,19 +1,19 @@
 """Inventory the third-party Rust licenses of the packaged native binaries.
 
 Objective:
-- Generate and verify the notice file that must accompany binary wheels, so every crate
-  linked into the Python extension or a standalone release binary ships with its license text.
+- Generate and verify the notice file that must accompany the standalone release binaries,
+  so every linked crate ships with its license text.
 
 Technical approach:
-- Ask `cargo metadata --locked` for the resolved normal-dependency graph of `rko-py`, and of
-  `rko-cli` and the standalone problem packages shipped in the release archive.
+- Ask `cargo metadata --locked` for the resolved normal-dependency graph of `rko-cli` and the
+  standalone problem packages shipped in the release archive.
 - For each registry crate, record name, version, SPDX expression and the verbatim license
   files found in its source directory, in a deterministic order.
 
 Flow (pseudocode):
 1. Resolve the dependency graph from the committed `Cargo.lock`.
 2. Render one block per crate: header, license expression, then each license file.
-3. Write both files, or compare them with the committed ones in `--check` mode.
+3. Write the file, or compare it with the committed one in `--check` mode.
 
 Important criteria:
 - The output depends only on the lock files and the crates' sources, never on timestamps.
@@ -23,8 +23,7 @@ Important criteria:
 
 Inputs/Outputs:
 - Input: the workspace and problem package manifests, their lock files and the cargo registry.
-- Output: `engines/THIRD_PARTY_LICENSES.txt` and `engines/NATIVE_THIRD_PARTY_LICENSES.txt`, or a
-  nonzero exit when one is stale.
+- Output: `engines/NATIVE_THIRD_PARTY_LICENSES.txt`, or a nonzero exit when it is stale.
 """
 
 import argparse
@@ -59,11 +58,6 @@ class Inventory:
 
 
 INVENTORIES = (
-    Inventory(
-        "engines/THIRD_PARTY_LICENSES.txt",
-        "the native extension",
-        (("Cargo.toml", "rko-py"),),
-    ),
     Inventory(
         "engines/NATIVE_THIRD_PARTY_LICENSES.txt",
         "the standalone release binaries",

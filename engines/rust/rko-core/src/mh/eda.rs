@@ -36,6 +36,9 @@
 //! - Input: `Spec` with axes `[p, cut, alpha, epsilon]` (optional offline slot 4 `pool_injection`,
 //!   default `0`) and a search `Context`.
 //! - Output: `Result<(), Stop>`; the incumbent and shared pool carry the result.
+//!
+//! References:
+//! - `docs/references.md, section estimation-of-distribution-algorithm-eda`.
 
 use super::eda_model::HistogramUpdate;
 pub use super::eda_model::{

@@ -43,8 +43,8 @@ Each record carries one label: **Journal article**, **Conference paper**, **Book
   M. J. A. Schuetz. "Applying a Random-Key Optimizer on Mixed Integer Programs." arXiv 2602.22173,
   2026. [arXiv](https://arxiv.org/abs/2602.22173) (v2, [CC BY 4.0](#local-copies)). No journal
   version was found.
-- This is the closest published work to the model conversion in `docs/modeling.md` and
-  `src/rko_solver/modeling/`. That implementation is this repository's own; the paper is related
+- This is the closest published work to the model conversion in the typed model IR in
+  `engines/rust/rko-core/src/math_model.rs`. That implementation is this repository's own; the paper is related
   reading, not its specification.
 
 ### Random-key genetic algorithms, an overview
@@ -61,8 +61,7 @@ paper" refers to the arXiv version of the framework paper above.
 
 ### Biased random-key genetic algorithm (BRKGA)
 
-- Implemented in `src/rko_solver/metaheuristics/brkga.py`,
-  `engines/rust/rko-core/src/mh/brkga.rs`, `engines/cpp/vendor/rko_cpp_v2/src/MH/BRKGA.h`.
+- Implemented in `engines/rust/rko-core/src/mh/brkga.rs`, `engines/cpp/vendor/rko_cpp_v2/src/MH/BRKGA.h`.
   Framework section 4.5.1.
 - **Journal article.** J. F. Gonçalves, M. G. C. Resende. "Biased random-key genetic algorithms for
   combinatorial optimization." *Journal of Heuristics* 17(5), 487–525, 2011 (online 2010).
@@ -76,8 +75,7 @@ paper" refers to the arXiv version of the framework paper above.
 
 ### Differential evolution (DE)
 
-- Implemented in `src/rko_solver/metaheuristics/de.py` (registry and validation) and
-  `engines/rust/rko-core/src/mh/de.rs` (search). The RKO 3.0 reference `mh/DE.h` is not vendored
+- Implemented in `engines/rust/rko-core/src/mh/de.rs`. The RKO 3.0 reference `mh/DE.h` is not vendored
   in this repository; the C++ v2 vendor tree has no DE header.
 - **Journal article.** R. Storn, K. Price. "Differential evolution: a simple and efficient heuristic
   for global optimization over continuous spaces." *Journal of Global Optimization* 11(4), 341–359,
@@ -89,15 +87,14 @@ paper" refers to the arXiv version of the framework paper above.
 
 ### BRKGA with community structure (BRKGA-CS)
 
-- Implemented in `src/rko_solver/metaheuristics/brkga_cs.py`,
-  `engines/rust/rko-core/src/mh/brkga_cs.rs`, `engines/cpp/vendor/rko_cpp_v2/src/MH/BRKGA_CS.h`.
+- Implemented in `engines/rust/rko-core/src/mh/brkga_cs.rs`, `engines/cpp/vendor/rko_cpp_v2/src/MH/BRKGA_CS.h`.
 - **No published reference.** Neither RKO paper cites a community-structure variant (both texts were
   searched), and the vendored C++ header, which calls the method BRKGA-QL in its own comment, names
   no source. The module docstring describes what the code does.
 
 ### Genetic algorithm (GA)
 
-- Implemented in `src/rko_solver/metaheuristics/ga.py`, `engines/rust/rko-core/src/mh/ga.rs`,
+- Implemented in `engines/rust/rko-core/src/mh/ga.rs`,
   `engines/cpp/vendor/rko_cpp_v2/src/MH/GA.h`. Framework section 4.5.2 (tournament selection,
   blending crossover, mutation).
 - **Book.** J. H. Holland. *Adaptation in Natural and Artificial Systems.* MIT Press, 1992. Cited by
@@ -109,7 +106,7 @@ paper" refers to the arXiv version of the framework paper above.
 
 ### GRASP
 
-- Implemented in `src/rko_solver/metaheuristics/grasp.py`, `engines/rust/rko-core/src/mh/grasp.rs`,
+- Implemented in `engines/rust/rko-core/src/mh/grasp.rs`,
   `engines/cpp/vendor/rko_cpp_v2/src/MH/GRASP.h`. Framework section 4.5.4.
 - **Journal article.** T. A. Feo, M. G. C. Resende. "Greedy randomized adaptive search procedures."
   *Journal of Global Optimization* 6(2), 109–133, 1995.
@@ -121,7 +118,7 @@ paper" refers to the arXiv version of the framework paper above.
 
 ### Iterated local search (ILS)
 
-- Implemented in `src/rko_solver/metaheuristics/ils.py`, `engines/rust/rko-core/src/mh/ils.rs`,
+- Implemented in `engines/rust/rko-core/src/mh/ils.rs`,
   `engines/cpp/vendor/rko_cpp_v2/src/MH/ILS.h`. Framework section 4.5.5.
 - **Book chapter.** H. R. Lourenço, O. C. Martin, T. Stützle. "Iterated Local Search." In *Handbook
   of Metaheuristics*, 320–353, Springer, 2003.
@@ -132,7 +129,7 @@ paper" refers to the arXiv version of the framework paper above.
 
 ### Enhanced iterated local search (E-ILS)
 
-- Implemented in `src/rko_solver/metaheuristics/eils.py` and `engines/rust/rko-core/src/mh/eils.rs`
+- Implemented in `engines/rust/rko-core/src/mh/eils.rs`
   as an opt-in, Rust-only selection. No published reference: the offline branch follows the
   owner-supplied RKO 3.0 C++ source `Program/src/mh/EILS.h` (MIT), which is not redistributed here.
 - Five perturbation levels between `beta_min` and `beta_max`, escalating after `nmax` consecutive
@@ -142,7 +139,7 @@ paper" refers to the arXiv version of the framework paper above.
 
 ### Adaptive tabu search (TS)
 
-- Implemented in `src/rko_solver/metaheuristics/ts.py` and `engines/rust/rko-core/src/mh/ts.rs`
+- Implemented in `engines/rust/rko-core/src/mh/ts.rs`
   as an opt-in, Rust-only selection (offline and online Q-learning modes). No published reference:
   follows the owner-supplied RKO 3.0 C++ source `Program/src/mh/TS.h` (MIT License, Chaves and
   Resende), which is not redistributed here.
@@ -156,7 +153,7 @@ paper" refers to the arXiv version of the framework paper above.
 
 ### Estimation of distribution algorithm (EDA)
 
-- Implemented in `src/rko_solver/metaheuristics/eda.py` and `engines/rust/rko-core/src/mh/eda.rs`
+- Implemented in `engines/rust/rko-core/src/mh/eda.rs`
   as an opt-in, Rust-only selection following the owner-supplied RKO 3.0 C++ source
   `Program/src/mh/EDA.h` (MIT), which is not redistributed here.
 - **Conference paper.** S. Tsutsui. "Probabilistic Model-Building Genetic Algorithms in
@@ -171,7 +168,7 @@ paper" refers to the arXiv version of the framework paper above.
 
 ### Continuous ant colony optimization (ACOR)
 
-- Implemented in `src/rko_solver/metaheuristics/acor.py` and `engines/rust/rko-core/src/mh/acor.rs`
+- Implemented in `engines/rust/rko-core/src/mh/acor.rs`
   as an opt-in, Rust-only selection following RKO 3.0 `Program/src/mh/ACO.h` (MIT, Chaves and
   Resende; not redistributed here).
 - **Journal article.** K. Socha, M. Dorigo. "Ant colony optimization for continuous domains."
@@ -185,7 +182,7 @@ paper" refers to the arXiv version of the framework paper above.
 
 ### Variable neighborhood search (VNS)
 
-- Implemented in `src/rko_solver/metaheuristics/vns.py`, `engines/rust/rko-core/src/mh/vns.rs`,
+- Implemented in `engines/rust/rko-core/src/mh/vns.rs`,
   `engines/cpp/vendor/rko_cpp_v2/src/MH/VNS.h`. Framework section 4.5.6.
 - **Journal article.** N. Mladenović, P. Hansen. "Variable neighborhood search." *Computers &
   Operations Research* 24(11), 1097–1100, 1997.
@@ -193,7 +190,7 @@ paper" refers to the arXiv version of the framework paper above.
 
 ### Large neighborhood search (LNS)
 
-- Implemented in `src/rko_solver/metaheuristics/lns.py`, `engines/rust/rko-core/src/mh/lns.rs`,
+- Implemented in `engines/rust/rko-core/src/mh/lns.rs`,
   `engines/cpp/vendor/rko_cpp_v2/src/MH/LNS.h`. Framework section 4.5.8: the repair phase tries values
   taken from a [Farey sequence](#farey-local-search) for each removed key, and acceptance follows the
   [Metropolis criterion](#metropolis-acceptance-criterion).
@@ -211,7 +208,7 @@ paper" refers to the arXiv version of the framework paper above.
 
 ### Particle swarm optimization (PSO)
 
-- Implemented in `src/rko_solver/metaheuristics/pso.py`, `engines/rust/rko-core/src/mh/pso.rs`,
+- Implemented in `engines/rust/rko-core/src/mh/pso.rs`,
   `engines/cpp/vendor/rko_cpp_v2/src/MH/PSO.h`. Framework section 4.5.7.
 - **Conference paper.** J. Kennedy, R. Eberhart. "Particle swarm optimization." *Proceedings of
   ICNN'95, International Conference on Neural Networks* 4, 1942–1948.
@@ -219,7 +216,7 @@ paper" refers to the arXiv version of the framework paper above.
 
 ### Simulated annealing (SA)
 
-- Implemented in `src/rko_solver/metaheuristics/sa.py`, `engines/rust/rko-core/src/mh/sa.rs`,
+- Implemented in `engines/rust/rko-core/src/mh/sa.rs`,
   `engines/cpp/vendor/rko_cpp_v2/src/MH/SA.h`. Framework section 4.5.3.
 - **Journal article.** S. Kirkpatrick, C. D. Gelatt, M. P. Vecchi. "Optimization by Simulated
   Annealing." *Science* 220(4598), 671–680, 1983.
@@ -229,7 +226,7 @@ paper" refers to the arXiv version of the framework paper above.
 
 ### Implicit path relinking (IPR)
 
-- Implemented in `src/rko_solver/metaheuristics/ipr.py`, `engines/rust/rko-core/src/mh/ipr.rs`,
+- Implemented in `engines/rust/rko-core/src/mh/ipr.rs`,
   `engines/cpp/vendor/rko_cpp_v2/src/MH/IPR.h`.
 - **Journal article.** C. E. Andrade, R. F. Toso, J. F. Gonçalves, M. G. C. Resende. "The Multi-Parent
   Biased Random-Key Genetic Algorithm with Implicit Path-Relinking and its real-world applications."
@@ -239,8 +236,7 @@ paper" refers to the arXiv version of the framework paper above.
 
 ### Multi-start
 
-- Implemented in `src/rko_solver/metaheuristics/multi_start.py`,
-  `engines/rust/rko-core/src/mh/multi_start.rs`, `engines/cpp/vendor/rko_cpp_v2/src/MH/MultiStart.h`.
+- Implemented in `engines/rust/rko-core/src/mh/multi_start.rs`, `engines/cpp/vendor/rko_cpp_v2/src/MH/MultiStart.h`.
 - **Journal article.** R. Martí, M. G. C. Resende, C. C. Ribeiro. "Multi-start methods for
   combinatorial optimization." *European Journal of Operational Research* 226(1), 1–8, 2013.
   [DOI](https://doi.org/10.1016/j.ejor.2012.10.012). A general survey. Neither RKO paper cites
@@ -250,39 +246,38 @@ paper" refers to the arXiv version of the framework paper above.
 
 ### Elite pool, shaking and blending
 
-- Elite pool in `src/rko_solver/components/solution_pool.py`, initial solutions in
-  `src/rko_solver/components/initialization/`, shaking in `src/rko_solver/components/shaking/`,
-  blending in `src/rko_solver/components/blending/`. Framework sections 4.1, 4.2 and 4.3:
+- Elite pool in `engines/rust/rko-core/src/pool.rs`, initial solutions in
+  `engines/rust/rko-core/src/seeding.rs`, shaking in `engines/rust/rko-core/src/shaking.rs`,
+  blending in `engines/rust/rko-core/src/operators.rs`. Framework sections 4.1, 4.2 and 4.3:
   [arXiv 2411.04293](https://arxiv.org/abs/2411.04293).
 
 ### Swap local search
 
-- `src/rko_solver/components/local_search/swap_ls.py`. Framework section 4.4.1:
+- `engines/rust/rko-core/src/local_search.rs`. Framework section 4.4.1:
   [arXiv 2411.04293](https://arxiv.org/abs/2411.04293).
 
 ### Farey local search
 
-- `src/rko_solver/components/local_search/farey_ls.py`, Rust twin
-  `engines/rust/rko-core/src/local_search.rs`. Framework section 4.4.2, which uses a Farey sequence
+- `engines/rust/rko-core/src/local_search.rs`. Framework section 4.4.2, which uses a Farey sequence
   of order 7: [arXiv 2411.04293](https://arxiv.org/abs/2411.04293). The vendored C++ header
   `engines/cpp/vendor/rko_cpp_v2/src/MH/LNS.h` builds the same kind of sequence for its repair step;
   the C++ README does not document it.
 
 ### Mirror local search
 
-- `src/rko_solver/components/local_search/mirror_ls.py`. Framework section 4.4.3:
+- `engines/rust/rko-core/src/local_search.rs`. Framework section 4.4.3:
   [arXiv 2411.04293](https://arxiv.org/abs/2411.04293).
 
 ### Nelder-Mead simplex
 
-- `src/rko_solver/components/local_search/nelder_mead_ls.py`. Framework section 4.4.4:
+- `engines/rust/rko-core/src/local_search.rs`. Framework section 4.4.4:
   [arXiv 2411.04293](https://arxiv.org/abs/2411.04293).
 - **Journal article.** J. A. Nelder, R. Mead. "A Simplex Method for Function Minimization." *The
   Computer Journal* 7(4), 308–313, 1965. [DOI](https://doi.org/10.1093/comjnl/7.4.308).
 
 ### Random variable neighborhood descent (RVND)
 
-- `src/rko_solver/components/local_search/rvnd.py`. The framework paper (section 4.4) cites
+- `engines/rust/rko-core/src/local_search.rs`. The framework paper (section 4.4) cites
   Subramanian et al. (2010) for RVND and describes it as an extension of variable neighborhood
   descent by Mladenović and Hansen (see [VNS](#variable-neighborhood-search-vns)).
 - **Journal article.** A. Subramanian, L. M. A. Drummond, C. Bentes, L. S. Ochi, R. Farias. "A
@@ -298,16 +293,14 @@ paper" refers to the arXiv version of the framework paper above.
 
 ### Metropolis acceptance criterion
 
-- Used by `src/rko_solver/metaheuristics/sa.py`, `lns.py` and `grasp.py`, as their module docstrings
-  state. The framework paper names it for LNS and for SA's acceptance of worse solutions.
+- Used by `engines/rust/rko-core/src/mh/sa.rs`, `lns.rs` and `grasp.rs`. The framework paper names it for LNS and for SA's acceptance of worse solutions.
 - **Journal article.** N. Metropolis, A. W. Rosenbluth, M. N. Rosenbluth, A. H. Teller, E. Teller.
   "Equation of State Calculations by Fast Computing Machines." *The Journal of Chemical Physics*
   21(6), 1087–1092, 1953. [DOI](https://doi.org/10.1063/1.1699114).
 
 ### Q-learning parameter control
 
-- `src/rko_solver/components/adaptive_control/q_learning.py`, Rust twin
-  `engines/rust/rko-core/src/qlearning.rs`. Framework sections 4.6 and 5.4, with an epsilon-greedy
+- `engines/rust/rko-core/src/qlearning.rs`. Framework sections 4.6 and 5.4, with an epsilon-greedy
   policy.
 - **Journal article.** C. J. C. H. Watkins, P. Dayan. "Q-learning." *Machine Learning* 8(3-4),
   279–292, 1992. [DOI](https://doi.org/10.1007/BF00992698). Cited by the framework paper; the
@@ -325,7 +318,7 @@ solver.
 
 - `benchmarks/engines/priority_scorer.py`. A score vector defines a distribution over item orders;
   orders are sampled by adding Gumbel noise and sorting, and the log-probability gradient is checked
-  in `tests/benchmarks/test_priority_scorer.py` against exact order probabilities and finite
+  at revision `284653b` against exact order probabilities and finite
   differences.
 - **Journal article.** R. L. Plackett. "The Analysis of Permutations." *Applied Statistics* 24(2),
   starting on page 193, 1975. [DOI](https://doi.org/10.2307/2346567).
@@ -408,8 +401,8 @@ solver.
 
 ### Convergence of evolutionary and random search
 
-- [Convergence guarantees](guarantees.md) states one elementary bound and tests it in
-  `tests/test_brkga_survival_bound.py`. The papers below are classical analyses of related questions and are **not** the source of that page's constants or proof.
+- [Convergence guarantees](guarantees.md) states one elementary bound, tested at revision
+  `284653b`. The papers below are classical analyses of related questions and are **not** the source of that page's constants or proof.
 - **Journal article.** G. Rudolph. "Convergence analysis of canonical genetic algorithms." *IEEE
   Transactions on Neural Networks* 5(1), 96–101, 1994.
   [DOI](https://doi.org/10.1109/72.265964).
@@ -468,7 +461,7 @@ literature.
 
 - **Unpublished proposal.** "Neural Decoders for Automatic Random-Key Optimization: a bidirectional
   quantile codec" (2026-10-27, 26 pages). This proposal is machine-generated and not peer reviewed.
-- Tested here by `examples/priority_decoders.py`, `benchmarks/engines/priority_decoder_study.py`,
+- Tested here by `benchmarks/engines/priority_decoder_study.py`,
   `benchmarks/engines/packing_problems.py`, `benchmarks/engines/priority_scorer.py`,
   `benchmarks/engines/learned_priority_study.py`, `benchmarks/engines/decoder_form_study.py`,
   `benchmarks/engines/tsp_decoder_form_study.py`, `benchmarks/engines/tsp_quantile_study.py`,

@@ -36,6 +36,9 @@
 //! Inputs/Outputs:
 //! - Input: `Spec` with offline axes `[beta_min, beta_max, nmax]` and a search `Context`.
 //! - Output: `Result<(), Stop>`; the incumbent and pool carry the result.
+//!
+//! References:
+//! - `docs/references.md, section enhanced-iterated-local-search-e-ils`.
 
 use super::ils::initial_solution;
 use super::{Context, Spec};

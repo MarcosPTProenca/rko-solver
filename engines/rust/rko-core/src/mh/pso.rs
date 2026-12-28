@@ -33,6 +33,9 @@
 //! Inputs/Outputs:
 //! - Input: `Spec` with axes `[p_size, c1, c2, w]` and a search `Context`.
 //! - Output: `Result<(), Stop>`; the incumbent and pool carry the result.
+//!
+//! References:
+//! - `docs/references.md, section particle-swarm-optimization-pso`.
 
 use super::pso_restart::{StagnationRestart, SwarmState};
 use super::{Adapter, Context, Spec};

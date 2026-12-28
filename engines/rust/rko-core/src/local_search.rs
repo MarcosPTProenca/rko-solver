@@ -29,6 +29,13 @@
 //! Inputs/Outputs:
 //! - Input: keys, their cost, a strategy (1 or 2), `Search`, `Pool` and `Rng`.
 //! - Output: improved keys in place and their cost.
+//!
+//! References:
+//! - `docs/references.md, section swap-local-search`.
+//! - `docs/references.md, section farey-local-search`.
+//! - `docs/references.md, section mirror-local-search`.
+//! - `docs/references.md, section nelder-mead-simplex`.
+//! - `docs/references.md, section random-variable-neighborhood-descent-rvnd`.
 
 use crate::operators::{NelderMead, PoolPolicy};
 use crate::pool::Pool;

@@ -1,9 +1,9 @@
 {
   "counts": {
-    "complex_functions": 271,
-    "dead_code_candidates": 56,
-    "duplicate_clones": 80,
-    "duplicated_lines": 1109
+    "complex_functions": 38,
+    "dead_code_candidates": 2,
+    "duplicate_clones": 26,
+    "duplicated_lines": 248
   },
   "version": 1
 }

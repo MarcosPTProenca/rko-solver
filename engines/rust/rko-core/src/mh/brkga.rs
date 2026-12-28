@@ -35,6 +35,9 @@
 //! Inputs/Outputs:
 //! - Input: `Spec` with axes `[p, pe, pm, rhoe]` and a search `Context`.
 //! - Output: `Result<(), Stop>`; the incumbent and pool carry the result.
+//!
+//! References:
+//! - `docs/references.md, section biased-random-key-genetic-algorithm-brkga`.
 
 use super::population::Population;
 use super::{Context, Spec};

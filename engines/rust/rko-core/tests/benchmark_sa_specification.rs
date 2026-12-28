@@ -27,32 +27,9 @@ use std::process::Command;
 
 const INSTANCE: &str = "8\n0.12\n-0.71\n0.34\n1.2\n-1.8\n0.63\n-0.2\n1.1\n";
 
-fn packaged_values() -> Vec<f64> {
-    let text = include_str!("../../../../src/rko_solver/parameters/sa.toml");
-    ["sa_max", "t0", "alpha", "beta_min", "beta_max"]
-        .iter()
-        .map(|name| {
-            text.lines()
-                .find_map(|line| {
-                    let (key, value) = line.split_once('=')?;
-                    (key.trim() == *name).then(|| {
-                        value
-                            .split('#')
-                            .next()
-                            .unwrap()
-                            .trim()
-                            .parse::<f64>()
-                            .unwrap()
-                    })
-                })
-                .unwrap()
-        })
-        .collect()
-}
-
 #[test]
 fn exported_values_drive_the_actual_kernel_and_parameter_echo() {
-    let values = packaged_values();
+    let values = rko_core::presets::spec(Algorithm::Sa, false).offline;
     let encoded = values
         .iter()
         .map(ToString::to_string)

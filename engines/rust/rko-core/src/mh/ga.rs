@@ -39,6 +39,9 @@
 //! Inputs/Outputs:
 //! - Input: `Spec` with axes `[size_pop, prob_cros, prob_mut]` and a search `Context`.
 //! - Output: `Result<(), Stop>`; the incumbent and pool carry the result.
+//!
+//! References:
+//! - `docs/references.md, section genetic-algorithm-ga`.
 
 pub use super::ga_generation::GaGeneration;
 use super::ga_generation::{Individuals, cheapest_slot};

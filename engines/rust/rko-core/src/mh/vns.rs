@@ -27,6 +27,9 @@
 //! Inputs/Outputs:
 //! - Input: `Spec` with axes `[k_max, beta_min]` and a search `Context`.
 //! - Output: `Result<(), Stop>`; the incumbent and pool carry the result.
+//!
+//! References:
+//! - `docs/references.md, section variable-neighborhood-search-vns`.
 
 use super::{Adapter, Context, Spec};
 use crate::local_search::LocalSearch;

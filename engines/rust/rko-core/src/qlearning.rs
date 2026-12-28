@@ -42,6 +42,9 @@
 //! Inputs/Outputs:
 //! - Input: feasible parameter vectors, the time horizon, search progress and an `Rng`.
 //! - Output: chosen state indices, learning factors and updated Q-values.
+//!
+//! References:
+//! - `docs/references.md, section q-learning-parameter-control`.
 
 use crate::mh::Context;
 use crate::mh::Spec;

@@ -26,6 +26,9 @@
 //! Inputs/Outputs:
 //! - Input: `Spec` (offline `[hs, he]`, online `[alpha, hs, he]`) and a `Context`.
 //! - Output: `Result<(), Stop>`; the incumbent and pool carry the result.
+//!
+//! References:
+//! - `docs/references.md, section grasp`.
 
 use super::grasp_rcl::{GraspConstruction, RclScratch, construct_v3, within_grid_end};
 use super::sa_temperature::{GRASP_SCALE_MEMORY, RelativeScale};

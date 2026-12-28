@@ -17,6 +17,9 @@
 //! Inputs/Outputs:
 //! - Input: a search `Context`.
 //! - Output: `Result<(), Stop>`; the incumbent and pool carry the result.
+//!
+//! References:
+//! - `docs/references.md, section multi-start`.
 
 use super::{Context, Spec};
 use crate::operators::random_keys;

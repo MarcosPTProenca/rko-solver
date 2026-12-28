@@ -81,9 +81,7 @@ class QualityGate:
         "max_consecutive_comments": 5,
         "max_inline_comment_chars": 120,
     }
-    EXCLUDE = frozenset(
-        {".git", ".venv", "build", "dist", "node_modules", "target", "tests", "vendor"}
-    )
+    EXCLUDE = frozenset(".git .venv benchmarks build dist node_modules target tests vendor".split())
     IGNORED_COMMENTS = ("noqa", "type: ignore", "pragma:", "nosec", "pylint:", "pyright:")
 
     def __init__(self, root: Path) -> None:

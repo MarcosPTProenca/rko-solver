@@ -1,7 +1,4 @@
 {
-  "files": {
-    "tools/release.py": 21,
-    "tools/smoke_installed.py": 3
-  },
+  "files": {},
   "version": 1
 }
