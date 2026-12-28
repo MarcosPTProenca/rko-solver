@@ -392,35 +392,47 @@ fn resolve_problem(configuration: &Configuration) -> Result<(String, Direction),
     Ok((family, direction))
 }
 
-/// Validates optional per-instance references and the optional decoder contract.
-fn check_external_options(configuration: &Configuration, family: &str) -> Result<(), String> {
-    if let Some(references) = &configuration.references {
-        if family == "knapsack" {
-            return Err("knapsack computes exact references automatically".to_owned());
-        }
-        if references.len() != configuration.instances.len() {
-            return Err("references must have the same length as instances".to_owned());
-        }
-        if references
-            .iter()
-            .any(|value| !value.is_finite() || *value <= 0.0)
-        {
-            return Err("each reference must be finite and positive".to_owned());
-        }
+/// Validates optional per-instance positive reference objectives.
+fn check_references(configuration: &Configuration, family: &str) -> Result<(), String> {
+    let Some(references) = &configuration.references else {
+        return Ok(());
+    };
+    if family == "knapsack" {
+        return Err("knapsack computes exact references automatically".to_owned());
     }
-    if let Some(contract) = &configuration.decoder_contract {
-        let valid = !contract.trim().is_empty()
-            && contract.len() <= MAX_CONTRACT_BYTES
-            && contract
-                .bytes()
-                .all(|byte| matches!(byte, b' '..=b'~' | b'\n' | b'\t'));
-        if !valid {
-            return Err(format!(
-                "decoder_contract must be 1 to {MAX_CONTRACT_BYTES} printable ASCII bytes"
-            ));
-        }
+    if references.len() != configuration.instances.len() {
+        return Err("references must have the same length as instances".to_owned());
+    }
+    if references
+        .iter()
+        .any(|value| !value.is_finite() || *value <= 0.0)
+    {
+        return Err("each reference must be finite and positive".to_owned());
     }
     Ok(())
+}
+
+/// Validates an optional custom decoder contract string.
+fn check_contract(contract: Option<&str>) -> Result<(), String> {
+    let Some(contract) = contract else {
+        return Ok(());
+    };
+    let printable = |byte: u8| matches!(byte, b' '..=b'~' | b'\n' | b'\t');
+    let valid = !contract.trim().is_empty()
+        && contract.len() <= MAX_CONTRACT_BYTES
+        && contract.bytes().all(printable);
+    if !valid {
+        return Err(format!(
+            "decoder_contract must be 1 to {MAX_CONTRACT_BYTES} printable ASCII bytes"
+        ));
+    }
+    Ok(())
+}
+
+/// Validates optional per-instance references and the optional decoder contract.
+fn check_external_options(configuration: &Configuration, family: &str) -> Result<(), String> {
+    check_references(configuration, family)?;
+    check_contract(configuration.decoder_contract.as_deref())
 }
 
 /// Checks `min_improvement` for normalized `[0, 1)` or raw `[0, inf)` scoring.
@@ -434,12 +446,8 @@ fn check_margin(margin: f64, normalized: bool) -> Result<(), String> {
     Ok(())
 }
 
-/// Checks the values that do not depend on other files.
-fn check(configuration: &Configuration) -> Result<(String, Direction), String> {
-    configuration.limits.check()?;
-    check_axis("solver_seeds", &configuration.solver_seeds)?;
-    let (family, direction) = resolve_problem(configuration)?;
-    check_external_options(configuration, &family)?;
+/// Checks the image id, evaluation budget, and improvement margin bounds.
+fn check_runtime_bounds(configuration: &Configuration, family: &str) -> Result<(), String> {
     if !is_sha256(&configuration.image) {
         return Err("image must be the 64-digit content id of a local image".to_owned());
     }
@@ -447,7 +455,16 @@ fn check(configuration: &Configuration) -> Result<(String, Direction), String> {
         return Err("max_evaluations must be from 1 to 1000000".to_owned());
     }
     let normalized = family == "knapsack" || configuration.references.is_some();
-    check_margin(configuration.min_improvement, normalized)?;
+    check_margin(configuration.min_improvement, normalized)
+}
+
+/// Checks the values that do not depend on other files.
+fn check(configuration: &Configuration) -> Result<(String, Direction), String> {
+    configuration.limits.check()?;
+    check_axis("solver_seeds", &configuration.solver_seeds)?;
+    let (family, direction) = resolve_problem(configuration)?;
+    check_external_options(configuration, &family)?;
+    check_runtime_bounds(configuration, &family)?;
     Ok((family, direction))
 }
 

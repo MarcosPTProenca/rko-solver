@@ -203,6 +203,24 @@ pub fn verified_external(
         .map_err(|error| printable(error.as_bytes()))
 }
 
+/// Checks the objective direction and finiteness of a parsed verification document.
+fn check_verified_objective(
+    verified: &VerifiedDocument,
+    direction: Direction,
+) -> Result<f64, String> {
+    if verified.objective.direction != direction.as_str() {
+        return Err(format!(
+            "verified objective direction '{}' differs from campaign direction '{}'",
+            verified.objective.direction,
+            direction.as_str()
+        ));
+    }
+    if !verified.objective.value.is_finite() {
+        return Err("verified objective value is not finite".to_owned());
+    }
+    Ok(verified.objective.value)
+}
+
 /// Unbounded check of an external verification document and solve work summary.
 fn check_external_document(
     verification_document: &[u8],
@@ -221,18 +239,39 @@ fn check_external_document(
     if verified.status != "verified" || !verified.feasible {
         return Err("solution was not verified as feasible".to_owned());
     }
-    if verified.objective.direction != direction.as_str() {
-        return Err(format!(
-            "verified objective direction '{}' differs from campaign direction '{}'",
-            verified.objective.direction,
-            direction.as_str()
-        ));
-    }
-    if !verified.objective.value.is_finite() {
-        return Err("verified objective value is not finite".to_owned());
-    }
+    let value = check_verified_objective(&verified, direction)?;
     check_work(solve_document, job, false)?;
-    Ok(verified.objective.value)
+    Ok(value)
+}
+
+/// Verifies and scores one Knapsack cell against its exact DP optimum.
+fn score_knapsack(
+    entry: &PanelInstance,
+    document: &[u8],
+    job: &Job,
+) -> Result<(f64, Option<u64>, f64), RunError> {
+    let profit = verified_profit(document, job).map_err(RunError::Candidate)?;
+    let optimum = entry
+        .optimum
+        .ok_or_else(|| RunError::Infrastructure("missing Knapsack reference".to_owned()))?;
+    let loss = reference::loss(optimum, profit).map_err(RunError::Infrastructure)?;
+    Ok((profit as f64, Some(profit), loss))
+}
+
+/// Verifies and scores one external package cell via the image's immutable verifier binary.
+fn score_external(
+    spec: &Spec,
+    entry: &PanelInstance,
+    document: &[u8],
+    job: &Job,
+    runner: &mut dyn Runner,
+) -> Result<(f64, Option<u64>, f64), RunError> {
+    let verification = runner.verify(&spec.image, job.instance, document)?;
+    let objective = verified_external(&verification, document, job, spec.direction)
+        .map_err(RunError::Candidate)?;
+    let loss = reference::external_loss(spec.direction, entry.reference, objective)
+        .map_err(RunError::Infrastructure)?;
+    Ok((objective, None, loss))
 }
 
 /// Runs and verifies one cell.
@@ -252,19 +291,9 @@ fn cell(
     let started = Instant::now();
     let document = runner.solve(&spec.image, binary, &job)?;
     let (objective, profit, loss) = if spec.is_knapsack() {
-        let profit = verified_profit(&document, &job).map_err(RunError::Candidate)?;
-        let optimum = entry
-            .optimum
-            .ok_or_else(|| RunError::Infrastructure("missing Knapsack reference".to_owned()))?;
-        let loss = reference::loss(optimum, profit).map_err(RunError::Infrastructure)?;
-        (profit as f64, Some(profit), loss)
+        score_knapsack(entry, &document, &job)?
     } else {
-        let verification = runner.verify(&spec.image, job.instance, &document)?;
-        let objective = verified_external(&verification, &document, &job, spec.direction)
-            .map_err(RunError::Candidate)?;
-        let loss = reference::external_loss(spec.direction, entry.reference, objective)
-            .map_err(RunError::Infrastructure)?;
-        (objective, None, loss)
+        score_external(spec, entry, &document, &job, runner)?
     };
     Ok(Cell {
         instance: entry.name.clone(),

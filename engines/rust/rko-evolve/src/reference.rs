@@ -101,21 +101,18 @@ pub fn external_loss(
     if !value.is_finite() {
         return Err("verified objective is not finite".to_owned());
     }
-    let score = match (direction, reference) {
-        (Direction::Minimize, Some(reference)) => {
+    let sign = match direction {
+        Direction::Minimize => 1.0,
+        Direction::Maximize => -1.0,
+    };
+    let score = match reference {
+        Some(reference) => {
             if !reference.is_finite() || reference <= 0.0 {
                 return Err("reference objective must be finite and positive".to_owned());
             }
-            (value - reference) / reference
+            sign * (value - reference) / reference
         }
-        (Direction::Maximize, Some(reference)) => {
-            if !reference.is_finite() || reference <= 0.0 {
-                return Err("reference objective must be finite and positive".to_owned());
-            }
-            (reference - value) / reference
-        }
-        (Direction::Minimize, None) => value,
-        (Direction::Maximize, None) => -value,
+        None => sign * value,
     };
     if score.is_finite() {
         Ok(score)

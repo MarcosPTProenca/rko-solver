@@ -205,6 +205,28 @@ fn verified_package(
         .map_err(|error| format!("malformed verification: {error}"))
 }
 
+/// Verifies a replayed solve document according to the manifest's problem family.
+fn verify_replay(
+    manifest: &Manifest,
+    document: &[u8],
+    job: &Job,
+    runner: &mut dyn Runner,
+) -> Result<Value, String> {
+    if manifest.family == "knapsack" {
+        verified_knapsack(document, job)
+    } else {
+        verified_package(manifest, document, job, runner)
+    }
+}
+
+/// Pre-validates a Knapsack instance before compiling or running the exported decoder.
+fn check_instance(manifest: &Manifest, instance: &[u8]) -> Result<(), String> {
+    if manifest.family == "knapsack" {
+        Instance::parse(instance).map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
 /// Compiles an exported decoder in its image and verifies one solve.
 ///
 /// # Errors
@@ -220,9 +242,7 @@ pub fn replay(
 ) -> Result<Value, String> {
     let manifest = load_manifest(directory)?;
     let source = load_source(directory, &manifest, expected)?;
-    if manifest.family == "knapsack" {
-        Instance::parse(instance).map_err(|error| error.to_string())?;
-    }
+    check_instance(&manifest, instance)?;
     let runtime = check_runtime(&manifest, runner)?;
     let job = Job {
         instance,
@@ -230,14 +250,14 @@ pub fn replay(
         max_evaluations: settings.max_evaluations,
         seconds: settings.seconds,
     };
-    let compile_seconds = settings.compile_seconds;
-    let (binary_sha256, document) =
-        execute(&manifest.image, &source, &job, compile_seconds, runner)?;
-    let mut result = if manifest.family == "knapsack" {
-        verified_knapsack(&document, &job)?
-    } else {
-        verified_package(&manifest, &document, &job, runner)?
-    };
+    let (binary_sha256, document) = execute(
+        &manifest.image,
+        &source,
+        &job,
+        settings.compile_seconds,
+        runner,
+    )?;
+    let mut result = verify_replay(&manifest, &document, &job, runner)?;
     result["source_sha256"] = json!(source.sha256());
     result["binary_sha256"] = json!(binary_sha256);
     result["seed"] = json!(settings.seed);
