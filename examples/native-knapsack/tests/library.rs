@@ -18,9 +18,10 @@
 //! - Input: literal documents and the files in `instances/`.
 //! - Output: test verdicts.
 
+use problem_package::input::InstanceError;
+use problem_package::input::load;
 use problem_package::input::read_bounded;
 use problem_package::instance::Instance;
-use problem_package::instance::InstanceError;
 use problem_package::objective;
 use problem_package::problem::PackageProblem;
 use problem_package::report;
@@ -58,12 +59,12 @@ fn instance(capacity: u64, items: &[(&str, u64, u64)]) -> Instance {
 /// Loads a fixture from `instances/`.
 fn fixture(name: &str) -> Instance {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("instances");
-    Instance::load(&root.join(name)).unwrap()
+    load(&root.join(name)).unwrap()
 }
 
 /// Decodes keys into the indices of the selected items.
 fn selected(problem: &PackageProblem, keys: &[f64]) -> Vec<usize> {
-    problem.with_selection(keys, |mask| {
+    problem.with_decision(keys, |mask| {
         (0..mask.len()).filter(|&index| mask[index]).collect()
     })
 }
@@ -122,7 +123,10 @@ fn rejects_malformed_documents() {
         "", "{", "[]", extra, extra_item, negative, fraction, missing, duplicate, array, array_item,
     ] {
         let outcome = Instance::parse(text.as_bytes());
-        assert!(matches!(outcome, Err(InstanceError::Schema(_))), "{text}");
+        assert!(
+            matches!(outcome, Err(InstanceError::Malformed(_))),
+            "{text}"
+        );
     }
 }
 
@@ -155,7 +159,7 @@ fn enforces_item_limits_and_accepts_boundaries() {
     let long = "a".repeat(128);
     instance(0, &[(&long, 1 << 53, 1 << 53)]);
     assert!(matches!(
-        Instance::load(Path::new("/nonexistent")),
+        load(Path::new("/nonexistent")),
         Err(InstanceError::Io(_))
     ));
 }

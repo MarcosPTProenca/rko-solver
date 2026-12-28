@@ -21,7 +21,7 @@
 //! - Input: process arguments without the program name.
 //! - Output: the text for standard output or a `Failure`.
 
-use crate::input::read_file;
+use crate::input;
 use crate::instance::Instance;
 use crate::problem::PackageProblem;
 use crate::report;
@@ -38,12 +38,16 @@ use std::str::FromStr;
 use std::time::Instant;
 
 /// Help text, also printed on usage errors.
-pub const USAGE: &str = "usage:
-  rko-knapsack validate --instance FILE
-  rko-knapsack solve --instance FILE [--seed N] [--max-evaluations N] \
-[--time-limit SECONDS] [--threads N] [--format json]
-  rko-knapsack verify --instance FILE --solution FILE
-  rko-knapsack --help";
+pub const USAGE: &str = concat!(
+    "usage: ",
+    env!("CARGO_PKG_NAME"),
+    " COMMAND [OPTIONS]
+  validate --instance FILE
+  solve --instance FILE [--seed N] [--max-evaluations N] [--time-limit SECONDS]
+        [--threads N] [--format json]
+  verify --instance FILE --solution FILE
+  --help"
+);
 
 /// Largest accepted solution file.
 pub const MAX_SOLUTION_BYTES: u64 = 32 * 1024 * 1024;
@@ -165,7 +169,7 @@ fn is_help(argument: &OsString) -> bool {
 
 /// Loads the instance named by `--instance`.
 fn load(flags: &Flags) -> Result<Instance, Failure> {
-    Instance::load(flags.path("--instance")?).map_err(Failure::run)
+    input::load(flags.path("--instance")?).map_err(Failure::run)
 }
 
 /// Checks an instance.
@@ -216,7 +220,7 @@ fn solve_command(flags: &Flags) -> Result<Value, Failure> {
 fn verify_command(flags: &Flags) -> Result<Value, Failure> {
     let path = flags.path("--solution")?;
     let instance = load(flags)?;
-    let bytes = read_file(path, MAX_SOLUTION_BYTES)
+    let bytes = input::read_file(path, MAX_SOLUTION_BYTES)
         .map_err(|error| Failure::run(format!("cannot read solution: {error}")))?;
     let claim = report::saved_claim(&instance, &bytes)
         .map_err(|error| Failure::run(format!("verification failed: {error}")))?;

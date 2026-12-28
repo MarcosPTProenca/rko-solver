@@ -34,9 +34,21 @@ pub fn core_identity() -> Value {
     })
 }
 
-/// Per-search telemetry in portfolio order.
+/// Every telemetry field of a `solve` document.
 #[must_use]
-pub fn searches(solution: &Solution) -> Value {
+pub fn run(settings: &Settings, solution: &Solution, read_seconds: f64) -> Value {
+    json!({
+        "searches": searches(solution),
+        "evaluations": evaluations(solution),
+        "seed": settings.seed,
+        "configuration": configuration(settings, solution),
+        "core": core_identity(),
+        "timings": timings(solution, read_seconds),
+    })
+}
+
+/// Per-search telemetry in portfolio order.
+fn searches(solution: &Solution) -> Value {
     solution
         .result
         .reports
@@ -54,8 +66,7 @@ pub fn searches(solution: &Solution) -> Value {
 }
 
 /// Completed evaluation counts.
-#[must_use]
-pub fn evaluations(solution: &Solution) -> Value {
+fn evaluations(solution: &Solution) -> Value {
     let result = &solution.result;
     let initialization = result.initialization.map_or(0, |work| work.evaluations);
     let per_search: Vec<u64> = result.reports.iter().map(|r| r.evaluations).collect();
@@ -67,8 +78,7 @@ pub fn evaluations(solution: &Solution) -> Value {
 }
 
 /// Effective run configuration.
-#[must_use]
-pub fn configuration(settings: &Settings, solution: &Solution) -> Value {
+fn configuration(settings: &Settings, solution: &Solution) -> Value {
     let searches: Vec<Value> = portfolio()
         .iter()
         .map(|spec| {
@@ -89,8 +99,7 @@ pub fn configuration(settings: &Settings, solution: &Solution) -> Value {
 }
 
 /// Seconds spent reading, solving and verifying.
-#[must_use]
-pub fn timings(solution: &Solution, read_seconds: f64) -> Value {
+fn timings(solution: &Solution, read_seconds: f64) -> Value {
     json!({
         "read_seconds": read_seconds,
         "solve_seconds": solution.solve_seconds,

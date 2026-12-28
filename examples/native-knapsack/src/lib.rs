@@ -12,8 +12,8 @@
 //! - Solve a real problem with `rko-core` from a native executable, with a verified witness.
 //!
 //! Technical approach:
-//! - Problem modules: `instance`, `decoder`, `objective`, `problem`, `verify` and `report`.
-//! - Problem-independent modules: `cli`, `input`, `solve` and `telemetry`.
+//! - Problem modules: `instance`, `decoder`, `objective` and `verify`.
+//! - Problem-independent modules: `cli`, `input`, `problem`, `report`, `solve`, `telemetry`.
 //!
 //! Flow (pseudocode):
 //! 1. Load and validate an immutable `Instance`.

@@ -1,7 +1,7 @@
 //! Objective of the TSP search: minimize the closed tour length.
 //!
 //! Objective:
-//! - Score a tour for an engine that minimizes.
+//! - Score a tour for an engine that minimizes and describe it as a claim.
 //!
 //! Technical approach:
 //! - Sum the prepared integer distances in `u64`.
@@ -17,13 +17,17 @@
 //!
 //! Inputs/Outputs:
 //! - Input: an `Instance` and city indices in visiting order.
-//! - Output: the length and a finite cost.
+//! - Output: the length, a finite cost, or a `Claim`.
 
 use crate::instance::Instance;
+use crate::verify::Claim;
+
+/// Decision taken per tour position: the index of the visited city.
+pub type Choice = usize;
 
 /// Length of the closed tour.
 #[must_use]
-pub fn length(instance: &Instance, tour: &[usize]) -> u64 {
+pub fn length(instance: &Instance, tour: &[Choice]) -> u64 {
     let mut previous = tour.last().copied().unwrap_or_default();
     let mut total = 0;
     for &city in tour {
@@ -41,6 +45,15 @@ pub fn is_feasible(cost: f64) -> bool {
 
 /// Returns the minimization cost of a tour.
 #[must_use]
-pub fn cost(instance: &Instance, tour: &[usize]) -> f64 {
+pub fn cost(instance: &Instance, tour: &[Choice]) -> f64 {
     length(instance, tour) as f64
+}
+
+/// Describes a tour with the city ids in visiting order.
+#[must_use]
+pub fn claim(instance: &Instance, tour: &[Choice]) -> Claim {
+    Claim {
+        tour: tour.iter().map(|&city| city as u64 + 1).collect(),
+        length: length(instance, tour),
+    }
 }

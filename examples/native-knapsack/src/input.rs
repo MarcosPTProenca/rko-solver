@@ -1,4 +1,4 @@
-//! Bounded reads and strict JSON objects for untrusted files.
+//! Bounded reads, strict JSON objects and reader errors for untrusted files.
 //!
 //! Objective:
 //! - Keep an oversized or loosely shaped file from reaching the problem modules.
@@ -17,8 +17,10 @@
 //!
 //! Inputs/Outputs:
 //! - Input: a path or reader with a byte limit, or a deserializer.
-//! - Output: the bytes, or the typed value.
+//! - Output: the bytes, an `Instance`, or the typed value.
 
+use crate::instance::Instance;
+use crate::instance::MAX_FILE_BYTES;
 use serde::Deserialize;
 use serde::Deserializer;
 use serde::de::MapAccess;
@@ -30,6 +32,42 @@ use std::io;
 use std::io::Read;
 use std::marker::PhantomData;
 use std::path::Path;
+
+/// Reason an instance was rejected.
+#[derive(Debug)]
+pub enum InstanceError {
+    /// The file could not be read or is too large.
+    Io(io::Error),
+    /// The text does not follow the format.
+    Malformed(String),
+    /// The file uses a feature that the package does not support.
+    Unsupported(String),
+    /// A semantic rule was violated.
+    Invalid(String),
+}
+
+impl fmt::Display for InstanceError {
+    /// Writes a one-line diagnostic.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Io(error) => write!(formatter, "cannot read instance: {error}"),
+            Self::Malformed(reason) => write!(formatter, "malformed instance: {reason}"),
+            Self::Unsupported(feature) => write!(formatter, "unsupported instance: {feature}"),
+            Self::Invalid(rule) => write!(formatter, "invalid instance: {rule}"),
+        }
+    }
+}
+
+impl std::error::Error for InstanceError {}
+
+/// Loads and validates an instance file with a bounded read.
+///
+/// # Errors
+///
+/// Returns `InstanceError` for unreadable, oversized, malformed or invalid files.
+pub fn load(path: &Path) -> Result<Instance, InstanceError> {
+    Instance::parse(&read_file(path, MAX_FILE_BYTES).map_err(InstanceError::Io)?)
+}
 
 /// Reads a whole file of at most `limit` bytes.
 ///

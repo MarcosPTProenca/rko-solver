@@ -41,6 +41,9 @@ The package name is the last component of DIRECTORY, which must not exist.
 /// Flags accepted by `new`.
 const FLAGS: [&str; 3] = ["--family", "--core-path", "--core-rev"];
 
+/// Destination, template and core of a new package.
+type Request<'a> = (&'a Path, &'a template::Template, Core<'a>);
+
 /// Reads `--name value` pairs, accepting each known name once.
 fn flags(arguments: &[OsString]) -> Result<HashMap<&'static str, &OsString>, String> {
     let mut values = HashMap::new();
@@ -56,7 +59,7 @@ fn flags(arguments: &[OsString]) -> Result<HashMap<&'static str, &OsString>, Str
 }
 
 /// Parses the arguments after `new` into a scaffold request.
-fn request(arguments: &[OsString]) -> Result<(&Path, &template::Template, Core<'_>), String> {
+fn request(arguments: &[OsString]) -> Result<Request<'_>, String> {
     let (directory, rest) = arguments
         .split_first()
         .filter(|(first, _)| !first.as_encoded_bytes().starts_with(b"-"))
@@ -73,36 +76,38 @@ fn request(arguments: &[OsString]) -> Result<(&Path, &template::Template, Core<'
     Ok((Path::new(directory), template, core))
 }
 
-/// Reports a failure and returns its exit code.
-fn fail(code: u8, message: &str) -> ExitCode {
-    eprintln!("error: {message}");
-    ExitCode::from(code)
+/// Parses a command line into a scaffold request.
+fn parse(arguments: &[OsString]) -> Result<Request<'_>, String> {
+    match arguments.split_first() {
+        Some((command, rest)) if command == "new" => request(rest),
+        Some((command, _)) => Err(format!("unknown command '{}'", command.display())),
+        None => Err("a command is required".to_owned()),
+    }
+}
+
+/// Executes one command line and returns the text for standard output.
+fn run(arguments: &[OsString]) -> Result<String, (u8, String)> {
+    let is_help = |item: &OsString| item == "--help" || item == "-h";
+    if arguments.iter().any(is_help) {
+        return Ok(USAGE.to_owned());
+    }
+    let (directory, template, core) =
+        parse(arguments).map_err(|message| (2, format!("{message}\n{USAGE}")))?;
+    scaffold::create(directory, template, &core).map_err(|message| (1, message))?;
+    Ok(directory.display().to_string())
 }
 
 /// Runs one command.
 fn main() -> ExitCode {
     let arguments: Vec<OsString> = std::env::args_os().skip(1).collect();
-    if arguments
-        .iter()
-        .any(|item| item == "--help" || item == "-h")
-    {
-        println!("{USAGE}");
-        return ExitCode::SUCCESS;
-    }
-    let request = match arguments.split_first() {
-        Some((command, rest)) if command == "new" => request(rest),
-        Some((command, _)) => Err(format!("unknown command '{}'", command.display())),
-        None => Err("a command is required".to_owned()),
-    };
-    let (directory, template, core) = match request {
-        Ok(request) => request,
-        Err(message) => return fail(2, &format!("{message}\n{USAGE}")),
-    };
-    match scaffold::create(directory, template, &core) {
-        Ok(()) => {
-            println!("{}", directory.display());
+    match run(&arguments) {
+        Ok(text) => {
+            println!("{text}");
             ExitCode::SUCCESS
         }
-        Err(message) => fail(1, &message),
+        Err((code, message)) => {
+            eprintln!("error: {message}");
+            ExitCode::from(code)
+        }
     }
 }

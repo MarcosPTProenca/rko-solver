@@ -14,8 +14,8 @@
 //! - Solve a real problem with `rko-core` from a native executable, with a verified witness.
 //!
 //! Technical approach:
-//! - Problem modules: `instance`, `decoder`, `objective`, `problem`, `verify` and `report`.
-//! - Problem-independent modules: `cli`, `input`, `solve` and `telemetry`.
+//! - Problem modules: `instance`, `decoder`, `objective` and `verify`.
+//! - Problem-independent modules: `cli`, `input`, `problem`, `report`, `solve`, `telemetry`.
 //!
 //! Flow (pseudocode):
 //! 1. Load and validate an immutable `Instance`.
@@ -30,13 +30,19 @@
 //! - Input: an instance file and run settings.
 //! - Output: one JSON document on standard output.
 
+#[path = "../../native-knapsack/src/cli.rs"]
 pub mod cli;
 pub mod decoder;
+#[path = "../../native-knapsack/src/input.rs"]
 pub mod input;
 pub mod instance;
 pub mod objective;
+#[path = "../../native-knapsack/src/problem.rs"]
 pub mod problem;
+#[path = "../../native-knapsack/src/report.rs"]
 pub mod report;
+#[path = "../../native-knapsack/src/solve.rs"]
 pub mod solve;
+#[path = "../../native-knapsack/src/telemetry.rs"]
 pub mod telemetry;
 pub mod verify;

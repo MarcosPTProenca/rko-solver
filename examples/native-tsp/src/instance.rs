@@ -4,11 +4,11 @@
 //! - Turn an untrusted TSPLIB file into data the search can trust without further checks.
 //!
 //! Technical approach:
-//! - Bounded read, a line parser that accepts only the documented keywords, then semantic
-//!   checks and a distance matrix computed once.
+//! - A line parser that accepts only the documented keywords, then semantic checks and a
+//!   distance matrix computed once.
 //!
 //! Flow (pseudocode):
-//! 1. Read the file with the `MAX_FILE_BYTES` limit and require UTF-8.
+//! 1. Require UTF-8 text; `input::load` reads the file with the `MAX_FILE_BYTES` limit.
 //! 2. Read `KEYWORD : value` lines up to `NODE_COORD_SECTION`.
 //! 3. Read `id x y` lines up to `EOF` or the end of the file.
 //! 4. Check the header, the city count, the ids and the coordinates.
@@ -25,10 +25,10 @@
 //! - Input: a TSPLIB file with node coordinates.
 //! - Output: `Instance`, or `InstanceError` naming the violated rule.
 
-use crate::input::read_file;
+use crate::input::InstanceError;
+use serde_json::Value;
+use serde_json::json;
 use std::collections::HashMap;
-use std::fmt;
-use std::path::Path;
 
 /// Largest accepted instance file.
 pub const MAX_FILE_BYTES: u64 = 1024 * 1024;
@@ -52,40 +52,6 @@ pub struct Instance {
     distances: Vec<u32>,
 }
 
-/// Reason an instance was rejected.
-#[derive(Debug)]
-pub enum InstanceError {
-    /// The file could not be read or is larger than `MAX_FILE_BYTES`.
-    Io(std::io::Error),
-    /// A line does not follow the format.
-    Malformed {
-        /// One-based line number.
-        line: usize,
-        /// Violated rule.
-        reason: String,
-    },
-    /// The file uses a TSPLIB feature outside the subset.
-    Unsupported(String),
-    /// A semantic rule was violated.
-    Invalid(String),
-}
-
-impl fmt::Display for InstanceError {
-    /// Writes a one-line diagnostic.
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Io(error) => write!(formatter, "cannot read instance: {error}"),
-            Self::Malformed { line, reason } => {
-                write!(formatter, "malformed instance: line {line}: {reason}")
-            }
-            Self::Unsupported(feature) => write!(formatter, "unsupported instance: {feature}"),
-            Self::Invalid(message) => write!(formatter, "invalid instance: {message}"),
-        }
-    }
-}
-
-impl std::error::Error for InstanceError {}
-
 /// Numbered non-blank line.
 type Line<'a> = (usize, &'a str);
 
@@ -93,15 +59,6 @@ type Line<'a> = (usize, &'a str);
 type Node = (usize, f64, f64);
 
 impl Instance {
-    /// Loads and validates an instance file with a bounded read.
-    ///
-    /// # Errors
-    ///
-    /// Returns `InstanceError` for unreadable, oversized, malformed or invalid files.
-    pub fn load(path: &Path) -> Result<Self, InstanceError> {
-        Self::parse(&read_file(path, MAX_FILE_BYTES).map_err(InstanceError::Io)?)
-    }
-
     /// Parses and validates an instance document.
     ///
     /// # Errors
@@ -126,6 +83,18 @@ impl Instance {
         })
     }
 
+    /// Number of random keys: one per city.
+    #[must_use]
+    pub fn dimension(&self) -> usize {
+        self.coordinates.len()
+    }
+
+    /// Facts repeated in every document, which a saved solution must match.
+    #[must_use]
+    pub fn summary(&self) -> Value {
+        json!({ "name": self.name, "cities": self.coordinates.len() })
+    }
+
     /// Name declared by the file.
     #[must_use]
     pub fn name(&self) -> &str {
@@ -143,6 +112,11 @@ impl Instance {
     pub fn distance(&self, from: usize, to: usize) -> u64 {
         u64::from(self.distances[from * self.coordinates.len() + to])
     }
+}
+
+/// Error of one line.
+fn malformed(line: usize, reason: &str) -> InstanceError {
+    InstanceError::Malformed(format!("line {line}: {reason}"))
 }
 
 /// Reads the keyword lines, consuming `NODE_COORD_SECTION`.
@@ -164,7 +138,7 @@ fn read_header<'a>(
         }
         if value.is_empty() || header.insert(keyword, value).is_some() {
             let reason = format!("{keyword} needs exactly one value");
-            return Err(InstanceError::Malformed { line, reason });
+            return Err(malformed(line, &reason));
         }
     }
     Err(InstanceError::Invalid(
@@ -201,17 +175,11 @@ fn read_nodes<'a>(lines: &mut impl Iterator<Item = Line<'a>>) -> Result<Vec<Node
         if text == "EOF" {
             break;
         }
-        nodes.push(node(text).ok_or_else(|| InstanceError::Malformed {
-            line,
-            reason: "expected 'id x y'".to_owned(),
-        })?);
+        nodes.push(node(text).ok_or_else(|| malformed(line, "expected 'id x y'"))?);
     }
     match lines.next() {
         None => Ok(nodes),
-        Some((line, _)) => Err(InstanceError::Malformed {
-            line,
-            reason: "content after EOF".to_owned(),
-        }),
+        Some((line, _)) => Err(malformed(line, "content after EOF")),
     }
 }
 

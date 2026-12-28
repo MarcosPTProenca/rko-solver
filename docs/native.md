@@ -806,15 +806,17 @@ written. The tests run the commands of the skill with a shell, not with a live a
 | File | Role |
 | --- | --- |
 | `src/lib.rs` | Specification: data, decision, constraints, objective, keys, unsupported cases |
-| `src/instance.rs` | Reader and validated, immutable data |
+| `src/instance.rs` | Reader and validated, immutable data, with the number of keys |
 | `src/decoder.rs` | Keys to a decision |
-| `src/objective.rs` | Decision to a cost that the engine minimizes |
-| `src/verify.rs` | Independent check of a claimed solution |
-| `src/problem.rs`, `src/report.rs` | Engine adapter and JSON documents |
-| `build.rs`, `src/cli.rs`, `src/input.rs`, `src/main.rs`, `src/solve.rs`, `src/telemetry.rs`, `tests/cli.rs` | Independent of the problem and identical in both examples |
+| `src/objective.rs` | Decision to a cost that the engine minimizes, and to a claimed solution |
+| `src/verify.rs` | Claimed solution and its independent check |
+| `build.rs`, `tests/cli.rs` and the other files of `src/` | Independent of the problem |
 
-**Reader.** `Instance::load` reads the file once, before the search, through
-`input::read_file`, which stops at a byte limit. A reader must check sizes, ids, references,
+In the repository the common files exist once, in `examples/native-knapsack`, and
+`examples/native-tsp` refers to them by path. A scaffolded package has its own copy.
+
+**Reader.** `input::load` reads the file once, before the search, stops at `MAX_FILE_BYTES`
+and calls `Instance::parse`. A reader must check sizes, ids, references,
 dimensions, ranges and finite numbers, and name what it does not support. For JSON, derive
 `serde::Deserialize` with `deny_unknown_fields` and wrap each structure in `input::Object`,
 because `serde` alone also accepts an array of the fields. For another format, write a parser
@@ -892,10 +894,10 @@ Standard output carries one JSON document with `schema_version` 1. A `solve` doc
 `status`, `feasible`, the solution fields, `objective` (direction and value), `searches`
 (algorithm, seed, evaluations, stop reason, seconds), `evaluations` (total, initialization,
 per search), `seed`, `configuration`, `core` (version, Git revision and dirty flag of
-`rko-core`) and `timings` (read, solve, verify). The solution fields are `selected`, `profit`,
-`weight` and `capacity` for the Knapsack, and `name`, `cities`, `tour` and `length` for the
-TSP. The witness is verified against the instance before it is printed. Without a feasible
-result, `status` is `no_result` and the witness fields are `null`.
+`rko-core`) and `timings` (read, solve, verify). The solution fields are `items`, `capacity`,
+`selected`, `profit` and `weight` for the Knapsack, and `name`, `cities`, `tour` and `length`
+for the TSP. The witness is verified against the instance before it is printed. Without a
+feasible result, `status` is `no_result` and the witness fields are `null`.
 
 `verify` checks the version, the status, the feasibility, the objective and every solution
 field against the instance; it does not check telemetry, configuration, core identity or

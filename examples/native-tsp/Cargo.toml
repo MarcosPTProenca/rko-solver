@@ -7,10 +7,15 @@ edition = "2024"
 rust-version = "1.90"
 license = "Apache-2.0"
 publish = false
+build = "../native-knapsack/build.rs"
 description = "Standalone verified symmetric Euclidean TSP problem package solved by the RKO native core."
 
 [lib]
 name = "problem_package"
+
+[[bin]]
+name = "rko-tsp"
+path = "../native-knapsack/src/main.rs"
 
 [dependencies]
 rko-core = { path = "../../engines/rust/rko-core" }

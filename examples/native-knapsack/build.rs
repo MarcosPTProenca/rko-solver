@@ -104,7 +104,7 @@ fn checkout(directory: &str) -> (Option<String>, Option<bool>) {
 /// Exports the core identity to the compiler.
 fn main() {
     println!("cargo:rerun-if-env-changed=RKO_CORE_REVISION");
-    for file in ["build.rs", "Cargo.toml", "Cargo.lock"] {
+    for file in ["Cargo.toml", "Cargo.lock"] {
         println!("cargo:rerun-if-changed={file}");
     }
     let (version, pinned) = locked_core();

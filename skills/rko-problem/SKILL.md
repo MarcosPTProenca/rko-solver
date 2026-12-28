@@ -47,17 +47,17 @@ Work in this order. Each file starts with a header that states its contract; kee
 | File | Write |
 | --- | --- |
 | `src/lib.rs` | The confirmed formulation, under `Specification`. |
-| `src/instance.rs` | Typed data. Read once, bound the file size, and check sizes, ids, references, dimensions, ranges and finite numbers. Reject what you do not support by name. |
-| `src/verify.rs` | `Claim` and a checker of every constraint and of the objective, recomputed from the instance. |
-| `src/objective.rs` | Finite cost to **minimize**; negate a maximized value. `is_feasible` must separate feasible costs from penalties. |
+| `src/instance.rs` | Typed data and its parser; set `MAX_FILE_BYTES` and check sizes, ids, references, dimensions, ranges and finite numbers. Reject what you do not support by name. `dimension` is the number of keys and `summary` holds the facts that a saved solution must match. |
+| `src/verify.rs` | `Claim`, whose fields become the solution fields of the JSON documents, its `DIRECTION` and `value`, and a checker of every constraint and of the objective, recomputed from the instance. |
+| `src/objective.rs` | `Choice`, the decision taken per key, a finite cost to **minimize** (negate a maximized value) and the claim built from a decision. `is_feasible` must separate feasible costs from penalties. |
 | `src/decoder.rs` | Keys in `[0, 1)` to a decision. Deterministic, no I/O, no allocation per call. |
-| `src/problem.rs` | Number of keys, buffers and the claim built from a decision. |
-| `src/report.rs` | JSON fields of the solution. Every one must be checked by `saved_claim` or `verify`. |
 | `instances/` | A `tiny` instance small enough to enumerate, and a realistic one. |
 | `tests/library.rs` | The checks of step 4. |
 
-Leave `build.rs`, `src/main.rs`, `src/cli.rs`, `src/input.rs`, `src/solve.rs`,
-`src/telemetry.rs` and `tests/cli.rs` as they are.
+Leave `build.rs`, `src/main.rs`, `src/cli.rs`, `src/input.rs`, `src/problem.rs`,
+`src/report.rs`, `src/solve.rs`, `src/telemetry.rs` and `tests/cli.rs` as they are.
+`verify` must check every field of `Claim`: `tests/cli.rs` alters each one and expects a
+rejection. Wrap each JSON structure read from a file in `input::Object`.
 
 The verifier is the judge, so it must not import `decoder` or `objective`, call them, or
 reuse values they computed. Never weaken it to make a run pass.

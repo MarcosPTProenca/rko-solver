@@ -31,16 +31,8 @@ const FAMILIES: [(&str, &str, &str); 2] = [
     ("knapsack", "native-knapsack", "rko-knapsack"),
     ("tsp", "native-tsp", "rko-tsp"),
 ];
-/// Files that do not depend on the problem.
-const COMMON: [&str; 7] = [
-    "build.rs",
-    "src/cli.rs",
-    "src/input.rs",
-    "src/main.rs",
-    "src/solve.rs",
-    "src/telemetry.rs",
-    "tests/cli.rs",
-];
+/// Path by which an example refers to the common files of the Knapsack example.
+const COMMON_REFERENCE: &str = "../native-knapsack/";
 
 /// Temporary directory removed at the end of a test.
 struct Workspace(PathBuf);
@@ -126,6 +118,7 @@ fn failure(output: Output, code: i32) -> String {
 #[test]
 fn copies_every_file_of_the_tested_examples() {
     let workspace = Workspace::new("copies");
+    let common = files(&root().join("examples/native-knapsack"));
     for (family, example, package) in FAMILIES {
         let mut expected = files(&root().join("examples").join(example));
         let mut created = workspace.package("zz-mine", family);
@@ -133,24 +126,32 @@ fn copies_every_file_of_the_tested_examples() {
         assert_eq!(created.remove(".gitignore").unwrap(), "/target/\n");
         for name in ["Cargo.toml", "Cargo.lock"] {
             expected.remove(name).unwrap();
-            assert!(!created.remove(name).unwrap().contains(package), "{name}");
+            let content = created.remove(name).unwrap();
+            assert!(!content.contains(package), "{content}");
+            assert!(!content.contains(COMMON_REFERENCE), "{content}");
+        }
+        for (name, content) in &common {
+            let is_module = name == "build.rs" || name.starts_with("src/");
+            if is_module && !expected.contains_key(name) {
+                expected.insert(name.clone(), content.clone());
+            }
         }
         for content in expected.values_mut() {
-            *content = content.replace(package, "zz-mine");
+            let lines = content.split_inclusive('\n');
+            let own = lines.filter(|line| !line.contains(COMMON_REFERENCE));
+            *content = own.collect::<String>().replace(package, "zz-mine");
         }
         assert_eq!(created, expected);
     }
 }
 
 #[test]
-fn keeps_problem_independent_files_identical() {
+fn keeps_the_command_line_tests_identical() {
     let [first, second] = FAMILIES.map(|(_, example, package)| {
         let files = files(&root().join("examples").join(example));
-        COMMON.map(|name| files[name].replace(package, "NAME"))
+        files["tests/cli.rs"].replace(package, "NAME")
     });
-    for (index, name) in COMMON.iter().enumerate() {
-        assert_eq!(first[index], second[index], "{name}");
-    }
+    assert_eq!(first, second);
 }
 
 #[test]
@@ -295,6 +296,32 @@ pub fn decode(_: &Instance, _: &[f64], _: &mut Scratch, tour: &mut [usize]) {
         assert!(!description.contains(": "));
     }
 
+    /// Checks the documents left by the commands of the skill.
+    fn check_result(output: Output, package: &Path) {
+        assert!(output.status.success(), "{output:?}");
+        let output = String::from_utf8(output.stdout).unwrap();
+        assert!(output.contains("\"status\":\"verified\""), "{output}");
+        let solution = fs::read_to_string(package.join("solution.json")).unwrap();
+        for expected in [
+            "\"status\":\"ok\"",
+            "\"evaluations\":{\"initialization\":0,\"per_search\":[2000,2000],\"total\":4000}",
+        ] {
+            assert!(solution.contains(expected), "{solution}");
+        }
+    }
+
+    /// Checks that a solve with a flawed decoder reports no solution, for the right reason.
+    fn check_rejection(output: Output, family: &str) {
+        if family == "tsp" {
+            let error = failure(output, 1);
+            assert!(error.contains("city 1 visited twice"), "{error}");
+        } else {
+            let document = String::from_utf8(output.stdout).unwrap();
+            assert!(document.contains("\"status\":\"no_result\""), "{document}");
+            assert!(document.contains("\"selected\":null"), "{document}");
+        }
+    }
+
     #[test]
     fn commands_build_solve_and_verify_both_families() {
         let text = text();
@@ -304,35 +331,13 @@ pub fn decode(_: &Instance, _: &[f64], _: &mut Scratch, tour: &mut [usize]) {
         let instances = ["instances/tiny.json", "instances/tiny.tsp"];
         for (((family, _, _), instance), flawed) in FAMILIES.iter().zip(instances).zip(FLAWED) {
             let workspace = Workspace::new(&format!("skill-{family}"));
-            let output = shell(&workspace.0, &script, family, instance);
-            assert!(output.status.success(), "{output:?}");
-            let output = String::from_utf8(output.stdout).unwrap();
-            assert!(output.contains("\"status\":\"verified\""), "{output}");
             let package = workspace.0.join("my-problem");
-            let solution = fs::read_to_string(package.join("solution.json")).unwrap();
-            for expected in [
-                "\"status\":\"ok\"",
-                "\"evaluations\":{\"initialization\":0,\"per_search\":[2000,2000],\"total\":4000}",
-            ] {
-                assert!(solution.contains(expected), "{solution}");
-            }
+            check_result(shell(&workspace.0, &script, family, instance), &package);
             fs::write(package.join("src/decoder.rs"), flawed).unwrap();
-            let script = "cargo build --release --locked --quiet
-                target/release/$NAME solve --instance \"$INSTANCE\" --max-evaluations 100";
-            let output = shell(&package, script, family, instance);
-            let error = String::from_utf8(output.stderr).unwrap();
-            let document = String::from_utf8(output.stdout).unwrap();
-            if *family == "tsp" {
-                assert_eq!(output.status.code(), Some(1));
-                assert!(document.is_empty(), "{document}");
-                assert!(error.contains("city 1 visited twice"), "{error}");
-            } else {
-                assert!(
-                    document.contains("\"status\":\"no_result\""),
-                    "{document}{error}"
-                );
-                assert!(document.contains("\"selected\":null"), "{document}");
-            }
+            let build = "cargo build --release --locked --quiet";
+            assert!(shell(&package, build, family, instance).status.success());
+            let solve = "target/release/$NAME solve --instance $INSTANCE --max-evaluations 100";
+            check_rejection(shell(&package, solve, family, instance), family);
         }
     }
 }

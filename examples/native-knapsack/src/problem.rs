@@ -1,13 +1,14 @@
-//! Adapter from the Knapsack modules to the `rko_core` problem contract.
+//! Adapter from the problem modules to the `rko_core` problem contract.
 //!
 //! Objective:
 //! - Let the unmodified engine evaluate key vectors of this problem.
 //!
 //! Technical approach:
-//! - One thread-local workspace per worker holds the decoder scratch and selection mask.
+//! - One thread-local workspace per worker holds the decoder scratch and the decision, which
+//!   has one `objective::Choice` per key.
 //!
 //! Flow (pseudocode):
-//! 1. Clear the thread's selection mask.
+//! 1. Reset the thread's decision to default choices.
 //! 2. Decode the keys into it.
 //! 3. Return the objective cost.
 //!
@@ -16,12 +17,13 @@
 //! - The adapter holds no mutable state of its own and is `Sync`.
 //!
 //! Inputs/Outputs:
-//! - Input: a key slice with one entry per item.
+//! - Input: a key slice with `Instance::dimension` entries.
 //! - Output: a finite cost to minimize, or the claimed solution with its cost.
 
 use crate::decoder;
 use crate::instance::Instance;
 use crate::objective;
+use crate::objective::Choice;
 use crate::verify::Claim;
 use rko_core::problem::Problem;
 use std::cell::RefCell;
@@ -31,15 +33,15 @@ use std::cell::RefCell;
 struct Workspace {
     /// Decoder working memory.
     scratch: decoder::Scratch,
-    /// Selection mask of the current evaluation.
-    selected: Vec<bool>,
+    /// Decision of the current evaluation.
+    decision: Vec<Choice>,
 }
 
 thread_local! {
     static WORKSPACE: RefCell<Workspace> = RefCell::default();
 }
 
-/// Knapsack instance seen as a random-key problem.
+/// Problem instance seen as a random-key problem.
 #[derive(Clone, Debug)]
 pub struct PackageProblem {
     /// Immutable data shared by all workers.
@@ -59,48 +61,43 @@ impl PackageProblem {
         &self.instance
     }
 
-    /// Decodes `keys` and passes the selection mask to `body`.
-    pub fn with_selection<T>(&self, keys: &[f64], body: impl FnOnce(&[bool]) -> T) -> T {
+    /// Decodes `keys` and passes the decision to `body`.
+    pub fn with_decision<T>(&self, keys: &[f64], body: impl FnOnce(&[Choice]) -> T) -> T {
         WORKSPACE.with_borrow_mut(|workspace| {
-            workspace.selected.clear();
-            workspace.selected.resize(self.dimension(), false);
+            workspace.decision.clear();
+            workspace
+                .decision
+                .resize(self.dimension(), Choice::default());
             decoder::decode(
                 &self.instance,
                 keys,
                 &mut workspace.scratch,
-                &mut workspace.selected,
+                &mut workspace.decision,
             );
-            body(&workspace.selected)
+            body(&workspace.decision)
         })
     }
 
     /// Decodes `keys` into the solution they claim and its cost.
     #[must_use]
     pub fn claim(&self, keys: &[f64]) -> (Claim, f64) {
-        self.with_selection(keys, |selected| {
-            let (profit, weight) = objective::totals(&self.instance, selected);
-            let chosen = self.instance.items().iter().zip(selected);
-            let claim = Claim {
-                selected: chosen
-                    .filter(|(_, taken)| **taken)
-                    .map(|(item, _)| item.id.clone())
-                    .collect(),
-                profit,
-                weight,
-            };
-            (claim, objective::cost(&self.instance, selected))
+        self.with_decision(keys, |decision| {
+            (
+                objective::claim(&self.instance, decision),
+                objective::cost(&self.instance, decision),
+            )
         })
     }
 }
 
 impl Problem for PackageProblem {
-    /// One random key per item.
+    /// Number of random keys.
     fn dimension(&self) -> usize {
-        self.instance.items().len()
+        self.instance.dimension()
     }
 
-    /// Cost of the selection decoded from `keys`.
+    /// Cost of the decision decoded from `keys`.
     fn evaluate(&self, keys: &[f64]) -> f64 {
-        self.with_selection(keys, |selected| objective::cost(&self.instance, selected))
+        self.with_decision(keys, |decision| objective::cost(&self.instance, decision))
     }
 }

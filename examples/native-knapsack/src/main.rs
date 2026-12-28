@@ -1,4 +1,4 @@
-//! `rko-knapsack` executable.
+//! Executable of the package.
 //!
 //! Objective:
 //! - Connect the process to `cli::run`.

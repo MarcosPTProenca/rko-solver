@@ -18,9 +18,10 @@
 //! - Input: literal documents and the files in `instances/`.
 //! - Output: test verdicts.
 
+use problem_package::input::InstanceError;
+use problem_package::input::load;
 use problem_package::input::read_bounded;
 use problem_package::instance::Instance;
-use problem_package::instance::InstanceError;
 use problem_package::objective;
 use problem_package::problem::PackageProblem;
 use problem_package::report;
@@ -64,7 +65,7 @@ const TINY: [(i32, i32); 8] = [
 /// Loads a fixture from `instances/`.
 fn fixture(name: &str) -> PackageProblem {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("instances");
-    PackageProblem::new(Instance::load(&root.join(name)).unwrap())
+    PackageProblem::new(load(&root.join(name)).unwrap())
 }
 
 /// The triangle instance.
@@ -141,7 +142,7 @@ fn rejects_unsupported_features() {
             "{error}"
         );
         assert_eq!(
-            matches!(error, InstanceError::Malformed { .. }),
+            matches!(error, InstanceError::Malformed(_)),
             !in_header,
             "{error}"
         );
@@ -221,7 +222,7 @@ fn decodes_ties_and_boundary_keys_deterministically() {
         ([last, 0.0, last], [1, 0, 2]),
         ([0.9, 0.5, 0.1], [2, 1, 0]),
     ] {
-        problem.with_tour(&keys, |tour| assert_eq!(tour, expected));
+        problem.with_decision(&keys, |tour| assert_eq!(tour, expected));
     }
 }
 

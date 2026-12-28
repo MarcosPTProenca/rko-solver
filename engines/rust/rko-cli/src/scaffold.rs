@@ -4,8 +4,9 @@
 //! - Write a package that builds and passes its tests before any edit.
 //!
 //! Technical approach:
-//! - Replace the package name everywhere and the `rko-core` source in `Cargo.toml` and
-//!   `Cargo.lock`; every other byte is the tested example.
+//! - Replace the package name, drop the lines by which an example refers to the common files
+//!   of another one, and set the `rko-core` source in `Cargo.toml` and `Cargo.lock`. Every
+//!   other byte is the tested example.
 //!
 //! Flow (pseudocode):
 //! 1. Check the package name and the core source.
@@ -27,6 +28,8 @@ use std::path::Path;
 
 /// Repository of a core pinned by commit.
 const REPOSITORY: &str = "https://github.com/MarcosPTProenca/rko-solver";
+/// Path by which an example refers to common files, which a package has itself.
+const COMMON_REFERENCE: &str = "../native-knapsack/";
 /// Longest accepted package name.
 const MAX_NAME: usize = 40;
 /// Names that Cargo or the template already use for something else.
@@ -51,31 +54,37 @@ pub enum Core<'a> {
     Revision(&'a str),
 }
 
+/// Manifest value of a core linked by path.
+fn path_dependency(directory: &Path) -> Result<String, String> {
+    let manifest = fs::read_to_string(directory.join("Cargo.toml")).unwrap_or_default();
+    if !manifest.lines().any(|line| line == "name = \"rko-core\"") {
+        let shown = directory.display();
+        return Err(format!("'{shown}' is not the rko-core package"));
+    }
+    let absolute = std::path::absolute(directory).map_err(|error| error.to_string())?;
+    let writable = |text: &&str| !text.contains(|c: char| c == '\'' || c.is_control());
+    let text = absolute.to_str().filter(writable);
+    text.map(|text| format!("{{ path = '{text}' }}"))
+        .ok_or_else(|| "the core path cannot be written in Cargo.toml".to_owned())
+}
+
+/// Manifest value of a core pinned by commit.
+fn revision_dependency(revision: &str) -> Result<String, String> {
+    let is_digit = |byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f');
+    if revision.len() != 40 || !revision.bytes().all(is_digit) {
+        return Err("--core-rev needs a full 40-digit lowercase commit id".to_owned());
+    }
+    Ok(format!(
+        "{{ git = \"{REPOSITORY}\", rev = \"{revision}\" }}"
+    ))
+}
+
 impl Core<'_> {
     /// Value of the `rko-core` entry of `Cargo.toml`.
     fn dependency(&self) -> Result<String, String> {
         match self {
-            Self::Path(path) => {
-                let manifest = fs::read_to_string(path.join("Cargo.toml")).unwrap_or_default();
-                if !manifest.lines().any(|line| line == "name = \"rko-core\"") {
-                    return Err(format!("'{}' is not the rko-core package", path.display()));
-                }
-                let path = std::path::absolute(path).map_err(|error| error.to_string())?;
-                let text = path.to_str().filter(|text| {
-                    !text.contains(|letter: char| letter == '\'' || letter.is_control())
-                });
-                text.map(|text| format!("{{ path = '{text}' }}"))
-                    .ok_or_else(|| "the core path cannot be written in Cargo.toml".to_owned())
-            }
-            Self::Revision(revision) => {
-                let digits = |byte: u8| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte);
-                if revision.len() != 40 || !revision.bytes().all(digits) {
-                    return Err("--core-rev needs a full 40-digit lowercase commit id".to_owned());
-                }
-                Ok(format!(
-                    "{{ git = \"{REPOSITORY}\", rev = \"{revision}\" }}"
-                ))
-            }
+            Self::Path(directory) => path_dependency(directory),
+            Self::Revision(revision) => revision_dependency(revision),
         }
     }
 
@@ -90,30 +99,44 @@ impl Core<'_> {
     }
 }
 
+/// Whether Cargo and the template tests accept the shape of a package name.
+fn is_well_formed(name: &str) -> bool {
+    let is_allowed = |byte| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'-');
+    name.starts_with(|first: char| first.is_ascii_lowercase())
+        && name.len() <= MAX_NAME
+        && name.bytes().all(is_allowed)
+}
+
+/// Whether a name is reserved or belongs to a locked dependency.
+fn is_taken(name: &str, template: &Template) -> bool {
+    let entry = format!("name = \"{name}\"\n");
+    let mut lock = template.files().filter(|(file, _)| *file == "Cargo.lock");
+    RESERVED.contains(&name)
+        || name != template.package && lock.any(|(_, content)| content.contains(&entry))
+}
+
 /// Package name taken from the last component of the destination.
 fn package_name<'a>(directory: &'a Path, template: &Template) -> Result<&'a str, String> {
-    let name = directory
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or_default();
-    let allowed = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-';
-    let starts_with_letter = name.starts_with(|first: char| first.is_ascii_lowercase());
-    if !starts_with_letter || name.len() > MAX_NAME || !name.bytes().all(allowed) {
-        return Err(format!(
+    let name = directory.file_name().and_then(|name| name.to_str());
+    let name = name.filter(|name| is_well_formed(name)).ok_or_else(|| {
+        format!(
             "the directory name must be 1 to {MAX_NAME} lowercase letters, digits or '-', \
              starting with a letter"
-        ));
-    }
-    let quoted = format!("name = \"{name}\"\n");
-    let taken = template.package != name
-        && template
-            .files
-            .iter()
-            .any(|(file, content)| *file == "Cargo.lock" && content.contains(&quoted));
-    if taken || RESERVED.contains(&name) {
+        )
+    })?;
+    if is_taken(name, template) {
         return Err(format!("the package name '{name}' is reserved"));
     }
     Ok(name)
+}
+
+/// Copy of an example file for a package that has every common file itself.
+fn adapt(content: &str, package: &str, name: &str) -> String {
+    content
+        .split_inclusive('\n')
+        .filter(|line| !line.contains(COMMON_REFERENCE))
+        .collect::<String>()
+        .replace(package, name)
 }
 
 /// Replaces the core dependency line of `Cargo.toml`.
@@ -157,6 +180,26 @@ fn write(path: &Path, content: &str) -> Result<(), String> {
         .map_err(|error| format!("cannot write '{}': {error}", path.display()))
 }
 
+/// Writes every template file for a package called `name`.
+fn write_files(
+    directory: &Path,
+    name: &str,
+    template: &Template,
+    core: &Core,
+    dependency: &str,
+) -> Result<(), String> {
+    for (file, content) in template.files() {
+        let content = adapt(content, template.package, name);
+        let content = match *file {
+            "Cargo.toml" => manifest(&content, dependency),
+            "Cargo.lock" => lock(&content, core),
+            _ => content,
+        };
+        write(&directory.join(file), &content)?;
+    }
+    write(&directory.join(".gitignore"), "/target/\n")
+}
+
 /// Creates the package.
 ///
 /// # Errors
@@ -167,14 +210,5 @@ pub fn create(directory: &Path, template: &Template, core: &Core) -> Result<(), 
     let dependency = core.dependency()?;
     fs::create_dir(directory)
         .map_err(|error| format!("cannot create '{}': {error}", directory.display()))?;
-    for (file, content) in template.files {
-        let content = content.replace(template.package, name);
-        let content = match *file {
-            "Cargo.toml" => manifest(&content, &dependency),
-            "Cargo.lock" => lock(&content, core),
-            _ => content,
-        };
-        write(&directory.join(file), &content)?;
-    }
-    write(&directory.join(".gitignore"), "/target/\n")
+    write_files(directory, name, template, core, &dependency)
 }

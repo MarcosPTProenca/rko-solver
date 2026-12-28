@@ -20,16 +20,29 @@
 //! - Output: `Ok(())` or `VerifyError` naming the first violation.
 
 use crate::instance::Instance;
+use serde::Deserialize;
+use serde::Serialize;
 use std::collections::BTreeSet;
 use std::fmt;
 
-/// Solution as claimed by a producer.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// Solution as claimed by a producer; its fields are the solution fields of the documents.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Claim {
     /// City ids in visiting order.
     pub tour: Vec<u64>,
     /// Claimed closed tour length.
     pub length: u64,
+}
+
+impl Claim {
+    /// Direction of the original objective.
+    pub const DIRECTION: &str = "minimize";
+
+    /// Value of the original objective.
+    #[must_use]
+    pub fn value(&self) -> u64 {
+        self.length
+    }
 }
 
 /// Reason a claim was rejected.
