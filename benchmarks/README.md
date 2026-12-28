@@ -246,6 +246,18 @@ unknown, ambiguous, repeated or mistyped options are refused before any trial, a
 `--baseline-option` is refused with a JSONL baseline. Every row records `spec` and the applied
 `options`.
 
+The blending crossover of Nelder-Mead is compared the same way. `blend_kernel` (`dense` or `sparse`) and
+`blend_mutation_rate` (`0.02` default, the legacy rate; `0.01` is the v3 rate) are independent
+settings, so the 1% versus 2% and dense versus sparse comparisons use the same command:
+
+```bash
+uv run python -m benchmarks.engines.gate --candidate rust --baseline rust --candidate-option blend_kernel=sparse --candidate-option blend_mutation_rate=0.01 --baseline-option blend_kernel=dense --baseline-option blend_mutation_rate=0.02 --families knapsack,rastrigin --budgets evals --evaluations 100000 --split confirmation --instances 20 --replicates 5 --output /tmp/gate-blend.jsonl
+```
+
+Each row records the applied options as `run.blend_kernel` and `run.blend_mutation_rate`. The
+mutation-rate experiment is an equal-evaluation comparison; it is not a quality claim until
+the qualification in #279 is complete.
+
 The opt-in families `ackley` and `rosenbrock` (100 and 300 dimensions, optimum 0) and the
 combinatorial `tsp`, `qap` and `mdkp` (default sizes 100, 20 and 250; sized names such as `tsp-50`
 are accepted) are not in the default `--families knapsack,rastrigin`, so default runs are unchanged.
