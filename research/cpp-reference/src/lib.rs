@@ -1,9 +1,8 @@
-//! Optional engine that runs the RKO C++ v2.0 reference algorithms.
+//! Research adapter that runs the RKO C++ v2.0 reference algorithms.
 //!
 //! Objective:
 //! - Offer the published C++ implementation behind the same problem and result types as the
-//!   Rust engine, so a solver can switch engines with one setting and results can be compared
-//!   like for like.
+//!   Rust engine, so results can be compared like for like. It is not part of the product.
 //!
 //! Technical approach:
 //! - The reference headers are vendored unchanged (see `vendor/rko_cpp_v2`, MIT license). A

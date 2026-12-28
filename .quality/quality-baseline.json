@@ -1,9 +1,6 @@
 {
   "files": {},
   "functions": {
-    "engines/cpp/src/lib.rs::spec": {
-      "cyclomatic_complexity": 11
-    },
     "engines/rust/rko-core/src/bench.rs::grid": {
       "cyclomatic_complexity": 24,
       "nloc": 129

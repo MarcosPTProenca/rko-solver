@@ -11,6 +11,7 @@ versions must be verified against their tag, manifest and package-index metadata
 
 ### Changed
 
+- The pinned C++ v2.0 reference and its adapter moved from `engines/cpp` to `research/cpp-reference`, outside the Cargo workspace and CI. Building RKO needs no C++ compiler (issue 356).
 - Default parameters, online grids and the default portfolio of every algorithm are now in `rko_core::presets`. Seeded runs of all 32 frozen cases reproduced the Python package's Rust-engine results bit for bit when ported.
 
 ### Added

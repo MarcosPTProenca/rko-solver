@@ -34,7 +34,7 @@ Each record carries one label: **Journal article**, **Conference paper**, **Book
 - **Reference implementation.** RKO C++ v2.0,
   [github.com/RKO-solver/RKO_Cpp_v2.0](https://github.com/RKO-solver/RKO_Cpp_v2.0), MIT license. Its
   README asks users to cite the paper above. The algorithm headers are vendored byte for byte in
-  `engines/cpp/vendor/rko_cpp_v2/` (revision recorded in `NOTICE`) and compiled only with
+  `research/cpp-reference/vendor/rko_cpp_v2/` (revision recorded in `NOTICE`) and compiled only with
   `RKO_BUILD_CPP=1`.
 
 ### RKO on mixed integer programs
@@ -61,7 +61,7 @@ paper" refers to the arXiv version of the framework paper above.
 
 ### Biased random-key genetic algorithm (BRKGA)
 
-- Implemented in `engines/rust/rko-core/src/mh/brkga.rs`, `engines/cpp/vendor/rko_cpp_v2/src/MH/BRKGA.h`.
+- Implemented in `engines/rust/rko-core/src/mh/brkga.rs`, `research/cpp-reference/vendor/rko_cpp_v2/src/MH/BRKGA.h`.
   Framework section 4.5.1.
 - **Journal article.** J. F. Gonçalves, M. G. C. Resende. "Biased random-key genetic algorithms for
   combinatorial optimization." *Journal of Heuristics* 17(5), 487–525, 2011 (online 2010).
@@ -87,7 +87,7 @@ paper" refers to the arXiv version of the framework paper above.
 
 ### BRKGA with community structure (BRKGA-CS)
 
-- Implemented in `engines/rust/rko-core/src/mh/brkga_cs.rs`, `engines/cpp/vendor/rko_cpp_v2/src/MH/BRKGA_CS.h`.
+- Implemented in `engines/rust/rko-core/src/mh/brkga_cs.rs`, `research/cpp-reference/vendor/rko_cpp_v2/src/MH/BRKGA_CS.h`.
 - **No published reference.** Neither RKO paper cites a community-structure variant (both texts were
   searched), and the vendored C++ header, which calls the method BRKGA-QL in its own comment, names
   no source. The module docstring describes what the code does.
@@ -95,7 +95,7 @@ paper" refers to the arXiv version of the framework paper above.
 ### Genetic algorithm (GA)
 
 - Implemented in `engines/rust/rko-core/src/mh/ga.rs`,
-  `engines/cpp/vendor/rko_cpp_v2/src/MH/GA.h`. Framework section 4.5.2 (tournament selection,
+  `research/cpp-reference/vendor/rko_cpp_v2/src/MH/GA.h`. Framework section 4.5.2 (tournament selection,
   blending crossover, mutation).
 - **Book.** J. H. Holland. *Adaptation in Natural and Artificial Systems.* MIT Press, 1992. Cited by
   both RKO papers; existence confirmed in the
@@ -107,7 +107,7 @@ paper" refers to the arXiv version of the framework paper above.
 ### GRASP
 
 - Implemented in `engines/rust/rko-core/src/mh/grasp.rs`,
-  `engines/cpp/vendor/rko_cpp_v2/src/MH/GRASP.h`. Framework section 4.5.4.
+  `research/cpp-reference/vendor/rko_cpp_v2/src/MH/GRASP.h`. Framework section 4.5.4.
 - **Journal article.** T. A. Feo, M. G. C. Resende. "Greedy randomized adaptive search procedures."
   *Journal of Global Optimization* 6(2), 109–133, 1995.
   [DOI](https://doi.org/10.1007/BF01096763).
@@ -119,7 +119,7 @@ paper" refers to the arXiv version of the framework paper above.
 ### Iterated local search (ILS)
 
 - Implemented in `engines/rust/rko-core/src/mh/ils.rs`,
-  `engines/cpp/vendor/rko_cpp_v2/src/MH/ILS.h`. Framework section 4.5.5.
+  `research/cpp-reference/vendor/rko_cpp_v2/src/MH/ILS.h`. Framework section 4.5.5.
 - **Book chapter.** H. R. Lourenço, O. C. Martin, T. Stützle. "Iterated Local Search." In *Handbook
   of Metaheuristics*, 320–353, Springer, 2003.
   [DOI](https://doi.org/10.1007/0-306-48056-5_11). Cited by both RKO papers; the two papers disagree
@@ -183,7 +183,7 @@ paper" refers to the arXiv version of the framework paper above.
 ### Variable neighborhood search (VNS)
 
 - Implemented in `engines/rust/rko-core/src/mh/vns.rs`,
-  `engines/cpp/vendor/rko_cpp_v2/src/MH/VNS.h`. Framework section 4.5.6.
+  `research/cpp-reference/vendor/rko_cpp_v2/src/MH/VNS.h`. Framework section 4.5.6.
 - **Journal article.** N. Mladenović, P. Hansen. "Variable neighborhood search." *Computers &
   Operations Research* 24(11), 1097–1100, 1997.
   [DOI](https://doi.org/10.1016/S0305-0548%2897%2900031-2).
@@ -191,7 +191,7 @@ paper" refers to the arXiv version of the framework paper above.
 ### Large neighborhood search (LNS)
 
 - Implemented in `engines/rust/rko-core/src/mh/lns.rs`,
-  `engines/cpp/vendor/rko_cpp_v2/src/MH/LNS.h`. Framework section 4.5.8: the repair phase tries values
+  `research/cpp-reference/vendor/rko_cpp_v2/src/MH/LNS.h`. Framework section 4.5.8: the repair phase tries values
   taken from a [Farey sequence](#farey-local-search) for each removed key, and acceptance follows the
   [Metropolis criterion](#metropolis-acceptance-criterion).
 - **Book chapter.** P. Shaw. "Using Constraint Programming and Local Search Methods to Solve Vehicle
@@ -209,7 +209,7 @@ paper" refers to the arXiv version of the framework paper above.
 ### Particle swarm optimization (PSO)
 
 - Implemented in `engines/rust/rko-core/src/mh/pso.rs`,
-  `engines/cpp/vendor/rko_cpp_v2/src/MH/PSO.h`. Framework section 4.5.7.
+  `research/cpp-reference/vendor/rko_cpp_v2/src/MH/PSO.h`. Framework section 4.5.7.
 - **Conference paper.** J. Kennedy, R. Eberhart. "Particle swarm optimization." *Proceedings of
   ICNN'95, International Conference on Neural Networks* 4, 1942–1948.
   [DOI](https://doi.org/10.1109/ICNN.1995.488968).
@@ -217,7 +217,7 @@ paper" refers to the arXiv version of the framework paper above.
 ### Simulated annealing (SA)
 
 - Implemented in `engines/rust/rko-core/src/mh/sa.rs`,
-  `engines/cpp/vendor/rko_cpp_v2/src/MH/SA.h`. Framework section 4.5.3.
+  `research/cpp-reference/vendor/rko_cpp_v2/src/MH/SA.h`. Framework section 4.5.3.
 - **Journal article.** S. Kirkpatrick, C. D. Gelatt, M. P. Vecchi. "Optimization by Simulated
   Annealing." *Science* 220(4598), 671–680, 1983.
   [DOI](https://doi.org/10.1126/science.220.4598.671).
@@ -227,7 +227,7 @@ paper" refers to the arXiv version of the framework paper above.
 ### Implicit path relinking (IPR)
 
 - Implemented in `engines/rust/rko-core/src/mh/ipr.rs`,
-  `engines/cpp/vendor/rko_cpp_v2/src/MH/IPR.h`.
+  `research/cpp-reference/vendor/rko_cpp_v2/src/MH/IPR.h`.
 - **Journal article.** C. E. Andrade, R. F. Toso, J. F. Gonçalves, M. G. C. Resende. "The Multi-Parent
   Biased Random-Key Genetic Algorithm with Implicit Path-Relinking and its real-world applications."
   *European Journal of Operational Research* 289(1), 17–30, 2021.
@@ -236,7 +236,7 @@ paper" refers to the arXiv version of the framework paper above.
 
 ### Multi-start
 
-- Implemented in `engines/rust/rko-core/src/mh/multi_start.rs`, `engines/cpp/vendor/rko_cpp_v2/src/MH/MultiStart.h`.
+- Implemented in `engines/rust/rko-core/src/mh/multi_start.rs`, `research/cpp-reference/vendor/rko_cpp_v2/src/MH/MultiStart.h`.
 - **Journal article.** R. Martí, M. G. C. Resende, C. C. Ribeiro. "Multi-start methods for
   combinatorial optimization." *European Journal of Operational Research* 226(1), 1–8, 2013.
   [DOI](https://doi.org/10.1016/j.ejor.2012.10.012). A general survey. Neither RKO paper cites
@@ -260,7 +260,7 @@ paper" refers to the arXiv version of the framework paper above.
 
 - `engines/rust/rko-core/src/local_search.rs`. Framework section 4.4.2, which uses a Farey sequence
   of order 7: [arXiv 2411.04293](https://arxiv.org/abs/2411.04293). The vendored C++ header
-  `engines/cpp/vendor/rko_cpp_v2/src/MH/LNS.h` builds the same kind of sequence for its repair step;
+  `research/cpp-reference/vendor/rko_cpp_v2/src/MH/LNS.h` builds the same kind of sequence for its repair step;
   the C++ README does not document it.
 
 ### Mirror local search

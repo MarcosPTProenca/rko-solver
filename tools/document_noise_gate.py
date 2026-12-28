@@ -36,6 +36,7 @@ TEMP_DOCS_DIR = "temp_docs"
 TEMP_DOCS_ALLOWED = frozenset({"temp_docs/README.md"})
 DOC_ALLOW = frozenset(
     {
+        "research/cpp-reference/README.md",
         "README.md",
         "AGENTS.md",
         "AGENTS.override.md",

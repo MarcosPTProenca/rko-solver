@@ -1,15 +1,17 @@
+[workspace]
+
 [package]
 name = "rko-cpp"
 version = "0.3.0-dev"
-edition.workspace = true
+edition = "2024"
 license = "Apache-2.0 AND MIT"
-rust-version.workspace = true
+rust-version = "1.90"
 publish = false
-description = "Optional engine that runs the vendored RKO C++ v2.0 reference algorithms behind the rko-core problem interface."
+description = "Research adapter that runs the vendored RKO C++ v2.0 reference algorithms behind the rko-core problem interface."
 build = "build.rs"
 
 [dependencies]
-rko-core = { path = "../rust/rko-core" }
+rko-core = { path = "../../engines/rust/rko-core" }
 
 [build-dependencies]
 cc = "1.2"
