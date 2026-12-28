@@ -1,5 +1,7 @@
 # Invocation, startup and callback resource probes
 
+> **Scientific/reference scope (Full Rust, 2026-12-28):** Preserve the original revision, hypotheses, measurements, independent oracles and code references below. Python/C++ comparisons and historical authoring paths are isolated research or transition evidence, not active product interfaces. The Rust-only consolidation ([#357](https://github.com/MarcosPTProenca/rko-solver/issues/357)) does not establish new performance or quality claims. See [migration](migration.md).
+
 The [hosted invocation study](https://github.com/MarcosPTProenca/rko-solver/blob/main/.github/workflows/invocation-study.yml) reuses
 existing probes instead of implementing another solver or profiler. It measures
 public `RKO` calls, preparation and resource observations, complementing the

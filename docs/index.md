@@ -1,64 +1,36 @@
 # RKO documentation
 
-RKO minimizes an objective over random-key vectors. You provide the instance data,
-a decoder and an objective; the library provides the searches and cooperating
-portfolio. Domain feasibility and final validation remain your responsibility.
-
-This is the **development site for `main`**, not a versioned manual for every
-published package. Start with [installation and version boundaries](installation.md).
-The [current limitations](status.md) distinguish implemented behavior, alpha-release
-boundaries and scientific claims that have not been established.
-
-## New problem projects: the native command line
-
-Write the problem as a Rust package and run it without Python: see the
-[native command line](native-cli.md). Existing Python programs keep working; the
-[migration guide](migration.md) says what is kept, what is in maintenance and what could be
-retired later. The pages below describe the Python package.
+RKO is a **Rust-only product in transition**, CLI-first and designed for humans and coding
+agents. Define typed data, a random-key decoder, original objective and independent verifier;
+the shared Rust core owns the search. One product engine, no mandatory Python, C++ or LLM.
+The native CLI exists today; [#357](https://github.com/MarcosPTProenca/rko-solver/issues/357)
+tracks final legacy removal. This is development `main`, not a published or stable native release.
 
 ## Start here
 
-1. [Choose and install a version](installation.md): source versus a published package,
-   optional extras, platform artifacts and free-threading limits.
-2. [Run a first solve](getting-started.md): one algorithm, explicit execution and result decoding.
-3. [Load your own instance](problem-adapters.md): bind application data to ordinary callbacks
-   and optionally check the final solution. No adapter base class is required.
-4. [Configure the solver](usage.md): engine selection, execution, budgets, results and errors.
+1. [Native command line](native-cli.md): install/build, scaffold a Rust problem, solve and verify.
+2. [Installation and version boundaries](installation.md): native artifacts and legacy versions.
+3. [Architecture](architecture.md): native core, external problem packages, independent verification.
+4. [Migration](migration.md): legacy paths, current native coverage and planned retirement.
+5. [Current limitations](status.md): implemented behavior, supported platforms and research limits.
 
 ## Choose a workflow
 
-| Goal | Maintained guide |
+| Goal | Guide |
 | --- | --- |
-| Select an individual algorithm | [Standalone solvers](standalone.md) |
-| Set fixed scalars or adaptive grids | [Parameter reference](parameters.md) |
-| Run compiled, block or built-in objectives | [Rust and C++ engines](native.md) |
-| Run from the terminal | [Repository example runner](running.md) |
-| Understand workers, startup and resource limits | [Process workers](process-workers.md), [initialization](driver-initialization.md), [native threads](native-threads.md) |
-| Bound standalone local-search sweeps | [Cooperative local-search budgets](local-search-budgets.md) |
-| Convert a bounded mathematical model | [Model contracts](modeling.md), [historical qualification](model-validation.md) |
-| Check a final solution | [Optional validation](solution-validation.md) |
-| Export offline analysis | [Reports](reporting.md) |
-| Illustrate declared decoder structure | [Static diagrams](decoder-diagrams.md) |
-| Retain authored decisions from original evaluations | [Observed decisions](decision-traces.md) |
-| Bind trusted callbacks to a private HTTP service | [Service and scaffold](service.md) |
-| Explore bounded decoder generation and held-out studies | [Experimental evolution](self-evolve.md), [locked studies](confirmation-study.md) |
-| Find the papers behind an algorithm, a component or an experiment | [Scientific references](references.md) |
+| Formulate and solve a new problem | [Native CLI](native-cli.md) and [problem skill](https://github.com/MarcosPTProenca/rko-solver/blob/main/skills/rko-problem/SKILL.md) |
+| Improve an existing native decoder | [Native Self-Evolve](self-evolve.md#native-rust-decoders) |
+| Understand scientific evidence | [Benchmarks](performance-baseline.md), [references](references.md), [guarantees](guarantees.md) |
+| Evaluate retained declarative semantics | [IR compilation](ir_compilation.md) |
+| Reproduce an older Python or C++ workflow | [Migration](migration.md) and the legacy/reference section in the site navigation |
+| Contribute and release | [Contributing](https://github.com/MarcosPTProenca/rko-solver/blob/main/CONTRIBUTING.md), [release policy](https://github.com/MarcosPTProenca/rko-solver/blob/main/RELEASING.md), [documentation site](documentation-site.md) |
 
 ## Understand the limits
 
-[Execution accounting](usage.md#execution-modes), [convergence guarantees](guarantees.md),
-[C++ compatibility](cpp-compatibility.md) and [performance criteria](performance.md)
-answer different questions. Passing installation tests does not establish solution
-quality, universal thread safety, timing guarantees or general C++ parity.
-Identified measurements and their original provenance stay in the
-[benchmark reference](https://github.com/MarcosPTProenca/rko-solver/blob/main/benchmarks/README.md).
-
-## Extend and maintain
-
-- [Architecture](architecture.md): public contracts, source layout and enforced import boundaries.
-- [Extension guide](extending.md): replace operators or implement an algorithm.
-- [Contributing](https://github.com/MarcosPTProenca/rko-solver/blob/main/CONTRIBUTING.md): tests,
-  quality checks, evidence rules and review expectations.
-- [Documentation site](documentation-site.md): local preview, publication boundaries and recovery.
-- [Controlled releases](https://github.com/MarcosPTProenca/rko-solver/blob/main/RELEASING.md):
-  owner-approved publication, not an automatic consequence of merging code.
+Native Knapsack and TSP problem templates are implemented; they do not expose every feature
+from the prior Python API. The native decoder evolution workflow covers a single Knapsack
+family and requires qualified isolation and review. See [native CLI limits](native-cli.md)
+and [migration](migration.md). Existing legacy documentation is retained for migration and
+reproducibility; it is not a recommendation to build another engine or install an interpreter
+for a new native project. Scientific performance and quality claims require separate controlled
+evidence, not compilation or functional tests. See [identified measurements](https://github.com/MarcosPTProenca/rko-solver/blob/main/benchmarks/README.md).

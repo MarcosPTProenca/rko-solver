@@ -1,5 +1,7 @@
 # Chromosome-unique elite pools
 
+> **Full Rust product transition (2026-12-28):** Retain applicable underlying Rust algorithm contracts; the Python-facing API/examples are legacy. The final migration is tracked in [#357](https://github.com/MarcosPTProenca/rko-solver/issues/357). See [native CLI](native-cli.md) and [migration](migration.md). This note does not assert that legacy code has already been removed.
+
 `SolutionPool` retains at most one entry per coordinate-equal chromosome. This rule
 is applied **inside the existing insertion lock**, including manager-hosted pools.
 No proxy API, public return shape, dependency or configuration flag was added.

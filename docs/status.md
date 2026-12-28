@@ -1,5 +1,21 @@
 # Current limitations
 
+## Native product status — 2026-12-28
+
+The native CLI, external Knapsack/TSP problem packages and native review-gated Self-Evolve
+technical slices (#345/#346/#335/#347) are delivered and documented in [native CLI](native-cli.md)
+and [Self-Evolve](self-evolve.md#native-rust-decoders). Native Linux archive is experimental and
+unpublished. Custom problem crates need Cargo and a linker to compile. The native feature
+coverage is not identical to the legacy Python API; [migration](migration.md) lists gaps.
+
+The final Rust-only product retirement of Python/C++ active engines, bindings and packaging
+is **pending** in [#357](https://github.com/MarcosPTProenca/rko-solver/issues/357). Do not claim
+all product build dependencies are removed or every native feature qualified. v3 completion,
+vector research, sealed Self-Evolve confirmation and comparative studies remain independent
+tracks. Preserve isolated Python oracles and pinned C++ reference evidence. The older dated
+status and measured results below refer to legacy and historical revisions, not the completed
+target architecture.
+
 Reviewed on **2026-10-29** for development `main`. This is an alpha library, not a
 stable API or a universal optimization-performance guarantee. The published
 [0.3.0a4 prerelease](https://pypi.org/project/rko-solver/0.3.0a4/) predates some current

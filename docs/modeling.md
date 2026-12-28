@@ -1,5 +1,7 @@
 # Mathematical model conversion — development preview
 
+> **Full Rust product transition (2026-12-28):** Use the native problem/CLI workflow for new code. Existing commands below remain only for legacy compatibility and historical reproducibility. The final migration is tracked in [#357](https://github.com/MarcosPTProenca/rko-solver/issues/357). See [native CLI](native-cli.md) and [migration](migration.md). This note does not assert that legacy code has already been removed.
+
 `RKO.from_model` converts an existing supported LP/MILP model into owned generated
 callbacks and runs the existing RKO algorithms. This remains a **bounded development
 preview**, not a complete mathematical-programming solver. Existing handwritten

@@ -1,5 +1,18 @@
 # Contributing
 
+## Primary product workflow — Rust-only
+
+Read [VISION](VISION.md) and [AGENTS](AGENTS.md); the final selective consolidation
+is tracked by [#357](https://github.com/MarcosPTProenca/rko-solver/issues/357). Build
+new features in the single Rust core, native CLI and external problem crates; do not
+add Python/C++ product interfaces, backends or provider APIs. See [native CLI](docs/native-cli.md)
+and [migration](docs/migration.md). Run Cargo formatting, Clippy, tests and affected
+repository CI; keep independent witness verification and a bounded fixed-work smoke.
+Scientific claims require separately tracked qualification, not blockers for technical
+PRs. Previous Python/C++ tooling below applies only to existing legacy paths and
+isolated research during retirement; do not weaken current required checks or port
+obsolete code just to preserve it.
+
 Contribute to `MarcosPTProenca/rko-solver`, branch `main`. This is the standalone
 library. Read [AGENTS](AGENTS.md)
 for repository coding conventions and [current limitations](docs/status.md) before

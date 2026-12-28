@@ -1,5 +1,7 @@
 # General Mathematical Model & Programmable Decoder IR Specification and ADR (PR 0, #208)
 
+> **Scientific/reference scope (Full Rust, 2026-12-28):** Preserve the original revision, hypotheses, measurements, independent oracles and code references below. Python/C++ comparisons and historical authoring paths are isolated research or transition evidence, not active product interfaces. The Rust-only consolidation ([#357](https://github.com/MarcosPTProenca/rko-solver/issues/357)) does not establish new performance or quality claims. See [migration](migration.md).
+
 - **Status:** Proposed (Issue #208, PR 0).
 - **Date:** 2026-12-13
 - **Base revision:** `fab39b252525f7846284185f9a2229ec9b3874cf` (`origin/main`, post-PR #211 merge)

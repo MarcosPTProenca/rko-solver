@@ -1,5 +1,18 @@
 # Installation and version boundaries
 
+## Native installation (primary product path)
+
+The Rust-only, CLI-first target is tracked by [#357](https://github.com/MarcosPTProenca/rko-solver/issues/357).
+Build and install from a committed checkout using [the native CLI guide](native-cli.md),
+which documents the Linux archive, checksums and verified example executables. Custom
+problem packages use Cargo and a pinned core. Running the compiled native executables
+does not require Python; archive creation/authoring prerequisites are stated in the
+native guide. No native package has been published yet.
+
+The rest of this page documents the **legacy Python distribution** during the transition
+and historical published versions, not the recommended installation for new problems.
+Existing releases are preserved; no new PyPI publication is implied. See [migration](migration.md).
+
 [Documentation index](index.md) · [First solve](getting-started.md) · [Current limitations](status.md)
 
 These guides describe development `main`. A version string in `pyproject.toml`

@@ -1,5 +1,7 @@
 # Baseline contracts and fixed-work diagnostics
 
+> **Scientific/reference scope (Full Rust, 2026-12-28):** Preserve the original revision, hypotheses, measurements, independent oracles and code references below. Python/C++ comparisons and historical authoring paths are isolated research or transition evidence, not active product interfaces. The Rust-only consolidation ([#357](https://github.com/MarcosPTProenca/rko-solver/issues/357)) does not establish new performance or quality claims. See [migration](migration.md).
+
 This checklist anchors performance experiments to tested behavior. It is not a
 claim that Python matches the complete C++ solver, nor a measured bottleneck
 ranking. The [performance target](performance.md) remains the acceptance contract.

@@ -2,20 +2,17 @@
 
 [Documentation index](index.md) · [Native command line](native-cli.md)
 
-New problem projects use the [native command line](native-cli.md). Existing Python programs
-do not have to move: nothing is removed, renamed or switched to another engine. A version
-pin keeps working.
+New problem projects use the [native command line](native-cli.md). The owner-approved target is a Rust-only product ([#357](https://github.com/MarcosPTProenca/rko-solver/issues/357)). Python and C++ active product interfaces, wheel/bindings, engine selectors and service are retirement targets after a reviewed versioned migration. They still exist in current main; this documentation is not their implementation removal. Existing users can pin a prior release/revision. Do not silently switch engines or discard unsupported semantics.
 
 ## What the labels mean
 
 | Label | Meaning |
 | --- | --- |
 | **Keep** | Maintained and part of the direction |
-| **Maintenance** | Supported and fixed; no new features |
-| **Retire after replacement** | Maintenance, and a removal candidate only once a replacement is qualified and the owner approves a versioned, documented break |
+| **Maintenance** | Transitional legacy or retained native semantics; no feature expansion |
+| **Retire after replacement** | Active product path targeted for removal; retain essential functionality through verified native replacements or document the explicit reviewed breaking migration |
 
-Maintenance is a documentation statement. No deprecation warning is raised and no behaviour
-changes.
+Labels describe the target and remaining work under #357; no runtime warning or behavior change is implemented here. Optional independent research oracles and historical artifacts are not active product paths.
 
 ## Inventory
 
@@ -29,19 +26,19 @@ changes.
 | Native decoder evolution, experimental | `engines/rust/rko-evolve` | Keep |
 | Benchmark driver `rko_bench` and allocation probe, developer tooling | `rko-core/src/bin`, `engines/rust/rko-probe` | Keep |
 | Agent skills `rko-problem` and `rko-evolve` | `skills/` | Keep |
-| Python bindings `rko_solver._native` | `engines/rust/rko-py` | Keep, optional |
-| C++ v2 reference engine, `engine="cpp"` | `engines/cpp` | Keep as reference |
+| Python bindings `rko_solver._native` | `engines/rust/rko-py` | Retire from product |
+| C++ v2 reference engine, `engine="cpp"` | `engines/cpp` | Retire active backend; isolate pinned reference |
 
-### Python package `rko-solver`
+### Transitional Python package `rko-solver` (product retirement target)
 
-The wheel holds `rko_solver`, its parameter TOML files, the service templates, the compiled
+The existing legacy wheel holds `rko_solver`, its parameter TOML files, the service templates, the compiled
 extension and one command, `rko-solver-service`. Its only required dependency is NumPy.
-None of this is needed to run a native executable.
+None of this is needed to run a native executable. All Python API rows below are legacy migration/retirement inventory, not competing active product strategies; native core features and scientific references remain.
 
 | Item | Label | Native counterpart today |
 | --- | --- | --- |
-| `RKO`, `RKOResult`, `engine="rust"` and `engine="auto"` | Keep, optional SDK | Problem package, for one problem compiled in Rust |
-| Algorithms `DE`, `EILS`, `TS`, `EDA`, `ACOR` and experimental `[run]` options, `engine="rust"` only | Keep, experimental | In `rko-core`, not selectable from the command line |
+| `RKO`, `RKOResult`, `engine="rust"` and `engine="auto"` | Retire active SDK | Problem package, for one problem compiled in Rust |
+| Algorithms `DE`, `EILS`, `TS`, `EDA`, `ACOR` and experimental `[run]` options, `engine="rust"` only | Keep native core capability; retire Python surface | In `rko-core`, not selectable from the command line |
 | `engine="python"` (default) with `process`, `thread`, `sequential` | Maintenance | None for Python callbacks |
 | The eleven solver classes in `rko_solver.metaheuristics`, custom kernels in `rko_solver.components` | Maintenance | None: a package runs a fixed BRKGA and ILS portfolio |
 | `Callbacks` | Maintenance | Rewrite as `Problem` in Rust |
@@ -50,7 +47,7 @@ None of this is needed to run a native executable.
 | Built-in `rko_solver.problems` | Maintenance | Knapsack and TSP examples only, with their own readers |
 | `rko_solver.run` compatibility adapter | Retire after replacement | `RKO(...).solve(...)`, already available |
 | Declarative decoder (experimental) | Maintenance | None |
-| `MathModel`, `DecoderProgramIR`, the native VM and their Python oracles | Keep, no expansion | None on the command line |
+| `MathModel`, `DecoderProgramIR`, the native VM and their Python oracles | Keep native IR/VM, retire Python product builder; isolate independent oracles | None on the command line |
 | `RKO.from_model` with the `pyomo`, `pulp`, `mathopt` extras | Maintenance | None |
 | `assess_result`, reports, tracing, explanations, `worker_thread_limit` | Maintenance | `verify` replaces only the witness check |
 | Private service, `service` extra, `rko-solver-service` | Maintenance | None |
@@ -60,11 +57,11 @@ None of this is needed to run a native executable.
 
 | Item | Label |
 | --- | --- |
-| `benchmarks/`, including the v3 C++ reference studies and stored evidence | Keep, developer tooling in Python |
+| `benchmarks/`, including the v3 C++ reference studies and stored evidence | Keep as isolated research tooling, not product requirements |
 | `examples/*.py` and `examples/instances/` | Maintenance |
 | Jobs `native-knapsack` (also builds and tests the archive) and `native-self-evolve` | Keep |
 | Jobs `changes`, `quality` and its two `required` summaries, `quality-gate`, `coverage`, `minimum-rust`, `cpp-backend` | Keep |
-| Jobs `model-frontends`, `minimum-numpy`, `engine-ratio`, and the Wheels, Distribution, release and service workflows | Keep while the Python package is supported |
+| Jobs `model-frontends`, `minimum-numpy`, `engine-ratio`, and the Wheels, Distribution, release and service workflows | Retire product jobs with the legacy distribution after equivalent retained coverage |
 | Documentation, mutation, scheduled and study workflows | Keep |
 
 ### Users
@@ -110,11 +107,11 @@ prefill, `target_cost`, `patience`, initial keys or reports. The native command 
 
 ## Decisions for the owner
 
-Nothing below is done or scheduled:
+The following are remaining migration or release decisions, not completed work:
 
 - Remove `rko_solver.run` in a versioned release.
-- Qualify `rko-evolve` beyond one Knapsack package, then decide on the Python Self-Evolve.
-- Change the default engine or execution of `RKO`; this needs qualification evidence.
+- Preserve native `rko-evolve` and independent historical Python Self-Evolve artifacts; extend beyond Knapsack only with evidence.
+- Retire the active Python API and C++ backend rather than switch their defaults silently. Verify retained native coverage and document the versioned break. No automatic algorithm-policy promotion without evidence.
 - Publish the native archive: registry or GitHub release, version scheme, signing and support
   policy. Publication follows `RELEASING.md` and issue 108.
 - Support and test further targets (aarch64, musl, Windows, macOS).

@@ -1,5 +1,7 @@
 # Individual algorithm solvers
 
+> **Full Rust product transition (2026-12-28):** Use the native problem/CLI workflow for new code. Existing commands below remain only for legacy compatibility and historical reproducibility. The final migration is tracked in [#357](https://github.com/MarcosPTProenca/rko-solver/issues/357). See [native CLI](native-cli.md) and [migration](migration.md). This note does not assert that legacy code has already been removed.
+
 [Documentation index](index.md) · [Parameter reference](parameters.md)
 
 All eleven public algorithm classes use the **same object lifecycle as RKO**:

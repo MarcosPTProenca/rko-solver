@@ -1,5 +1,23 @@
 # Architecture
 
+## Native architecture (primary product)
+
+The Rust-only target ([#357](https://github.com/MarcosPTProenca/rko-solver/issues/357))
+uses one existing Rust engine: `engines/rust/rko-core`. `rko-cli` scaffolds an external
+Rust package with reader/typed instance, decoder, objective and independent verifier.
+A compiled problem uses the existing `Problem` and portfolio contracts, with one pinned
+core; it validates, solves and verifies through a native command and JSON output.
+No interpreter, dynamic plugin or subprocess per candidate. See [native CLI](native-cli.md)
+and [migration](migration.md) for exact supported features and gaps.
+Optional `rko-evolve` uses isolated compilation/evaluation of only the decoder source.
+Existing native IR/VM, independent witnesses and scientific references are retained.
+
+## Transitional legacy architecture
+
+The following architecture map describes the Python/C++ product paths still present on
+main pending the reviewed retirement. It is historical/transition documentation, not the
+target public architecture. No new engines, wrappers or service should be added.
+
 [Documentation index](index.md) · [Contributing](https://github.com/MarcosPTProenca/rko-solver/blob/main/CONTRIBUTING.md)
 
 RKO has one public Python API and three implementations of the algorithms. You write the
