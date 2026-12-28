@@ -113,6 +113,7 @@ fn solves_reports_and_replays() {
     assert_eq!(replay["profit"], document["profit"]);
     let mut forged = document.clone();
     forged["profit"] = json!(1);
+    forged["objective"]["value"] = json!(1);
     let forged = temporary("forged.json", &forged.to_string());
     let message = failure(
         &[
@@ -125,6 +126,30 @@ fn solves_reports_and_replays() {
         1,
     );
     assert!(message.contains("verification failed"), "{message}");
+    for (field, value) in [
+        ("feasible", json!(false)),
+        (
+            "objective",
+            json!({"direction": "maximize", "value": 99_999}),
+        ),
+        (
+            "objective",
+            json!({"direction": "minimize", "value": document["profit"]}),
+        ),
+        ("objective", Value::Null),
+    ] {
+        let mut forged = document.clone();
+        forged[field] = value;
+        let forged = temporary("contradiction.json", &forged.to_string());
+        let arguments = [
+            "verify",
+            "--instance",
+            &instance,
+            "--solution",
+            forged.to_str().unwrap(),
+        ];
+        assert!(failure(&arguments, 1).contains("contradicts"), "{field}");
+    }
     let other = failure(
         &[
             "verify",

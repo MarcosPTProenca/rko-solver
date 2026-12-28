@@ -781,6 +781,9 @@ reason, seconds), `evaluations` (total, initialization, per search), `seed`, `co
 verify). The witness is verified against the instance before it is printed. Without a
 feasible result, `status` is `no_result` and the solution fields are `null`.
 
+`verify` checks `selected`, `profit`, `weight`, `capacity`, `feasible` and `objective`
+against the instance; it does not check telemetry, configuration, core identity or timings.
+
 Diagnostics go to standard error. Exit code 0 means success, 1 a data, engine or
 verification error and 2 a usage error; a failed command prints no document. The build
 reads the core revision from Git; set `RKO_CORE_REVISION` when Git is not available.

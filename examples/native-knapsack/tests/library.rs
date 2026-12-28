@@ -72,7 +72,9 @@ fn exhaustive(instance: &Instance) -> (u64, u32) {
             let mask: Vec<bool> = (0..instance.items().len())
                 .map(|i| set >> i & 1 == 1)
                 .collect();
-            let (profit, weight) = objective::totals(instance, &mask);
+            let chosen = || instance.items().iter().zip(&mask).filter(|pair| *pair.1);
+            let profit = chosen().map(|(item, _)| item.profit).sum();
+            let weight: u64 = chosen().map(|(item, _)| item.weight).sum();
             (weight <= instance.capacity()).then_some((profit, set))
         })
         .max()
@@ -224,6 +226,7 @@ fn never_fabricates_a_witness() {
 fn tiny_fixture_respects_the_exhaustive_optimum() {
     let data = fixture("tiny.json");
     let (optimum, set) = exhaustive(&data);
+    assert_eq!(optimum, 375);
     let keys: Vec<f64> = (0..data.items().len())
         .map(|i| if set >> i & 1 == 1 { 0.9 } else { 0.1 })
         .collect();

@@ -38,6 +38,8 @@ struct Saved {
     schema_version: u64,
     /// `ok` or `no_result`.
     status: String,
+    /// Claimed feasibility.
+    feasible: Option<bool>,
     /// Selected ids.
     selected: Option<Vec<String>>,
     /// Claimed profit.
@@ -46,6 +48,17 @@ struct Saved {
     weight: Option<u64>,
     /// Capacity the witness was produced for.
     capacity: u64,
+    /// Claimed objective.
+    objective: Option<SavedObjective>,
+}
+
+/// Objective of a saved solve document.
+#[derive(Deserialize)]
+struct SavedObjective {
+    /// Optimization direction.
+    direction: String,
+    /// Claimed value, equal to the claimed profit.
+    value: Option<u64>,
 }
 
 /// Identity of the linked search core.
@@ -172,19 +185,27 @@ fn configuration(settings: &Settings, workers: usize) -> Value {
 ///
 /// # Errors
 ///
-/// Returns a message for malformed documents, other versions or documents without a witness.
+/// Returns a message for malformed documents, other versions, documents without a witness or
+/// a feasibility or objective that contradicts the claimed profit.
 pub fn saved_claim(bytes: &[u8]) -> Result<(Claim, u64), String> {
     let saved: Saved =
         serde_json::from_slice(bytes).map_err(|error| format!("malformed solution: {error}"))?;
     if saved.schema_version != SCHEMA_VERSION {
         return Err(format!("solution schema_version must be {SCHEMA_VERSION}"));
     }
+    let consistent = saved.feasible == Some(true)
+        && saved.objective.is_some_and(|objective| {
+            objective.direction == "maximize" && objective.value == saved.profit
+        });
     match (
         saved.status.as_str(),
         saved.selected,
         saved.profit,
         saved.weight,
     ) {
+        ("ok", Some(_), Some(_), Some(_)) if !consistent => {
+            Err("solution feasibility or objective contradicts its profit".to_owned())
+        }
         ("ok", Some(selected), Some(profit), Some(weight)) => Ok((
             Claim {
                 selected,
