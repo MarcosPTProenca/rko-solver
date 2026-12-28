@@ -165,7 +165,8 @@ refreshes `Cargo.lock` and `uv.lock` within the existing constraints and never e
 pins, the tested minimum NumPy, the qualified model-frontend extras or the studies' pinned
 dependencies; change those by hand and say why. GitHub Actions are pinned to commit SHAs; the
 bot updates the SHA, so adjust the version in the step name when it merges a new release. Cargo
-updates change `Cargo.lock`, so regenerate `engines/THIRD_PARTY_LICENSES.txt` with
+updates change `Cargo.lock`, so regenerate `engines/THIRD_PARTY_LICENSES.txt` and
+`engines/NATIVE_THIRD_PARTY_LICENSES.txt` with
 `uv run python tools/third_party_licenses.py` when the license inventory check fails. A uv
 update that moves a runtime dependency also changes the hash-pinned `requirements.lock` of the
 service image, which the hosted `service` job compares with a fresh export; run

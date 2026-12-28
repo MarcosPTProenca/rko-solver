@@ -21,6 +21,7 @@ Inputs/Outputs:
 - Output: test verdicts.
 """
 
+import inspect
 import pytest
 import rko_solver
 import shutil
@@ -28,26 +29,72 @@ import subprocess
 import sys
 import tomllib
 from pathlib import Path
+from rko_solver import metaheuristics
 from rko_solver.orchestration.engine import EngineSelection
 
 ROOT = Path(__file__).resolve().parents[1]
 RETAINED = {
-    "RKO",
-    "RKOResult",
-    "run",
-    "Callbacks",
     "Blocks",
-    "Numba",
-    "NativeObjective",
-    "problems",
-    "MathModel",
+    "Callbacks",
+    "CompiledDecoderProgram",
+    "CompiledMathModel",
+    "CompiledProgram",
+    "CompiledSolveOutcome",
+    "CostSpec",
+    "DecodedAssignment",
+    "DecodedProgramResult",
+    "Decoder",
+    "DecoderData",
+    "DecoderIR",
     "DecoderProgramBuilder",
     "DecoderProgramIR",
-    "compile_problem",
-    "solve_compiled",
+    "DecoderProgramOracle",
+    "GroupConfig",
+    "InitialKeysMetadata",
+    "IntervalTable",
+    "MIN_KEYS_CPP_IPR",
+    "MathModel",
+    "MathModelError",
+    "MathModelEvaluation",
+    "MathModelIR",
+    "MathModelOracle",
+    "MathOracleReport",
+    "ModelAssignment",
+    "ModelResult",
+    "ModelSolution",
+    "NativeObjective",
+    "Numba",
+    "PoolInitializationMetadata",
+    "ProgramIRValidationError",
+    "RKO",
+    "RKOResult",
+    "RelationCsr",
+    "RepairDiagnostic",
+    "SearchMetadata",
+    "SolutionAssessment",
+    "ValidationCheck",
+    "ValidationReport",
     "assess_result",
+    "compile_problem",
+    "problems",
+    "run",
+    "solve_compiled",
     "worker_thread_limit",
 }
+SOLVERS = {
+    "BRKGA",
+    "BRKGA_CS",
+    "GeneticAlgorithm",
+    "GRASP",
+    "ILS",
+    "IPR",
+    "LNS",
+    "MultiStart",
+    "PSO",
+    "SA",
+    "VNS",
+}
+EXTRAS = {"compiled", "mathopt", "pulp", "pyomo", "reports", "service"}
 posix_only = pytest.mark.skipif(sys.platform != "linux", reason="Linux release scripts")
 
 
@@ -57,8 +104,15 @@ def test_documented_python_interfaces_and_defaults_are_retained() -> None:
     assert RETAINED <= set(rko_solver.__all__)
     assert set(project["scripts"]) == {"rko-solver-service"}
     assert EngineSelection.ENGINES == ("python", "rust", "cpp", "auto")
-    assert EngineSelection.request(None, None) == ("python", None)
-    assert EngineSelection.DEFAULT_EXECUTION == "process"
+    solver = rko_solver.RKO(list, sum, 4)
+    assert solver.engine == "python"
+    assert EngineSelection.validate(solver.engine, solver.execution) == "process"
+    adapter = inspect.signature(rko_solver.run).parameters
+    assert adapter["engine"].default is None
+    assert adapter["execution"].default is None
+    assert set(metaheuristics.__all__) >= SOLVERS
+    assert all(issubclass(getattr(metaheuristics, name), rko_solver.RKO) for name in SOLVERS)
+    assert set(project["optional-dependencies"]) >= EXTRAS
 
 
 @posix_only

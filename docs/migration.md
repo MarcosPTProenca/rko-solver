@@ -27,7 +27,8 @@ changes.
 | `rko new` | `engines/rust/rko-cli` | Keep |
 | Problem packages with their `validate`, `solve`, `verify` | `examples/native-*` | Keep |
 | Native decoder evolution, experimental | `engines/rust/rko-evolve` | Keep |
-| Allocation probe, developer tooling | `engines/rust/rko-probe` | Keep |
+| Benchmark driver `rko_bench` and allocation probe, developer tooling | `rko-core/src/bin`, `engines/rust/rko-probe` | Keep |
+| Agent skills `rko-problem` and `rko-evolve` | `skills/` | Keep |
 | Python bindings `rko_solver._native` | `engines/rust/rko-py` | Keep, optional |
 | C++ v2 reference engine, `engine="cpp"` | `engines/cpp` | Keep as reference |
 
@@ -40,6 +41,7 @@ None of this is needed to run a native executable.
 | Item | Label | Native counterpart today |
 | --- | --- | --- |
 | `RKO`, `RKOResult`, `engine="rust"` and `engine="auto"` | Keep, optional SDK | Problem package, for one problem compiled in Rust |
+| Algorithms `DE`, `EILS`, `TS`, `EDA`, `ACOR` and experimental `[run]` options, `engine="rust"` only | Keep, experimental | In `rko-core`, not selectable from the command line |
 | `engine="python"` (default) with `process`, `thread`, `sequential` | Maintenance | None for Python callbacks |
 | The eleven solver classes in `rko_solver.metaheuristics`, custom kernels in `rko_solver.components` | Maintenance | None: a package runs a fixed BRKGA and ILS portfolio |
 | `Callbacks` | Maintenance | Rewrite as `Problem` in Rust |
@@ -61,14 +63,14 @@ None of this is needed to run a native executable.
 | `benchmarks/`, including the v3 C++ reference studies and stored evidence | Keep, developer tooling in Python |
 | `examples/*.py` and `examples/instances/` | Maintenance |
 | Jobs `native-knapsack` (also builds and tests the archive) and `native-self-evolve` | Keep |
-| Jobs `quality`, `quality-gate`, `coverage`, `minimum-rust`, `cpp-backend` | Keep |
+| Jobs `changes`, `quality` and its two `required` summaries, `quality-gate`, `coverage`, `minimum-rust`, `cpp-backend` | Keep |
 | Jobs `model-frontends`, `minimum-numpy`, `engine-ratio`, and the Wheels, Distribution, release and service workflows | Keep while the Python package is supported |
 | Documentation, mutation, scheduled and study workflows | Keep |
 
 ### Users
 
-There is no telemetry and no list of consumers. Prereleases `0.3.0a1` to `0.3.0a4` were
-published, so treat every public Python name as potentially in use.
+There is no telemetry and no list of consumers. Prereleases `0.3.0a2` to `0.3.0a4` are
+on PyPI (`0.3.0a1` reached only TestPyPI), so treat every public Python name as potentially in use.
 
 ## Keep running a Python workflow
 
@@ -103,8 +105,8 @@ The published version and the development checkout differ; see
    promised.
 
 Do not move when the problem depends on a Python library, Numba-specific code, block
-objectives, a modeling frontend, algorithm selection, `target_cost`, `patience`, initial keys
-or reports. The native command line offers none of these today.
+objectives, a modeling frontend, algorithm selection, adaptive control, hyperparameters, pool
+prefill, `target_cost`, `patience`, initial keys or reports. The native command line offers none of these today.
 
 ## Decisions for the owner
 

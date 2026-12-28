@@ -17,9 +17,12 @@ revision=$(git -C "$root" rev-parse HEAD)
 epoch=$(git -C "$root" log -1 --format=%ct)
 mkdir -p "$1"
 output=$(cd "$1" && pwd)
-source=$(mktemp -d)
-trap 'rm -rf "$source"' EXIT
-git -C "$root" archive "$revision" | tar -x -C "$source"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+source="$work/source"
+mkdir "$source"
+git -C "$root" archive --output "$work/source.tar" "$revision"
+tar -xf "$work/source.tar" -C "$source"
 chmod -R u=rwX,go=rX "$source"
 docker run --rm --user "$(id -u):$(id -g)" \
     -v "$source:/src:ro" -v "$output:/out" \

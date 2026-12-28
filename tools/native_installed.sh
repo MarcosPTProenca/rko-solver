@@ -24,6 +24,10 @@ solve_and_verify() {
     "$1" verify --instance "$2" --solution /tmp/solution.json
 }
 
+expect_core() {
+    grep -qF "\"git_revision\":\"${1:?missing core revision}\"" /tmp/solution.json
+}
+
 expect_usage_error() {
     status=0
     "$@" > /tmp/stdout 2> /tmp/stderr || status=$?
@@ -44,7 +48,7 @@ runtime() {
             started=$(now)
             solve_and_verify "$package/bin/rko-$family" "$instance"
             echo "runtime_milliseconds $family $(basename "$instance") $(($(now) - started))"
-            grep -q "$revision" /tmp/solution.json
+            expect_core "$revision"
         done
     done
 }
@@ -60,7 +64,7 @@ authoring() {
         built=$(now)
         for instance in "/tmp/my-$family/instances"/*; do
             solve_and_verify "/tmp/my-$family/target/release/my-$family" "$instance"
-            grep -q "$CORE_REVISION" /tmp/solution.json
+            expect_core "$CORE_REVISION"
         done
         finished=$(now)
         echo "cold_build_milliseconds $family $((built - building))"

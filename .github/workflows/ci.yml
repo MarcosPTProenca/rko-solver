@@ -405,9 +405,7 @@ jobs:
       - name: Build the standalone release archive
         run: tools/native_release.sh "$RUNNER_TEMP/dist"
       - name: Install and use the archive outside the checkout without Python
-        env:
-          PUSHED_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: tools/native_smoke.sh "$RUNNER_TEMP"/dist/*.tar.gz "$PUSHED_REVISION"
+        run: tools/native_smoke.sh "$RUNNER_TEMP"/dist/*.tar.gz "$GITHUB_SHA"
       - name: Upload the archive and its checksum v7.0.2
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

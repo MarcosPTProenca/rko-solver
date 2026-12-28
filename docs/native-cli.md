@@ -7,7 +7,8 @@ run from the command line. Using a compiled executable needs no Python. The Pyth
 keeps working as before; nothing in it changes its default engine or behaviour.
 
 This path is experimental and unpublished. No package registry or GitHub release carries it:
-build the archive from a checkout, or take the artifact uploaded by continuous integration.
+build the archive from a checkout, or take the `rko-native-linux` artifact of a continuous
+integration run on `main`. An artifact of a pull request names a temporary merge commit.
 
 ## What the archive holds
 
