@@ -128,16 +128,9 @@ def test_development_banner_uses_current_guidance(expected: str) -> None:
     assert rendered.endswith("Maintained content")
 
 
-def test_docs_dependencies_and_deployment_permissions_are_isolated() -> None:
-    """Keep docs tools out of runtime requirements and privileged deploys off PR jobs."""
+def test_docs_deployment_permissions_are_isolated() -> None:
+    """Keep privileged deploys off pull request jobs and the navigation complete."""
     root = Path(__file__).resolve().parents[1]
-    metadata = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
-    runtime = metadata["project"]["dependencies"]
-    runtime += [
-        item for group in metadata["project"]["optional-dependencies"].values() for item in group
-    ]
-    assert not any("mkdocs" in item.lower() for item in runtime)
-    assert any("mkdocs" in item.lower() for item in metadata["dependency-groups"]["docs"])
     yaml = pytest.importorskip("yaml")
     workflow = yaml.load(
         (root / ".github/workflows/docs.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader
@@ -150,10 +143,9 @@ def test_docs_dependencies_and_deployment_permissions_are_isolated() -> None:
         (root / "mkdocs.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader
     )
     assert configuration["site_name"] == "RKO"
-    assert configuration["repo_url"] == metadata["project"]["urls"]["Repository"]
+    assert configuration["repo_url"] == "https://github.com/MarcosPTProenca/rko-solver"
     assert configuration["repo_name"] == "MarcosPTProenca/rko-solver"
     assert configuration["site_url"] == "https://marcosptproenca.github.io/rko-solver/"
-    assert configuration["site_url"] == metadata["project"]["urls"]["Documentation"]
     pages: set[str] = set()
     pending: list[object] = [configuration["nav"]]
     while pending:
@@ -263,7 +255,8 @@ def test_strict_site_excludes_private_inputs_and_supports_project_subpath(tmp_pa
     project = tmp_path / "project"
     project.mkdir()
     shutil.copytree(root / "docs", project / "docs")
-    for name in ("mkdocs.yml", "pyproject.toml"):
+    for name in ("mkdocs.yml", "engines/rust/rko-core/Cargo.toml"):
+        (project / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(root / name, project / name)
     (project / "tools").mkdir()
     shutil.copy(root / "tools" / "docs_hooks.py", project / "tools" / "docs_hooks.py")
@@ -291,9 +284,9 @@ def test_strict_site_excludes_private_inputs_and_supports_project_subpath(tmp_pa
         text=True,
     )
     site = project / "site"
-    version = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"][
-        "version"
-    ]
+    version = tomllib.loads(
+        (root / "engines/rust/rko-core/Cargo.toml").read_text(encoding="utf-8")
+    )["package"]["version"]
     pages = list(site.rglob("*.html"))
     assert len(pages) >= 28
     assert (site / "search" / "search_index.json").is_file()

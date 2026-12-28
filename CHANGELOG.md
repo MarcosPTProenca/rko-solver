@@ -5,6 +5,14 @@ versions must be verified against their tag, manifest and package-index metadata
 
 ## Unreleased
 
+### Removed (breaking)
+
+- The Python package `rko-solver` and everything that existed only for it: the Python search engine, callbacks, NumPy block objectives, Numba support, PyO3 bindings, wheels, engine selection, the C++ engine as a selectable backend, model frontends, the private service and the Python Self-Evolve. The last revision with them is `284653b`; published prereleases stay on PyPI. `benchmarks/` is frozen research that runs against that revision (issue 356).
+
+### Changed
+
+- Default parameters, online grids and the default portfolio of every algorithm are now in `rko_core::presets`. Seeded runs of all 32 frozen cases reproduced the Python package's Rust-engine results bit for bit when ported.
+
 ### Added
 
 - Standalone Linux archive of `rko`, `rko-knapsack` and `rko-tsp` built from a commit by `tools/native_release.sh` (pinned Rust image and lock files, no Python) with licenses, version, source revision and SHA-256, installed and tested by `tools/native_smoke.sh` in images without Python and uploaded only as a continuous integration artifact; new [native command line](docs/native-cli.md) and [migration](docs/migration.md) guides label each path keep, maintenance or retire after replacement. Nothing is published, removed or changed in default behaviour, and no speed claim is made (issue 347).

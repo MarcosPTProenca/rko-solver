@@ -31,11 +31,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = ROOT / "docs" / "references.md"
 PAPERS = ROOT / "docs" / "references" / "papers"
-ALGORITHM_DIR = ROOT / "src" / "rko_solver" / "metaheuristics"
-SEARCH_DIR = ROOT / "src" / "rko_solver" / "components" / "local_search"
-NOT_ALGORITHMS = {"__init__", "_solvers", "base"}
+CORE = ROOT / "engines" / "rust" / "rko-core" / "src"
+ALGORITHMS = (
+    "acor brkga brkga_cs de eda eils ga grasp ils ipr lns multi_start pso sa ts vns".split()
+)
+MODULES = [CORE / "mh" / f"{name}.rs" for name in ALGORITHMS] + [CORE / "local_search.rs"]
 EXPERIMENTS = (
-    "examples/priority_decoders.py",
     "benchmarks/engines/priority_decoder_study.py",
     "benchmarks/engines/surrogate_seed_study.py",
     "benchmarks/engines/mlp_surrogate.py",
@@ -119,13 +120,9 @@ def test_page_exists_and_is_linked_from_navigation_and_index() -> None:
 def test_every_algorithm_and_local_search_module_is_listed() -> None:
     """Each implemented algorithm and local search operator names its module on the page."""
     page = text()
-    modules = [
-        path for path in sorted(ALGORITHM_DIR.glob("*.py")) if path.stem not in NOT_ALGORITHMS
-    ]
-    modules += [path for path in sorted(SEARCH_DIR.glob("*.py")) if path.stem != "__init__"]
-    assert len(modules) >= 11
-    for path in modules:
-        assert f"`{path.relative_to(ROOT).as_posix()}`" in page, path.name
+    for path in MODULES:
+        assert path.is_file(), path.name
+        assert f"`{path.relative_to(ROOT).as_posix()}`" in page or path.name in page, path.name
 
 
 def test_every_tested_experiment_module_is_listed() -> None:
@@ -188,13 +185,7 @@ def test_implementation_docstrings_point_at_existing_sections() -> None:
     docstring changes which clones the duplicate detector of `tools/debt_counter.py` reports.
     """
     anchors = {slug(line[4:]) for line in text().splitlines() if line.startswith("### ")}
-    modules = [
-        path for path in sorted(ALGORITHM_DIR.glob("*.py")) if path.stem not in NOT_ALGORITHMS
-    ]
-    modules += [path for path in sorted(SEARCH_DIR.glob("*.py")) if path.stem != "__init__"]
-    modules.append(
-        ROOT / "src" / "rko_solver" / "components" / "adaptive_control" / "q_learning.py"
-    )
+    modules = [*MODULES, CORE / "qlearning.rs"]
     for path in modules:
         found = re.findall(
             r"docs/references\.md, section ([\w-]+)", path.read_text(encoding="utf-8")

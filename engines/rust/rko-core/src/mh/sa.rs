@@ -25,6 +25,9 @@
 //! Inputs/Outputs:
 //! - Input: `Spec` with axes `[sa_max, t0, alpha, beta_min, beta_max]` and a `Context`.
 //! - Output: `Result<(), Stop>`; the incumbent and pool carry the result.
+//!
+//! References:
+//! - `docs/references.md, section simulated-annealing-sa`.
 
 use super::sa_cycle::{SaCycleDriver, SaTrajectory};
 use super::sa_temperature::{

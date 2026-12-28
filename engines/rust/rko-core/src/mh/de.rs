@@ -41,6 +41,9 @@
 //! Inputs/Outputs:
 //! - Input: `Spec` with axes `[p, Cr, F]` and a search `Context`.
 //! - Output: `Result<(), Stop>`; the incumbent and pool carry the result.
+//!
+//! References:
+//! - `docs/references.md, section differential-evolution-de`.
 
 use super::population::Population;
 use super::{Adapter, Context, Spec};

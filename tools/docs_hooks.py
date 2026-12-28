@@ -86,19 +86,18 @@ class DocumentationSite:
             str: Native admonition followed by the original page content.
 
         Raises:
-            OSError: If canonical project metadata cannot be read.
-            ValueError: If project TOML is invalid.
-            KeyError: If the project version is missing.
+            OSError: If the core manifest cannot be read.
+            ValueError: If the manifest TOML is invalid.
+            KeyError: If the core version is missing.
         """
-        metadata = DocumentationSite._root / "pyproject.toml"
-        version = tomllib.loads(metadata.read_text(encoding="utf-8"))["project"]["version"]
+        metadata = DocumentationSite._root / "engines" / "rust" / "rko-core" / "Cargo.toml"
+        version = tomllib.loads(metadata.read_text(encoding="utf-8"))["package"]["version"]
         banner = (
             f'!!! warning "Development documentation — {version} / main"\n\n'
             "    This is the development branch, not a published stable release. "
             "Use the [source installation guide](installation.md). "
             "Functional checks cover Ubuntu and Windows; macOS has no hosted check; "
-            "interpreter, artifact "
-            "and optional-feature limits still apply. "
+            "toolchain and artifact limits still apply. "
             "Read [support, release gates and known limitations](status.md) "
             "before relying on results.\n\n"
         )

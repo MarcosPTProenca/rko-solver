@@ -29,6 +29,9 @@
 //! Inputs/Outputs:
 //! - Input: `Spec` with axes `[beta_min, beta_max]` and a search `Context`.
 //! - Output: `Result<(), Stop>`; the incumbent and pool carry the result.
+//!
+//! References:
+//! - `docs/references.md, section iterated-local-search-ils`.
 
 use super::{Adapter, Context, Spec};
 use crate::local_search::LocalSearch;

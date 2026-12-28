@@ -35,6 +35,9 @@
 //! Inputs/Outputs:
 //! - Input: `Spec` with axes `[k, m, q, xi]` and a search `Context`.
 //! - Output: `Result<(), Stop>`; the incumbent and shared pool hold the result.
+//!
+//! References:
+//! - `docs/references.md, section continuous-ant-colony-optimization-acor`.
 
 use super::population::Population;
 use super::{Adapter, Context, Spec};

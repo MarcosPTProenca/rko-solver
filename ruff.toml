@@ -1,0 +1,13 @@
+line-length = 100
+target-version = "py312"
+extend-exclude = ["benchmarks"]
+
+[lint]
+select = ["E", "F", "W", "I", "UP", "B", "D", "ANN"]
+
+[lint.pydocstyle]
+convention = "google"
+
+[lint.isort]
+no-sections = true
+force-single-line = true

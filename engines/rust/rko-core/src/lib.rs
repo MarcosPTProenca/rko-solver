@@ -35,6 +35,7 @@ pub mod nm_exchange;
 pub mod operators;
 pub mod pool;
 pub mod pool_credit;
+pub mod presets;
 pub mod problem;
 pub mod program_ir;
 pub mod qlearning;

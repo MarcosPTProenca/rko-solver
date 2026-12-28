@@ -23,7 +23,6 @@ Inputs/Outputs:
 """
 
 import re
-import tomllib
 import yaml
 from pathlib import Path
 from tools import document_noise_gate
@@ -32,15 +31,14 @@ ROOT = Path(__file__).resolve().parents[1]
 LOCAL_CHECKS = (
     "document_noise_gate.py",
     "quality_gate.py",
-    "lint-imports",
+    "rust_function_gate.py",
     "debt_counter.py",
     "vulture",
 )
-NETWORK_AUDITS = ("pip-audit", "cargo-deny")
+NETWORK_AUDITS = ("cargo-deny",)
 ECOSYSTEM_MANIFESTS = {
     "github-actions": (".github/workflows",),
     "cargo": ("Cargo.toml", "Cargo.lock"),
-    "uv": ("pyproject.toml", "uv.lock"),
 }
 
 
@@ -83,19 +81,19 @@ def test_slow_checks_run_before_push_and_both_hook_types_install() -> None:
     assert set(config["default_install_hook_types"]) == {"pre-commit", "pre-push"}
     by_entry = {hook["entry"]: hook for hook in local_hooks()}
     pushed = {hook["id"] for hook in by_entry.values() if hook.get("stages") == ["pre-push"]}
-    assert {"debt-counter", "quality-gate-types"} <= pushed
+    assert {"debt-counter", "quality-gate-types", "rust-lint", "rust-functions"} <= pushed
     commit = [hook for hook in by_entry.values() if "stages" not in hook]
     assert any("document_noise_gate.py" in hook["entry"] for hook in commit)
-    assert any("vulture" in hook["entry"] for hook in commit)
+    assert any("quality_gate.py" in hook["entry"] for hook in commit)
 
 
-def test_ruff_hook_revision_matches_the_locked_development_pin() -> None:
+def test_ruff_hook_revision_matches_the_hosted_pin() -> None:
     """Two ruff versions would make local formatting disagree with the hosted check."""
-    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    pins = [d for d in project["dependency-groups"]["dev"] if d.startswith("ruff==")]
+    workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    pins = set(re.findall(r"ruff@([0-9.]+)", workflow))
     config = load_yaml(".pre-commit-config.yaml")
     revisions = [r["rev"] for r in config["repos"] if r["repo"].endswith("ruff-pre-commit")]
-    assert revisions == ["v" + pins[0].split("==")[1]]
+    assert revisions == ["v" + pin for pin in pins]
 
 
 def test_dependency_automation_covers_every_ecosystem_without_rewriting_pins() -> None:
@@ -121,8 +119,7 @@ def test_dependency_automation_covers_every_ecosystem_without_rewriting_pins() -
         assert item["groups"], ecosystem
         assert re.fullmatch(r"\[L[123]\] chore\(deps-[a-z]+\)", item["commit-message"]["prefix"])
         assert all((ROOT / name).exists() for name in ECOSYSTEM_MANIFESTS[ecosystem])
-    for ecosystem in ("cargo", "uv"):
-        assert updates[ecosystem]["versioning-strategy"] == "lockfile-only"
+    assert updates["cargo"]["versioning-strategy"] == "lockfile-only"
 
 
 def test_pull_request_template_follows_the_maintained_convention() -> None:
@@ -182,28 +179,10 @@ def test_document_noise_gate_admits_the_code_of_conduct() -> None:
 
 def test_documented_coverage_floor_equals_the_enforced_floor() -> None:
     """The contributor guide must state the floor that the coverage job enforces."""
-    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    enforced = project["tool"]["coverage"]["report"]["fail_under"]
+    workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    enforced = re.search(r"--fail-under-lines (\d+)", workflow)
     guide = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
-    documented = re.search(r"at least\s+(\d+)\s+percent\s+combined line and branch", guide)
-    assert documented is not None
-    assert int(documented.group(1)) == enforced
-    assert enforced >= 89
-
-
-def test_service_image_lock_is_regenerated_by_a_hook_matching_the_hosted_job() -> None:
-    """A dependency refresh must not first fail in CI because the image lock was not regenerated."""
-    workflow = load_yaml(".github/workflows/service.yml")
-    script = " ".join(step.get("run", "") for step in workflow["jobs"]["service"]["steps"])
-    lines = [line.split() for line in script.splitlines() if line.strip()]
-    export = next(words for words in lines if words[:2] == ["uv", "export"])
-    compared = next(words for words in lines if words[0] == "cmp")[1]
-    flags = export[: export.index("--output-file")]
-    hooks = [hook for hook in local_hooks() if hook["id"] == "service-lock"]
-    assert len(hooks) == 1
-    entry = hooks[0]["entry"].split()
-    assert entry[: len(flags)] == flags
-    assert entry[-2:] == ["--output-file", compared]
-    pattern = re.compile(hooks[0]["files"])
-    assert all(pattern.search(name) for name in ("uv.lock", "pyproject.toml", compared))
-    assert not pattern.search("README.md")
+    documented = re.search(r"at least\s+(\d+)\s+percent\s+line coverage", guide)
+    assert enforced is not None and documented is not None
+    assert documented.group(1) == enforced.group(1)
+    assert int(enforced.group(1)) >= 93

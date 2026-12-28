@@ -22,6 +22,9 @@
 //! Inputs/Outputs:
 //! - Input: `Spec` with axes `[beta_min, beta_max, t0, alpha_lns]` and a `Context`.
 //! - Output: `Result<(), Stop>`; the incumbent and pool carry the result.
+//!
+//! References:
+//! - `docs/references.md, section large-neighborhood-search-lns`.
 
 use super::{Adapter, Context, Spec};
 use crate::local_search::{FAREY, LocalSearch};

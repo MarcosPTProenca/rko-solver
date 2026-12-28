@@ -8,46 +8,54 @@ repos:
       - id: ruff-format
   - repo: local
     hooks:
-      - id: import-boundaries
-        name: import boundaries
-        entry: uv run --locked lint-imports --no-cache
+      - id: rust-format
+        name: rust format
+        entry: cargo fmt --all --check
         language: system
         pass_filenames: false
-        files: ^(src/rko_solver/.*\.py|pyproject\.toml)$
+        types: [rust]
       - id: quality-gate
         name: quality gate (structure and comments)
-        entry: uv run --locked python tools/quality_gate.py --skip-types
+        entry: uv run --no-project --python 3.12 --with lizard==1.25.1 python tools/quality_gate.py --skip-types
         language: system
         pass_filenames: false
         types_or: [python, rust]
       - id: document-noise
         name: document noise (new Markdown outside the allowlist)
-        entry: uv run --locked python tools/document_noise_gate.py --staged
+        entry: python3 tools/document_noise_gate.py --staged
         language: system
         pass_filenames: false
         types: [markdown]
       - id: dead-code
         name: dead code
-        entry: uv run --locked vulture
+        entry: uv run --no-project --python 3.12 --with vulture==2.14 vulture tools --min-confidence 80 --ignore-names page
         language: system
         pass_filenames: false
         types: [python]
-      - id: service-lock
-        name: service image lock (regenerated from uv.lock)
-        entry: uv export --locked --no-default-groups --extra service --extra reports --no-emit-project --no-header --no-annotate --output-file src/rko_solver/service/templates/requirements.lock
-        language: system
-        pass_filenames: false
-        files: ^(uv\.lock|pyproject\.toml|src/rko_solver/service/templates/requirements\.lock)$
       - id: quality-gate-types
         name: quality gate (type-error ratchet)
-        entry: uv run --locked python tools/quality_gate.py
+        entry: uv run --no-project --python 3.12 --with lizard==1.25.1 --with mypy==1.19.1 --with mkdocs==1.6.1 python tools/quality_gate.py
         language: system
         pass_filenames: false
         types_or: [python, rust]
         stages: [pre-push]
+      - id: rust-lint
+        name: rust lint
+        entry: cargo clippy --workspace --all-targets --release --locked -- -D warnings
+        language: system
+        pass_filenames: false
+        types: [rust]
+        stages: [pre-push]
+      - id: rust-functions
+        name: rust function ratchet
+        entry: python3 tools/rust_function_gate.py
+        language: system
+        pass_filenames: false
+        types: [rust]
+        stages: [pre-push]
       - id: debt-counter
         name: technical debt counters
-        entry: uv run --locked python tools/debt_counter.py
+        entry: uv run --no-project --python 3.12 --with lizard==1.25.1 --with vulture==2.14 python tools/debt_counter.py
         language: system
         pass_filenames: false
         types_or: [python, rust]

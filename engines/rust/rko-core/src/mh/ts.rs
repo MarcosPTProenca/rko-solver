@@ -44,6 +44,9 @@
 //! - Input: `Spec` with axes `[max_no_improvement, tabu_tenure, neighborhood_size, beta_min,
 //!   beta_max]` and a search `Context`.
 //! - Output: `Result<(), Stop>`; the incumbent and pool carry the result.
+//!
+//! References:
+//! - `docs/references.md, section adaptive-tabu-search-ts`.
 
 pub use super::ts_moves::{
     BLOCK_MAX_FRAC, MAX_TENURE_FRAC, MIN_WEIGHT, MoveKind, MoveWeights, NUM_MOVES, REACTION,

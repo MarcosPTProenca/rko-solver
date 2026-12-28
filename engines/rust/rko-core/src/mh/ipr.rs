@@ -35,6 +35,9 @@
 //! Inputs/Outputs:
 //! - Input: a `Spec` (no tunable parameters) and a `Context` carrying `IprOptions`.
 //! - Output: `Result<(), Stop>`; the incumbent and pool carry the result.
+//!
+//! References:
+//! - `docs/references.md, section implicit-path-relinking-ipr`.
 
 use super::{Context, Spec};
 use crate::mh::ipr_paths::{

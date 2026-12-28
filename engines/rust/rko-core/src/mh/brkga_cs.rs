@@ -32,6 +32,9 @@
 //! - Input: `Spec` with axes `[p, pe, pm, rhoe]` (offline slot 4 may hold `sigma`,
 //!   default 0.6) and a search `Context`.
 //! - Output: `Result<(), Stop>`; the incumbent and pool carry the result.
+//!
+//! References:
+//! - `docs/references.md, section brkga-with-community-structure-brkga-cs`.
 
 use super::brkga_cs_community::{self, CommunityRule};
 use super::community_clock::CommunityClock;
