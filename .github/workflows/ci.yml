@@ -457,7 +457,7 @@ jobs:
           echo "RKO_NATIVE_EVOLVE_IMAGE=$(podman image inspect --format '{{.Id}}' localhost/rko-native-evolve:ci)" >> "$GITHUB_ENV"
       - name: Evolve, replay and contain hostile decoders in rootless Podman
         run: |
-          systemd-run --user --wait --pipe --collect --working-directory="$PWD" \
+          systemd-run --user --wait --pipe --collect --property=Delegate=yes --working-directory="$PWD" \
             --setenv=PATH --setenv=HOME --setenv=RKO_NATIVE_EVOLVE_IMAGE \
             cargo test --manifest-path "$MANIFEST" --release --locked --test isolation -- --ignored --test-threads 1
 

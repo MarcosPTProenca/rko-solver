@@ -31,7 +31,10 @@ cargo install --locked --path engines/rust/rko-evolve
 
 Candidates are compiled and run only in rootless Podman with cgroup v2 and the `cpu`, `memory`
 and `pids` controllers delegated to your user. Without them every command that would run a
-candidate fails; there is no host fallback and no option that adds one. The image contains the
+candidate fails; there is no host fallback and no option that adds one. If `rko-evolve qualify`
+reports a missing controller although `podman info` lists it, the current session or unit was
+started without delegation; run the command through
+`systemd-run --user --wait --pipe --property=Delegate=yes`. The image contains the
 toolchain, the vendored dependencies and the trusted sources of one commit. Build it from the
 commit that built the command:
 
