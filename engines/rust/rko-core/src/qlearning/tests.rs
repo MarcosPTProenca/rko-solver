@@ -294,3 +294,11 @@ fn improvement_schedule_branch_selection_is_seed_deterministic() {
     assert_eq!(draw(9), draw(9));
     assert!(draw(9).iter().all(|&action| action < 4));
 }
+
+#[test]
+fn improvement_schedule_caps_the_whole_epoch_gain_once() {
+    let mut controller = improvement_controller(10.0);
+    controller.observe_epoch(100.0, 86.49);
+    let epsilon = controller.schedule_at(0.0, 0.0).epsilon;
+    assert!((epsilon - 0.855).abs() < 1e-9, "{epsilon}");
+}
