@@ -26,6 +26,7 @@
 //! - Output: `Result<(), Stop>`; results live in the `Search` incumbent and the pool.
 
 pub mod acor;
+pub mod ails2;
 pub mod brkga;
 pub mod brkga_cs;
 pub mod brkga_cs_community;
@@ -100,13 +101,15 @@ pub enum Algorithm {
     Eda,
     /// Continuous ant colony optimization over random keys (opt-in; absent from `all()`).
     Acor,
+    /// Adaptive iterated local search II over random keys (opt-in; absent from `all()`).
+    Ails2,
 }
 
 /// Search entry point signature shared by every algorithm.
 type Runner = fn(&Spec, &mut Context<'_, '_>) -> Result<(), Stop>;
 
 /// Canonical display names indexed by the discriminant of [`Algorithm`].
-const NAMES: [&str; 16] = [
+const NAMES: [&str; 17] = [
     "SA",
     "ILS",
     "VNS",
@@ -123,10 +126,11 @@ const NAMES: [&str; 16] = [
     "TS",
     "EDA",
     "ACOR",
+    "AILS2",
 ];
 
 /// Search entry point of each algorithm, indexed by the discriminant of [`Algorithm`].
-const RUNNERS: [Runner; 16] = [
+const RUNNERS: [Runner; 17] = [
     sa::run,
     ils::run,
     vns::run,
@@ -143,6 +147,7 @@ const RUNNERS: [Runner; 16] = [
     ts::run,
     eda::run,
     acor::run,
+    ails2::run,
 ];
 
 impl Algorithm {
@@ -156,14 +161,14 @@ impl Algorithm {
     #[must_use]
     pub fn parse(name: &str) -> Option<Self> {
         let normalized = name.to_ascii_uppercase().replace('-', "_");
-        let key = if normalized == "MULTI_START" {
-            "MULTISTART".to_string()
-        } else {
-            normalized
+        let key = match normalized.as_str() {
+            "MULTI_START" => "MULTISTART".to_string(),
+            "AILS_2" | "AILS_II" => "AILS2".to_string(),
+            _ => normalized,
         };
         Self::all()
             .into_iter()
-            .chain([Self::Eils, Self::Ts, Self::Eda, Self::Acor])
+            .chain([Self::Eils, Self::Ts, Self::Eda, Self::Acor, Self::Ails2])
             .find(|algorithm| algorithm.name().to_ascii_uppercase() == key)
     }
 
@@ -390,7 +395,7 @@ impl Algorithm {
             Self::Sa | Self::Ts => 5,
             Self::Ils | Self::Vns => 2,
             Self::Lns | Self::Brkga | Self::BrkgaCs | Self::Pso | Self::Eda | Self::Acor => 4,
-            Self::Ga | Self::Grasp | Self::De => 3,
+            Self::Ga | Self::Grasp | Self::De | Self::Ails2 => 3,
             Self::Ipr | Self::MultiStart | Self::Eils => 0,
         }
     }
@@ -401,7 +406,7 @@ impl Algorithm {
             Self::Ils | Self::Vns | Self::Grasp => &[2],
             Self::Lns | Self::Brkga | Self::Pso | Self::Acor => &[4],
             Self::BrkgaCs | Self::Eda => &[4, 5],
-            Self::Ga | Self::De => &[3],
+            Self::Ga | Self::De | Self::Ails2 => &[3],
             Self::Eils => &[3],
             Self::Ipr | Self::MultiStart => &[0],
         }
@@ -446,7 +451,7 @@ impl Algorithm {
         }
         let unit = |value: f64| (0.0..=1.0).contains(&value);
         let ok = match self {
-            Self::Sa | Self::Ils | Self::Vns | Self::Eils | Self::Ts => {
+            Self::Sa | Self::Ils | Self::Vns | Self::Eils | Self::Ts | Self::Ails2 => {
                 self.trajectory_values_ok(values)
             }
             Self::Lns => lns::values_ok(values),
