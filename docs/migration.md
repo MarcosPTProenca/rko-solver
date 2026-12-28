@@ -108,13 +108,16 @@ Do not move when the problem depends on a Python library, Numba-specific code, b
 objectives, a modeling frontend, algorithm selection, adaptive control, hyperparameters, pool
 prefill, `target_cost`, `patience`, initial keys or reports. The native command line offers none of these today.
 
-## Decisions for the owner
+## Owner decision: Rust only
 
-Nothing below is done or scheduled:
+Decided on 2026-12-28 and tracked in [#356](https://github.com/MarcosPTProenca/rko-solver/issues/356).
+It replaces the labels above: everything Python and the active C++ backend will be retired, and
+the labels describe only the state before that work.
 
-- Remove `rko_solver.run` in a versioned release.
-- Qualify `rko-evolve` beyond one Knapsack package, then decide on the Python Self-Evolve.
-- Change the default engine or execution of `RKO`; this needs qualification evidence.
-- Publish the native archive: registry or GitHub release, version scheme, signing and support
-  policy. Publication follows `RELEASING.md` and issue 108.
-- Support and test further targets (aarch64, musl, Windows, macOS).
+| Retired | Kept as |
+| --- | --- |
+| `rko_solver`, `rko-py`, wheels, service, Numba, callbacks, block objectives, model frontends | Source at revision `284653b` and the published prereleases |
+| `engines/cpp` as a backend | Pinned reference sources under `research/` |
+| `benchmarks/` as maintained tooling | Frozen research with its data and raw results, run against `284653b` |
+
+Publishing a release stays a separate decision (issue 108).
