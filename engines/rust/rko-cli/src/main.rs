@@ -25,6 +25,7 @@ mod template;
 use scaffold::Core;
 use std::collections::HashMap;
 use std::ffi::OsString;
+use std::io::Write;
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -100,11 +101,12 @@ fn run(arguments: &[OsString]) -> Result<String, (u8, String)> {
 /// Runs one command.
 fn main() -> ExitCode {
     let arguments: Vec<OsString> = std::env::args_os().skip(1).collect();
-    match run(&arguments) {
-        Ok(text) => {
-            println!("{text}");
-            ExitCode::SUCCESS
-        }
+    let printed = run(&arguments).and_then(|text| {
+        writeln!(std::io::stdout().lock(), "{text}")
+            .map_err(|error| (1, format!("cannot write to standard output: {error}")))
+    });
+    match printed {
+        Ok(()) => ExitCode::SUCCESS,
         Err((code, message)) => {
             eprintln!("error: {message}");
             ExitCode::from(code)

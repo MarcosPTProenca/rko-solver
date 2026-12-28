@@ -230,6 +230,26 @@ fn never_overwrites_an_existing_directory() {
     assert!(files(&workspace.0).is_empty());
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn reports_failed_writes_without_leaving_a_package() {
+    let workspace = Workspace::new("partial");
+    let revision = "0123456789abcdef0123456789abcdef01234567";
+    let limited = |limit: &str, target: &str| {
+        let command = format!(
+            "trap '' XFSZ; {limit} \"$0\" new mine --family tsp --core-rev {revision} {target}"
+        );
+        let mut shell = Command::new("sh");
+        shell.args(["-c", &command, env!("CARGO_BIN_EXE_rko")]);
+        failure(shell.current_dir(&workspace.0).output().unwrap(), 1)
+    };
+    let message = limited("ulimit -f 4;", "");
+    assert!(message.contains("cannot write 'mine/"), "{message}");
+    assert!(!workspace.0.join("mine").exists());
+    let message = limited("", "> /dev/full");
+    assert!(message.contains("cannot write to standard"), "{message}");
+}
+
 #[test]
 fn prints_help_with_exit_zero() {
     let output = Workspace::new("help").rko("new --help");

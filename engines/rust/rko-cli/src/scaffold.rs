@@ -15,6 +15,7 @@
 //!
 //! Important criteria:
 //! - Nothing is written when a check fails, and nothing existing is ever overwritten.
+//! - The new directory is removed when one of its files cannot be written.
 //! - `Cargo.lock` stays valid for `--locked`: it keeps Cargo's order by package name and
 //!   records the pinned commit.
 //!
@@ -210,5 +211,7 @@ pub fn create(directory: &Path, template: &Template, core: &Core) -> Result<(), 
     let dependency = core.dependency()?;
     fs::create_dir(directory)
         .map_err(|error| format!("cannot create '{}': {error}", directory.display()))?;
-    write_files(directory, name, template, core, &dependency)
+    write_files(directory, name, template, core, &dependency).inspect_err(|_| {
+        let _ = fs::remove_dir_all(directory);
+    })
 }
