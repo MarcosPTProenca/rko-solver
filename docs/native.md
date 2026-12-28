@@ -727,3 +727,68 @@ cargo clippy --workspace --all-targets --release -- -D warnings
 cargo test --release
 uv run pytest tests/rko/test_rust_engine.py -q
 ```
+
+## Standalone native problem package
+
+`examples/native-knapsack` is an independent Cargo package (its own workspace and lock file)
+that links `engines/rust/rko-core` by path and solves a 0/1 Knapsack without Python. It is
+not published and is not a general problem-authoring tool.
+
+### Build and run
+
+Run from the repository root with Rust 1.90 or newer:
+
+```bash
+cargo build --release --locked --manifest-path examples/native-knapsack/Cargo.toml
+BIN=examples/native-knapsack/target/release/rko-knapsack
+INSTANCE=examples/native-knapsack/instances/tiny.json
+$BIN validate --instance "$INSTANCE"
+$BIN solve --instance "$INSTANCE" --seed 7 --max-evaluations 20000 --threads 1 > solution.json
+$BIN verify --instance "$INSTANCE" --solution solution.json
+```
+
+`instances/medium.json` has 200 items. An instance is one JSON object, at most 8 MiB:
+
+```json
+{"format_version": 1, "capacity": 10, "items": [{"id": "a", "weight": 6, "profit": 9}]}
+```
+
+Unknown fields are rejected. There are 1 to 100000 items with unique ids of 1 to 128 bytes;
+capacity, weights and profits are non-negative integers, and total weight and total profit
+are at most 2^53.
+
+### Budgets and reproducibility
+
+`solve` runs a fixed portfolio through `engine::run_portfolio`: offline BRKGA
+`[50, 0.15, 0.10, 0.70]` and offline ILS `[0.10, 0.20]`, with no prefill.
+
+- `--max-evaluations N` limits **each search separately**, so the total is up to `2 N`.
+- `--time-limit SECONDS` (default 10) is shared by the portfolio and also applies when an
+  evaluation limit is given; each search reports which limit stopped it.
+- `--threads N` caps the workers (default: one per search). `--seed` defaults to 0.
+
+A run is repeatable with the same binary, seed, `--threads 1` and an evaluation limit that
+is reached before the time limit. Multiworker runs depend on timing. A heuristic result is
+not a proof of optimality.
+
+### Output
+
+Standard output carries one JSON document with `schema_version` 1. A `solve` document has
+`status`, `feasible`, `selected`, `profit`, `weight`, `capacity`, `objective` (direction
+`maximize`; the engine minimizes `-profit`), `searches` (algorithm, seed, evaluations, stop
+reason, seconds), `evaluations` (total, initialization, per search), `seed`, `configuration`,
+`core` (version, Git revision and dirty flag of `rko-core`) and `timings` (read, solve,
+verify). The witness is verified against the instance before it is printed. Without a
+feasible result, `status` is `no_result` and the solution fields are `null`.
+
+Diagnostics go to standard error. Exit code 0 means success, 1 a data, engine or
+verification error and 2 a usage error; a failed command prints no document. The build
+reads the core revision from Git; set `RKO_CORE_REVISION` when Git is not available.
+
+### Change the decoder
+
+`src/decoder.rs` decides the selection: it receives the instance, one key per item, reusable
+scratch buffers and a selection mask to fill. Edit only that file and rebuild with the
+`cargo build` command above; `rko-core`, the objective and the verifier stay unchanged. An
+over-capacity selection costs more than any feasible one and is never reported as a
+solution. Keep the decoder deterministic and allocation-free per call.

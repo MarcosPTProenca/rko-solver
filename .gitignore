@@ -34,5 +34,6 @@ results/
 /.vscode/
 /.idea/
 /target/
+/examples/native-knapsack/target/
 *.so
 *.pyd

@@ -1,0 +1,16 @@
+{
+  "format_version": 1,
+  "capacity": 67,
+  "items": [
+    {"id": "lantern", "weight": 23, "profit": 92},
+    {"id": "rope", "weight": 31, "profit": 57},
+    {"id": "stove", "weight": 29, "profit": 49},
+    {"id": "tent", "weight": 44, "profit": 68},
+    {"id": "map", "weight": 5, "profit": 60},
+    {"id": "axe", "weight": 38, "profit": 43},
+    {"id": "filter", "weight": 13, "profit": 67},
+    {"id": "radio", "weight": 17, "profit": 84},
+    {"id": "blanket", "weight": 21, "profit": 87},
+    {"id": "compass", "weight": 8, "profit": 72}
+  ]
+}
