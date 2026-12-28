@@ -148,13 +148,13 @@ fn reject_rust_only_credit(config: &Config) -> Result<(), EngineError> {
 /// # Errors
 ///
 /// Returns `EngineError::Invalid` when a spec is invalid or selects `Algorithm::Eils`,
-/// `Algorithm::Ts`, `Algorithm::Eda` or `Algorithm::Acor`.
+/// `Algorithm::Ts`, `Algorithm::Eda`, `Algorithm::Acor` or `Algorithm::Alns`.
 fn validate_specs(specs: &[Spec]) -> Result<(), EngineError> {
     for spec in specs {
         spec.validate().map_err(EngineError::Invalid)?;
         if matches!(
             spec.algorithm,
-            Algorithm::Eils | Algorithm::Ts | Algorithm::Eda | Algorithm::Acor
+            Algorithm::Eils | Algorithm::Ts | Algorithm::Eda | Algorithm::Acor | Algorithm::Alns
         ) {
             return Err(EngineError::Invalid(format!(
                 "{} is not implemented by the C++ reference backend; use engine='rust'",
@@ -413,7 +413,8 @@ mod tests {
             | Algorithm::Eils
             | Algorithm::Ts
             | Algorithm::Eda
-            | Algorithm::Acor => (Vec::new(), Vec::new()),
+            | Algorithm::Acor
+            | Algorithm::Alns => (Vec::new(), Vec::new()),
         };
         Spec {
             algorithm,
