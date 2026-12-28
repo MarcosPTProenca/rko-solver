@@ -20,12 +20,14 @@
 //! - Output: `Ok(())` or `VerifyError` naming the first violation.
 
 use crate::instance::Instance;
+use serde::Deserialize;
+use serde::Serialize;
 use std::collections::HashMap;
 use std::collections::HashSet;
 use std::fmt;
 
-/// Solution as claimed by a producer.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// Solution as claimed by a producer; its fields are the solution fields of the documents.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Claim {
     /// Identifiers of the selected items.
     pub selected: Vec<String>,
@@ -33,6 +35,17 @@ pub struct Claim {
     pub profit: u64,
     /// Claimed total weight.
     pub weight: u64,
+}
+
+impl Claim {
+    /// Direction of the original objective.
+    pub const DIRECTION: &str = "maximize";
+
+    /// Value of the original objective.
+    #[must_use]
+    pub fn value(&self) -> u64 {
+        self.profit
+    }
 }
 
 /// Reason a claim was rejected.

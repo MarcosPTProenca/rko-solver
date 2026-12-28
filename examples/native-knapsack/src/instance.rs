@@ -4,10 +4,10 @@
 //! - Turn an untrusted JSON file into data the search can trust without further checks.
 //!
 //! Technical approach:
-//! - Bounded read, strict `serde` schema with unknown fields rejected, then semantic checks.
+//! - Strict `serde` schema with unknown fields rejected, then semantic checks.
 //!
 //! Flow (pseudocode):
-//! 1. Read at most `MAX_FILE_BYTES + 1` bytes and reject larger files.
+//! 1. Receive the bytes that `input::load` read with the `MAX_FILE_BYTES` limit.
 //! 2. Parse the document and check the format version and item count.
 //! 3. Check identifiers and accumulate the weight and profit totals.
 //!
@@ -20,12 +20,12 @@
 //! - Input: `{"format_version":1,"capacity":u64,"items":[{"id","weight","profit"}]}`.
 //! - Output: `Instance`, or `InstanceError` naming the violated rule.
 
+use crate::input::InstanceError;
+use crate::input::Object;
 use serde::Deserialize;
+use serde_json::Value;
+use serde_json::json;
 use std::collections::HashSet;
-use std::fmt;
-use std::fs::File;
-use std::io::Read;
-use std::path::Path;
 
 /// Largest accepted instance file.
 pub const MAX_FILE_BYTES: u64 = 8 * 1024 * 1024;
@@ -59,7 +59,7 @@ struct Document {
     /// Knapsack capacity.
     capacity: u64,
     /// Items in decision order.
-    items: Vec<Item>,
+    items: Vec<Object<Item>>,
 }
 
 /// Validated, immutable Knapsack instance.
@@ -71,67 +71,38 @@ pub struct Instance {
     items: Vec<Item>,
 }
 
-/// Reason an instance was rejected.
-#[derive(Debug)]
-pub enum InstanceError {
-    /// The file could not be read.
-    Io(std::io::Error),
-    /// The file is larger than `MAX_FILE_BYTES`.
-    TooLarge,
-    /// The text is not a document of the expected shape and types.
-    Schema(serde_json::Error),
-    /// A semantic rule was violated.
-    Invalid(String),
-}
-
-impl fmt::Display for InstanceError {
-    /// Writes a one-line diagnostic.
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Io(error) => write!(formatter, "cannot read instance: {error}"),
-            Self::TooLarge => write!(formatter, "instance exceeds {MAX_FILE_BYTES} bytes"),
-            Self::Schema(error) => write!(formatter, "malformed instance: {error}"),
-            Self::Invalid(message) => write!(formatter, "invalid instance: {message}"),
-        }
-    }
-}
-
-impl std::error::Error for InstanceError {}
-
 impl Instance {
-    /// Loads and validates an instance file with a bounded read.
-    ///
-    /// # Errors
-    ///
-    /// Returns `InstanceError` for unreadable, oversized, malformed or invalid files.
-    pub fn load(path: &Path) -> Result<Self, InstanceError> {
-        let mut bytes = Vec::new();
-        File::open(path)
-            .and_then(|file| file.take(MAX_FILE_BYTES + 1).read_to_end(&mut bytes))
-            .map_err(InstanceError::Io)?;
-        Self::parse(&bytes)
-    }
-
     /// Parses and validates an instance document.
     ///
     /// # Errors
     ///
-    /// Returns `InstanceError` for oversized, malformed or invalid documents.
+    /// Returns `InstanceError` for malformed or invalid documents.
     pub fn parse(bytes: &[u8]) -> Result<Self, InstanceError> {
-        if bytes.len() as u64 > MAX_FILE_BYTES {
-            return Err(InstanceError::TooLarge);
-        }
-        let document: Document = serde_json::from_slice(bytes).map_err(InstanceError::Schema)?;
+        let Object(document): Object<Document> = serde_json::from_slice(bytes)
+            .map_err(|error| InstanceError::Malformed(error.to_string()))?;
         if document.format_version != FORMAT_VERSION {
             return Err(InstanceError::Invalid(format!(
                 "format_version must be {FORMAT_VERSION}"
             )));
         }
-        check_items(&document.items).map_err(InstanceError::Invalid)?;
+        let items: Vec<Item> = document.items.into_iter().map(|item| item.0).collect();
+        check_items(&items).map_err(InstanceError::Invalid)?;
         Ok(Self {
             capacity: document.capacity,
-            items: document.items,
+            items,
         })
+    }
+
+    /// Number of random keys: one per item.
+    #[must_use]
+    pub fn dimension(&self) -> usize {
+        self.items.len()
+    }
+
+    /// Facts repeated in every document, which a saved solution must match.
+    #[must_use]
+    pub fn summary(&self) -> Value {
+        json!({ "items": self.items.len(), "capacity": self.capacity })
     }
 
     /// Knapsack capacity.

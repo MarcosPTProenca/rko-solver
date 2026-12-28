@@ -4,7 +4,8 @@
 //! - Check reader, decoder, objective, verifier and solve behaviour.
 //!
 //! Technical approach:
-//! - Small literal instances plus an exhaustive optimum of the tiny fixture as oracle.
+//! - Small literal instances, seeded random keys and an exhaustive optimum of the tiny
+//!   fixture computed from its own copy of the numbers.
 //!
 //! Flow (pseudocode):
 //! 1. Build instances.
@@ -17,20 +18,23 @@
 //! - Input: literal documents and the files in `instances/`.
 //! - Output: test verdicts.
 
+use problem_package::input::InstanceError;
+use problem_package::input::load;
+use problem_package::input::read_bounded;
+use problem_package::instance::Instance;
+use problem_package::objective;
+use problem_package::problem::PackageProblem;
+use problem_package::report;
+use problem_package::solve::Settings;
+use problem_package::solve::Solution;
+use problem_package::solve::solve;
+use problem_package::solve::witness;
+use problem_package::verify::Claim;
+use problem_package::verify::VerifyError;
+use problem_package::verify::verify;
 use rko_core::problem::Problem;
-use rko_native_knapsack::instance::Instance;
-use rko_native_knapsack::instance::InstanceError;
-use rko_native_knapsack::instance::MAX_FILE_BYTES;
-use rko_native_knapsack::objective;
-use rko_native_knapsack::problem::KnapsackProblem;
-use rko_native_knapsack::report;
-use rko_native_knapsack::solve::Settings;
-use rko_native_knapsack::solve::Solution;
-use rko_native_knapsack::solve::solve;
-use rko_native_knapsack::solve::witness;
-use rko_native_knapsack::verify::Claim;
-use rko_native_knapsack::verify::VerifyError;
-use rko_native_knapsack::verify::verify;
+use rko_core::rng::Rng;
+use std::io::Read;
 use std::path::Path;
 
 /// Builds a document from `(id, weight, profit)` triples.
@@ -55,34 +59,44 @@ fn instance(capacity: u64, items: &[(&str, u64, u64)]) -> Instance {
 /// Loads a fixture from `instances/`.
 fn fixture(name: &str) -> Instance {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("instances");
-    Instance::load(&root.join(name)).unwrap()
+    load(&root.join(name)).unwrap()
 }
 
 /// Decodes keys into the indices of the selected items.
-fn selected(problem: &KnapsackProblem, keys: &[f64]) -> Vec<usize> {
-    problem.with_selection(keys, |mask| {
+fn selected(problem: &PackageProblem, keys: &[f64]) -> Vec<usize> {
+    problem.with_decision(keys, |mask| {
         (0..mask.len()).filter(|&index| mask[index]).collect()
     })
 }
 
-/// Best profit and one optimal subset, by enumerating every subset.
-fn exhaustive(instance: &Instance) -> (u64, u32) {
-    (0_u32..1 << instance.items().len())
+/// `(weight, profit)` of the items of `tiny.json`, copied so the oracle reads no package code.
+const TINY: [(u64, u64); 10] = [
+    (23, 92),
+    (31, 57),
+    (29, 49),
+    (44, 68),
+    (5, 60),
+    (38, 43),
+    (13, 67),
+    (17, 84),
+    (21, 87),
+    (8, 72),
+];
+
+/// Best profit and one optimal subset of `TINY` for capacity 67, by enumerating every subset.
+fn exhaustive() -> (u64, u32) {
+    (0_u32..1 << TINY.len())
         .filter_map(|set| {
-            let mask: Vec<bool> = (0..instance.items().len())
-                .map(|i| set >> i & 1 == 1)
-                .collect();
-            let chosen = || instance.items().iter().zip(&mask).filter(|pair| *pair.1);
-            let profit = chosen().map(|(item, _)| item.profit).sum();
-            let weight: u64 = chosen().map(|(item, _)| item.weight).sum();
-            (weight <= instance.capacity()).then_some((profit, set))
+            let chosen = || (0..TINY.len()).filter(|i| set >> i & 1 == 1);
+            let weight: u64 = chosen().map(|i| TINY[i].0).sum();
+            (weight <= 67).then(|| (chosen().map(|i| TINY[i].1).sum(), set))
         })
         .max()
         .unwrap()
 }
 
 /// Solves with a fixed evaluation budget.
-fn bounded(problem: &KnapsackProblem, threads: usize, seed: u64) -> Solution {
+fn bounded(problem: &PackageProblem, threads: usize, seed: u64) -> Solution {
     let settings = Settings {
         seed,
         time_limit: 600.0,
@@ -102,11 +116,17 @@ fn rejects_malformed_documents() {
     let fraction =
         r#"{"format_version":1,"capacity":1.5,"items":[{"id":"a","weight":1,"profit":1}]}"#;
     let missing = r#"{"format_version":1,"items":[]}"#;
+    let duplicate = r#"{"format_version":1,"capacity":1,"capacity":2,"items":[]}"#;
+    let array = r#"[1,1,[{"id":"a","weight":1,"profit":1}]]"#;
+    let array_item = r#"{"format_version":1,"capacity":1,"items":[["a",1,1]]}"#;
     for text in [
-        "", "{", "[]", extra, extra_item, negative, fraction, missing,
+        "", "{", "[]", extra, extra_item, negative, fraction, missing, duplicate, array, array_item,
     ] {
         let outcome = Instance::parse(text.as_bytes());
-        assert!(matches!(outcome, Err(InstanceError::Schema(_))), "{text}");
+        assert!(
+            matches!(outcome, Err(InstanceError::Malformed(_))),
+            "{text}"
+        );
     }
 }
 
@@ -131,12 +151,7 @@ fn rejects_invalid_data() {
 }
 
 #[test]
-fn enforces_size_limits_and_accepts_boundaries() {
-    let oversized = vec![b' '; MAX_FILE_BYTES as usize + 1];
-    assert!(matches!(
-        Instance::parse(&oversized),
-        Err(InstanceError::TooLarge)
-    ));
+fn enforces_item_limits_and_accepts_boundaries() {
     let many: Vec<String> = (0..100_001).map(|index| index.to_string()).collect();
     let items: Vec<(&str, u64, u64)> = many.iter().map(|id| (id.as_str(), 0, 0)).collect();
     assert!(Instance::parse(document(0, &items).as_bytes()).is_err());
@@ -144,19 +159,49 @@ fn enforces_size_limits_and_accepts_boundaries() {
     let long = "a".repeat(128);
     instance(0, &[(&long, 1 << 53, 1 << 53)]);
     assert!(matches!(
-        Instance::load(Path::new("/nonexistent")),
+        load(Path::new("/nonexistent")),
         Err(InstanceError::Io(_))
     ));
 }
 
 #[test]
+fn stops_reading_after_the_limit() {
+    let mut source = std::io::repeat(b' ').take(1_000);
+    assert!(read_bounded(&mut source, 10).is_err());
+    assert_eq!(source.limit(), 989);
+    assert_eq!(read_bounded(&b"0123456789"[..], 10).unwrap(), b"0123456789");
+}
+
+#[test]
+fn random_and_boundary_keys_always_decode_to_verified_claims() {
+    let problem = PackageProblem::new(fixture("medium.json"));
+    let mut rng = Rng::new(1);
+    for round in 0..500 {
+        let levels = [0.0, 0.5, 1.0_f64.next_down()];
+        let keys: Vec<f64> = (0..problem.dimension())
+            .map(|_| {
+                if round % 2 == 0 {
+                    rng.f64()
+                } else {
+                    levels[rng.below(3)]
+                }
+            })
+            .collect();
+        let (claim, cost) = problem.claim(&keys);
+        assert_eq!(verify(problem.instance(), &claim), Ok(()));
+        assert_eq!(cost, -(claim.profit as f64));
+        assert_eq!(problem.evaluate(&keys), cost);
+    }
+}
+
+#[test]
 fn decodes_ties_and_boundary_keys_deterministically() {
     let items = [("a", 1, 1), ("b", 1, 2), ("c", 1, 3)];
-    let problem = KnapsackProblem::new(instance(2, &items));
+    let problem = PackageProblem::new(instance(2, &items));
     assert_eq!(selected(&problem, &[0.5, 0.5, 0.5]), [0, 1]);
     assert_eq!(selected(&problem, &[0.0, 0.0, 0.0]), [0, 1]);
     assert_eq!(selected(&problem, &[0.0, 0.5, 0.999_999]), [1, 2]);
-    let empty = KnapsackProblem::new(instance(0, &[("a", 1, 9), ("free", 0, 0)]));
+    let empty = PackageProblem::new(instance(0, &[("a", 1, 9), ("free", 0, 0)]));
     assert_eq!(selected(&empty, &[0.9, 0.1]), [1]);
 }
 
@@ -166,7 +211,7 @@ fn converts_maximization_and_penalizes_excess() {
     assert_eq!(objective::cost(&data, &[false, false]), 0.0);
     assert_eq!(objective::cost(&data, &[true, false]), -100.0);
     assert_eq!(objective::cost(&data, &[true, true]), 3.0);
-    let problem = KnapsackProblem::new(data);
+    let problem = PackageProblem::new(data);
     assert_eq!(problem.evaluate(&[0.1, 0.9]), -200.0);
 }
 
@@ -202,7 +247,7 @@ fn verifies_and_rejects_claims() {
 
 #[test]
 fn reports_no_result_without_a_witness() {
-    let problem = KnapsackProblem::new(instance(1, &[("a", 1, 1)]));
+    let problem = PackageProblem::new(instance(1, &[("a", 1, 1)]));
     let mut outcome = bounded(&problem, 1, 0);
     outcome.witness = None;
     let document = report::solution(problem.instance(), &Settings::default(), &outcome, 0.0);
@@ -210,12 +255,12 @@ fn reports_no_result_without_a_witness() {
     for field in ["feasible", "selected", "profit", "weight"] {
         assert!(document[field].is_null(), "{field}");
     }
-    assert!(report::saved_claim(document.to_string().as_bytes()).is_err());
+    assert!(report::saved_claim(problem.instance(), document.to_string().as_bytes()).is_err());
 }
 
 #[test]
 fn never_fabricates_a_witness() {
-    let problem = KnapsackProblem::new(instance(1, &[("a", 1, 1)]));
+    let problem = PackageProblem::new(instance(1, &[("a", 1, 1)]));
     for cost in [f64::INFINITY, f64::NAN, 1.0] {
         assert!(witness(&problem, &[], cost).unwrap().is_none());
     }
@@ -225,12 +270,12 @@ fn never_fabricates_a_witness() {
 #[test]
 fn tiny_fixture_respects_the_exhaustive_optimum() {
     let data = fixture("tiny.json");
-    let (optimum, set) = exhaustive(&data);
+    let (optimum, set) = exhaustive();
     assert_eq!(optimum, 375);
     let keys: Vec<f64> = (0..data.items().len())
         .map(|i| if set >> i & 1 == 1 { 0.9 } else { 0.1 })
         .collect();
-    let problem = KnapsackProblem::new(data);
+    let problem = PackageProblem::new(data);
     assert_eq!(problem.evaluate(&keys), -(optimum as f64));
     let claim = bounded(&problem, 1, 1).witness.unwrap();
     assert!(claim.profit <= optimum);
@@ -240,7 +285,7 @@ fn tiny_fixture_respects_the_exhaustive_optimum() {
 #[test]
 fn solves_both_sizes_within_the_evaluation_budget() {
     for name in ["tiny.json", "medium.json"] {
-        let problem = KnapsackProblem::new(fixture(name));
+        let problem = PackageProblem::new(fixture(name));
         let outcome = bounded(&problem, 2, 3);
         assert_eq!(outcome.result.workers, 2);
         for report in &outcome.result.reports {
@@ -254,7 +299,7 @@ fn solves_both_sizes_within_the_evaluation_budget() {
 
 #[test]
 fn repeats_single_worker_runs() {
-    let problem = KnapsackProblem::new(fixture("medium.json"));
+    let problem = PackageProblem::new(fixture("medium.json"));
     let first = bounded(&problem, 1, 11);
     let second = bounded(&problem, 1, 11);
     assert_eq!(first.result.best_keys, second.result.best_keys);
@@ -266,7 +311,7 @@ fn repeats_single_worker_runs() {
 #[test]
 fn solves_a_single_item() {
     for (capacity, profit) in [(5, 7), (4, 0)] {
-        let problem = KnapsackProblem::new(instance(capacity, &[("only", 5, 7)]));
+        let problem = PackageProblem::new(instance(capacity, &[("only", 5, 7)]));
         let claim = bounded(&problem, 2, 0).witness.unwrap();
         assert_eq!(claim.profit, profit);
     }
@@ -274,7 +319,7 @@ fn solves_a_single_item() {
 
 #[test]
 fn stops_at_the_time_limit_and_rejects_bad_settings() {
-    let problem = KnapsackProblem::new(fixture("medium.json"));
+    let problem = PackageProblem::new(fixture("medium.json"));
     let settings = Settings {
         time_limit: 0.2,
         ..Settings::default()

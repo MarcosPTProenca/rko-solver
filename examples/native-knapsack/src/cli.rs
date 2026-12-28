@@ -5,11 +5,13 @@
 //!
 //! Technical approach:
 //! - Flags are `--name value` pairs checked against the list each command accepts.
+//! - Values stay in the platform encoding, so any path the system accepts can be opened.
 //!
 //! Flow (pseudocode):
-//! 1. Parse the command and its flags.
-//! 2. Load the instance and run the command.
-//! 3. Return one JSON document, or a `Failure` carrying the exit code.
+//! 1. Return the help text when it is requested.
+//! 2. Parse the command and its flags.
+//! 3. Load the instance and run the command.
+//! 4. Return one JSON document, or a `Failure` carrying the exit code.
 //!
 //! Important criteria:
 //! - Unknown, repeated or valueless flags are usage errors (exit 2); other failures exit 1.
@@ -17,29 +19,35 @@
 //!
 //! Inputs/Outputs:
 //! - Input: process arguments without the program name.
-//! - Output: a JSON value or a `Failure`.
+//! - Output: the text for standard output or a `Failure`.
 
+use crate::input;
 use crate::instance::Instance;
-use crate::problem::KnapsackProblem;
+use crate::problem::PackageProblem;
 use crate::report;
 use crate::solve::Settings;
 use crate::solve::solve;
 use crate::verify::verify;
 use serde_json::Value;
 use std::collections::HashMap;
-use std::fs::File;
-use std::io::Read;
+use std::ffi::OsStr;
+use std::ffi::OsString;
 use std::num::NonZeroUsize;
 use std::path::Path;
 use std::str::FromStr;
 use std::time::Instant;
 
-/// Help text printed on usage errors.
-pub const USAGE: &str = "usage:
-  rko-knapsack validate --instance FILE
-  rko-knapsack solve --instance FILE [--seed N] [--max-evaluations N] \
-[--time-limit SECONDS] [--threads N] [--format json]
-  rko-knapsack verify --instance FILE --solution FILE";
+/// Help text, also printed on usage errors.
+pub const USAGE: &str = concat!(
+    "usage: ",
+    env!("CARGO_PKG_NAME"),
+    " COMMAND [OPTIONS]
+  validate --instance FILE
+  solve --instance FILE [--seed N] [--max-evaluations N] [--time-limit SECONDS]
+        [--threads N] [--format json]
+  verify --instance FILE --solution FILE
+  --help"
+);
 
 /// Largest accepted solution file.
 pub const MAX_SOLUTION_BYTES: u64 = 32 * 1024 * 1024;
@@ -85,29 +93,29 @@ impl Failure {
 }
 
 /// Parsed `--name value` pairs of one command.
-struct Flags(HashMap<String, String>);
+struct Flags(HashMap<&'static str, OsString>);
 
 impl Flags {
     /// Reads the pairs, accepting only the names in `allowed`.
-    fn parse(arguments: &[String], allowed: &[&str]) -> Result<Self, Failure> {
+    fn parse(arguments: &[OsString], allowed: &[&'static str]) -> Result<Self, Failure> {
         let mut values = HashMap::new();
         for pair in arguments.chunks(2) {
-            let name = pair[0].as_str();
-            if !allowed.contains(&name) {
-                return Err(Failure::usage(format!("unknown argument '{name}'")));
-            }
+            let Some(name) = allowed.iter().copied().find(|name| pair[0] == *name) else {
+                let message = format!("unknown argument '{}'", pair[0].display());
+                return Err(Failure::usage(message));
+            };
             let Some(value) = pair.get(1) else {
                 return Err(Failure::usage(format!("{name} needs a value")));
             };
-            if values.insert(name.to_owned(), value.clone()).is_some() {
+            if values.insert(name, value.clone()).is_some() {
                 return Err(Failure::usage(format!("{name} given twice")));
             }
         }
         Ok(Self(values))
     }
 
-    /// The value of a mandatory flag.
-    fn required(&self, name: &str) -> Result<&Path, Failure> {
+    /// The path given to a mandatory flag.
+    fn path(&self, name: &str) -> Result<&Path, Failure> {
         self.0
             .get(name)
             .map(Path::new)
@@ -116,14 +124,13 @@ impl Flags {
 
     /// The parsed value of an optional flag.
     fn optional<T: FromStr>(&self, name: &str) -> Result<Option<T>, Failure> {
-        self.0
-            .get(name)
-            .map(|value| {
-                value
-                    .parse()
-                    .map_err(|_| Failure::usage(format!("invalid value '{value}' for {name}")))
-            })
-            .transpose()
+        let Some(value) = self.0.get(name) else {
+            return Ok(None);
+        };
+        let parsed = value.to_str().and_then(|text| text.parse().ok());
+        parsed.map(Some).ok_or_else(|| {
+            Failure::usage(format!("invalid value '{}' for {name}", value.display()))
+        })
     }
 }
 
@@ -132,22 +139,37 @@ impl Flags {
 /// # Errors
 ///
 /// Returns `Failure` for usage, data, engine or verification errors.
-pub fn run(arguments: &[String]) -> Result<Value, Failure> {
+pub fn run(arguments: &[OsString]) -> Result<String, Failure> {
     let Some((name, rest)) = arguments.split_first() else {
         return Err(Failure::usage("a command is required"));
     };
-    let (allowed, command): (&[&str], Command) = match name.as_str() {
-        "validate" => (&["--instance"], validate_command),
-        "solve" => (SOLVE_FLAGS, solve_command),
-        "verify" => (&["--instance", "--solution"], verify_command),
-        other => return Err(Failure::usage(format!("unknown command '{other}'"))),
+    if [Some(name), rest.first()]
+        .into_iter()
+        .flatten()
+        .any(is_help)
+    {
+        return Ok(USAGE.to_owned());
+    }
+    let (allowed, command): (&[&str], Command) = match name.to_str() {
+        Some("validate") => (&["--instance"], validate_command),
+        Some("solve") => (SOLVE_FLAGS, solve_command),
+        Some("verify") => (&["--instance", "--solution"], verify_command),
+        _ => {
+            let message = format!("unknown command '{}'", name.display());
+            return Err(Failure::usage(message));
+        }
     };
-    command(&Flags::parse(rest, allowed)?)
+    command(&Flags::parse(rest, allowed)?).map(|document| document.to_string())
+}
+
+/// Whether an argument requests the help text.
+fn is_help(argument: &OsString) -> bool {
+    [OsStr::new("--help"), OsStr::new("-h")].contains(&argument.as_os_str())
 }
 
 /// Loads the instance named by `--instance`.
 fn load(flags: &Flags) -> Result<Instance, Failure> {
-    Instance::load(flags.required("--instance")?).map_err(Failure::run)
+    input::load(flags.path("--instance")?).map_err(Failure::run)
 }
 
 /// Checks an instance.
@@ -183,7 +205,7 @@ fn settings(flags: &Flags) -> Result<Settings, Failure> {
 fn solve_command(flags: &Flags) -> Result<Value, Failure> {
     let settings = settings(flags)?;
     let started = Instant::now();
-    let problem = KnapsackProblem::new(load(flags)?);
+    let problem = PackageProblem::new(load(flags)?);
     let read_seconds = started.elapsed().as_secs_f64();
     let outcome = solve(&problem, &settings).map_err(Failure::run)?;
     Ok(report::solution(
@@ -194,29 +216,14 @@ fn solve_command(flags: &Flags) -> Result<Value, Failure> {
     ))
 }
 
-/// Reads a saved solve document with a bounded read.
-fn read_solution(path: &Path) -> Result<Vec<u8>, Failure> {
-    let mut bytes = Vec::new();
-    File::open(path)
-        .and_then(|file| file.take(MAX_SOLUTION_BYTES + 1).read_to_end(&mut bytes))
-        .map_err(|error| Failure::run(format!("cannot read solution: {error}")))?;
-    if bytes.len() as u64 > MAX_SOLUTION_BYTES {
-        return Err(Failure::run("solution file is too large"));
-    }
-    Ok(bytes)
-}
-
 /// Replays a saved solve document against an instance.
 fn verify_command(flags: &Flags) -> Result<Value, Failure> {
-    let path = flags.required("--solution")?;
+    let path = flags.path("--solution")?;
     let instance = load(flags)?;
-    let bytes = read_solution(path)?;
-    let (claim, capacity) = report::saved_claim(&bytes).map_err(Failure::run)?;
-    if capacity != instance.capacity() {
-        return Err(Failure::run(
-            "verification failed: solution capacity differs from the instance",
-        ));
-    }
+    let bytes = input::read_file(path, MAX_SOLUTION_BYTES)
+        .map_err(|error| Failure::run(format!("cannot read solution: {error}")))?;
+    let claim = report::saved_claim(&instance, &bytes)
+        .map_err(|error| Failure::run(format!("verification failed: {error}")))?;
     verify(&instance, &claim).map_err(Failure::run)?;
     Ok(report::verification(&instance, &claim))
 }

@@ -339,41 +339,79 @@ jobs:
     if: needs.changes.outputs.python == 'true'
     runs-on: ubuntu-latest
     env:
-      MANIFEST: examples/native-knapsack/Cargo.toml
+      PACKAGES: examples/native-knapsack examples/native-tsp
     steps:
       - name: Checkout v7.0.1
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Format
-        run: cargo fmt --manifest-path "$MANIFEST" --check
+        run: |
+          for package in $PACKAGES; do
+            cargo fmt --manifest-path "$package/Cargo.toml" --check
+          done
       - name: Lint every target
-        run: cargo clippy --manifest-path "$MANIFEST" --all-targets --release --locked -- -D warnings
+        run: |
+          for package in $PACKAGES; do
+            cargo clippy --manifest-path "$package/Cargo.toml" --all-targets --release --locked -- -D warnings
+          done
       - name: Function complexity, length and parameter limits
         env:
           CLIPPY_CONF_DIR: ${{ github.workspace }}/tools/rust-clippy
-        run: cargo clippy --manifest-path "$MANIFEST" --release --locked -- -D warnings -D clippy::cognitive_complexity -D clippy::too_many_lines -D clippy::too_many_arguments
+        run: |
+          for package in $PACKAGES; do
+            cargo clippy --manifest-path "$package/Cargo.toml" --release --locked -- -D warnings -D clippy::cognitive_complexity -D clippy::too_many_lines -D clippy::too_many_arguments
+          done
       - name: Tests
-        run: cargo test --manifest-path "$MANIFEST" --release --locked
-      - name: Build on the minimum Rust toolchain without Python
+        run: |
+          for package in $PACKAGES; do
+            cargo test --manifest-path "$package/Cargo.toml" --release --locked
+          done
+      - name: Scaffold and authoring skill tests
+        run: cargo test -p rko-cli --release --locked
+      - name: Scaffold and build on the minimum Rust toolchain without Python
         run: |
           mkdir "$RUNNER_TEMP/out"
           docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/src:ro" -v "$RUNNER_TEMP/out:/out" \
-            -e CARGO_HOME=/tmp/cargo -e CARGO_TARGET_DIR=/out -e RKO_CORE_REVISION="$GITHUB_SHA" \
-            rust:1.90-slim-bookworm cargo build --release --locked --manifest-path "/src/$MANIFEST"
-      - name: Run the executable where Python is absent
-        run: |
-          docker run --rm -v "$PWD/examples/native-knapsack/instances:/instances:ro" \
-            -v "$RUNNER_TEMP/out/release:/app:ro" debian:bookworm-slim sh -euc '
+            -e CARGO_HOME=/tmp/cargo -e RKO_CORE_REVISION="$GITHUB_SHA" -e PACKAGES="$PACKAGES" \
+            rust:1.90-slim-bookworm sh -euc '
               if command -v python || command -v python3; then exit 1; fi
-              for instance in /instances/tiny.json /instances/medium.json; do
-                /app/rko-knapsack solve --instance "$instance" --max-evaluations 2000 --threads 1 > /tmp/solution.json
-                /app/rko-knapsack verify --instance "$instance" --solution /tmp/solution.json
+              export CARGO_TARGET_DIR=/out/target
+              cargo build --release --locked --manifest-path /src/Cargo.toml -p rko-cli
+              for family in knapsack tsp; do
+                /out/target/release/rko new "/out/my-$family" --family "$family" --core-path /src/engines/rust/rko-core
+                cargo test --release --locked --manifest-path "/out/my-$family/Cargo.toml"
+                cargo build --release --locked --manifest-path "/out/my-$family/Cargo.toml"
+              done
+              for package in $PACKAGES; do
+                cargo build --release --locked --manifest-path "/src/$package/Cargo.toml"
               done
             '
-      - name: Rust dependencies of the package (advisories, licenses, bans, sources) v2.1.1
+      - name: Run the executables where Python is absent
+        run: |
+          docker run --rm -v "$PWD/examples:/examples:ro" -v "$RUNNER_TEMP/out:/out:ro" \
+            debian:bookworm-slim sh -euc '
+              if command -v python || command -v python3; then exit 1; fi
+              check() {
+                binary="/out/target/release/$1"
+                for instance in "$2"/instances/*; do
+                  "$binary" solve --instance "$instance" --max-evaluations 2000 --threads 1 > /tmp/solution.json
+                  "$binary" verify --instance "$instance" --solution /tmp/solution.json
+                done
+              }
+              for family in knapsack tsp; do
+                check "rko-$family" "/examples/native-$family"
+                check "my-$family" "/out/my-$family"
+              done
+            '
+      - name: Rust dependencies of the Knapsack package (advisories, licenses, bans, sources) v2.1.1
         uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa
         with:
           command: check
           manifest-path: examples/native-knapsack/Cargo.toml
+      - name: Rust dependencies of the TSP package (advisories, licenses, bans, sources) v2.1.1
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa
+        with:
+          command: check
+          manifest-path: examples/native-tsp/Cargo.toml
 
   cpp-backend:
     needs: changes

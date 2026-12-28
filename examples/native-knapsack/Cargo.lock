@@ -37,7 +37,7 @@ name = "rko-core"
 version = "0.3.0-dev"
 
 [[package]]
-name = "rko-native-knapsack"
+name = "rko-knapsack"
 version = "0.1.0"
 dependencies = [
  "rko-core",

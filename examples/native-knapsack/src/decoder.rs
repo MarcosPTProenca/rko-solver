@@ -1,4 +1,4 @@
-//! Greedy random-key decoder: the only part of this package meant to be changed.
+//! Greedy random-key decoder: the only file a search improvement has to change.
 //!
 //! Objective:
 //! - Map one key vector to a selection of items.

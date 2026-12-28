@@ -4,34 +4,38 @@
 //! - Give scripts and agents a stable, self-describing result, and read it back for replay.
 //!
 //! Technical approach:
-//! - Documents are built with `serde_json`; `schema_version` changes on incompatible edits.
+//! - Each document merges the fields of `Instance::summary` and of the serialized `Claim`
+//!   with fields that every problem shares. `SCHEMA_VERSION` changes on incompatible edits.
 //!
 //! Flow (pseudocode):
-//! 1. Describe the witness, or nulls when there is none.
-//! 2. Add telemetry, configuration, core identity and timings.
-//! 3. For replay, check version and status and extract the claim.
+//! 1. Describe the witness, or nulls when there is none, and add the telemetry.
+//! 2. For replay, compare the shared and instance fields and extract the claim.
 //!
 //! Important criteria:
-//! - A missing witness is `status: "no_result"` with null solution fields.
-//! - The objective value is the maximized profit, not the engine cost.
+//! - A missing witness is `status: "no_result"` with null claim fields.
+//! - The objective value has the original direction; it is not the engine cost.
+//! - Between them, `saved_claim` and `verify` check every solution field of a saved document.
 //!
 //! Inputs/Outputs:
 //! - Input: instance, settings, solution and read time; or a saved solve document.
-//! - Output: a JSON value; or a `Claim` with its capacity.
+//! - Output: a JSON value; or a `Claim`.
 
+use crate::input::Object;
 use crate::instance::Instance;
 use crate::solve::Settings;
 use crate::solve::Solution;
-use crate::solve::portfolio;
+use crate::telemetry;
 use crate::verify::Claim;
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
+use serde_json::Map;
 use serde_json::Value;
 use serde_json::json;
 
 /// Version of every document this binary writes and accepts.
-pub const SCHEMA_VERSION: u64 = 1;
+pub const SCHEMA_VERSION: u64 = 2;
 
-/// Fields of a saved solve document needed for replay; other fields are ignored.
+/// Problem-independent claims of a saved solve document.
 #[derive(Deserialize)]
 struct Saved {
     /// Document version.
@@ -40,72 +44,74 @@ struct Saved {
     status: String,
     /// Claimed feasibility.
     feasible: Option<bool>,
-    /// Selected ids.
-    selected: Option<Vec<String>>,
-    /// Claimed profit.
-    profit: Option<u64>,
-    /// Claimed weight.
-    weight: Option<u64>,
-    /// Capacity the witness was produced for.
-    capacity: u64,
     /// Claimed objective.
-    objective: Option<SavedObjective>,
+    objective: Value,
 }
 
 impl Saved {
-    /// Whether the claimed feasibility and objective agree with the claimed profit.
-    fn is_consistent(&self) -> bool {
-        self.feasible == Some(true)
-            && self.objective.as_ref().is_some_and(|objective| {
-                objective.direction == "maximize" && objective.value == self.profit
-            })
+    /// Checks that this version of the document can carry a claim and has one.
+    fn check_witness(&self) -> Result<(), String> {
+        if self.schema_version != SCHEMA_VERSION {
+            Err(format!("solution schema_version must be {SCHEMA_VERSION}"))
+        } else if self.status != "ok" {
+            Err("solution has no witness to verify".to_owned())
+        } else {
+            Ok(())
+        }
     }
 }
 
-/// Objective of a saved solve document.
-#[derive(Deserialize)]
-struct SavedObjective {
-    /// Optimization direction.
-    direction: String,
-    /// Claimed value, equal to the claimed profit.
-    value: Option<u64>,
+/// Merges JSON objects into one document.
+fn merge<const N: usize>(parts: [Value; N]) -> Value {
+    let fields = parts.into_iter().flat_map(|part| match part {
+        Value::Object(fields) => fields,
+        _ => Map::new(),
+    });
+    fields.collect()
 }
 
-/// Identity of the linked search core.
-#[must_use]
-pub fn core_identity() -> Value {
-    json!({
-        "name": "rko-core",
-        "version": env!("RKO_CORE_VERSION"),
-        "git_revision": env!("RKO_CORE_REVISION"),
-        "dirty": env!("RKO_CORE_DIRTY").parse::<bool>().ok(),
-    })
+/// Fields of a claim, all null when there is none.
+fn claim_fields(claim: Option<&Claim>) -> Value {
+    match claim {
+        Some(claim) => json!(claim),
+        None => {
+            let mut fields = json!(Claim::default());
+            fields
+                .as_object_mut()
+                .into_iter()
+                .flat_map(Map::values_mut)
+                .for_each(|value| *value = Value::Null);
+            fields
+        }
+    }
+}
+
+/// Objective entry of a claim, with a null value when there is none.
+fn objective(claim: Option<&Claim>) -> Value {
+    json!({ "direction": Claim::DIRECTION, "value": claim.map(Claim::value) })
 }
 
 /// Document of a successful `validate`.
 #[must_use]
 pub fn validation(instance: &Instance) -> Value {
-    json!({
+    let shared = json!({
         "schema_version": SCHEMA_VERSION,
         "status": "valid",
-        "items": instance.items().len(),
-        "capacity": instance.capacity(),
-        "core": core_identity(),
-    })
+        "core": telemetry::core_identity(),
+    });
+    merge([shared, instance.summary()])
 }
 
 /// Document of a successful `verify`.
 #[must_use]
 pub fn verification(instance: &Instance, claim: &Claim) -> Value {
-    json!({
+    let shared = json!({
         "schema_version": SCHEMA_VERSION,
         "status": "verified",
         "feasible": true,
-        "selected_count": claim.selected.len(),
-        "profit": claim.profit,
-        "weight": claim.weight,
-        "capacity": instance.capacity(),
-    })
+        "objective": objective(Some(claim)),
+    });
+    merge([shared, instance.summary(), claim_fields(Some(claim))])
 }
 
 /// Document of a `solve`.
@@ -117,110 +123,53 @@ pub fn solution(
     read_seconds: f64,
 ) -> Value {
     let witness = solution.witness.as_ref();
-    let profit = witness.map(|claim| claim.profit);
-    json!({
+    let shared = json!({
         "schema_version": SCHEMA_VERSION,
         "status": if witness.is_some() { "ok" } else { "no_result" },
         "feasible": witness.map(|_| true),
-        "selected": witness.map(|claim| &claim.selected),
-        "profit": profit,
-        "weight": witness.map(|claim| claim.weight),
-        "capacity": instance.capacity(),
-        "objective": { "direction": "maximize", "value": profit },
-        "searches": searches(solution),
-        "evaluations": evaluations(solution),
-        "seed": settings.seed,
-        "configuration": configuration(settings, solution.result.workers),
-        "core": core_identity(),
-        "timings": {
-            "read_seconds": read_seconds,
-            "solve_seconds": solution.solve_seconds,
-            "verify_seconds": solution.verify_seconds,
-        },
-    })
+        "objective": objective(witness),
+    });
+    merge([
+        shared,
+        instance.summary(),
+        claim_fields(witness),
+        telemetry::run(settings, solution, read_seconds),
+    ])
 }
 
-/// Per-search telemetry in portfolio order.
-fn searches(solution: &Solution) -> Value {
-    solution
-        .result
-        .reports
-        .iter()
-        .map(|report| {
-            json!({
-                "algorithm": report.algorithm,
-                "seed": report.seed,
-                "evaluations": report.evaluations,
-                "stop_reason": report.stop.label(),
-                "elapsed_seconds": report.elapsed,
-            })
-        })
-        .collect()
+/// Parses the fields of `T` from a JSON object, ignoring the others.
+fn parse<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, String> {
+    serde_json::from_slice(bytes)
+        .map(|Object(value)| value)
+        .map_err(|error| format!("malformed solution: {error}"))
 }
 
-/// Completed evaluation counts.
-fn evaluations(solution: &Solution) -> Value {
-    let result = &solution.result;
-    let initialization = result.initialization.map_or(0, |work| work.evaluations);
-    let per_search: Vec<u64> = result.reports.iter().map(|r| r.evaluations).collect();
-    json!({
-        "total": initialization + per_search.iter().sum::<u64>(),
-        "initialization": initialization,
-        "per_search": per_search,
-    })
+/// Checks the instance facts of a saved document.
+fn check_summary(instance: &Instance, fields: &Map<String, Value>) -> Result<(), String> {
+    let summary = instance.summary();
+    let expected = summary.as_object().into_iter().flatten();
+    for (name, value) in expected {
+        if fields.get(name) != Some(value) {
+            return Err(format!("solution {name} differs from the instance"));
+        }
+    }
+    Ok(())
 }
 
-/// Effective run configuration.
-fn configuration(settings: &Settings, workers: usize) -> Value {
-    let searches: Vec<Value> = portfolio()
-        .iter()
-        .map(|spec| {
-            json!({
-                "algorithm": spec.algorithm.name(),
-                "parameters": spec.offline,
-                "adaptive": spec.adaptive,
-            })
-        })
-        .collect();
-    json!({
-        "time_limit_seconds": settings.time_limit,
-        "max_evaluations_per_search": settings.max_evaluations,
-        "requested_threads": settings.threads,
-        "workers": workers,
-        "portfolio": searches,
-    })
-}
-
-/// Extracts the claim and capacity of a saved solve document.
+/// Extracts the claim of a saved solve document written for `instance`.
 ///
 /// # Errors
 ///
-/// Returns a message for malformed documents, other versions, documents without a witness or
-/// a feasibility or objective that contradicts the claimed profit.
-pub fn saved_claim(bytes: &[u8]) -> Result<(Claim, u64), String> {
-    let saved: Saved =
-        serde_json::from_slice(bytes).map_err(|error| format!("malformed solution: {error}"))?;
-    if saved.schema_version != SCHEMA_VERSION {
-        return Err(format!("solution schema_version must be {SCHEMA_VERSION}"));
+/// Returns a message for malformed documents, other versions, documents without a witness,
+/// another instance, or a feasibility or objective that contradicts the claim.
+pub fn saved_claim(instance: &Instance, bytes: &[u8]) -> Result<Claim, String> {
+    let saved: Saved = parse(bytes)?;
+    saved.check_witness()?;
+    let claim: Claim = parse(bytes)?;
+    let claimed = (saved.feasible, saved.objective);
+    if claimed != (Some(true), objective(Some(&claim))) {
+        return Err("solution feasibility or objective contradicts its claim".to_owned());
     }
-    let consistent = saved.is_consistent();
-    match (
-        saved.status.as_str(),
-        saved.selected,
-        saved.profit,
-        saved.weight,
-    ) {
-        ("ok", Some(_), Some(_), Some(_)) if !consistent => {
-            Err("solution feasibility or objective contradicts its profit".to_owned())
-        }
-        ("ok", Some(selected), Some(profit), Some(weight)) => Ok((
-            Claim {
-                selected,
-                profit,
-                weight,
-            },
-            saved.capacity,
-        )),
-        _ => Err("solution has no witness to verify".to_owned()),
-    }
+    check_summary(instance, &parse(bytes)?)?;
+    Ok(claim)
 }

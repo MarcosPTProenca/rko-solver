@@ -1,11 +1,19 @@
 //! Standalone 0/1 Knapsack problem package for the RKO native core.
 //!
+//! Specification:
+//! - Data: a capacity and items with a unique id, a weight and a profit, all integers >= 0.
+//! - Decision: the set of selected item ids.
+//! - Hard constraint: the total weight of the selection does not exceed the capacity.
+//! - Objective: maximize the total profit; the engine minimizes its negative.
+//! - Keys: one per item in file order, read as its packing priority.
+//! - Not supported: fractional or repeated items, several knapsacks and real-valued data.
+//!
 //! Objective:
 //! - Solve a real problem with `rko-core` from a native executable, with a verified witness.
 //!
 //! Technical approach:
-//! - Typed reader, decoder, objective and independent verifier are separate modules; a thin
-//!   `Problem` adapter connects them to `engine::run_portfolio`.
+//! - Problem modules: `instance`, `decoder`, `objective` and `verify`.
+//! - Problem-independent modules: `cli`, `input`, `problem`, `report`, `solve`, `telemetry`.
 //!
 //! Flow (pseudocode):
 //! 1. Load and validate an immutable `Instance`.
@@ -13,8 +21,8 @@
 //! 3. Decode the best keys, verify the witness independently and report it as JSON.
 //!
 //! Important criteria:
-//! - Only `decoder` is meant to be changed by users; `rko-core` is never modified.
-//! - The verifier shares no arithmetic with the decoder or the objective.
+//! - Search improvements change only `decoder`; `rko-core` is never modified.
+//! - The verifier shares no code with the decoder or the objective.
 //!
 //! Inputs/Outputs:
 //! - Input: an instance JSON file and run settings.
@@ -22,9 +30,11 @@
 
 pub mod cli;
 pub mod decoder;
+pub mod input;
 pub mod instance;
 pub mod objective;
 pub mod problem;
 pub mod report;
 pub mod solve;
+pub mod telemetry;
 pub mod verify;
