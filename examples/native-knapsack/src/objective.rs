@@ -1,0 +1,45 @@
+//! Objective of the Knapsack search: maximize profit, expressed as a minimization cost.
+//!
+//! Objective:
+//! - Score a selection for an engine that minimizes.
+//!
+//! Technical approach:
+//! - Sum weight and profit in `u64`; negate the profit of a feasible selection.
+//!
+//! Flow (pseudocode):
+//! 1. Accumulate the totals of the selected items.
+//! 2. If the weight exceeds the capacity, return the positive excess.
+//! 3. Otherwise return minus the profit.
+//!
+//! Important criteria:
+//! - Feasible costs are at most zero and infeasible costs are at least one.
+//! - Costs are exact because instance totals do not exceed 2^53.
+//!
+//! Inputs/Outputs:
+//! - Input: an `Instance` and a selection mask.
+//! - Output: totals and a finite cost.
+
+use crate::instance::Instance;
+
+/// Returns `(profit, weight)` of the selected items.
+#[must_use]
+pub fn totals(instance: &Instance, selected: &[bool]) -> (u64, u64) {
+    instance
+        .items()
+        .iter()
+        .zip(selected)
+        .filter(|(_, taken)| **taken)
+        .fold((0, 0), |(profit, weight), (item, _)| {
+            (profit + item.profit, weight + item.weight)
+        })
+}
+
+/// Returns the minimization cost of a selection.
+#[must_use]
+pub fn cost(instance: &Instance, selected: &[bool]) -> f64 {
+    let (profit, weight) = totals(instance, selected);
+    match weight.checked_sub(instance.capacity()) {
+        Some(excess) if excess > 0 => excess as f64,
+        _ => -(profit as f64),
+    }
+}

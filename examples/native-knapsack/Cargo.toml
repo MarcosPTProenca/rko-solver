@@ -1,0 +1,31 @@
+[workspace]
+
+[package]
+name = "rko-native-knapsack"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+license = "Apache-2.0"
+publish = false
+description = "Standalone verified 0/1 Knapsack problem package solved by the RKO native core."
+
+[[bin]]
+name = "rko-knapsack"
+path = "src/main.rs"
+
+[dependencies]
+rko-core = { path = "../../engines/rust/rko-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+opt-level = 3
