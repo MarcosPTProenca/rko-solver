@@ -108,9 +108,12 @@ fn forgeries(value: &Value) -> Vec<Value> {
     let mut forged = vec![Value::Null];
     match value {
         Value::Bool(flag) => forged.push(json!(!flag)),
-        Value::Number(number) => forged.push(json!(number.as_u64().unwrap() + 1)),
+        Value::Number(number) => forged.push(match number.as_u64() {
+            Some(integer) => json!(integer + 1),
+            None => json!(number.as_f64().unwrap() + 1.0),
+        }),
         Value::String(text) => forged.push(json!(format!("{text}x"))),
-        Value::Array(items) => {
+        Value::Array(items) if !items.is_empty() => {
             forged.push(json!(items[1..]));
             forged.push(json!([items.as_slice(), &items[..1]].concat()));
         }
@@ -124,7 +127,7 @@ fn forgeries(value: &Value) -> Vec<Value> {
             }
             forged.push(fields.values().cloned().collect());
         }
-        Value::Null => {}
+        Value::Array(_) | Value::Null => {}
     }
     forged
 }
