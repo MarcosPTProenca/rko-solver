@@ -98,15 +98,14 @@ class ThirdPartyLicenses:
         self.inventory = inventory
         self.root = root
 
-    def closure(self, manifest: str, package: str) -> list[dict]:
-        """Resolve the registry crates reached by the normal dependencies of one package.
+    def metadata(self, manifest: str) -> dict:
+        """Read the locked Linux dependency graph of one manifest.
 
         Args:
             manifest (str): Manifest path relative to the repository root.
-            package (str): Package whose dependency closure is resolved.
 
         Returns:
-            list[dict]: `cargo metadata` records of the reached registry crates.
+            dict: Parsed `cargo metadata` document.
 
         Raises:
             RuntimeError: If cargo fails.
@@ -130,20 +129,65 @@ class ThirdPartyLicenses:
         )
         if process.returncode != 0:
             raise RuntimeError(f"cargo metadata failed: {process.stderr[-1000:]}")
-        metadata = json.loads(process.stdout)
-        packages = {item["id"]: item for item in metadata["packages"]}
-        nodes = {node["id"]: node for node in metadata["resolve"]["nodes"]}
-        start = next(item["id"] for item in metadata["packages"] if item["name"] == package)
+        return json.loads(process.stdout)
+
+    @staticmethod
+    def edges(metadata: dict) -> dict[str, list[str]]:
+        """Keep only the normal dependencies of every resolved package.
+
+        Args:
+            metadata (dict): Parsed `cargo metadata` document.
+
+        Returns:
+            dict[str, list[str]]: Dependency identifiers by package identifier.
+        """
+        return {
+            node["id"]: [
+                dependency["pkg"]
+                for dependency in node["deps"]
+                if any(kind["kind"] in (None, "normal") for kind in dependency["dep_kinds"])
+            ]
+            for node in metadata["resolve"]["nodes"]
+        }
+
+    @staticmethod
+    def reached(edges: dict[str, list[str]], start: list[str]) -> set[str]:
+        """Walk the dependency edges from the starting packages.
+
+        Args:
+            edges (dict[str, list[str]]): Dependency identifiers by package identifier.
+            start (list[str]): Identifiers where the walk begins.
+
+        Returns:
+            set[str]: Identifiers of the starting and reached packages.
+        """
+        pending = list(start)
         seen: set[str] = set()
-        pending = [start]
         while pending:
             current = pending.pop()
-            if current in seen:
-                continue
-            seen.add(current)
-            for dependency in nodes[current]["deps"]:
-                if any(kind["kind"] in (None, "normal") for kind in dependency["dep_kinds"]):
-                    pending.append(dependency["pkg"])
+            if current not in seen:
+                seen.add(current)
+                pending.extend(edges[current])
+        return seen
+
+    def closure(self, manifest: str, package: str) -> list[dict]:
+        """Resolve the registry crates reached by the normal dependencies of one package.
+
+        Args:
+            manifest (str): Manifest path relative to the repository root.
+            package (str): Package whose dependency closure is resolved.
+
+        Returns:
+            list[dict]: `cargo metadata` records of the reached registry crates.
+
+        Raises:
+            RuntimeError: If cargo fails.
+        """
+        metadata = self.metadata(manifest)
+        edges = self.edges(metadata)
+        packages = {item["id"]: item for item in metadata["packages"]}
+        start = [key for key, item in packages.items() if item["name"] == package]
+        seen = self.reached(edges, start)
         return [packages[key] for key in seen if packages[key].get("source") is not None]
 
     def render(self) -> str:
