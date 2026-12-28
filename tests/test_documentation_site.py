@@ -229,7 +229,7 @@ def test_preview_serves_pages_assets_and_search_at_project_prefix() -> None:
         else:
             pytest.fail("Preview server did not become ready within the startup allowance.")
         assert b"Development documentation" in home
-        for path in ("getting-started/", "css/base.css", "search/search_index.json"):
+        for path in ("installation/", "css/base.css", "search/search_index.json"):
             with urlopen(base + path, timeout=5.0) as response:
                 assert response.status == 200
                 data = response.read()

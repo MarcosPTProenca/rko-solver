@@ -2,7 +2,7 @@
 //!
 //! Objective:
 //! - Evaluate compiled bounded linear and mixed-integer mathematical models directly in
-//!   Rust through `Problem`, without invoking Python callbacks.
+//!   Rust through `Problem`, without invoking callbacks.
 //!
 //! Technical approach:
 //! - Receive validated variable domains, folded objective coefficients, and CSR sparse
@@ -183,7 +183,7 @@ impl CompiledMathModel {
         self.plan.row_constants.len()
     }
 
-    /// Checked scalar evaluation for direct Python or API callers.
+    /// Checked scalar evaluation for direct API callers.
     pub fn evaluate_checked(&self, keys: &[f64]) -> Result<f64, MathModelError> {
         validate_keys(keys, self.plan.free_indices.len())?;
         Ok(self.evaluate(keys))

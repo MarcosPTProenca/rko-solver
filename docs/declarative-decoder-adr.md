@@ -1,5 +1,8 @@
 # ADR: Declarative Decoder Compiler Contract and Architecture (Slice 0, #208)
 
+> **Historical record** from the mixed-language repository. The code, commands and APIs named
+> here exist at revision [`284653b`](https://github.com/MarcosPTProenca/rko-solver/tree/284653b), not on `main`.
+
 - **Status:** Proposed (Issue #208, Slice 0).
 - **Date:** 2026-12-12
 - **Base revision:** `66c4f920792ca7c376f73b2bc51e69db2ec0c833` (`origin/main`)

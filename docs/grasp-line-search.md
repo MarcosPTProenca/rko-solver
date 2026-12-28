@@ -1,5 +1,8 @@
 # GRASP lattice and construction contracts
 
+> **Historical record** from the mixed-language repository. The code, commands and APIs named
+> here exist at revision [`284653b`](https://github.com/MarcosPTProenca/rko-solver/tree/284653b), not on `main`.
+
 ## Corrected behavior
 
 GRASP now samples the wider coordinate lattice described by the pinned C++

@@ -2,11 +2,11 @@
 //!
 //! Objective:
 //! - Run a portfolio on a Knapsack or TSP instance file and print one JSON record,
-//!   so the engine can be compared with the C++ reference without a Python host.
+//!   so the engine can be compared with the C++ reference from the command line.
 //!
 //! Technical approach:
 //! - Parses the RKO instance format, builds each requested `Spec` from a selectable
-//!   parameter grid (`toml` mirrors the packaged Python files, `cpp` mirrors the C++
+//!   parameter grid (`toml` mirrors the former parameter files, `cpp` mirrors the C++
 //!   `ParametersOnline.txt`) and calls the engine function it is given, so the same driver
 //!   serves `rko_bench` and the C++ engine's `rko_bench_cpp`.
 //!

@@ -2,7 +2,7 @@
 //!
 //! Objective:
 //! - Define versioned IR v1 and v2 structures, immutable numeric instance buffers,
-//!   assignment/cost modes, and explicit error types shared with Python compilation.
+//!   assignment/cost modes, and explicit error types raised at compilation.
 //!
 //! Technical approach:
 //! - Keep `SCHEMA_VERSION = 1` strictly backward compatible for Slice 1 plans while introducing

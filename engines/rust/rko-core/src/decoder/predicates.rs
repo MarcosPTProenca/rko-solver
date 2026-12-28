@@ -2,7 +2,7 @@
 //!
 //! Objective:
 //! - Define domain-neutral compatibility CSR relations, resource interval tables, and composable
-//!   predicate atoms compiled into IR v2 without Python callbacks.
+//!   predicate atoms compiled into IR v2 without callbacks.
 //!
 //! Technical approach:
 //! - Store compatibility/exclusion relations in sorted unique CSR rows for `O(log deg)` binary

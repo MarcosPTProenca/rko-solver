@@ -1,5 +1,8 @@
 # GRASP alpha: retain the reference compatibility axis
 
+> **Historical record** from the mixed-language repository. The code, commands and APIs named
+> here exist at revision [`284653b`](https://github.com/MarcosPTProenca/rko-solver/tree/284653b), not on `main`.
+
 ## Policy
 
 Retain the existing three-axis adaptive grid `[alpha_grasp, hs, he]`, including

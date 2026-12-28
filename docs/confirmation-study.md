@@ -1,5 +1,8 @@
 # Locked decoder artifact studies
 
+> **Historical record** from the mixed-language repository. The code, commands and APIs named
+> here exist at revision [`284653b`](https://github.com/MarcosPTProenca/rko-solver/tree/284653b), not on `main`.
+
 The Self-Evolve pilot is adaptive development evidence, not confirmation. This
 opt-in collector and analyzer freeze an **artifact case study** before test results
 are opened. They do not establish reliability of the evolution method, authorize

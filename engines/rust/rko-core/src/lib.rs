@@ -5,7 +5,7 @@
 //!   Q-learning control, the shared elite pool and a portfolio scheduler.
 //!
 //! Technical approach:
-//! - Pure Rust with no dependencies; the Python extension is a thin binding layer.
+//! - Pure Rust with no dependencies.
 //! - Every evaluation flows through `Search`, which enforces budgets and validates
 //!   costs; every thread owns its `Rng`, so searches never contend on random state.
 //!

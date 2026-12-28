@@ -1,5 +1,8 @@
 # Baseline contracts and fixed-work diagnostics
 
+> **Historical record** from the mixed-language repository. The code, commands and APIs named
+> here exist at revision [`284653b`](https://github.com/MarcosPTProenca/rko-solver/tree/284653b), not on `main`.
+
 This checklist anchors performance experiments to tested behavior. It is not a
 claim that Python matches the complete C++ solver, nor a measured bottleneck
 ranking. The [performance target](performance.md) remains the acceptance contract.
@@ -92,7 +95,7 @@ wall profiles are not memory measurements.
 
 ## Hosted fixed-work screening
 
-The [baseline study workflow](https://github.com/MarcosPTProenca/rko-solver/blob/main/.github/workflows/performance-study.yml) runs on
+The [baseline study workflow](https://github.com/MarcosPTProenca/rko-solver/blob/284653b/.github/workflows/performance-study.yml) runs on
 isolated hosted Ubuntu runners and retains raw records/host observations for 90
 days. It runs on relevant pull requests and can be dispatched manually after merge.
 Its registered screening matrix is six diagnostic algorithms, three objective

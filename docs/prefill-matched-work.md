@@ -1,5 +1,8 @@
 # Opt-in prefill: bounded matched-work pilot
 
+> **Historical record** from the mixed-language repository. The code, commands and APIs named
+> here exist at revision [`284653b`](https://github.com/MarcosPTProenca/rko-solver/tree/284653b), not on `main`.
+
 ## Question and setup
 
 Does shared startup help when its evaluations are paid from the **same total

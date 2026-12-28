@@ -146,7 +146,7 @@ const RUNNERS: [Runner; 16] = [
 ];
 
 impl Algorithm {
-    /// Canonical display name, matching the Python registry.
+    /// Canonical display name, stable across releases.
     #[must_use]
     pub fn name(self) -> &'static str {
         NAMES[self as usize]

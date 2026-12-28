@@ -1,5 +1,8 @@
 # General Mathematical Model & Programmable Decoder IR Specification and ADR (PR 0, #208)
 
+> **Historical record** from the mixed-language repository. The code, commands and APIs named
+> here exist at revision [`284653b`](https://github.com/MarcosPTProenca/rko-solver/tree/284653b), not on `main`.
+
 - **Status:** Proposed (Issue #208, PR 0).
 - **Date:** 2026-12-13
 - **Base revision:** `fab39b252525f7846284185f9a2229ec9b3874cf` (`origin/main`, post-PR #211 merge)
@@ -16,7 +19,7 @@ Under the 2026-12-12 scope correction on Issue #208, RKO targets **general mathe
 | **#116** (Stateful `Incremental`) | Owns optional delta-evaluation trait `rko_core::problem::Incremental`; future declarative delta support must reuse it rather than invent a parallel delta protocol. |
 | **#190** (Phenotype diagnostics) | Owns phenotype redundancy and landscape diagnostics; PR 0 adds no competing diagnostic harness. |
 | **#102 / #192** (Modeling & roadmap) | Govern modeling qualification and scientific priority order; PR 0 makes no backend promotion or speedup claim. |
-| [Slice 0 ADR](declarative-decoder-adr.md) & [Slice 1 guide](declarative-decoder.md) | Slice 0 (`PR #210`) pinned the CSR assignment fixture and `rko-core::decoder` scratch layout; Slice 1 (`PR #211`) shipped v1 (`sort_entities`, `assign_first_feasible`, `reduce_cost`) on Rust. |
+| [Slice 0 ADR](declarative-decoder-adr.md) & [Slice 1 guide](https://github.com/MarcosPTProenca/rko-solver/blob/284653b/docs/declarative-decoder.md) | Slice 0 (`PR #210`) pinned the CSR assignment fixture and `rko-core::decoder` scratch layout; Slice 1 (`PR #211`) shipped v1 (`sort_entities`, `assign_first_feasible`, `reduce_cost`) on Rust. |
 
 ## Architectural Decisions (PR 0 ADR)
 
@@ -125,4 +128,4 @@ uv run --locked --no-sync python -m benchmarks.engines.general_ir_baseline --max
 | `continuous_numeric` | `numba_rust` | `rust` | `ok` | 0.4808 | 4.72 | 0.0217 | 24135.2 | 19 vecs (`diff=3.6e-15`) |
 | `continuous_numeric` | `native_declarative_rust` | `rust` | `not_yet_supported` | - | - | - | - | PR 0 spec only: `continuous_numeric` needs PR 2 bounded IR control flow |
 
-**Measurement boundaries:** These tiny-instance single-host WSL2 figures establish parity and compilation/invocation overhead baselines (`git_dirty=False`, `load_1m=14.74`), **not** a scientific throughput or solution-quality claim. Notice `facility_location` direct eval (`50.62 us` via `program.evaluate(...)`) crosses PyO3 on Python calls whereas in-search `Problem::evaluate` runs inside Rust without the GIL; `numba_rust` incurs cold `@njit` compilation (`0.48 s`–`10.06 s`) before search. Comparative qualification belongs to equal-work and equal-wall-time studies across scaled workloads (`benchmarks/`, [performance boundaries](performance.md), [modeling guide](modeling.md), [native guide](native.md), and [current status](status.md)).
+**Measurement boundaries:** These tiny-instance single-host WSL2 figures establish parity and compilation/invocation overhead baselines (`git_dirty=False`, `load_1m=14.74`), **not** a scientific throughput or solution-quality claim. Notice `facility_location` direct eval (`50.62 us` via `program.evaluate(...)`) crosses PyO3 on Python calls whereas in-search `Problem::evaluate` runs inside Rust without the GIL; `numba_rust` incurs cold `@njit` compilation (`0.48 s`–`10.06 s`) before search. Comparative qualification belongs to equal-work and equal-wall-time studies across scaled workloads (`benchmarks/`, [performance boundaries](performance.md), [modeling guide](https://github.com/MarcosPTProenca/rko-solver/blob/284653b/docs/modeling.md), [native guide](https://github.com/MarcosPTProenca/rko-solver/blob/284653b/docs/native.md), and [current status](status.md)).

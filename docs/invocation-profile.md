@@ -1,6 +1,9 @@
 # Invocation, startup and callback resource probes
 
-The [hosted invocation study](https://github.com/MarcosPTProenca/rko-solver/blob/main/.github/workflows/invocation-study.yml) reuses
+> **Historical record** from the mixed-language repository. The code, commands and APIs named
+> here exist at revision [`284653b`](https://github.com/MarcosPTProenca/rko-solver/tree/284653b), not on `main`.
+
+The [hosted invocation study](https://github.com/MarcosPTProenca/rko-solver/blob/284653b/.github/workflows/invocation-study.yml) reuses
 existing probes instead of implementing another solver or profiler. It measures
 public `RKO` calls, preparation and resource observations, complementing the
 [fixed-work diagnostics](performance-baseline.md). It does not establish a runtime
@@ -101,7 +104,7 @@ are descriptive three-observation medians, not acceptance intervals.
   medians were about 1.94 s versus 0.34 s. This illustrates oversubscription risk,
   not a general RKO speedup: prefixes, warm-up and callback budgets are specific.
   The existing parent-only negative controls passed; limiting the coordinator did
-  not establish a limit in its spawned workers. See [launch guidance](native-threads.md).
+  not establish a limit in its spawned workers. See [launch guidance](https://github.com/MarcosPTProenca/rko-solver/blob/284653b/docs/native-threads.md).
 
 The VMs differed: startup Intel Xeon Platinum 8573C, portfolio AMD EPYC 7763,
 callbacks AMD EPYC 9V74. Do not compare absolute times across these probes.

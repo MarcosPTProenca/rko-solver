@@ -2,9 +2,8 @@
 
 [Documentation index](index.md) · [Migration guide](migration.md)
 
-New problem projects start here: a Rust problem package statically linked to `rko-core`,
-run from the command line. Using a compiled executable needs no Python. The Python package
-keeps working as before; nothing in it changes its default engine or behaviour.
+A problem is a Rust package statically linked to `rko-core` and run from the command line.
+See [native problem packages](native-problems.md) to write one.
 
 This path is experimental and unpublished. No package registry or GitHub release carries it:
 build the archive from a checkout, or take the `rko-native-linux` artifact of a continuous
@@ -60,7 +59,7 @@ every flag; an unknown command or flag is an error, never ignored.
 | Linux x86_64, glibc 2.34 or newer | Built and tested |
 | Linux aarch64 | The script builds for the host; not tested, so not supported yet |
 | Linux with musl (for example Alpine) | Not supported |
-| Windows, macOS | No native archive; use a checkout or the [Python package](installation.md) |
+| Windows, macOS | No archive; build from a checkout |
 
 ## Custom decoders need Rust
 

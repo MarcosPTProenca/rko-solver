@@ -1,7 +1,10 @@
 # IPR fixed-work diagnosis
 
+> **Historical record** from the mixed-language repository. The code, commands and APIs named
+> here exist at revision [`284653b`](https://github.com/MarcosPTProenca/rko-solver/tree/284653b), not on `main`.
+
 **Historical baseline:** the findings below describe `0c3a573`, before production
-chromosome uniqueness. The [elite-diversity correction](elite-diversity.md) now
+chromosome uniqueness. The [elite-diversity correction](https://github.com/MarcosPTProenca/rko-solver/blob/284653b/docs/elite-diversity.md) now
 prevents duplicate admission and skips identical effective parents. The original
 reference remains unchanged; separate post-fix work records are maintained.
 [Unchanged-block pruning](ipr-block-pruning.md) subsequently reduces the direct

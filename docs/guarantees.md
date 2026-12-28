@@ -1,6 +1,6 @@
 # What RKO guarantees about convergence
 
-[Documentation index](index.md) · [Limitations](status.md) · [Parameter reference](parameters.md) · [Scientific references](references.md#convergence)
+[Documentation index](index.md) · [Limitations](status.md) · [Scientific references](references.md#convergence)
 
 This page states the one convergence property the library can defend with a proof and a test,
 and what it does **not** tell you. It is a safety property, not a speed or quality claim.
@@ -30,12 +30,10 @@ The bound ignores crossover and the elite local step, which can only help.
 
 Both conditions hold in the library:
 
-- **Fresh uniform keys.** BRKGA rejects settings where `int(p * pm)` is zero in every engine,
-  so the mutant channel cannot be switched off by an override. See the
-  [parameter reference](parameters.md).
+- **Fresh uniform keys.** BRKGA rejects settings where `int(p * pm)` is zero, so the mutant
+  channel cannot be switched off.
 - **No lost improvement.** The reported cost equals the lowest objective value any evaluation
-  returned, and every history is non-increasing, on the Python, Rust and C++ engines
-  (`test_best_cost_monotonic.py`).
+  returned, and every history is non-increasing.
 
 The convergence statement is about the **best evaluated solution**, not about the keys. Keys keep
 moving and the population need not collapse; that is not a defect.
@@ -57,25 +55,14 @@ moving and the population need not collapse; that is not a defect.
 - **A decoder that cannot produce a solution has `mu = 0`.** Then nothing can be guaranteed, for
   example when feasibility repair always maps to the same few solutions.
 
-## A misconfiguration the library now refuses
+## A misconfiguration the library refuses
 
-```python
-from rko_solver import RKO
+With `p = 15` and `pm = 0.05` the mutant count rounds down to zero, so the run is rejected
+before it starts. With the default `pm = 0.10` the population must be at least 10.
 
-try:
-    RKO(
-        decode, objective, n_variables, algorithms=["BRKGA"], adaptation="fixed",
-        hyperparameters={"BRKGA": {"p": 15, "pm": 0.05}}, execution="sequential",
-    ).solve(0.1)
-except ValueError as error:
-    print(error)
-```
+## How this was checked
 
-With `p = 15` and `pm = 0.05` the mutant count rounds down to zero, so the call raises
-`ValueError: BRKGA: p * pm must give at least one mutant per generation.` With the default
-`pm = 0.10` the population must be at least 10.
-
-## How this is checked
+This measurement was made on the mixed-language repository.
 
 `tests/test_brkga_survival_bound.py`, at revision `284653b`, uses a five-bit threshold target, `mu = 1/32`, which is the only
 kind of target whose mass is exactly known.

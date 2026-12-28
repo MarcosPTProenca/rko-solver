@@ -1,5 +1,8 @@
 # Expanded prefill study: quality and incomplete-stage limits
 
+> **Historical record** from the mixed-language repository. The code, commands and APIs named
+> here exist at revision [`284653b`](https://github.com/MarcosPTProenca/rko-solver/tree/284653b), not on `main`.
+
 ## Evidence retained
 
 Hosted workflow [39690019745](https://github.com/MarcosPTProenca/rko-solver/actions/runs/39690019745)
