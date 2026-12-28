@@ -57,7 +57,8 @@ Work in this order. Each file starts with a header that states its contract; kee
 Leave `build.rs`, `src/main.rs`, `src/cli.rs`, `src/input.rs`, `src/problem.rs`,
 `src/report.rs`, `src/solve.rs`, `src/telemetry.rs` and `tests/cli.rs` as they are.
 `verify` must check every field of `Claim`: `tests/cli.rs` alters each one and expects a
-rejection. Wrap each JSON structure read from a file in `input::Object`.
+rejection. The fields of `Claim` and `summary` share one JSON document, so give them names that
+no other field of it uses. Wrap each JSON structure read from a file in `input::Object`.
 
 The verifier is the judge, so it must not import `decoder` or `objective`, call them, or
 reuse values they computed. Never weaken it to make a run pass.
@@ -72,7 +73,7 @@ Cover in `tests/library.rs`:
 - several hundred random key vectors: each decodes to a claim that `verify` accepts, or to a
   cost that `is_feasible` rejects;
 - the optimum of `tiny` by enumeration, from its own copy of the numbers and its own
-  arithmetic, never better than what the solver reports;
+  arithmetic; the solver must never report a better value;
 - equal results for equal seeds with one worker, and different keys for another seed.
 
 Then break the decoder on purpose, for example by ignoring a constraint, and confirm that no

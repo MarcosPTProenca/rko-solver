@@ -145,9 +145,11 @@ be used this way; the decoding has to happen inside the C function.
 **Native problem (fastest to start).** The decoder and objective run inside Rust. Python
 exposes a built-in 0/1 Knapsack as an example (`RKO(rko_solver.problems.Knapsack(...), engine="rust")`); the
 Rust core also contains TSP and Rastrigin problems used by the benchmarks. Built-in and
-Numba problems run on the `rust` and `cpp` engines only; `engine="python"` rejects them. A new native
-problem means implementing the `Problem` trait in `engines/rust/rko-core` (optionally
-`evaluate_batch` and the `Incremental` trait); there is no Python-level API for defining one.
+Numba problems run on the `rust` and `cpp` engines only; `engine="python"` rejects them. To call a
+new native problem from Python, implement the `Problem` trait in `engines/rust/rko-core`
+(optionally `evaluate_batch` and the `Incremental` trait); there is no Python-level API for
+defining one. To run it without Python or changes to the core, create a
+[standalone package](#standalone-native-problem-packages).
 
 ## Behavior to know
 
@@ -890,7 +892,7 @@ not a proof of optimality.
 
 ### Output
 
-Standard output carries one JSON document with `schema_version` 1. A `solve` document has
+Standard output carries one JSON document with `schema_version` 2. A `solve` document has
 `status`, `feasible`, the solution fields, `objective` (direction and value), `searches`
 (algorithm, seed, evaluations, stop reason, seconds), `evaluations` (total, initialization,
 per search), `seed`, `configuration`, `core` (version, Git revision and dirty flag of
