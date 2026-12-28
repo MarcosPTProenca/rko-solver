@@ -1,5 +1,7 @@
 # Numba decoders and objectives
 
+> **Full Rust product transition (2026-12-28):** Use the native problem/CLI workflow for new code. Existing commands below remain only for legacy compatibility and historical reproducibility. The final migration is tracked in [#356](https://github.com/MarcosPTProenca/rko-solver/issues/356). See [native CLI](native-cli.md) and [migration](migration.md). This note does not assert that legacy code has already been removed.
+
 This page describes the preferred workflow for writing a decoder and objective in Python and
 running them on the compiled engines: typed Numba functions passed to `rko_solver.Numba`.
 It documents the existing path only and makes no general speed claim. How much faster this is

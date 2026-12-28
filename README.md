@@ -3,146 +3,85 @@
 ### Write a decoder. Not a metaheuristic.
 
 [![CI](https://github.com/MarcosPTProenca/rko-solver/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MarcosPTProenca/rko-solver/actions/workflows/ci.yml)
-[Development documentation](https://marcosptproenca.github.io/rko-solver/) ·
-**Alpha** — see [current limitations](https://marcosptproenca.github.io/rko-solver/status/).
+[Development documentation](https://marcosptproenca.github.io/rko-solver/) · **Alpha** · [Vision](VISION.md)
 
-> This README follows `main`, which contains changes newer than the published
-> `0.3.0a4` prerelease. A matching version string does not mean matching code.
-> Choose the correct [installation and documentation version](https://marcosptproenca.github.io/rko-solver/installation/).
+RKO is a general-purpose random-key optimization framework with a native Rust search core.
+Represent a candidate by keys in `[0, 1)`, define how those keys become a solution,
+and let the cooperating metaheuristics search. You or a coding agent implement the problem,
+not the search algorithms.
 
-RKO is a domain-neutral **random-key optimization** library with cooperating
-metaheuristics, inspired by [RKO C++ v2](https://github.com/RKO-solver/RKO_Cpp_v2.0).
-Every solution is encoded as a vector of keys in `[0, 1)`; your decoder turns keys
-into your domain's solution, your objective scores it, and the library's search
-algorithms explore the key space without knowing anything about your problem. You
-do not reimplement BRKGA, simulated annealing, VNS or a population loop for each
-new problem — you implement two functions.
+**Product direction: Rust-only, CLI-first, AI-first.** The native command line and external
+Rust problem packages are implemented and experimental. The final removal of redundant
+Python/C++ product paths is tracked in [#356](https://github.com/MarcosPTProenca/rko-solver/issues/356);
+those paths still exist during migration. Prior Python releases and pinned C++ scientific
+references are preserved. No new Python/C++ product engine or required LLM integration.
 
-## New projects: native command line
+## Get started
 
-A problem can be a Rust package linked to the same search core and run without Python:
-`rko new` writes it, and the compiled executable validates, solves and verifies instances.
-It is experimental and unpublished; see the
-[native command line](https://marcosptproenca.github.io/rko-solver/native-cli/) and the
-[migration guide](https://marcosptproenca.github.io/rko-solver/migration/). The rest of this
-README describes the Python package, which keeps working as before.
-
-## What you implement
-
-| Your code | Responsibility |
-| --- | --- |
-| `decoder(keys)` | Convert a key vector into your domain solution. |
-| `objective(solution)` | Return a finite scalar to **minimize**. Passed as `cost`. |
-| `read_data(source)` *(optional)* | Load your instance once, outside the search budget. |
-| `validate(solution)` *(optional)* | Post-solve domain check, returns a `ValidationReport`. |
-
-RKO calls only `decoder` and `objective` during search. Bind loaded data with
-`functools.partial` or a small adapter class — neither is a required interface.
-See the [complete data-loading tutorial](https://marcosptproenca.github.io/rko-solver/problem-adapters/).
-
-## What it provides
-
-- Eleven algorithms in one portfolio: BRKGA, BRKGA-CS, GA, GRASP, ILS, IPR, LNS,
-  MultiStart, PSO, SA, VNS — sequential, thread or process execution, shared
-  elites, owned RNG streams, immutable results.
-- An optional compiled Rust engine (`engine="rust"`) measured **against a pinned
-  C++ reference on Knapsack, TSP and Rastrigin: won 8 of 11 head-to-head rounds,
-  tied 3, lost 0** ([full protocol and results](https://github.com/MarcosPTProenca/rko-solver/blob/main/benchmarks/README.md#native-engine-versus-c-and-python)).
-  Every claim there is scoped to those problems, budgets and machine — read it
-  before extrapolating.
-- Python callbacks for any problem; **NumPy is the only required runtime
-  dependency**. A prebuilt wheel needs no compiler; building from source needs
-  Rust. No C++ toolchain or agent framework required.
-
-## Install
-
-Requires **Python 3.12+** and [uv](https://docs.astral.sh/uv/). Source installs
-also need a [Rust toolchain](https://rustup.rs/) (the native extension builds
-from source). CI tests Python 3.12, 3.13 and 3.14 on Ubuntu and Windows; hosted macOS runners are not used, so macOS installs from the source distribution (see `docs/installation.md`).
+Install the native CLI from a checkout (Rust 1.90+ and a linker are required for compilation):
 
 ```bash
 git clone https://github.com/MarcosPTProenca/rko-solver.git
 cd rko-solver
-uv sync --locked --no-dev
+cargo install --locked --path engines/rust/rko-cli
+rko new my-knapsack --family knapsack --core-path "$PWD/engines/rust/rko-core"
+cd my-knapsack
+cargo test --release --locked
+cargo build --release --locked
+target/release/my-knapsack solve --instance instances/tiny.json
 ```
 
-Run scripts with `uv run --locked --no-dev python your_script.py` from this
-checkout. For reproducible use, record the Git revision alongside the lock file.
+For portable builds, pin the core to a public commit with `--core-rev COMMIT`. The
+[native command-line guide](https://marcosptproenca.github.io/rko-solver/native-cli/)
+documents the verified Knapsack and TSP examples, archive installation, exact flags,
+JSON results, `verify` and platform limits. Compiled native executables require no Python.
+Native archives are experimental and unpublished; do not confuse a CI artifact with a released package.
 
-## First solve
+## What you implement
 
-```python
-import numpy as np
-from rko_solver import RKO
-
-
-def decode(keys: np.ndarray) -> np.ndarray:
-    """Map unit-interval keys to a numerical solution in [-5, 5]."""
-    return 10.0 * keys - 5.0
-
-
-def objective(solution: np.ndarray) -> float:
-    """Return the squared norm to minimize."""
-    return float(np.dot(solution, solution))
-
-
-if __name__ == "__main__":
-    solver = RKO(
-        decode, objective, n_variables=10, algorithms=["SA"],
-        adaptation="fixed", execution="sequential", random_state=42,
-        hyperparameters={"SA": {"sa_max": 100, "t0": 1000.0}},
-    )
-    result = solver.solve(time_limit=2.0)
-    print("Solution:", decode(np.asarray(result.keys)))
-    print("Objective:", result.cost)
-```
-
-Run with `uv run --locked --no-dev python first_solve.py`. `algorithms=["SA"]`
-selects one algorithm through the portfolio API; swap in any
-[other algorithm](https://marcosptproenca.github.io/rko-solver/standalone/#algorithm-catalog)
-or add more for a cooperating portfolio, without touching `decode`/`objective`.
-RKO's default execution is a **process portfolio**, which needs importable
-callbacks and a guarded entry point; sequential execution above is the simplest
-first run. See [execution modes](https://marcosptproenca.github.io/rko-solver/usage/#execution-modes)
-before switching, and the
-[file-backed tutorial](https://marcosptproenca.github.io/rko-solver/problem-adapters/)
-for loading real instance data and optional post-solve validation.
-
-Deadlines are cooperative — an already-running callback cannot be interrupted —
-and `time_limit` gives **each selected algorithm** its own allowance under
-sequential execution, not one allowance shared across the portfolio.
-
-## Choose a workflow
-
-| Need | Guide |
+| Component | Responsibility |
 | --- | --- |
-| Choose source versus a published package, or install optional features | [Installation](https://marcosptproenca.github.io/rko-solver/installation/) |
-| Configure engines, execution, budgets, stopping and results | [Usage and API](https://marcosptproenca.github.io/rko-solver/usage/) |
-| Load your own data and bind callbacks | [File-to-solution tutorial](https://marcosptproenca.github.io/rko-solver/problem-adapters/) |
-| Choose one algorithm or tune fixed/adaptive settings | [Individual solvers](https://marcosptproenca.github.io/rko-solver/standalone/), [parameters](https://marcosptproenca.github.io/rko-solver/parameters/) |
-| Use compiled or block objectives and automatic engine selection | [Rust and C++ engines](https://marcosptproenca.github.io/rko-solver/native/) |
-| Check final solutions or generate offline reports | [Validation](https://marcosptproenca.github.io/rko-solver/solution-validation/), [reports](https://marcosptproenca.github.io/rko-solver/reporting/) |
-| Inspect declared decoder structure or record original decisions | [Diagrams](https://marcosptproenca.github.io/rko-solver/decoder-diagrams/), [observed decisions](https://marcosptproenca.github.io/rko-solver/decision-traces/) |
-| Convert a bounded mathematical model | [Model conversion](https://marcosptproenca.github.io/rko-solver/modeling/) |
-| Host trusted callbacks privately or explore decoder evolution | [Service](https://marcosptproenca.github.io/rko-solver/service/), [experimental evolution](https://marcosptproenca.github.io/rko-solver/self-evolve/) |
-| Extend the library or inspect evidence and limitations | [Architecture](https://marcosptproenca.github.io/rko-solver/architecture/), [contributing](https://github.com/MarcosPTProenca/rko-solver/blob/main/CONTRIBUTING.md), [status](https://marcosptproenca.github.io/rko-solver/status/) |
+| Reader / instance | Load once, validate schema and prepare immutable typed data. |
+| Decoder | Convert random keys to domain decisions deterministically. |
+| Objective | Evaluate the original problem, mapped to the core's finite minimization cost. |
+| Independent verifier | Recompute the objective and check original constraints and returned witnesses. |
 
-Repository examples live in `examples/` (not installed with the wheel). Run
-`uv run --locked --no-dev python -m examples.instance_pipeline` for the complete
-read/decode/objective/validate tutorial, or see the
-[terminal guide](https://marcosptproenca.github.io/rko-solver/running/) for the
-supplied Knapsack instances.
+A generated Rust problem package statically links the existing `rko-core`. The solver owns
+the algorithms, worker coordination, elite pool, budgets, reproducible random streams and results.
+No subprocess or interpreter is called per objective evaluation. Custom readers and decoders
+are compiled before solving. Existing native IR and VM are retained without a second search engine.
 
-## Status and attribution
+## Use with coding agents
 
-This is an **alpha** library: not a stable API, not a universal performance
-guarantee. The [current limitations](https://marcosptproenca.github.io/rko-solver/status/)
-distinguish functional checks, historical measurements and open qualification
-work. Read the [identified benchmarks](https://github.com/MarcosPTProenca/rko-solver/blob/main/benchmarks/README.md)
-instead of extrapolating from one language, one instance or one machine.
+Follow the [coding-agent and Self-Evolve workflow](https://marcosptproenca.github.io/rko-solver/coding-agents/)
+or load the portable skills directly into Claude Code, Codex, Pi or another harness:
 
-The [LICENSE](https://github.com/MarcosPTProenca/rko-solver/blob/main/LICENSE) and
-[NOTICE](https://github.com/MarcosPTProenca/rko-solver/blob/main/NOTICE) retain
-project, fixture and vendored-code attribution. Every publication still requires
-separate owner approval. Report reproducible bugs through
-[GitHub issues](https://github.com/MarcosPTProenca/rko-solver/issues).
+- [`rko-problem`](skills/rko-problem/SKILL.md): scaffold a problem, confirm its mathematical
+  formulation, implement typed readers/decoders and independent checks, test and solve.
+- [`rko-evolve`](skills/rko-evolve/SKILL.md): experimental native decoder hill climbing
+  (currently Knapsack, Linux/rootless Podman, exact-source human review). The harness proposes
+  only the decoder; RKO controls evaluation and incumbents, with no direct LLM API.
+  See [Self-Evolve](https://marcosptproenca.github.io/rko-solver/self-evolve/#native-rust-decoders).
+
+## Architecture and roadmap
+
+- [Native architecture](https://marcosptproenca.github.io/rko-solver/architecture/), [native CLI](https://marcosptproenca.github.io/rko-solver/native-cli/) and [migration](https://marcosptproenca.github.io/rko-solver/migration/).
+- [#356 — Final Rust-only consolidation](https://github.com/MarcosPTProenca/rko-solver/issues/356): remove redundant product build/runtime/packaging paths once retained functionality has verified replacements; do not rewrite the core.
+- [#192 — Roadmap](https://github.com/MarcosPTProenca/rko-solver/issues/192): RKO v3 adaptation, bounded Vector-Guided RKO and optional Self-Evolve.
+- [Current limitations](https://marcosptproenca.github.io/rko-solver/status/): native template limits, compatibility and outstanding qualification.
+- [Contributing](CONTRIBUTING.md) · [Release policy](RELEASING.md).
+
+Older Python/C++ usage is documented for transition and reproducibility in the
+[migration guide](https://marcosptproenca.github.io/rko-solver/migration/), not as an alternative
+future product. A previous release and a checkout at a later revision are different artifacts.
+
+## Evidence and attribution
+
+RKO is inspired by [RKO C++ v2](https://github.com/RKO-solver/RKO_Cpp_v2.0) and adapts the
+supplied v3 reference. The [benchmarks](benchmarks/README.md) retain source identities,
+fixed-work/equal-time methodology, raw results and limitations; no universal speed or
+solution-quality claim follows from using Rust or passing tests. Independent Python oracles
+and pinned C++ references remain scientific assets, not product backends.
+
+See [LICENSE](LICENSE), [NOTICE](NOTICE) and [scientific references](https://marcosptproenca.github.io/rko-solver/references/).
+Report reproducible issues through [GitHub](https://github.com/MarcosPTProenca/rko-solver/issues).

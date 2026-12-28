@@ -1,5 +1,7 @@
 # Declarative decoder compiler (experimental, Slice 1 and Slice 2)
 
+> **Full Rust product transition (2026-12-28):** Retain existing native IR semantics and VM; the Python builder is not a planned active product interface. The final migration is tracked in [#356](https://github.com/MarcosPTProenca/rko-solver/issues/356). See [native CLI](native-cli.md) and [migration](migration.md). This note does not assert that legacy code has already been removed.
+
 !!! note "Experimental capability (Issue #208, Slice 1 + Slice 2)"
     This guide documents the experimental typed declarative decoder compiler for schema versions
     `1` and `2`. It compiles typed predicates, candidate filtering, greedy assignment, compatible
