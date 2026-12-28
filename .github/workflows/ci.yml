@@ -402,6 +402,17 @@ jobs:
                 check "my-$family" "/out/my-$family"
               done
             '
+      - name: Build the standalone release archive
+        run: tools/native_release.sh "$RUNNER_TEMP/dist"
+      - name: Install and use the archive outside the checkout without Python
+        run: tools/native_smoke.sh "$RUNNER_TEMP"/dist/*.tar.gz "$GITHUB_SHA"
+      - name: Upload the archive and its checksum v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: rko-native-linux-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/dist/
+          if-no-files-found: error
+          retention-days: 14
       - name: Rust dependencies of the Knapsack package (advisories, licenses, bans, sources) v2.1.1
         uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa
         with:

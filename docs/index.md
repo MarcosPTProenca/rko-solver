@@ -9,6 +9,13 @@ published package. Start with [installation and version boundaries](installation
 The [current limitations](status.md) distinguish implemented behavior, alpha-release
 boundaries and scientific claims that have not been established.
 
+## New problem projects: the native command line
+
+Write the problem as a Rust package and run it without Python: see the
+[native command line](native-cli.md). Existing Python programs keep working; the
+[migration guide](migration.md) says what is kept, what is in maintenance and what could be
+retired later. The pages below describe the Python package.
+
 ## Start here
 
 1. [Choose and install a version](installation.md): source versus a published package,

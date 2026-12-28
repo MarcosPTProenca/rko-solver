@@ -4,5 +4,7 @@ NOTICE text eol=lf
 examples/instances/LICENSE text eol=lf
 examples/native-*/** text eol=lf
 engines/THIRD_PARTY_LICENSES.txt text eol=lf
+engines/NATIVE_THIRD_PARTY_LICENSES.txt text eol=lf
+tools/*.sh text eol=lf
 
 benchmarks/upstream_v3/instrumentation.patch -whitespace
