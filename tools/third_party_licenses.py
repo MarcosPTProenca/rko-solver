@@ -1,28 +1,30 @@
-"""Inventory the third-party Rust licenses of the packaged native extension.
+"""Inventory the third-party Rust licenses of the packaged native binaries.
 
 Objective:
 - Generate and verify the notice file that must accompany binary wheels, so every crate
-  linked into the extension ships with its license text.
+  linked into the Python extension or a standalone release binary ships with its license text.
 
 Technical approach:
-- Ask `cargo metadata --locked` for the resolved normal-dependency graph of `rko-py`.
+- Ask `cargo metadata --locked` for the resolved normal-dependency graph of `rko-py`, and of
+  `rko-cli` and the standalone problem packages shipped in the release archive.
 - For each registry crate, record name, version, SPDX expression and the verbatim license
   files found in its source directory, in a deterministic order.
 
 Flow (pseudocode):
 1. Resolve the dependency graph from the committed `Cargo.lock`.
 2. Render one block per crate: header, license expression, then each license file.
-3. Write the file, or compare with the committed one in `--check` mode.
+3. Write both files, or compare them with the committed ones in `--check` mode.
 
 Important criteria:
-- The output depends only on `Cargo.lock` and the crates' sources, never on timestamps.
+- The output depends only on the lock files and the crates' sources, never on timestamps.
 - A crate without a license file or SPDX expression is a hard error, not a silent gap.
 - This inventories notices; it does not certify the combined licensing, which `NOTICE`
   leaves to the owner.
 
 Inputs/Outputs:
-- Input: repository `Cargo.toml`/`Cargo.lock` and the local cargo registry.
-- Output: `engines/THIRD_PARTY_LICENSES.txt`, or a nonzero exit when it is stale.
+- Input: the workspace and problem package manifests, their lock files and the cargo registry.
+- Output: `engines/THIRD_PARTY_LICENSES.txt` and `engines/NATIVE_THIRD_PARTY_LICENSES.txt`, or a
+  nonzero exit when one is stale.
 """
 
 import argparse
@@ -30,43 +32,84 @@ import json
 import subprocess
 import sys
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-OUTPUT = ROOT / "engines" / "THIRD_PARTY_LICENSES.txt"
 SEPARATOR = "=" * 78
 
 
-class ThirdPartyLicenses:
-    """Render the third-party license inventory of the native extension.
+@dataclass(frozen=True)
+class Inventory:
+    """Describe one notice file and the packages whose dependencies it lists.
 
     Responsibilities:
-    - Resolve the locked normal-dependency closure of the extension crate.
+    - Name the committed notice file and what its crates are linked into.
+    - Name every manifest and package that starts a dependency closure.
+
+    Attributes:
+        output (str): Notice file, relative to the repository root.
+        subject (str): What the listed crates are linked into.
+        sources (tuple[tuple[str, str], ...]): Manifest path and package name pairs.
+    """
+
+    output: str
+    subject: str
+    sources: tuple[tuple[str, str], ...]
+
+
+INVENTORIES = (
+    Inventory(
+        "engines/THIRD_PARTY_LICENSES.txt",
+        "the native extension",
+        (("Cargo.toml", "rko-py"),),
+    ),
+    Inventory(
+        "engines/NATIVE_THIRD_PARTY_LICENSES.txt",
+        "the standalone release binaries",
+        (
+            ("Cargo.toml", "rko-cli"),
+            ("examples/native-knapsack/Cargo.toml", "rko-knapsack"),
+            ("examples/native-tsp/Cargo.toml", "rko-tsp"),
+        ),
+    ),
+)
+
+
+class ThirdPartyLicenses:
+    """Render one third-party license inventory.
+
+    Responsibilities:
+    - Resolve the locked normal-dependency closure of each listed package.
     - Concatenate crate headers and verbatim license files deterministically.
 
     Attributes:
-        root (Path): Repository root containing the cargo workspace.
-        package (str): Workspace package whose dependency closure is inventoried.
+        inventory (Inventory): Notice file to render.
+        root (Path): Repository root containing the manifests.
     """
 
-    def __init__(self, root: Path = ROOT, package: str = "rko-py") -> None:
-        """Store the workspace location and target package.
+    def __init__(self, inventory: Inventory, root: Path = ROOT) -> None:
+        """Store the target inventory and the repository location.
 
         Args:
-            root (Path): Repository root containing the cargo workspace.
-            package (str): Workspace package whose closure is inventoried.
+            inventory (Inventory): Notice file to render.
+            root (Path): Repository root containing the manifests.
         """
+        self.inventory = inventory
         self.root = root
-        self.package = package
 
-    def render(self) -> str:
-        """Build the inventory text from the locked dependency graph.
+    def closure(self, manifest: str, package: str) -> list[dict]:
+        """Resolve the registry crates reached by the normal dependencies of one package.
+
+        Args:
+            manifest (str): Manifest path relative to the repository root.
+            package (str): Package whose dependency closure is resolved.
 
         Returns:
-            str: Deterministic notice file contents.
+            list[dict]: `cargo metadata` records of the reached registry crates.
 
         Raises:
-            RuntimeError: If cargo fails or a crate lacks a license expression or file.
+            RuntimeError: If cargo fails.
         """
         process = subprocess.run(
             [
@@ -77,6 +120,8 @@ class ThirdPartyLicenses:
                 "--locked",
                 "--filter-platform",
                 "x86_64-unknown-linux-gnu",
+                "--manifest-path",
+                manifest,
             ],
             cwd=self.root,
             capture_output=True,
@@ -88,7 +133,7 @@ class ThirdPartyLicenses:
         metadata = json.loads(process.stdout)
         packages = {item["id"]: item for item in metadata["packages"]}
         nodes = {node["id"]: node for node in metadata["resolve"]["nodes"]}
-        start = next(item["id"] for item in metadata["packages"] if item["name"] == self.package)
+        start = next(item["id"] for item in metadata["packages"] if item["name"] == package)
         seen: set[str] = set()
         pending = [start]
         while pending:
@@ -99,16 +144,28 @@ class ThirdPartyLicenses:
             for dependency in nodes[current]["deps"]:
                 if any(kind["kind"] in (None, "normal") for kind in dependency["dep_kinds"]):
                     pending.append(dependency["pkg"])
+        return [packages[key] for key in seen if packages[key].get("source") is not None]
+
+    def render(self) -> str:
+        """Build the inventory text from the locked dependency graphs.
+
+        Returns:
+            str: Deterministic notice file contents.
+
+        Raises:
+            RuntimeError: If cargo fails or a crate lacks a license expression or file.
+        """
+        crates = {
+            (item["name"], item["version"]): item
+            for manifest, package in self.inventory.sources
+            for item in self.closure(manifest, package)
+        }
         blocks = [
-            "Third-party Rust crates linked into the native extension.\n"
+            f"Third-party Rust crates linked into {self.inventory.subject}.\n"
             "Generated by tools/third_party_licenses.py from Cargo.lock; do not edit."
         ]
-        for identifier in sorted(
-            seen, key=lambda key: (packages[key]["name"], packages[key]["version"])
-        ):
-            item = packages[identifier]
-            if item.get("source") is None:
-                continue
+        for key in sorted(crates):
+            item = crates[key]
             expression = item.get("license")
             if not expression:
                 raise RuntimeError(f"{item['name']} declares no SPDX license expression")
@@ -140,14 +197,13 @@ class ThirdPartyLicenses:
             RuntimeError: If the inventory cannot be rendered.
         """
         text = self.render()
+        output = self.root / self.inventory.output
         if check:
-            if not OUTPUT.exists() or OUTPUT.read_text(encoding="utf-8") != text:
-                print(
-                    f"{OUTPUT.relative_to(self.root)} is stale; run tools/third_party_licenses.py"
-                )
+            if not output.exists() or output.read_text(encoding="utf-8") != text:
+                print(f"{self.inventory.output} is stale; run tools/third_party_licenses.py")
                 return 1
             return 0
-        OUTPUT.write_text(text, encoding="utf-8")
+        output.write_text(text, encoding="utf-8")
         return 0
 
 
@@ -161,12 +217,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         int: Process exit status.
 
     Raises:
-        RuntimeError: If the inventory cannot be rendered.
+        RuntimeError: If an inventory cannot be rendered.
     """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     arguments = parser.parse_args(argv)
-    return ThirdPartyLicenses().run(arguments.check)
+    results = [ThirdPartyLicenses(item).run(arguments.check) for item in INVENTORIES]
+    return max(results)
 
 
 if __name__ == "__main__":
