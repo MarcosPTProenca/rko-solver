@@ -1,17 +1,13 @@
 # Experimental decoder evolution
 
-Self-Evolve improves an **existing seed decoder**, leaving the RKO engine, reader,
-objective, constraints and validator unchanged. It searches over source programs;
-it does not train neural-network weights. The manual **Pi-assisted file exchange**
-remains available; an optional automated Pi proposal transport now pauses for
-explicit human review before any candidate evaluation.
-
-The opt-in namespace is `rko_solver.experimental.self_evolve`. Existing RKO imports and
-callback workflows are unchanged. No extra Python dependency is added to the core.
-
-There are two separate workflows. New work on native Rust decoders uses the
-[native command](#native-rust-decoders). The Python workflow in the other sections keeps its
-behavior, artifacts and evidence; the two do not read each other's files.
+Self-Evolve improves an **existing seed decoder** while reader, data, objective,
+constraints, verifier and RKO core remain protected. The Rust-only product uses the
+native `rko-evolve` executable and a portable skill; an external authenticated coding
+harness proposes source, RKO calls no LLM API. The current native workflow is experimental
+and review-gated, currently Knapsack only. The previous Python/Pi pilot and independent
+locked studies are retained as historical research/compatibility evidence until the
+versioned retirement in [#356](https://github.com/MarcosPTProenca/rko-solver/issues/356).
+Their artifacts are distinct, not silently reinterpreted as native qualification.
 
 ## Native Rust decoders
 
@@ -145,6 +141,9 @@ The image and the frozen files identify an evaluation. Hashes prove identity, no
 campaign gives development evidence only, no statistical result and no change of a default.
 
 ## Delivered and intentionally deferred
+
+> Legacy Python pilot and Pi transport: these sections preserve the older protocol, commands and evidence for reproducibility. Do not select them for new native projects or treat them as a second future product. Native confirmation is tracked separately in #179.
+
 
 Delivered: source/contract preflight, versioned non-pickle artifacts, three trusted
 pilot problem adapters and exact bounded references, frozen constructive baselines,

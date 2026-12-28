@@ -1,5 +1,7 @@
 # Native Intermediate Representation Compilation
 
+> **Scientific/reference scope (Full Rust, 2026-12-28):** Preserve the original revision, hypotheses, measurements, independent oracles and code references below. Python/C++ comparisons and historical authoring paths are isolated research or transition evidence, not active product interfaces. The Rust-only consolidation ([#356](https://github.com/MarcosPTProenca/rko-solver/issues/356)) does not establish new performance or quality claims. See [migration](migration.md).
+
 RKO (Random-Key Optimizer) validates two intermediate representations in Python
 and compiles them into native Rust problems:
 

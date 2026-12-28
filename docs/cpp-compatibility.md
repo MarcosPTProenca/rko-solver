@@ -1,5 +1,7 @@
 # C++ reference and compatibility
 
+> **Full Rust product transition (2026-12-28):** Pinned C++ v2/v3 source and behavior remain independent scientific references, not active product backends. The final migration is tracked in [#356](https://github.com/MarcosPTProenca/rko-solver/issues/356). See [native CLI](native-cli.md) and [migration](migration.md). This note does not assert that legacy code has already been removed.
+
 Behavioral reference: [RKO_Cpp_v2.0](https://github.com/RKO-solver/RKO_Cpp_v2.0),
 revision `126e35873e50dc308795b58b8c75d37f8de4c857`. Compare executable behavior,
 not only comments or algorithm names. Full solver equivalence is **not proven**.

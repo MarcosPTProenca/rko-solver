@@ -1,5 +1,18 @@
 # Controlled prereleases
 
+## Current release direction — native Rust CLI
+
+[Issue #356](https://github.com/MarcosPTProenca/rko-solver/issues/356) owns the final Rust-only
+product transition; [#108](https://github.com/MarcosPTProenca/rko-solver/issues/108)
+tracks the next native release candidate. The native archive is experimental and
+unpublished. Prepare a reviewed version/changelog and migration notes, immutable
+committed revision, pinned Cargo/toolchain provenance, actual verified supported-platform
+install/solve/verify, checksum, license notices and required CI using
+[the native CLI guide](docs/native-cli.md). Obtain owner approval before tag or publication.
+Do not publish a new Python wheel as the product strategy; the previous procedure below
+is preserved for historical Python release provenance and any explicitly approved legacy
+maintenance, not an instruction to release it now.
+
 This procedure prepares and publishes **explicitly approved prereleases**, not
 stable releases or automatic uploads from main. A source version/changelog is not
 proof that a package is available on an index.
