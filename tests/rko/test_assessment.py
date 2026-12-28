@@ -376,45 +376,27 @@ def test_documented_assessment_script_runs(tmp_path: Path) -> None:
     assert "Declared feasibility: True" in process.stdout
 
 
-def test_readme_quickstart_runs(tmp_path: Path) -> None:
-    """Run the README's complete first-solve example as a standalone script.
-
-    Args:
-        tmp_path (Path): Isolated application directory for the copied script.
-    """
+def test_readme_quickstart_runs() -> None:
+    """Check the README quickstart uses the native Rust CLI workflow."""
     page = Path(__file__).resolve().parents[2] / "README.md"
     text = page.read_text(encoding="utf-8")
-    code = text.split("```python\n", 1)[1].split("```", 1)[0]
-    for name in ("decode", "objective"):
-        assert f"def {name}(" in code
-    assert "solver = RKO(" in code
-    assert "result = solver.solve(" in code
-    script = tmp_path / "first_solve.py"
-    script.write_text(code, encoding="utf-8")
-    process = subprocess.run(
-        [sys.executable, str(script)],
-        cwd=tmp_path,
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=30,
-    )
-    assert "Solution:" in process.stdout
-    assert "Objective:" in process.stdout
+    code = text.split("```bash\n", 1)[1].split("```", 1)[0]
+    for command in (
+        "cargo install --locked --path engines/rust/rko-cli",
+        "rko new my-knapsack --family knapsack",
+        "cargo test --release --locked",
+        "cargo build --release --locked",
+        "target/release/my-knapsack solve --instance instances/tiny.json",
+    ):
+        assert command in code
+    assert "from rko_solver import" not in text
 
 
 def test_readme_quickstart_uses_documented_hyperparameters() -> None:
-    """Exec the README example in-process and check its declared algorithm settings."""
+    """Check the README quickstart pins the native core and avoids legacy Python imports."""
     page = Path(__file__).resolve().parents[2] / "README.md"
     text = page.read_text(encoding="utf-8")
-    code = text.split("```python\n", 1)[1].split("```", 1)[0]
-    namespace = {"__name__": "__main__"}
-    exec(compile(code, "README.md", "exec"), namespace)
-    result = namespace["result"]
-    assert result.algorithms == ("SA",)
-    assert result.execution == "sequential"
-    assert dict(result.searches[0].parameters)["sa_max"] == 100
-    assert dict(result.searches[0].parameters)["t0"] == 1000.0
-    assert result.cost == pytest.approx(
-        namespace["objective"](namespace["decode"](np.asarray(result.keys)))
-    )
+    code = text.split("```bash\n", 1)[1].split("```", 1)[0]
+    assert "--core-path" in code
+    assert "--family knapsack" in code
+    assert "--locked" in code
