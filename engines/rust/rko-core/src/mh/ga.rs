@@ -19,10 +19,12 @@
 //! 1. Score a random population and publish the best.
 //! 2. Select, cross/mutate, refine one individual (or the best crossed offspring under RVND),
 //!    replace the generation.
-//! 3. Publish a better best and apply the Q-learning reward.
+//! 3. Publish a better best, apply the Q-learning reward and check the budget.
 //!
 //! Important criteria:
 //! - Population size must be at least three for tournament selection.
+//! - Every generation ends with `Search::check`, so the deadline and cancellation are honoured
+//!   even when it evaluates nothing (no crossed pair and no refinement).
 //!
 //! Inputs/Outputs:
 //! - Input: `Spec` with axes `[size_pop, prob_cros, prob_mut]` and a search `Context`.
@@ -176,6 +178,25 @@ fn refine_best_crossed(
     Ok(offspring_costs[slot])
 }
 
+/// Returns the index of the first lowest cost.
+///
+/// # Arguments
+///
+/// * `costs` - Non-empty finite costs of the population.
+///
+/// # Returns
+///
+/// The slot of the cheapest chromosome, the earliest one on ties.
+fn leader_slot(costs: &[f64]) -> usize {
+    let mut leader = 0;
+    for index in 1..costs.len() {
+        if costs[index] < costs[leader] {
+            leader = index;
+        }
+    }
+    leader
+}
+
 /// Runs the genetic algorithm until the search budget ends.
 pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
     let n = context.search.dimension();
@@ -186,12 +207,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
     let mut costs = vec![0.0; size];
     random_keys(&mut population, context.rng);
     context.search.eval_rows(&population, &mut costs)?;
-    let mut leader = 0;
-    for index in 1..size {
-        if costs[index] < costs[leader] {
-            leader = index;
-        }
-    }
+    let leader = leader_slot(&costs);
     let mut best_cost = costs[leader];
     context.publish(best_cost, &population[leader * n..(leader + 1) * n]);
     let mut selected = vec![0.0; n * size];
@@ -319,12 +335,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
 
         std::mem::swap(&mut population, &mut offspring);
         std::mem::swap(&mut costs, &mut offspring_costs);
-        let mut leader = 0;
-        for index in 1..size {
-            if costs[index] < costs[leader] {
-                leader = index;
-            }
-        }
+        let leader = leader_slot(&costs);
         let epoch_best = best_cost;
         let improved = costs[leader] < best_cost;
         if improved {
@@ -340,6 +351,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
         )?;
         best_offspring = best_offspring.min(costs[leader]);
         adapter.finish_epoch(epoch_best, best_cost, best_offspring);
+        context.search.check()?;
     }
 }
 
