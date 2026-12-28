@@ -21,6 +21,13 @@ algorithmic changes; RKO owns the evidence required to promote changes.
 - Do not promote an algorithmic, modeling, performance or adaptive-policy change on tests alone; apply the scientific protocol below, including equal-work and equal-wall-time evidence where relevant. For documentation, CI and correctness-only changes, state why no optimization-performance claim is made and provide the corresponding verification evidence.
 - For owner-authorized backlog triage, close duplicate, superseded or out-of-scope issues with an explicit reason and link to retained work/evidence where relevant; never describe unimplemented or unverified research as completed.
 
+## CLI-first native migration (owner decision, 2026-12-27)
+
+- Follow VISION.md and #283. First #345 (one standalone native problem and CLI), then #346 (scaffold/verification skill); #335 (isolated decoder-only Self-Evolve) and #347 (distribution/legacy migration) follow. Keep v3 adaptation and #279 separate and on the same core. Reuse existing `Problem`, engine, budgets, configuration and reports; no duplicate engine, dynamic plugin loader, or new required Python/provider integration.
+- Native problem authoring uses an external Cargo package with pinned core. The reader prepares immutable typed data once, decoder maps keys, objective and independent verifier preserve original semantics. Native CLI delivers validated JSON results and actual resource counts without Python at runtime. Keep reader/instance/evaluator/verifier/test/core/build files outside the Self-Evolve proposal scope; compile and run generated decoder source only in qualified isolation, review exact source and never bypass protected evaluation or sealed test rules.
+- Python and Numba are optional/maintenance-only for retained users and research, not a mandatory dependency of new native CLI execution. Do not delete supported interfaces or break defaults without documented versioned migration and owner/reviewer approval. Existing IR and benchmark oracles are retained. No need to port historical Python scientific tooling.
+- Each technical slice finishes with one reviewed PR, reproducible failing-before/passing-after proof, bounded fixed-work smoke when applicable and required CI. Long equal-time/statistical campaigns, quiet host, live LLM quota or positive scientific effects are not implementation finish gates; link #105/#179/#279 as applicable. Real correctness/security/required CI failures remain blockers. Scope tests to touched paths plus affected shared/public contracts; do not disable repository CI.
+
 ## DO
 
 - Write production-grade code, prioritizing readability, consistency, and maintainability.
@@ -32,11 +39,11 @@ algorithmic changes; RKO owns the evidence required to promote changes.
 - Follow the fixed class and function/method docstring templates below.
 - Always use complete type hints: inputs and outputs must be typed in functions, methods, and public signatures.
 - Organize imports at the top of the file, one import per line, in this exact order: external libraries first, then internal imports, with no blank lines between them.
-- After completing any implementation, run Ruff and only consider the task complete when lint passes with no errors.
+- For Python changes or affected Python contracts, run Ruff and only consider the task complete when lint passes with no errors. Native-only changes follow Rust gates and required repository CI.
 - Keep Ruff configured and mandatory in the pre-commit workflow for automatic validation before each commit.
 - For a single logical responsibility, centralize the implementation in one cohesive class, avoiding fragmentation into multiple loose functions.
 - The agent output must be entirely in English (responses, explanations, summaries, and generated text).
-- This project uses `uv` as the environment/package runner; always execute tooling through `uv run ...`.
+- For Python tooling use `uv run ...`; for native Rust, run `cargo` from the repository root (or an external problem package where documented). Do not make Python a runtime dependency of native CLI deliverables.
 
 ### Mandatory module docstring template (header)
 
@@ -101,7 +108,7 @@ Additional rules for function/method docstrings:
 - `Raises` is mandatory when exceptions are possible; if none apply, do not invent exceptions.
 - The opening description must be technical, direct, and focused on implementation behavior.
 
-### Bash example (mandatory at the end of each implementation)
+### Python quality commands (mandatory for Python changes, affected shared/public Python contracts and required repository gates)
 
 ```bash
 uv run ruff check .
@@ -111,8 +118,7 @@ uv run pytest tests -q
 
 ## Rust (native engines in `engines/`)
 
-- Native code lives in `engines/rust/rko-core` (pure Rust, no dependencies, `unsafe` forbidden) and
-  `engines/rust/rko-py` (PyO3 bindings). Run `cargo` from the repository root.
+- Native core lives in `engines/rust/rko-core` (pure Rust, no dependencies, `unsafe` forbidden), and optional bindings in `engines/rust/rko-py` (PyO3). CLI and external problem examples use the existing core from the Cargo workspace or documented external package; keep boundary dependencies outside the core. Run workspace `cargo` from the repository root.
 - Every public item and every module carries rustdoc; a `//!` header states objective,
   approach, flow, criteria and inputs/outputs like the Python module template. No `//` comments.
 - Hot loops must not allocate per evaluation: reuse caller-owned buffers, route every
@@ -135,7 +141,7 @@ cargo test --release
 - Do not generate comments in code (neither inline comments nor block comments).
 - Do not leave classes, functions, or methods without docstrings.
 - Do not leave functions without input and output type hints.
-- Do not skip running Ruff after finishing changes.
+- Do not skip Ruff for Python changes, affected Python contracts or required repository gates.
 - Do not split a single logic into multiple separate functions unnecessarily; prefer one cohesive class.
 
 ## Code quality rules
@@ -157,7 +163,7 @@ cargo test --release
 
 ## Scientific evidence for qualification and promotion
 
-Every performance or quality claim, novel research conclusion and default/automatic policy promotion requires its own evidence, written as a short scientific report. The protocol is defined in #177. Experimental v3 implementation PRs follow the technical gate above and link the deferred scientific qualification queue.
+Every performance or quality claim, novel research conclusion and default/automatic policy promotion requires its own evidence, written as a short scientific report. The protocol is defined in #177. Experimental v3 and native migration implementation PRs follow the technical gate above and link the appropriate deferred scientific qualification queue.
 
 - Write the hypothesis and the success and failure criteria before running anything.
 - Run the experiment on the paper benchmark set (#178: TSP from TSPLIB, MDKP from OR-Library mknapcb, QAP from QAPLIB), at an equal evaluation budget, against the current `main` as baseline, with at least 10 paired seeds.
@@ -165,7 +171,7 @@ Every performance or quality claim, novel research conclusion and default/automa
 - Report a table (outcome, paired differences, 95% intervals, sign-test p-value, evaluation counts, load) and a plot (convergence against evaluations, distribution of paired differences), both generated by a committed script.
 - Write the result as a short LaTeX section next to the experiment, using the `latex-document-skill`.
 - Report negative and inconclusive results in the same format. Do not omit them.
-- Self-Evolve with an LLM uses OpenAI Codex `gpt-6-luna` (owner decision). Record provider, model id, temperature and the number of calls. Use the sealed test split defined in #179.
+- For sealed scientific Self-Evolve confirmation, preserve the model decision OpenAI Codex `gpt-6-luna` in #179 unless the owner approves a revised preregistered protocol. The development transport is harness-agnostic (#335), no API integration. Record provider/model/temperature/calls and harness/version/provenance when observable; explicitly record unknown values, never fabricate or silently substitute. Use the sealed test split defined in #179.
 - Tests and gates prove correctness, not improvement. A speed or quality claim without the experiment above is not accepted.
 
 ## Workflow autonomy
