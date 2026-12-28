@@ -55,6 +55,7 @@ DOC_ALLOW = frozenset(
         "docs/ir_compilation.md",
         "docs/numba-decoders.md",
         ".github/pull_request_template.md",
+        "skills/rko-problem/SKILL.md",
     }
 )
 

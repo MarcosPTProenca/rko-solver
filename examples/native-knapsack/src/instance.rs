@@ -7,7 +7,7 @@
 //! - Bounded read, strict `serde` schema with unknown fields rejected, then semantic checks.
 //!
 //! Flow (pseudocode):
-//! 1. Read at most `MAX_FILE_BYTES + 1` bytes and reject larger files.
+//! 1. Read the file with the `MAX_FILE_BYTES` limit.
 //! 2. Parse the document and check the format version and item count.
 //! 3. Check identifiers and accumulate the weight and profit totals.
 //!
@@ -20,11 +20,11 @@
 //! - Input: `{"format_version":1,"capacity":u64,"items":[{"id","weight","profit"}]}`.
 //! - Output: `Instance`, or `InstanceError` naming the violated rule.
 
+use crate::input::Object;
+use crate::input::read_file;
 use serde::Deserialize;
 use std::collections::HashSet;
 use std::fmt;
-use std::fs::File;
-use std::io::Read;
 use std::path::Path;
 
 /// Largest accepted instance file.
@@ -59,7 +59,7 @@ struct Document {
     /// Knapsack capacity.
     capacity: u64,
     /// Items in decision order.
-    items: Vec<Item>,
+    items: Vec<Object<Item>>,
 }
 
 /// Validated, immutable Knapsack instance.
@@ -74,10 +74,8 @@ pub struct Instance {
 /// Reason an instance was rejected.
 #[derive(Debug)]
 pub enum InstanceError {
-    /// The file could not be read.
+    /// The file could not be read or is larger than `MAX_FILE_BYTES`.
     Io(std::io::Error),
-    /// The file is larger than `MAX_FILE_BYTES`.
-    TooLarge,
     /// The text is not a document of the expected shape and types.
     Schema(serde_json::Error),
     /// A semantic rule was violated.
@@ -89,7 +87,6 @@ impl fmt::Display for InstanceError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Io(error) => write!(formatter, "cannot read instance: {error}"),
-            Self::TooLarge => write!(formatter, "instance exceeds {MAX_FILE_BYTES} bytes"),
             Self::Schema(error) => write!(formatter, "malformed instance: {error}"),
             Self::Invalid(message) => write!(formatter, "invalid instance: {message}"),
         }
@@ -105,32 +102,27 @@ impl Instance {
     ///
     /// Returns `InstanceError` for unreadable, oversized, malformed or invalid files.
     pub fn load(path: &Path) -> Result<Self, InstanceError> {
-        let mut bytes = Vec::new();
-        File::open(path)
-            .and_then(|file| file.take(MAX_FILE_BYTES + 1).read_to_end(&mut bytes))
-            .map_err(InstanceError::Io)?;
-        Self::parse(&bytes)
+        Self::parse(&read_file(path, MAX_FILE_BYTES).map_err(InstanceError::Io)?)
     }
 
     /// Parses and validates an instance document.
     ///
     /// # Errors
     ///
-    /// Returns `InstanceError` for oversized, malformed or invalid documents.
+    /// Returns `InstanceError` for malformed or invalid documents.
     pub fn parse(bytes: &[u8]) -> Result<Self, InstanceError> {
-        if bytes.len() as u64 > MAX_FILE_BYTES {
-            return Err(InstanceError::TooLarge);
-        }
-        let document: Document = serde_json::from_slice(bytes).map_err(InstanceError::Schema)?;
+        let Object(document): Object<Document> =
+            serde_json::from_slice(bytes).map_err(InstanceError::Schema)?;
         if document.format_version != FORMAT_VERSION {
             return Err(InstanceError::Invalid(format!(
                 "format_version must be {FORMAT_VERSION}"
             )));
         }
-        check_items(&document.items).map_err(InstanceError::Invalid)?;
+        let items: Vec<Item> = document.items.into_iter().map(|item| item.0).collect();
+        check_items(&items).map_err(InstanceError::Invalid)?;
         Ok(Self {
             capacity: document.capacity,
-            items: document.items,
+            items,
         })
     }
 

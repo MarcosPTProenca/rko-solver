@@ -104,8 +104,11 @@ def test_dependency_automation_covers_every_ecosystem_without_rewriting_pins() -
     assert config["version"] == 2
     updates = {item["package-ecosystem"]: item for item in config["updates"]}
     assert set(updates) == set(ECOSYSTEM_MANIFESTS)
+    examples = sorted(path.parent.name for path in ROOT.glob("examples/*/Cargo.lock"))
+    cargo_directories = ["/", *(f"/examples/{name}" for name in examples)]
+    assert updates["cargo"]["directories"] == cargo_directories
     for ecosystem, item in updates.items():
-        assert item["directory"] == "/"
+        assert ecosystem == "cargo" or item["directory"] == "/"
         assert item["schedule"]["interval"] == "weekly"
         assert item["cooldown"]["default-days"] >= 7
         assert item["open-pull-requests-limit"] <= 3
@@ -157,6 +160,12 @@ def test_document_noise_gate_admits_the_scientific_reference_index() -> None:
     """The reference index is a maintained page, and a lookalike stays flagged."""
     listing = "docs/references.md\ndocs/references-notes.md"
     assert document_noise_gate._noise_paths(listing) == ["docs/references-notes.md"]
+
+
+def test_document_noise_gate_admits_the_authoring_skill() -> None:
+    """The portable skill is a maintained document; any other skill file stays flagged."""
+    listing = "skills/rko-problem/SKILL.md\nskills/other/SKILL.md"
+    assert document_noise_gate._noise_paths(listing) == ["skills/other/SKILL.md"]
 
 
 def test_document_noise_gate_admits_the_code_of_conduct() -> None:

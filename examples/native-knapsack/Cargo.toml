@@ -1,7 +1,7 @@
 [workspace]
 
 [package]
-name = "rko-native-knapsack"
+name = "rko-knapsack"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.90"
@@ -9,9 +9,8 @@ license = "Apache-2.0"
 publish = false
 description = "Standalone verified 0/1 Knapsack problem package solved by the RKO native core."
 
-[[bin]]
-name = "rko-knapsack"
-path = "src/main.rs"
+[lib]
+name = "problem_package"
 
 [dependencies]
 rko-core = { path = "../../engines/rust/rko-core" }

@@ -7,22 +7,23 @@
 //! - Documents are built with `serde_json`; `schema_version` changes on incompatible edits.
 //!
 //! Flow (pseudocode):
-//! 1. Describe the witness, or nulls when there is none.
-//! 2. Add telemetry, configuration, core identity and timings.
-//! 3. For replay, check version and status and extract the claim.
+//! 1. Describe the witness, or nulls when there is none, and add the telemetry.
+//! 2. For replay, check every field that is not part of the claim and extract the claim.
 //!
 //! Important criteria:
 //! - A missing witness is `status: "no_result"` with null solution fields.
 //! - The objective value is the maximized profit, not the engine cost.
+//! - Between them, `saved_claim` and `verify` check every solution field of a saved document.
 //!
 //! Inputs/Outputs:
 //! - Input: instance, settings, solution and read time; or a saved solve document.
-//! - Output: a JSON value; or a `Claim` with its capacity.
+//! - Output: a JSON value; or a `Claim`.
 
+use crate::input::Object;
 use crate::instance::Instance;
 use crate::solve::Settings;
 use crate::solve::Solution;
-use crate::solve::portfolio;
+use crate::telemetry;
 use crate::verify::Claim;
 use serde::Deserialize;
 use serde_json::Value;
@@ -31,7 +32,7 @@ use serde_json::json;
 /// Version of every document this binary writes and accepts.
 pub const SCHEMA_VERSION: u64 = 1;
 
-/// Fields of a saved solve document needed for replay; other fields are ignored.
+/// Fields of a saved solve document needed for replay; telemetry fields are ignored.
 #[derive(Deserialize)]
 struct Saved {
     /// Document version.
@@ -49,14 +50,14 @@ struct Saved {
     /// Capacity the witness was produced for.
     capacity: u64,
     /// Claimed objective.
-    objective: Option<SavedObjective>,
+    objective: Option<Object<SavedObjective>>,
 }
 
 impl Saved {
     /// Whether the claimed feasibility and objective agree with the claimed profit.
     fn is_consistent(&self) -> bool {
         self.feasible == Some(true)
-            && self.objective.as_ref().is_some_and(|objective| {
+            && self.objective.as_ref().is_some_and(|Object(objective)| {
                 objective.direction == "maximize" && objective.value == self.profit
             })
     }
@@ -64,22 +65,12 @@ impl Saved {
 
 /// Objective of a saved solve document.
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct SavedObjective {
     /// Optimization direction.
     direction: String,
     /// Claimed value, equal to the claimed profit.
     value: Option<u64>,
-}
-
-/// Identity of the linked search core.
-#[must_use]
-pub fn core_identity() -> Value {
-    json!({
-        "name": "rko-core",
-        "version": env!("RKO_CORE_VERSION"),
-        "git_revision": env!("RKO_CORE_REVISION"),
-        "dirty": env!("RKO_CORE_DIRTY").parse::<bool>().ok(),
-    })
 }
 
 /// Document of a successful `validate`.
@@ -90,7 +81,7 @@ pub fn validation(instance: &Instance) -> Value {
         "status": "valid",
         "items": instance.items().len(),
         "capacity": instance.capacity(),
-        "core": core_identity(),
+        "core": telemetry::core_identity(),
     })
 }
 
@@ -127,100 +118,45 @@ pub fn solution(
         "weight": witness.map(|claim| claim.weight),
         "capacity": instance.capacity(),
         "objective": { "direction": "maximize", "value": profit },
-        "searches": searches(solution),
-        "evaluations": evaluations(solution),
+        "searches": telemetry::searches(solution),
+        "evaluations": telemetry::evaluations(solution),
         "seed": settings.seed,
-        "configuration": configuration(settings, solution.result.workers),
-        "core": core_identity(),
-        "timings": {
-            "read_seconds": read_seconds,
-            "solve_seconds": solution.solve_seconds,
-            "verify_seconds": solution.verify_seconds,
-        },
+        "configuration": telemetry::configuration(settings, solution),
+        "core": telemetry::core_identity(),
+        "timings": telemetry::timings(solution, read_seconds),
     })
 }
 
-/// Per-search telemetry in portfolio order.
-fn searches(solution: &Solution) -> Value {
-    solution
-        .result
-        .reports
-        .iter()
-        .map(|report| {
-            json!({
-                "algorithm": report.algorithm,
-                "seed": report.seed,
-                "evaluations": report.evaluations,
-                "stop_reason": report.stop.label(),
-                "elapsed_seconds": report.elapsed,
-            })
-        })
-        .collect()
-}
-
-/// Completed evaluation counts.
-fn evaluations(solution: &Solution) -> Value {
-    let result = &solution.result;
-    let initialization = result.initialization.map_or(0, |work| work.evaluations);
-    let per_search: Vec<u64> = result.reports.iter().map(|r| r.evaluations).collect();
-    json!({
-        "total": initialization + per_search.iter().sum::<u64>(),
-        "initialization": initialization,
-        "per_search": per_search,
-    })
-}
-
-/// Effective run configuration.
-fn configuration(settings: &Settings, workers: usize) -> Value {
-    let searches: Vec<Value> = portfolio()
-        .iter()
-        .map(|spec| {
-            json!({
-                "algorithm": spec.algorithm.name(),
-                "parameters": spec.offline,
-                "adaptive": spec.adaptive,
-            })
-        })
-        .collect();
-    json!({
-        "time_limit_seconds": settings.time_limit,
-        "max_evaluations_per_search": settings.max_evaluations,
-        "requested_threads": settings.threads,
-        "workers": workers,
-        "portfolio": searches,
-    })
-}
-
-/// Extracts the claim and capacity of a saved solve document.
+/// Extracts the claim of a saved solve document written for `instance`.
 ///
 /// # Errors
 ///
-/// Returns a message for malformed documents, other versions, documents without a witness or
-/// a feasibility or objective that contradicts the claimed profit.
-pub fn saved_claim(bytes: &[u8]) -> Result<(Claim, u64), String> {
-    let saved: Saved =
+/// Returns a message for malformed documents, other versions, documents without a witness,
+/// another capacity, or a feasibility or objective that contradicts the claimed profit.
+pub fn saved_claim(instance: &Instance, bytes: &[u8]) -> Result<Claim, String> {
+    let Object(saved): Object<Saved> =
         serde_json::from_slice(bytes).map_err(|error| format!("malformed solution: {error}"))?;
     if saved.schema_version != SCHEMA_VERSION {
         return Err(format!("solution schema_version must be {SCHEMA_VERSION}"));
     }
     let consistent = saved.is_consistent();
-    match (
+    let ("ok", Some(selected), Some(profit), Some(weight)) = (
         saved.status.as_str(),
         saved.selected,
         saved.profit,
         saved.weight,
-    ) {
-        ("ok", Some(_), Some(_), Some(_)) if !consistent => {
-            Err("solution feasibility or objective contradicts its profit".to_owned())
-        }
-        ("ok", Some(selected), Some(profit), Some(weight)) => Ok((
-            Claim {
-                selected,
-                profit,
-                weight,
-            },
-            saved.capacity,
-        )),
-        _ => Err("solution has no witness to verify".to_owned()),
+    ) else {
+        return Err("solution has no witness to verify".to_owned());
+    };
+    if !consistent {
+        return Err("solution feasibility or objective contradicts its profit".to_owned());
     }
+    if saved.capacity != instance.capacity() {
+        return Err("solution capacity differs from the instance".to_owned());
+    }
+    Ok(Claim {
+        selected,
+        profit,
+        weight,
+    })
 }

@@ -17,7 +17,10 @@ updates:
       prefix: "[L2] chore(deps-ci)"
 
   - package-ecosystem: cargo
-    directory: /
+    directories:
+      - /
+      - /examples/native-knapsack
+      - /examples/native-tsp
     versioning-strategy: lockfile-only
     schedule:
       interval: weekly

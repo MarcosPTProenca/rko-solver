@@ -34,6 +34,12 @@ pub fn totals(instance: &Instance, selected: &[bool]) -> (u64, u64) {
         })
 }
 
+/// Whether a cost belongs to a feasible selection.
+#[must_use]
+pub fn is_feasible(cost: f64) -> bool {
+    cost.is_finite() && cost <= 0.0
+}
+
 /// Returns the minimization cost of a selection.
 #[must_use]
 pub fn cost(instance: &Instance, selected: &[bool]) -> f64 {

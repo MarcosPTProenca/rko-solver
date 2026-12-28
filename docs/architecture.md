@@ -34,6 +34,7 @@ public API: rko_solver.RKO, rko_solver.Callbacks | Numba | Blocks, rko_solver.pr
 | `src/rko_solver/parameters/` | TOML defaults and adaptive grids: the single source of truth for every engine. |
 | `engines/rust/rko-core/` | Pure Rust engine: 11 algorithms, Q-learning, shared elite pool, scheduler, built-in problems. No dependencies, no `unsafe`. |
 | `engines/rust/rko-py/` | PyO3 bindings that build the `rko_solver._native` extension. |
+| `engines/rust/rko-cli/` | The `rko new` command, which copies the packages of `examples/native-*` into a standalone problem package. |
 | `engines/cpp/` | The `rko-cpp` crate: wrapper, driver and the vendored RKO C++ v2.0 headers (`vendor/`, unchanged, MIT). Compiled only with `RKO_BUILD_CPP=1` on Linux. |
 | `engines/THIRD_PARTY_LICENSES.txt` | Inventory of the Rust crates linked into the extension, checked in CI. |
 | `src/rko_solver/modeling/` | Owned numerical models, optional frontend adapters and integration with `RKO.from_model`. |
@@ -41,6 +42,7 @@ public API: rko_solver.RKO, rko_solver.Callbacks | Numba | Blocks, rko_solver.pr
 | `src/rko_solver/experimental/` | Opt-in research features, including self-evolve. |
 | `tests/` | Repository-only tests of library behavior and development tools. |
 | `examples/` | Runnable demonstrations and reference instances, not installed with the library. |
+| `skills/` | Portable agent skill for authoring native problem packages. |
 | `benchmarks/` | [Purpose-grouped studies](https://github.com/MarcosPTProenca/rko-solver/blob/main/benchmarks/README.md#layout), with recorded measurements in the reference release (`references-v1`, see `benchmarks/README.md`). |
 | `tools/` | Release validation, license inventory and installed-artifact smoke checks. |
 

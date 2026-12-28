@@ -13,15 +13,15 @@
 //!
 //! Important criteria:
 //! - `max_evaluations` limits each search separately; there is no prefill.
-//! - A positive or missing best cost yields no witness, never an invented one.
+//! - An infeasible or missing best cost yields no witness, never an invented one.
 //! - Fixed seed, one worker and an evaluation limit reached first give a repeatable run.
 //!
 //! Inputs/Outputs:
-//! - Input: a `KnapsackProblem` and `Settings`.
+//! - Input: a `PackageProblem` and `Settings`.
 //! - Output: `Solution` with the engine result and an optional `Claim`.
 
 use crate::objective;
-use crate::problem::KnapsackProblem;
+use crate::problem::PackageProblem;
 use crate::verify::Claim;
 use crate::verify::VerifyError;
 use crate::verify::verify;
@@ -71,7 +71,7 @@ impl Default for Settings {
 pub struct Solution {
     /// Engine telemetry and best keys.
     pub result: PortfolioResult,
-    /// Verified witness with ids in instance order, when a feasible one was found.
+    /// Verified witness, when a feasible one was found.
     pub witness: Option<Claim>,
     /// Seconds spent in `engine::run_portfolio`.
     pub solve_seconds: f64,
@@ -121,12 +121,12 @@ pub fn portfolio() -> [Spec; 2] {
     })
 }
 
-/// Runs the portfolio and verifies the best selection.
+/// Runs the portfolio and verifies the best solution.
 ///
 /// # Errors
 ///
 /// Returns `SolveError` for rejected settings, engine failures or an unverifiable witness.
-pub fn solve(problem: &KnapsackProblem, settings: &Settings) -> Result<Solution, SolveError> {
+pub fn solve(problem: &PackageProblem, settings: &Settings) -> Result<Solution, SolveError> {
     let config = Config {
         seed: settings.seed,
         time_limit: settings.time_limit,
@@ -149,38 +149,23 @@ pub fn solve(problem: &KnapsackProblem, settings: &Settings) -> Result<Solution,
 
 /// Reconstructs and verifies the witness of the best keys.
 ///
-/// Returns `None` when `best_cost` is not the cost of a feasible selection.
+/// Returns `None` when `best_cost` is not the cost of a feasible solution.
 ///
 /// # Errors
 ///
 /// Returns `SolveError` when decoding is not repeatable or verification fails.
 pub fn witness(
-    problem: &KnapsackProblem,
+    problem: &PackageProblem,
     keys: &[f64],
     best_cost: f64,
 ) -> Result<Option<Claim>, SolveError> {
-    if !best_cost.is_finite() || best_cost > 0.0 {
+    if !objective::is_feasible(best_cost) {
         return Ok(None);
     }
-    let instance = problem.instance();
-    let (claim, cost) = problem.with_selection(keys, |selected| {
-        let (profit, weight) = objective::totals(instance, selected);
-        let claim = Claim {
-            selected: instance
-                .items()
-                .iter()
-                .zip(selected)
-                .filter(|(_, taken)| **taken)
-                .map(|(item, _)| item.id.clone())
-                .collect(),
-            profit,
-            weight,
-        };
-        (claim, objective::cost(instance, selected))
-    });
+    let (claim, cost) = problem.claim(keys);
     if cost != best_cost {
         return Err(SolveError::Nondeterministic);
     }
-    verify(instance, &claim).map_err(SolveError::Verification)?;
+    verify(problem.instance(), &claim).map_err(SolveError::Verification)?;
     Ok(Some(claim))
 }

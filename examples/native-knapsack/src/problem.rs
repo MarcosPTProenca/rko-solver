@@ -17,11 +17,12 @@
 //!
 //! Inputs/Outputs:
 //! - Input: a key slice with one entry per item.
-//! - Output: a finite cost to minimize, or the selection for the keys.
+//! - Output: a finite cost to minimize, or the claimed solution with its cost.
 
 use crate::decoder;
 use crate::instance::Instance;
 use crate::objective;
+use crate::verify::Claim;
 use rko_core::problem::Problem;
 use std::cell::RefCell;
 
@@ -40,12 +41,12 @@ thread_local! {
 
 /// Knapsack instance seen as a random-key problem.
 #[derive(Clone, Debug)]
-pub struct KnapsackProblem {
+pub struct PackageProblem {
     /// Immutable data shared by all workers.
     instance: Instance,
 }
 
-impl KnapsackProblem {
+impl PackageProblem {
     /// Wraps a validated instance.
     #[must_use]
     pub fn new(instance: Instance) -> Self {
@@ -72,9 +73,27 @@ impl KnapsackProblem {
             body(&workspace.selected)
         })
     }
+
+    /// Decodes `keys` into the solution they claim and its cost.
+    #[must_use]
+    pub fn claim(&self, keys: &[f64]) -> (Claim, f64) {
+        self.with_selection(keys, |selected| {
+            let (profit, weight) = objective::totals(&self.instance, selected);
+            let chosen = self.instance.items().iter().zip(selected);
+            let claim = Claim {
+                selected: chosen
+                    .filter(|(_, taken)| **taken)
+                    .map(|(item, _)| item.id.clone())
+                    .collect(),
+                profit,
+                weight,
+            };
+            (claim, objective::cost(&self.instance, selected))
+        })
+    }
 }
 
-impl Problem for KnapsackProblem {
+impl Problem for PackageProblem {
     /// One random key per item.
     fn dimension(&self) -> usize {
         self.instance.items().len()
