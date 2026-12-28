@@ -24,140 +24,34 @@ Inputs/Outputs:
 from __future__ import annotations
 
 import math
-from ..metaheuristics.brkga import BRKGA
-from ..metaheuristics.brkga_cs import BRKGA_CS
-from ..metaheuristics.de import DE
-from ..metaheuristics.eils import EILS
-from ..metaheuristics.ga import GeneticAlgorithm
-from ..metaheuristics.grasp import GRASP
-from ..metaheuristics.ils import ILS
-from ..metaheuristics.ipr import IPR
-from ..metaheuristics.lns import LNS
-from ..metaheuristics.multi_start import MultiStart
-from ..metaheuristics.pso import PSO
-from ..metaheuristics.sa import SA
-from ..metaheuristics.ts import TS
-from ..metaheuristics.vns import VNS
 from .adaptation import normalize_adaptation
 from .brkga_options import BrkgaGrowthOptions
 from .intensification_options import CandidateIntensificationOptions
 from .ipr_strategies import IprStrategyOptions
 from .nm_exchange import NmExchangeConfig
 from .qtable_options import QTableOptions
+from .registry import MAX_INSTANCES_PER_ALGORITHM
+from .registry import MAX_TOTAL_INSTANCES
+from .registry import MH_ALIASES
+from .registry import MH_SPECS
+from .registry import canonical_mh_name
+from .registry import parse_mh_entry
 from .restart_options import RestartOptions
 from .sa_cycle import SaCycleConfig
 from .types import MhSpec
 from .types import RunConfig
 
-MH_ALIASES: dict[str, str] = {
-    "GeneticAlgorithm": "GA",
-}
-
-MAX_INSTANCES_PER_ALGORITHM = 8
-MAX_TOTAL_INSTANCES = 32
-
-MH_SPECS: dict[str, MhSpec] = {
-    "SA": MhSpec(
-        constructor=SA,
-        int_params=("sa_max",),
-        float_params=("t0", "alpha", "beta_min", "beta_max"),
-        supports_control=True,
-    ),
-    "MultiStart": MhSpec(constructor=MultiStart),
-    "ILS": MhSpec(
-        constructor=ILS,
-        float_params=("beta_min", "beta_max"),
-        supports_control=True,
-    ),
-    "VNS": MhSpec(
-        constructor=VNS,
-        int_params=("k_max",),
-        float_params=("beta_min",),
-        supports_control=True,
-    ),
-    "LNS": MhSpec(
-        constructor=LNS,
-        float_params=("beta_min", "beta_max", "t0", "alpha_lns"),
-        supports_control=True,
-    ),
-    "GRASP": MhSpec(
-        constructor=GRASP,
-        float_params=("hs", "he"),
-        supports_control=True,
-    ),
-    "BRKGA": MhSpec(
-        constructor=BRKGA,
-        int_params=("p",),
-        float_params=("pe", "pm", "rhoe"),
-        supports_control=True,
-    ),
-    "GA": MhSpec(
-        constructor=GeneticAlgorithm,
-        int_params=("size_pop",),
-        float_params=("prob_cros", "prob_mut"),
-        supports_control=True,
-    ),
-    "PSO": MhSpec(
-        constructor=PSO,
-        int_params=("p_size",),
-        float_params=("c1", "c2", "w"),
-        supports_control=True,
-    ),
-    "BRKGA_CS": MhSpec(
-        constructor=BRKGA_CS,
-        int_params=("p",),
-        float_params=("pe", "pm", "rhoe"),
-        supports_control=True,
-    ),
-    "IPR": MhSpec(constructor=IPR),
-    "DE": MhSpec(
-        constructor=DE,
-        int_params=("p",),
-        float_params=("cr", "f"),
-        supports_control=True,
-    ),
-    "EILS": MhSpec(
-        constructor=EILS,
-        float_params=("beta_min", "beta_max", "nmax"),
-    ),
-    "TS": MhSpec(
-        constructor=TS,
-        int_params=("max_no_improvement", "tabu_tenure"),
-        float_params=("neighborhood_size", "beta_min", "beta_max"),
-        supports_control=True,
-    ),
-}
-
-
-def canonical_mh_name(name: str) -> str:
-    """Return the canonical metaheuristic name (resolving aliases)."""
-    normalized = name.strip()
-    return MH_ALIASES.get(normalized, normalized)
-
-
-def parse_mh_entry(entry: str) -> tuple[str, int]:
-    """Split one active-list entry into its canonical name and instance multiplicity.
-
-    Args:
-        entry (str): `NAME`, or `NAME:K` for K independent instances with K from 1 to
-            `MAX_INSTANCES_PER_ALGORITHM`.
-
-    Returns:
-        tuple[str, int]: Canonical algorithm name and its number of instances.
-
-    Raises:
-        ValueError: If the multiplicity is not a plain integer or is outside the per-algorithm cap.
-    """
-    name, separator, count_text = entry.partition(":")
-    if not separator:
-        return canonical_mh_name(name), 1
-    count = int(count_text) if count_text.isascii() and count_text.isdigit() else 0
-    if not 1 <= count <= MAX_INSTANCES_PER_ALGORITHM:
-        raise ValueError(
-            f"Invalid metaheuristic entry {entry!r}: instance multiplicity must be an integer "
-            f"from 1 to {MAX_INSTANCES_PER_ALGORITHM}."
-        )
-    return canonical_mh_name(name), count
+__all__ = [
+    "MAX_INSTANCES_PER_ALGORITHM",
+    "MAX_TOTAL_INSTANCES",
+    "MH_ALIASES",
+    "MH_SPECS",
+    "MhSpec",
+    "RunConfig",
+    "canonical_mh_name",
+    "parse_mh_entry",
+    "parse_run_config",
+]
 
 
 def _require_bool(run_section: dict[str, object], key: str, default: bool = False) -> bool:

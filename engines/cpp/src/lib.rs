@@ -140,7 +140,7 @@ fn reject_rust_only_credit(config: &Config) -> Result<(), EngineError> {
     Ok(())
 }
 
-/// Validates every search spec and rejects algorithms that only the Rust engine implements.
+/// Validates every search spec and rejects Rust-only v3 algorithms that the C++ backend lacks.
 ///
 /// # Arguments
 ///
@@ -148,12 +148,15 @@ fn reject_rust_only_credit(config: &Config) -> Result<(), EngineError> {
 ///
 /// # Errors
 ///
-/// Returns `EngineError::Invalid` when a spec is invalid or selects `Algorithm::Eils` or
-/// `Algorithm::Ts`.
+/// Returns `EngineError::Invalid` when a spec is invalid or selects `Algorithm::Eils`,
+/// `Algorithm::Ts`, `Algorithm::Eda` or `Algorithm::Acor`.
 fn validate_specs(specs: &[Spec]) -> Result<(), EngineError> {
     for spec in specs {
         spec.validate().map_err(EngineError::Invalid)?;
-        if matches!(spec.algorithm, Algorithm::Eils | Algorithm::Ts) {
+        if matches!(
+            spec.algorithm,
+            Algorithm::Eils | Algorithm::Ts | Algorithm::Eda | Algorithm::Acor
+        ) {
             return Err(EngineError::Invalid(format!(
                 "{} is not implemented by the C++ reference backend; use engine='rust'",
                 spec.algorithm.name()
@@ -409,7 +412,9 @@ mod tests {
             | Algorithm::MultiStart
             | Algorithm::De
             | Algorithm::Eils
-            | Algorithm::Ts => (Vec::new(), Vec::new()),
+            | Algorithm::Ts
+            | Algorithm::Eda
+            | Algorithm::Acor => (Vec::new(), Vec::new()),
         };
         Spec {
             algorithm,

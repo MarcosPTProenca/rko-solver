@@ -406,6 +406,33 @@ impl Pool {
         entries.iter().take(limit).cloned().collect()
     }
 
+    /// Copies up to `limit` top entries whose key length equals `n` into a flat caller buffer.
+    ///
+    /// # Arguments
+    ///
+    /// * `limit` - Maximum number of elite entries to copy.
+    /// * `n` - Expected key dimension of each entry.
+    /// * `out` - Caller-owned flat buffer, cleared and filled with `count * n` keys.
+    ///
+    /// # Returns
+    ///
+    /// Number of elite entries copied into `out`.
+    pub fn copy_top_keys(&self, limit: usize, n: usize, out: &mut Vec<f64>) -> usize {
+        out.clear();
+        if limit == 0 {
+            return 0;
+        }
+        let entries = self.entries.read().expect("pool lock poisoned");
+        let mut count = 0;
+        for entry in entries.iter().take(limit) {
+            if entry.keys.len() == n && entry.cost.is_finite() {
+                out.extend_from_slice(&entry.keys);
+                count += 1;
+            }
+        }
+        count
+    }
+
     /// Returns a clone of the best entry.
     #[must_use]
     pub fn best(&self) -> Option<Entry> {
