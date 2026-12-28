@@ -7,6 +7,9 @@ can remain unchanged while development moves ahead; it does not identify the sam
 code as an already published archive. Record both the package version and source
 revision when reproducing a development run.
 
+For a new problem written in Rust, without Python at runtime, use the
+[native command line](native-cli.md). This page covers the Python package.
+
 ## Choose your version
 
 | Goal | Installation | Documentation to follow |

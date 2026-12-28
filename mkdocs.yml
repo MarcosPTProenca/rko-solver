@@ -36,6 +36,8 @@ nav:
   - Start:
       - Overview: index.md
       - Installation and versions: installation.md
+      - Native command line: native-cli.md
+      - Migration to the native command line: migration.md
       - First solve: getting-started.md
   - Use:
       - Portfolio usage: usage.md

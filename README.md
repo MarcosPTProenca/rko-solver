@@ -18,6 +18,15 @@ algorithms explore the key space without knowing anything about your problem. Yo
 do not reimplement BRKGA, simulated annealing, VNS or a population loop for each
 new problem — you implement two functions.
 
+## New projects: native command line
+
+A problem can be a Rust package linked to the same search core and run without Python:
+`rko new` writes it, and the compiled executable validates, solves and verifies instances.
+It is experimental and unpublished; see the
+[native command line](https://marcosptproenca.github.io/rko-solver/native-cli/) and the
+[migration guide](https://marcosptproenca.github.io/rko-solver/migration/). The rest of this
+README describes the Python package, which keeps working as before.
+
 ## What you implement
 
 | Your code | Responsibility |
