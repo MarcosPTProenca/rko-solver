@@ -29,78 +29,108 @@ mod tsp;
 use rko_core::config::Config;
 use rko_core::engine::run_portfolio;
 use rko_core::mh::{Algorithm, Spec};
+use rko_core::pool::ReplacementPolicy;
 use rko_core::presets;
 use std::env;
 use std::fs;
 use std::process::ExitCode;
+use std::str::FromStr;
 
 struct Args {
     family: String,
     instance: String,
     index: usize,
     mode: String,
-    total_evaluations: u64,
+    total_evaluations: Option<u64>,
+    time_limit: Option<f64>,
+    pool_size: usize,
+    pool_replacement: ReplacementPolicy,
     seed: u64,
     threads: usize,
+}
+
+fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
+    match flag {
+        "--family" => args.family = val.to_owned(),
+        "--instance" => args.instance = val.to_owned(),
+        "--index" => {
+            args.index = val
+                .parse()
+                .map_err(|_| format!("invalid --index '{val}'"))?;
+        }
+        "--mode" => args.mode = val.to_owned(),
+        "--total-evaluations" => {
+            let parsed = val
+                .parse()
+                .map_err(|_| format!("invalid --total-evaluations '{val}'"))?;
+            args.total_evaluations = Some(parsed);
+        }
+        "--time-limit" => {
+            let parsed: f64 = val
+                .parse()
+                .map_err(|_| format!("invalid --time-limit '{val}'"))?;
+            if !parsed.is_finite() || parsed <= 0.0 {
+                return Err(format!("--time-limit must be positive and finite: '{val}'"));
+            }
+            args.time_limit = Some(parsed);
+        }
+        "--pool-size" => {
+            args.pool_size = val
+                .parse()
+                .map_err(|_| format!("invalid --pool-size '{val}'"))?;
+        }
+        "--pool-replacement" => {
+            args.pool_replacement = ReplacementPolicy::from_str(val)?;
+        }
+        "--seed" => {
+            args.seed = val.parse().map_err(|_| format!("invalid --seed '{val}'"))?;
+        }
+        "--threads" => {
+            args.threads = val
+                .parse()
+                .map_err(|_| format!("invalid --threads '{val}'"))?;
+        }
+        other => return Err(format!("unknown flag '{other}'")),
+    }
+    Ok(())
 }
 
 fn parse_args() -> Result<Args, String> {
     let raw: Vec<String> = env::args().skip(1).collect();
     if raw.first().map(String::as_str) != Some("solve") {
-        return Err("usage: rko-paper-set solve --family tsp|mdkp|qap --instance PATH [--index N] --mode default|multistart --total-evaluations N --seed S [--threads T]".to_owned());
+        return Err("usage: rko-paper-set solve --family tsp|mdkp|qap --instance PATH [--index N] --mode default|multistart [--total-evaluations N] [--time-limit S] [--pool-size N] [--pool-replacement current|rank|rank_cosine] --seed S [--threads T]".to_owned());
     }
-    let mut family = String::new();
-    let mut instance = String::new();
-    let mut index = 0_usize;
-    let mut mode = String::from("default");
-    let mut total_evaluations = 10_000_u64;
-    let mut seed = 0_u64;
-    let mut threads = 1_usize;
+    let mut args = Args {
+        family: String::new(),
+        instance: String::new(),
+        index: 0,
+        mode: String::from("default"),
+        total_evaluations: None,
+        time_limit: None,
+        pool_size: Config::default().pool_size,
+        pool_replacement: ReplacementPolicy::Current,
+        seed: 0,
+        threads: 1,
+    };
     let mut i = 1;
     while i < raw.len() {
         let flag = raw[i].as_str();
         let val = raw
             .get(i + 1)
             .ok_or_else(|| format!("missing value for {flag}"))?;
-        match flag {
-            "--family" => family = val.clone(),
-            "--instance" => instance = val.clone(),
-            "--index" => {
-                index = val
-                    .parse()
-                    .map_err(|_| format!("invalid --index '{val}'"))?
-            }
-            "--mode" => mode = val.clone(),
-            "--total-evaluations" => {
-                total_evaluations = val
-                    .parse()
-                    .map_err(|_| format!("invalid --total-evaluations '{val}'"))?;
-            }
-            "--seed" => seed = val.parse().map_err(|_| format!("invalid --seed '{val}'"))?,
-            "--threads" => {
-                threads = val
-                    .parse()
-                    .map_err(|_| format!("invalid --threads '{val}'"))?;
-            }
-            other => return Err(format!("unknown flag '{other}'")),
-        }
+        apply_flag(&mut args, flag, val)?;
         i += 2;
     }
-    if family.is_empty() || instance.is_empty() {
+    if args.family.is_empty() || args.instance.is_empty() {
         return Err("--family and --instance are required".to_owned());
     }
-    if total_evaluations == 0 || threads == 0 {
-        return Err("--total-evaluations and --threads must be positive".to_owned());
+    if args.total_evaluations.is_none() && args.time_limit.is_none() {
+        args.total_evaluations = Some(10_000);
     }
-    Ok(Args {
-        family,
-        instance,
-        index,
-        mode,
-        total_evaluations,
-        seed,
-        threads,
-    })
+    if args.total_evaluations == Some(0) || args.threads == 0 || args.pool_size == 0 {
+        return Err("--total-evaluations, --threads and --pool-size must be positive".to_owned());
+    }
+    Ok(args)
 }
 
 fn build_specs(mode: &str) -> Result<Vec<Spec>, String> {
@@ -115,17 +145,24 @@ fn build_specs(mode: &str) -> Result<Vec<Spec>, String> {
 
 fn build_config(args: &Args, spec_count: usize) -> Result<Config, String> {
     let count = spec_count as u64;
-    if !args.total_evaluations.is_multiple_of(count) {
-        return Err(format!(
-            "--total-evaluations ({}) must be divisible by portfolio size ({count})",
-            args.total_evaluations
-        ));
-    }
+    let max_evaluations = match args.total_evaluations {
+        Some(total) => {
+            if !total.is_multiple_of(count) {
+                return Err(format!(
+                    "--total-evaluations ({total}) must be divisible by portfolio size ({count})"
+                ));
+            }
+            Some(total / count)
+        }
+        None => None,
+    };
     Ok(Config {
-        time_limit: 3600.0,
+        time_limit: args.time_limit.unwrap_or(3600.0),
         seed: args.seed,
+        pool_size: args.pool_size,
+        pool_replacement: args.pool_replacement,
         threads: Some(args.threads),
-        max_evaluations: Some(args.total_evaluations / count),
+        max_evaluations,
         ..Config::default()
     })
 }
