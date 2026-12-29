@@ -30,6 +30,7 @@ versions must be verified against their tag, manifest and package-index metadata
 
 ### Fixed
 
+- Continuous integration now builds the `examples/native-tsp` runtime image and runs the external TSP decoder-evolution test in rootless Podman, which only ran against mocks before; the documentation states the tested boundary (issue 371).
 - A GA run with zero crossover probability and `ga_intensification = "rvnd"` no longer hangs: a generation that evaluates nothing now checks the deadline and cancellation before the next one (issue 332).
 
 ## 0.3.0a5 - 2026-12-23
