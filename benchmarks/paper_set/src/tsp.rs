@@ -256,7 +256,9 @@ EOF
         for _ in 0..500 {
             let keys: Vec<f64> = (0..7)
                 .map(|_| {
-                    state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+                    state = state
+                        .wrapping_mul(6_364_136_223_846_793_005)
+                        .wrapping_add(1);
                     (state >> 61) as f64 / 8.0
                 })
                 .collect();
