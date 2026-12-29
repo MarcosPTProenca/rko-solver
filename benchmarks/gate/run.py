@@ -112,7 +112,9 @@ class Campaign:
         """
         count = self.options.instances
         if family in PAPER_FAMILIES:
-            chosen = solvers.paper_instances(family, self.options.paper_cache)[:count]
+            chosen = solvers.paper_instances(family, self.options.cohort, self.options.paper_cache)[
+                :count
+            ]
         else:
             chosen = solvers.generated_instances(family, self.options.cohort, count)
         if len(chosen) < MIN_INSTANCES and not self.options.smoke:
@@ -138,7 +140,7 @@ class Campaign:
         costs = [
             solvers.solve(
                 baseline,
-                baseline.gate,
+                baseline,
                 instance,
                 self.options.evaluations,
                 self.options.seed_start + instance.index,
@@ -169,7 +171,7 @@ class Campaign:
         def runner(name: str, seed: int) -> dict[str, Any]:
             return solvers.solve(
                 self.arms[name],
-                self.arms["A"].gate,
+                self.arms["A"],
                 instances[(seed - start) % count],
                 self.options.evaluations,
                 seed,

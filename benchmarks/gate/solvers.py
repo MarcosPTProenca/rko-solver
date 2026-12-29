@@ -8,8 +8,9 @@ Technical approach:
 - Generated families: run `rko-gate solve`, then have a referee binary (the baseline) rebuild the
   instance and re-score the reported keys with `rko-gate verify`, so a candidate does not certify
   itself.
-- Public families: take the pinned, digest-verified sources of `benchmarks.paper_set.catalog`
-  and call its `run_native_solve`; `rko-paper-set` verifies its own witness.
+- Public families: take the pinned cohorts of `benchmarks.gate.public_set`, run
+  `rko-paper-set solve`, then have the baseline's binary re-score the reported keys with
+  `rko-paper-set verify`.
 
 Flow (pseudocode):
 1. List the instances of a family.
@@ -33,12 +34,11 @@ import math
 import os
 import subprocess
 import time
+from benchmarks.gate import public_set
 from benchmarks.paper_set import catalog
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-
-MDKP_FILES: dict[str, int] = {"mknap1.txt": 7, "mknapcb1.txt": 30}
 
 
 class GateError(RuntimeError):
@@ -74,7 +74,7 @@ class Instance:
 
     Attributes:
         family (str): Gate family name.
-        cohort (str): Generated cohort, or `paper`.
+        cohort (str): `calibration`, `test` or `confirmation`.
         index (int): Index inside the cohort or inside a multi-instance file.
         name (str): Readable identifier.
         path (Path | None): Verified instance file of a public family.
@@ -103,34 +103,31 @@ def generated_instances(family: str, cohort: str, count: int) -> list[Instance]:
     return [Instance(family, cohort, i, f"{family}:{cohort}:{i}") for i in range(count)]
 
 
-def paper_instances(family: str, cache_dir: Path) -> list[Instance]:
-    """List every public instance of a `paper-*` family, verifying each file's pinned digest.
+def paper_instances(family: str, cohort: str, cache_dir: Path) -> list[Instance]:
+    """List the public instances of one cohort, verifying each file's pinned digest.
 
     Args:
         family (str): `paper-tsp`, `paper-mdkp` or `paper-qap`.
-        cache_dir (Path): Cache of the #178 sources; missing files are downloaded.
+        cohort (str): `calibration`, `test` or `confirmation`.
+        cache_dir (Path): Cache of the pinned sources; missing files are downloaded.
 
     Returns:
-        list[Instance]: Instances in manifest order.
+        list[Instance]: Instances in cohort order.
     """
-    short = family.removeprefix("paper-")
     instances: list[Instance] = []
-    for source in catalog.all_sources((short,)):
-        if source.name == "solutions" or (short == "mdkp" and source.name not in MDKP_FILES):
-            continue
+    for name, source, index in public_set.members(family.removeprefix("paper-"), cohort):
         path = catalog.verify_or_fetch(source, cache_dir)
-        for index in range(MDKP_FILES.get(source.name, 1)):
-            name = f"{family}:{source.name}:{index}"
-            instances.append(Instance(family, "paper", index, name, path, source.sha256))
+        label = f"{family}:{cohort}:{name}"
+        instances.append(Instance(family, cohort, index, label, path, source.sha256))
     return instances
 
 
-def solve(arm: Arm, referee: Path, instance: Instance, evaluations: int, seed: int) -> dict:
+def solve(arm: Arm, referee: Arm, instance: Instance, evaluations: int, seed: int) -> dict:
     """Solve one instance with one arm and check the result.
 
     Args:
         arm (Arm): Binaries and mode of this side.
-        referee (Path): Trusted `rko-gate` that re-scores generated-family witnesses.
+        referee (Arm): Trusted baseline whose binaries re-score the reported witnesses.
         instance (Instance): Instance to solve.
         evaluations (int): Total evaluation budget.
         seed (int): Solver seed, shared by both arms of a pair.
@@ -145,9 +142,9 @@ def solve(arm: Arm, referee: Path, instance: Instance, evaluations: int, seed: i
     start = time.perf_counter()
     try:
         if instance.path is None:
-            record = _solve_generated(arm, referee, instance, evaluations, seed)
+            record = _solve_generated(arm, referee.gate, instance, evaluations, seed)
         else:
-            record = _solve_paper(arm, instance, evaluations, seed)
+            record = _solve_paper(arm, referee, instance, evaluations, seed)
     except (OSError, RuntimeError, ValueError, KeyError, TypeError) as error:
         raise GateError(f"{instance.name} seed {seed} ({arm.mode}): {error}") from error
     if record["evaluations"] != evaluations:
@@ -165,7 +162,7 @@ def solve(arm: Arm, referee: Path, instance: Instance, evaluations: int, seed: i
 
 
 def _run_gate(binary: Path, command: str, flags: dict[str, object]) -> dict[str, Any]:
-    """Run one `rko-gate` command and parse its document.
+    """Run one `rko-gate` or `rko-paper-set` command and parse its document.
 
     Args:
         binary (Path): Executable.
@@ -183,7 +180,7 @@ def _run_gate(binary: Path, command: str, flags: dict[str, object]) -> dict[str,
         argv += [f"--{name}", str(value)]
     done = subprocess.run(argv, capture_output=True, text=True, check=False)
     if done.returncode != 0:
-        raise GateError(f"rko-gate {command} exited {done.returncode}: {done.stderr.strip()}")
+        raise GateError(f"{binary.name} {command} exited {done.returncode}: {done.stderr.strip()}")
     return json.loads(done.stdout)
 
 
@@ -237,11 +234,14 @@ def _solve_generated(
     }
 
 
-def _solve_paper(arm: Arm, instance: Instance, evaluations: int, seed: int) -> dict[str, Any]:
-    """Run `rko-paper-set solve` through the #178 catalog.
+def _solve_paper(
+    arm: Arm, referee: Arm, instance: Instance, evaluations: int, seed: int
+) -> dict[str, Any]:
+    """Run `rko-paper-set solve` through the #178 catalog and the referee verification.
 
     Args:
         arm (Arm): Side to run.
+        referee (Arm): Trusted side.
         instance (Instance): Public instance.
         evaluations (int): Budget.
         seed (int): Solver seed.
@@ -250,19 +250,29 @@ def _solve_paper(arm: Arm, instance: Instance, evaluations: int, seed: int) -> d
         dict[str, Any]: Checked run record without timing.
 
     Raises:
-        GateError: If the arm has no `rko-paper-set` binary.
+        GateError: If a binary is missing or the referee disagrees with the solve.
     """
-    if arm.paper is None or instance.path is None:
+    if arm.paper is None or referee.paper is None or instance.path is None:
         raise GateError("paper families need an rko-paper-set binary for both arms")
     family = instance.family.removeprefix("paper-")
     document = catalog.run_native_solve(
         arm.paper, family, instance.path, arm.paper_mode(), evaluations, seed, instance.index
     )
+    check = _run_gate(
+        referee.paper,
+        "verify",
+        {"family": family, "instance": instance.path, "index": instance.index}
+        | {"keys": ",".join(map(repr, document["keys"])), "cost": repr(document["best_cost"])},
+    )
+    if check["fingerprint"] != document["fingerprint"]:
+        raise GateError("instance fingerprint differs from the referee's")
+    if check["verified"] is not True or check["objective"] != document["best_objective"]:
+        raise GateError("independent verification failed")
     sign = -1.0 if family == "mdkp" else 1.0
     return {
-        "cost": sign * float(document["best_objective"]),
+        "cost": sign * float(check["objective"]),
         "evaluations": document["evaluations"]["total"],
-        "fingerprint": f"{instance.digest}:{instance.index}:{document['instance']}",
-        "feasible": bool(document["feasible"]),
+        "fingerprint": f"{instance.digest}:{instance.index}:{check['fingerprint']}",
+        "feasible": bool(check["feasible"]),
         "document": document,
     }
