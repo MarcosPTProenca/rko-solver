@@ -13,6 +13,7 @@ Flow (pseudocode):
 2. Confirm `verify_or_fetch()` deletes a corrupt cached file and raises `ValueError`.
 3. Run `rko-paper-set` on synthetic TSP, MDKP and QAP instances for both `default` and `multistart`
    modes at equal total evaluations and assert exact budget, feasibility and independent checks.
+4. Check the reference-gap report for known, unknown, infeasible, mismatched and failed rows.
 
 Important criteria:
 - Tests run completely offline with zero network calls.
@@ -34,6 +35,13 @@ from benchmarks.paper_set.catalog import all_sources
 from benchmarks.paper_set.catalog import relative_gap
 from benchmarks.paper_set.catalog import run_native_solve
 from benchmarks.paper_set.catalog import verify_or_fetch
+from benchmarks.paper_set.reference_gap import Instance
+from benchmarks.paper_set.reference_gap import Settings
+from benchmarks.paper_set.reference_gap import classify
+from benchmarks.paper_set.reference_gap import format_table
+from benchmarks.paper_set.reference_gap import instance_size
+from benchmarks.paper_set.reference_gap import paper_instances
+from benchmarks.paper_set.reference_gap import run_report
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -155,3 +163,70 @@ def test_native_paper_set_solves_and_verifies_equal_work_arms(
     assert multi_doc["feasible"] is True
     assert default_doc["evaluations"]["total"] == budget
     assert multi_doc["evaluations"]["total"] == budget
+
+
+def test_every_paper_instance_has_a_pinned_reference() -> None:
+    """Confirm the report covers all 53 instances and each one has a sourced reference."""
+    instances = paper_instances(("tsp", "mdkp", "qap"))
+    assert len(instances) == 10 + 7 + 30 + 6
+    for instance in instances:
+        assert instance.label in REFERENCE_VALUES[instance.family]
+    mdkp_names = {source.name for source in all_sources(("mdkp",))}
+    assert "mkcbres.txt" in mdkp_names
+    assert REFERENCE_VALUES["mdkp"]["mknapcb1:0"]["kind"] == "best_known"
+
+
+@pytest.mark.parametrize(
+    ("label", "feasible", "header", "status"),
+    [
+        ("eil51", True, None, "gap"),
+        ("absent", True, None, "unknown_reference"),
+        ("eil51", False, None, "infeasible"),
+        ("eil51", True, 1, "failed"),
+    ],
+)
+def test_report_classifies_unknown_and_infeasible_results(
+    label: str, feasible: bool, header: int | None, status: str
+) -> None:
+    """Assert a gap is emitted only for feasible results with a consistent known reference."""
+    payload = {
+        "best_objective": 852,
+        "feasible": feasible,
+        "header_reference": header,
+        "evaluations": {"total": 10},
+    }
+    row = classify(Instance("tsp", label, label), payload)
+    assert row["status"] == status
+    assert row["gap"] == (pytest.approx(1.0) if status == "gap" else None)
+
+
+@pytest.mark.parametrize(
+    ("family", "text", "index", "size"),
+    [
+        ("tsp", "NAME: a\nDIMENSION : 52\n", 0, 52),
+        ("qap", " 12\n\n0 1\n", 0, 12),
+        ("mdkp", "2\n2 1 0\n5 6\n1 2\n3\n3 2 0\n1 2 3\n1 1 1\n2 2 2\n4 4\n", 0, 2),
+        ("mdkp", "2\n2 1 0\n5 6\n1 2\n3\n3 2 0\n1 2 3\n1 1 1\n2 2 2\n4 4\n", 1, 3),
+    ],
+)
+def test_instance_size_counts_cities_items_and_facilities(
+    tmp_path: Path, family: str, text: str, index: int, size: int
+) -> None:
+    """Assert the budget multiplier reads the size of the selected instance."""
+    path = tmp_path / "instance.txt"
+    path.write_text(text, encoding="utf-8")
+    assert instance_size(Instance(family, "any", "instance", index), path) == size
+
+
+def test_report_keeps_solver_failures_as_rows(paper_set_binary: Path, tmp_path: Path) -> None:
+    """Run the report on one solvable and one unreadable instance."""
+    good = tmp_path / "tiny.tsp"
+    good.write_text(TINY_TSP, encoding="utf-8")
+    instances = (Instance("tsp", "tiny4", "good"), Instance("tsp", "broken", "missing"))
+    paths = {"good": good, "missing": tmp_path / "missing.tsp"}
+    rows = run_report(instances, paths, Settings(paper_set_binary, "default", 50, (7,)))
+    assert [row["status"] for row in rows] == ["unknown_reference", "failed"]
+    assert (rows[0]["size"], rows[0]["budget"], rows[0]["evaluations"]) == (4, 200, 200)
+    table = format_table(rows)
+    assert "unknown" in table
+    assert "error:" in table

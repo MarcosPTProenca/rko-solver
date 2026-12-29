@@ -7,18 +7,22 @@ Objective:
 Technical approach:
 - Every file is downloaded on demand into a local cache directory, verified against its pinned
   SHA-256 digest before use, and deleted immediately on any mismatch.
-- Drives the native Rust `rko-paper-set` executable through `benchmarks.measurement.paired` for
-  interleaved AB/BA equal-work paired comparisons.
+- Provides `run_native_solve`, one verified invocation of the native Rust `rko-paper-set`
+  executable; pairing, ordering and reporting belong to the callers.
 
 Flow (pseudocode):
 1. Resolve pinned `PaperSource` entries for the requested families.
 2. Fetch or reuse cached copies after SHA-256 verification.
-3. Optionally execute `rko-paper-set` across seeds and summarize gaps against reference values.
+3. Callers execute `rko-paper-set` and compare objectives with `relative_gap`.
 
 Important criteria:
 - No instance data file is ever committed to Git.
 - Reference values record their exact source (TSPLIB mirror `solutions`, OR-Library `mknap1`,
-  QAPLIB mirror `didoudiaz/QAP-instances`) and distinguish best-known from proven optima.
+  `mkcbres.txt`, QAPLIB mirror `didoudiaz/QAP-instances`) and distinguish best-known from proven
+  optima.
+- The `mknapcb1` values are the best feasible solutions found by the Chu and Beasley (1998)
+  genetic algorithm as published in OR-Library `mkcbres.txt`. They are not proven optima and
+  later literature may report better ones.
 
 Inputs/Outputs:
 - Input: cache directory, family selection and optional native binary path.
@@ -57,6 +61,7 @@ TSPLIB_SOLUTIONS_DIGEST = "d6fa81c754f9b559bfbf19121c577d06aa3da195142d16d5fc2a1
 ORLIB_DIGESTS: dict[str, str] = {
     "mknap1.txt": "727c5f90b6acafa0896ce4b5b5559e2995303b735ee083a07e9b724738fac283",
     "mknapcb1.txt": "53011406c49617c8fe0bd783cf4bd3f0552657a70d56529c926304f750d995c3",
+    "mkcbres.txt": "b7965362550910ce93220f0522a0f5dbd7e6e3ea30640576ba1359a4ddfe9607",
 }
 
 QAP_DIGESTS: dict[str, str] = {
@@ -67,6 +72,8 @@ QAP_DIGESTS: dict[str, str] = {
     "chr12a": "88215cb3042dd1122b367b983f51f0f2024de55ced2057b61c28243faa299eeb",
     "tai12a": "b614c9b042c8fd38495af3abeb57d218039240cea24b3d11c7c9d76c86be6f34",
 }
+
+MKCBRES_SOURCE = "OR-Library mkcbres.txt (Chu-Beasley GA best found)"
 
 REFERENCE_VALUES: dict[str, dict[str, dict[str, Any]]] = {
     "tsp": {
@@ -89,6 +96,156 @@ REFERENCE_VALUES: dict[str, dict[str, dict[str, Any]]] = {
         "mknap1:4": {"value": 12400, "kind": "optimum", "source": "OR-Library mknap1.txt header"},
         "mknap1:5": {"value": 10618, "kind": "optimum", "source": "OR-Library mknap1.txt header"},
         "mknap1:6": {"value": 16537, "kind": "optimum", "source": "OR-Library mknap1.txt header"},
+        "mknapcb1:0": {
+            "value": 24381,
+            "kind": "best_known",
+            "source": MKCBRES_SOURCE,
+        },
+        "mknapcb1:1": {
+            "value": 24274,
+            "kind": "best_known",
+            "source": MKCBRES_SOURCE,
+        },
+        "mknapcb1:2": {
+            "value": 23551,
+            "kind": "best_known",
+            "source": MKCBRES_SOURCE,
+        },
+        "mknapcb1:3": {
+            "value": 23534,
+            "kind": "best_known",
+            "source": MKCBRES_SOURCE,
+        },
+        "mknapcb1:4": {
+            "value": 23991,
+            "kind": "best_known",
+            "source": MKCBRES_SOURCE,
+        },
+        "mknapcb1:5": {
+            "value": 24613,
+            "kind": "best_known",
+            "source": MKCBRES_SOURCE,
+        },
+        "mknapcb1:6": {
+            "value": 25591,
+            "kind": "best_known",
+            "source": MKCBRES_SOURCE,
+        },
+        "mknapcb1:7": {
+            "value": 23410,
+            "kind": "best_known",
+            "source": MKCBRES_SOURCE,
+        },
+        "mknapcb1:8": {
+            "value": 24216,
+            "kind": "best_known",
+            "source": MKCBRES_SOURCE,
+        },
+        "mknapcb1:9": {
+            "value": 24411,
+            "kind": "best_known",
+            "source": MKCBRES_SOURCE,
+        },
+        "mknapcb1:10": {
+            "value": 42757,
+            "kind": "best_known",
+            "source": MKCBRES_SOURCE,
+        },
+        "mknapcb1:11": {
+            "value": 42545,
+            "kind": "best_known",
+            "source": MKCBRES_SOURCE,
+        },
+        "mknapcb1:12": {
+            "value": 41968,
+            "kind": "best_known",
+            "source": MKCBRES_SOURCE,
+        },
+        "mknapcb1:13": {
+            "value": 45090,
+            "kind": "best_known",
+            "source": MKCBRES_SOURCE,
+        },
+        "mknapcb1:14": {
+            "value": 42218,
+            "kind": "best_known",
+            "source": MKCBRES_SOURCE,
+        },
+        "mknapcb1:15": {
+            "value": 42927,
+            "kind": "best_known",
+            "source": MKCBRES_SOURCE,
+        },
+        "mknapcb1:16": {
+            "value": 42009,
+            "kind": "best_known",
+            "source": MKCBRES_SOURCE,
+        },
+        "mknapcb1:17": {
+            "value": 45020,
+            "kind": "best_known",
+            "source": MKCBRES_SOURCE,
+        },
+        "mknapcb1:18": {
+            "value": 43441,
+            "kind": "best_known",
+            "source": MKCBRES_SOURCE,
+        },
+        "mknapcb1:19": {
+            "value": 44554,
+            "kind": "best_known",
+            "source": MKCBRES_SOURCE,
+        },
+        "mknapcb1:20": {
+            "value": 59822,
+            "kind": "best_known",
+            "source": MKCBRES_SOURCE,
+        },
+        "mknapcb1:21": {
+            "value": 62081,
+            "kind": "best_known",
+            "source": MKCBRES_SOURCE,
+        },
+        "mknapcb1:22": {
+            "value": 59802,
+            "kind": "best_known",
+            "source": MKCBRES_SOURCE,
+        },
+        "mknapcb1:23": {
+            "value": 60479,
+            "kind": "best_known",
+            "source": MKCBRES_SOURCE,
+        },
+        "mknapcb1:24": {
+            "value": 61091,
+            "kind": "best_known",
+            "source": MKCBRES_SOURCE,
+        },
+        "mknapcb1:25": {
+            "value": 58959,
+            "kind": "best_known",
+            "source": MKCBRES_SOURCE,
+        },
+        "mknapcb1:26": {
+            "value": 61538,
+            "kind": "best_known",
+            "source": MKCBRES_SOURCE,
+        },
+        "mknapcb1:27": {
+            "value": 61520,
+            "kind": "best_known",
+            "source": MKCBRES_SOURCE,
+        },
+        "mknapcb1:28": {
+            "value": 59453,
+            "kind": "best_known",
+            "source": MKCBRES_SOURCE,
+        },
+        "mknapcb1:29": {
+            "value": 59965,
+            "kind": "best_known",
+            "source": MKCBRES_SOURCE,
+        },
     },
     "qap": {
         "nug12": {"value": 578, "kind": "best_known", "source": "didoudiaz/QAP-instances mirror"},
@@ -263,7 +420,7 @@ def run_native_solve(
 
 
 def relative_gap(family: str, objective: float, reference: float) -> float:
-    """Compute the non-negative relative gap to a reference objective value.
+    """Compute the signed relative gap to a reference objective value.
 
     Args:
         family (str): `tsp` or `qap` (minimization) or `mdkp` (maximization).
@@ -271,7 +428,8 @@ def relative_gap(family: str, objective: float, reference: float) -> float:
         reference (float): Reference optimum or best-known value.
 
     Returns:
-        float: Relative gap `(obj - ref) / ref` for minimization or `(ref - obj) / ref` for MDKP.
+        float: `(obj - ref) / ref` for minimization or `(ref - obj) / ref` for MDKP; negative
+            when the objective is better than the reference.
     """
     if family == "mdkp":
         return (reference - objective) / reference

@@ -33,7 +33,7 @@ use crate::mh::de::DeOptions;
 use crate::mh::ga::GaGeneration;
 use crate::mh::grasp_rcl::GraspConstruction;
 use crate::mh::ils::IlsAcceptance;
-use crate::mh::ipr::{IprOptions, IprStrategy};
+use crate::mh::ipr::{IprEndpointSelector, IprOptions, IprStrategy};
 use crate::mh::pso::{PsoMotionOptions, PsoVelocityInit};
 use crate::mh::sa_cycle::SaCycleOptions;
 use crate::mh::vns::{MAX_VNS_INIT_STARTS, VnsOptions};
@@ -364,6 +364,10 @@ impl Config {
             (
                 self.ipr_options.strategy != IprStrategy::Legacy && !ipr,
                 "non-legacy IPR path strategy requires an IPR search",
+            ),
+            (
+                self.ipr_options.endpoint_selector != IprEndpointSelector::Random && !ipr,
+                "non-random IPR endpoint selector requires an IPR search",
             ),
             (
                 self.qtable_import.is_some() && !self.imports_into(specs),

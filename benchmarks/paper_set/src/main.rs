@@ -17,6 +17,8 @@
 //!
 //! Important criteria:
 //! - Exits non-zero if verification fails or arguments are invalid.
+//! - `verified` means the claimed cost matches an independent recomputation; for MDKP an
+//!   infeasible incumbent keeps `feasible: false` and is checked against its penalized cost.
 //!
 //! Inputs/Outputs:
 //! - Input: CLI flags and local path to a digest-verified instance file.
@@ -28,6 +30,7 @@ mod tsp;
 
 use rko_core::config::Config;
 use rko_core::engine::run_portfolio;
+use rko_core::mh::ipr::{IprEndpointSelector, IprOptions, IprStrategy};
 use rko_core::mh::{Algorithm, Spec};
 use rko_core::pool::ReplacementPolicy;
 use rko_core::presets::{self, ParameterProfile};
@@ -47,6 +50,7 @@ struct Args {
     time_limit: Option<f64>,
     pool_size: usize,
     pool_replacement: ReplacementPolicy,
+    ipr_options: IprOptions,
     seed: u64,
     threads: usize,
 }
@@ -96,6 +100,12 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
         "--pool-replacement" => {
             args.pool_replacement = ReplacementPolicy::from_str(val)?;
         }
+        "--ipr-strategy" => {
+            args.ipr_options.strategy = IprStrategy::from_str(val)?;
+        }
+        "--ipr-selector" => {
+            args.ipr_options.endpoint_selector = IprEndpointSelector::from_str(val)?;
+        }
         "--seed" => {
             args.seed = val.parse().map_err(|_| format!("invalid --seed '{val}'"))?;
         }
@@ -125,6 +135,7 @@ fn parse_args() -> Result<Args, String> {
         time_limit: None,
         pool_size: Config::default().pool_size,
         pool_replacement: ReplacementPolicy::Current,
+        ipr_options: IprOptions::default(),
         seed: 0,
         threads: 1,
     };
@@ -181,6 +192,7 @@ fn build_config(args: &Args, spec_count: usize) -> Result<Config, String> {
         seed: args.seed,
         pool_size: args.pool_size,
         pool_replacement: args.pool_replacement,
+        ipr_options: args.ipr_options,
         threads: Some(args.threads),
         max_evaluations,
         ..Config::default()
@@ -270,11 +282,7 @@ fn run(args: &Args) -> Result<(), String> {
                 .map_err(|err| format!("solver failed: {err}"))?;
             let selected = mdkp::decode_selection(&result.best_keys);
             let check = mdkp::verify_selection(problem.instance(), &selected);
-            let verified = if check.feasible {
-                (-check.profit - result.best_cost).abs() <= 1e-9
-            } else {
-                true
-            };
+            let verified = problem.instance().witnesses_cost(&check, result.best_cost);
             emit_json(
                 &EmitOutcome {
                     family: "mdkp",

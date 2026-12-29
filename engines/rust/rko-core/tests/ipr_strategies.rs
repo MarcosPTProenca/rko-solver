@@ -85,7 +85,10 @@ fn config_with(strategy: IprStrategy, max_evaluations: u64, seed: u64) -> Config
         pool_size: 8,
         threads: Some(1),
         max_evaluations: Some(max_evaluations),
-        ipr_options: IprOptions { strategy },
+        ipr_options: IprOptions {
+            strategy,
+            ..IprOptions::default()
+        },
         ..Config::default()
     }
 }
@@ -174,6 +177,7 @@ fn online_strategy_returns_promptly_under_a_time_limit() {
         threads: Some(1),
         ipr_options: IprOptions {
             strategy: IprStrategy::Online,
+            ..IprOptions::default()
         },
         ..Config::default()
     };
