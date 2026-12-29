@@ -3,7 +3,7 @@
 //! Objective:
 //! - Provide seven native Rust benchmark families (`knapsack`, `rastrigin`, `ackley`, `rosenbrock`,
 //!   `tsp`, `mdkp`, `qap`) with frozen disjoint cohort seeding (`calibration`, `test`, `confirmation`),
-//!   instance SHA-256-free deterministic fingerprints, and independent witness verification.
+//!   content fingerprints over the generated instance data, and independent witness verification.
 //!
 //! Technical approach:
 //! - Each `(family, cohort, instance_index)` maps to a disjoint deterministic SplitMix64 seed so
@@ -13,7 +13,8 @@
 //!
 //! Flow (pseudocode):
 //! 1. Derive a unique 64-bit seed from `(family_id, cohort_id, instance_index)`.
-//! 2. Construct the immutable problem instance and compute its 64-bit structural fingerprint.
+//! 2. Construct the immutable problem instance and hash its data into a 64-bit fingerprint
+//!    (FNV-1a), so two builds that generate different data report different fingerprints.
 //! 3. Solve through `rko-core` and independently verify feasibility and objective parity.
 //!
 //! Important criteria:
@@ -245,6 +246,15 @@ fn euc_2d(a: (f64, f64), b: (f64, f64)) -> u32 {
     ((dx * dx + dy * dy).sqrt() + 0.5).floor() as u32
 }
 
+fn fnv1a(family: Family, numbers: impl Iterator<Item = f64>) -> u64 {
+    std::iter::once(family.tag())
+        .chain(numbers.map(f64::to_bits))
+        .flat_map(u64::to_le_bytes)
+        .fold(0xCBF2_9CE4_8422_2325, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01B3)
+        })
+}
+
 /// Derives a unique deterministic seed for `(family, cohort, instance_index)`.
 #[must_use]
 pub fn cohort_seed(family: Family, cohort: Cohort, index: u64) -> u64 {
@@ -350,11 +360,54 @@ pub fn build_instance(
             }
         }
     };
-    let fingerprint = seed ^ rng.next_u64();
+    let fingerprint = problem.fingerprint();
     (problem, fingerprint)
 }
 
 impl GateProblem {
+    /// Hashes the family and every number that defines the instance (FNV-1a, 64 bits).
+    #[must_use]
+    pub fn fingerprint(&self) -> u64 {
+        let (family, parts): (Family, Vec<&[f64]>) = match self {
+            Self::Knapsack {
+                profits,
+                weights,
+                capacity,
+                penalty,
+            } => (
+                Family::Knapsack,
+                vec![
+                    profits,
+                    weights,
+                    std::slice::from_ref(capacity),
+                    std::slice::from_ref(penalty),
+                ],
+            ),
+            Self::Rastrigin { shift } => (Family::Rastrigin, vec![shift]),
+            Self::Ackley { shift } => (Family::Ackley, vec![shift]),
+            Self::Rosenbrock { shift } => (Family::Rosenbrock, vec![shift]),
+            Self::Tsp { coords, distances } => {
+                let numbers = coords
+                    .iter()
+                    .flat_map(|&(x, y)| [x, y])
+                    .chain(distances.iter().map(|&d| f64::from(d)));
+                return fnv1a(Family::Tsp, numbers);
+            }
+            Self::Mdkp {
+                profits,
+                weights,
+                capacities,
+                penalty,
+                ..
+            } => (
+                Family::Mdkp,
+                vec![profits, weights, capacities, std::slice::from_ref(penalty)],
+            ),
+            Self::Qap { flow, distance, .. } => (Family::Qap, vec![flow, distance]),
+        };
+        fnv1a(family, parts.into_iter().flatten().copied())
+    }
+
     /// Independently verifies feasibility and exact objective parity for `keys` and `claimed_cost`.
     #[must_use]
     pub fn verify_keys(&self, keys: &[f64], claimed_cost: f64) -> Verification {

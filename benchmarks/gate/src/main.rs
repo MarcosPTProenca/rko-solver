@@ -7,13 +7,16 @@
 //!
 //! Technical approach:
 //! - Links `rko-core` directly with zero external crates.
-//! - Exposes `rko-gate solve` so `benchmarks/gate/non_inferiority.py` can run paired comparisons
-//!   across families without any Python solver backend.
+//! - Exposes `rko-gate solve` so `benchmarks/gate/run.py` can run paired comparisons across
+//!   families without any Python solver backend, and `rko-gate verify` so the baseline binary
+//!   can re-score the incumbent keys reported by the candidate binary.
 //!
 //! Flow (pseudocode):
 //! 1. Parse `--family`, `--cohort`, `--index`, `--dimension`, `--mode`, `--evaluations`, `--seed`.
 //! 2. Build the frozen cohort instance, run `rko_core::engine::run_portfolio`, and verify keys.
-//! 3. Print one JSON object containing `fingerprint`, `best_cost`, `feasible`, `verified`, and `evaluations.total`.
+//! 3. Print one JSON object containing `fingerprint`, `best_cost`, `feasible`, `verified`,
+//!    `evaluations.total` and `keys`.
+//! 4. For `verify`, rebuild the instance and check `--keys` and `--cost` without searching.
 //!
 //! Important criteria:
 //! - Exits non-zero if verification fails or arguments are invalid.
@@ -32,7 +35,12 @@ use rko_core::presets;
 use std::env;
 use std::process::ExitCode;
 
+const USAGE: &str = "usage: rko-gate solve|verify --family NAME --cohort calibration|test|confirmation --index N [--dimension D] [--mode brkga_ils|default|multistart --evaluations E --seed S | --keys K1,K2,.. --cost C]";
+
 struct Args {
+    verify: bool,
+    keys: Vec<f64>,
+    cost: Option<f64>,
     family: Family,
     cohort: Cohort,
     index: u64,
@@ -44,9 +52,13 @@ struct Args {
 
 fn parse_args() -> Result<Args, String> {
     let raw: Vec<String> = env::args().skip(1).collect();
-    if raw.first().map(String::as_str) != Some("solve") {
-        return Err("usage: rko-gate solve --family NAME --cohort calibration|test|confirmation --index N [--dimension D] [--mode brkga_ils|default|multistart] --evaluations E --seed S".to_owned());
-    }
+    let verify = match raw.first().map(String::as_str) {
+        Some("solve") => false,
+        Some("verify") => true,
+        _ => return Err(USAGE.to_owned()),
+    };
+    let mut keys = Vec::new();
+    let mut cost: Option<f64> = None;
     let mut family_name = String::new();
     let mut cohort_name = String::from("test");
     let mut index = 0_u64;
@@ -81,6 +93,10 @@ fn parse_args() -> Result<Args, String> {
                     .map_err(|_| format!("invalid --evaluations '{val}'"))?;
             }
             "--seed" => seed = val.parse().map_err(|_| format!("invalid --seed '{val}'"))?,
+            "--keys" => keys = parse_keys(val)?,
+            "--cost" => {
+                cost = Some(val.parse().map_err(|_| format!("invalid --cost '{val}'"))?);
+            }
             other => return Err(format!("unknown flag '{other}'")),
         }
         i += 2;
@@ -92,6 +108,9 @@ fn parse_args() -> Result<Args, String> {
         return Err("--evaluations must be positive".to_owned());
     }
     Ok(Args {
+        verify,
+        keys,
+        cost,
         family: Family::parse(&family_name)?,
         cohort: Cohort::parse(&cohort_name)?,
         index,
@@ -100,6 +119,35 @@ fn parse_args() -> Result<Args, String> {
         evaluations,
         seed,
     })
+}
+
+fn parse_keys(text: &str) -> Result<Vec<f64>, String> {
+    text.split(',')
+        .map(|part| match part.parse::<f64>() {
+            Ok(key) if (0.0..=1.0).contains(&key) => Ok(key),
+            _ => Err(format!("invalid random key '{part}'")),
+        })
+        .collect()
+}
+
+fn verify(args: &Args) -> Result<(), String> {
+    let dim = args
+        .dimension
+        .unwrap_or_else(|| args.family.default_dimension());
+    let cost = args.cost.ok_or("--cost is required")?;
+    if args.keys.len() != dim {
+        return Err(format!(
+            "--keys must hold {dim} values, got {}",
+            args.keys.len()
+        ));
+    }
+    let (problem, fingerprint) = build_instance(args.family, args.cohort, args.index, dim);
+    let check = problem.verify_keys(&args.keys, cost);
+    println!(
+        "{{\"schema_version\":2,\"fingerprint\":\"{fingerprint:016x}\",\"feasible\":{},\"verified\":{}}}",
+        check.feasible, check.verified,
+    );
+    Ok(())
 }
 
 fn run(args: &Args) -> Result<(), String> {
@@ -134,8 +182,9 @@ fn run(args: &Args) -> Result<(), String> {
         run_portfolio(&problem, &specs, &config).map_err(|err| format!("solver failed: {err}"))?;
     let check = problem.verify_keys(&result.best_keys, result.best_cost);
     let total_evals: u64 = result.reports.iter().map(|r| r.evaluations).sum();
+    let keys: Vec<String> = result.best_keys.iter().map(f64::to_string).collect();
     println!(
-        "{{\"schema_version\":1,\"family\":\"{}\",\"cohort\":\"{:?}\",\"index\":{},\"dimension\":{dim},\"fingerprint\":\"{fingerprint:016x}\",\"mode\":\"{}\",\"best_cost\":{},\"feasible\":{},\"verified\":{},\"evaluations\":{{\"total\":{total_evals}}}}}",
+        "{{\"schema_version\":2,\"family\":\"{}\",\"cohort\":\"{:?}\",\"index\":{},\"dimension\":{dim},\"fingerprint\":\"{fingerprint:016x}\",\"mode\":\"{}\",\"best_cost\":{},\"feasible\":{},\"verified\":{},\"evaluations\":{{\"total\":{total_evals}}},\"keys\":[{}]}}",
         args.family.as_str(),
         args.cohort,
         args.index,
@@ -143,6 +192,7 @@ fn run(args: &Args) -> Result<(), String> {
         result.best_cost,
         check.feasible,
         check.verified,
+        keys.join(","),
     );
     if !check.verified {
         return Err("independent witness verification failed".to_owned());
@@ -151,7 +201,14 @@ fn run(args: &Args) -> Result<(), String> {
 }
 
 fn main() -> ExitCode {
-    match parse_args().and_then(|args| run(&args)) {
+    let outcome = parse_args().and_then(|args| {
+        if args.verify {
+            verify(&args)
+        } else {
+            run(&args)
+        }
+    });
+    match outcome {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
             eprintln!("error: {message}");

@@ -308,9 +308,59 @@ identity of new runs: use a fresh study directory when a source-pinned campaign 
 rather than rewriting historical metadata to force compatibility. This reorganization is not a
 new measurement or a performance claim.
 
-## Non-inferiority gate and overhead profile
+## Promotion gate (#115)
 
-`engines/gate.py` compares a candidate engine configuration with a baseline on 500-item KPLIB
+`benchmarks/gate` is the canonical gate. It runs a baseline and a candidate `rko-gate` over paired
+instances at equal evaluations and exits 0 (pass), 1 (non-inferiority not shown) or 2 (untrusted
+run or bad arguments). It needs Python 3.12 and Cargo only.
+
+```bash
+python3 -m benchmarks.gate.run --baseline origin/main --candidate HEAD --cohort confirmation --evaluations 20000 --families all --output /tmp/gate.jsonl
+python3 -m benchmarks.gate.run --baseline /path/rko-gate --candidate /path/rko-gate --instances 3 --smoke --evaluations 200 --output /tmp/smoke.jsonl
+```
+
+Each arm is an executable path or a git revision, which is exported outside the repository and
+built with `cargo build --release --locked`. A revision must already contain the
+`rko-gate verify` command; older ones cannot be a baseline. `--baseline-mode` and
+`--candidate-mode` (`brkga_ils`, the default, `default` or `multistart`) compare configurations.
+
+- **Families.** The default is `knapsack,rastrigin`; `ackley`, `rosenbrock`, `tsp`, `mdkp` and
+  `qap` are opt-in (`all` selects the seven). Generated instances come from disjoint
+  `calibration`, `test` and `confirmation` cohorts.
+- **Sample.** At least 15 instances per family. `--smoke` allows fewer and marks the verdict
+  non-qualifying, as does `--cohort calibration`. `--replicates` adds seeds per instance, which
+  are averaged: the statistical unit is the instance.
+- **Margins.** `max(--margin * |median baseline cost|, floor)` with `--margin 0.02` and
+  `--floor 0.05` (`--floors family=value`), in cost units. The median comes from baseline runs on
+  the calibration cohort, and every margin is written to the output before the first trial.
+- **Checks.** Every run must report exactly the requested evaluations and the requested instance;
+  the baseline binary rebuilds the instance and re-scores the candidate's keys; both arms must
+  report the same fingerprint of the instance data. Any mismatch aborts with status 2. A family
+  with an infeasible incumbent on either side fails.
+- **Decision.** One-sided percentile bootstrap (10,000 resamples) of the mean paired difference
+  against the margin, with a Holm step-down across families; every family must pass. Requiring
+  every family already bounds the false-pass rate, so Holm only makes the gate stricter. With 15
+  instances the percentile bootstrap is somewhat optimistic about its coverage.
+- **Output.** A new JSONL file (never overwritten) with the plan, binary hashes, host, margins,
+  every raw run with its load and time, and the verdict.
+
+`--families paper-tsp,paper-mdkp,paper-qap` runs the public #178 instances through
+`rko-paper-set` (built from the revisions, or given by `--baseline-paper-set` and
+`--candidate-paper-set`), downloading digest-verified files into `--paper-cache`. Differences are
+relative, `(candidate - baseline) / |baseline|`, and the margin is `--margin` itself. Limits:
+only `paper-mdkp` has at least 15 instances (10 TSP and 6 QAP exist, so those are non-qualifying);
+the public files have no calibration, test and confirmation split; `brkga_ils` maps to the
+`rko-paper-set` default portfolio; and its witness is verified by the arm's own binary, not by the
+baseline.
+
+A pass shows non-inferiority on the families run, not superiority, and a smoke run shows only that
+the command works.
+
+## Frozen Python gate and overhead profile
+
+`engines/gate.py` is the earlier gate of the retired Python package. It is kept unchanged as
+research code, because utility studies import it, and runs only at revision `284653b`. Do not use
+it to promote a change; use the gate above. It compares a candidate engine configuration with a baseline on 500-item KPLIB
 Knapsack (exact optimum) and shifted Rastrigin (100 and 300 dimensions, optimum 0; 30 was dropped because every budget
 saturates it), at 2 s, 10 s and an equal `max_evaluations` budget, with three replicates and calibration and test instances
 drawn from different seeds. Every JSONL row records the SHA-256 of the native extension, the git
