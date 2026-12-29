@@ -1,4 +1,4 @@
-"""Run the #178 paper set at one equal evaluation budget and report every reference gap.
+"""Run the #178 paper set at a size-scaled evaluation budget and report every reference gap.
 
 Objective:
 - Report, for every instance of the pinned set and every requested seed, the gap between the
@@ -7,12 +7,13 @@ Objective:
 
 Technical approach:
 - Reuses the digest-verified sources, references and `run_native_solve` of
-  `benchmarks.paper_set.catalog`. Every solve gets the same total evaluation budget, mode and
-  single thread. TSP references come from the catalog because the binary does not carry them.
+  `benchmarks.paper_set.catalog`. Every solve gets a total budget of `1000 * n` evaluations,
+  where `n` is the number of cities, items or facilities, with one mode and a single thread.
+  TSP references come from the catalog because the binary does not carry them.
 
 Flow (pseudocode):
 1. Fetch and verify the sources of the requested families.
-2. For every instance and seed, solve once and classify the outcome as `gap`,
+2. For every instance, read its size; for every seed, solve once and classify the outcome as `gap`,
    `unknown_reference`, `infeasible` or `failed`.
 3. Print one table and optionally write the same rows as JSON.
 
@@ -70,13 +71,13 @@ class Settings:
     Attributes:
         binary (Path): Compiled `rko-paper-set` executable.
         mode (str): `default` or `multistart`.
-        total_evaluations (int): Equal total evaluation budget of every solve.
+        evaluations_per_element (int): Budget multiplier applied to the instance size.
         seeds (tuple[int, ...]): Seeds solved for every instance.
     """
 
     binary: Path
     mode: str
-    total_evaluations: int
+    evaluations_per_element: int
     seeds: tuple[int, ...]
 
 
@@ -101,6 +102,31 @@ def paper_instances(families: tuple[str, ...]) -> tuple[Instance, ...]:
     if "qap" in families:
         found.extend(Instance("qap", name, name) for name in QAP_DIGESTS)
     return tuple(found)
+
+
+def instance_size(instance: Instance, path: Path) -> int:
+    """Read the number of cities, items or facilities of one instance.
+
+    Args:
+        instance (Instance): Instance to size.
+        path (Path): Verified source file of the instance.
+
+    Returns:
+        int: The size that scales the evaluation budget.
+
+    Raises:
+        ValueError: If a TSPLIB file declares no dimension.
+    """
+    tokens = path.read_text(encoding="utf-8").replace(":", " ").split()
+    if instance.family == "tsp":
+        return int(tokens[tokens.index("DIMENSION") + 1])
+    if instance.family == "qap":
+        return int(tokens[0])
+    position = 1
+    for _ in range(instance.index):
+        items, constraints = int(tokens[position]), int(tokens[position + 1])
+        position += 3 + items + items * constraints + constraints
+    return int(tokens[position])
 
 
 def classify(instance: Instance, payload: dict[str, Any]) -> dict[str, Any]:
@@ -152,15 +178,31 @@ def run_report(
     """
     rows: list[dict[str, Any]] = []
     for instance in instances:
+        try:
+            size = instance_size(instance, paths[instance.source])
+        except (OSError, ValueError, IndexError) as error:
+            key = {"family": instance.family, "instance": instance.label}
+            failure = {"status": "failed", "size": None, "budget": None, "gap": None}
+            rows.extend(
+                {**key, **failure, "seed": seed, "error": str(error)} for seed in settings.seeds
+            )
+            continue
+        budget = settings.evaluations_per_element * size
         for seed in settings.seeds:
-            key = {"family": instance.family, "instance": instance.label, "seed": seed}
+            key = {
+                "family": instance.family,
+                "instance": instance.label,
+                "seed": seed,
+                "size": size,
+                "budget": budget,
+            }
             try:
                 payload = run_native_solve(
                     settings.binary,
                     instance.family,
                     paths[instance.source],
                     settings.mode,
-                    settings.total_evaluations,
+                    budget,
                     seed,
                     instance.index,
                 )
@@ -180,12 +222,14 @@ def format_table(rows: list[dict[str, Any]]) -> str:
     Returns:
         str: Header line followed by one line per row.
     """
-    lines = ["family instance seed status objective reference kind gap_percent"]
+    lines = ["family instance size budget seed status objective reference kind gap_percent"]
     for row in rows:
         gap = row["gap"]
         cells = (
             row["family"],
             row["instance"],
+            row["size"],
+            row["budget"],
             row["seed"],
             row["status"],
             row.get("objective", "-"),
@@ -216,8 +260,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--cache-dir", type=Path, required=True)
     parser.add_argument("--families", default=",".join(FAMILIES))
     parser.add_argument("--mode", choices=("default", "multistart"), default="default")
-    parser.add_argument("--total-evaluations", type=int, default=10_000)
-    parser.add_argument("--seeds", default="0")
+    parser.add_argument("--evaluations-per-element", type=int, default=1_000)
+    parser.add_argument("--seeds", default="0,1,2,3,4,5,6,7,8,9")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args(argv)
     families = tuple(part.strip() for part in args.families.split(",") if part.strip())
@@ -226,20 +270,22 @@ def main(argv: list[str] | None = None) -> int:
     settings = Settings(
         args.binary,
         args.mode,
-        args.total_evaluations,
+        args.evaluations_per_element,
         tuple(int(part) for part in args.seeds.split(",")),
     )
     rows = run_report(paper_instances(families), paths, settings)
     print(LABEL)
-    print(f"mode={settings.mode} total_evaluations={settings.total_evaluations} threads=1")
+    print(
+        f"mode={settings.mode} evaluations_per_element={settings.evaluations_per_element} threads=1"
+    )
     print(format_table(rows))
     if args.output is not None:
         document = {
-            "schema_version": 1,
+            "schema_version": 2,
             "qualification": False,
             "label": LABEL,
             "mode": settings.mode,
-            "total_evaluations": settings.total_evaluations,
+            "evaluations_per_element": settings.evaluations_per_element,
             "seeds": list(settings.seeds),
             "sources": {
                 f"{s.family}:{s.name}": {"url": s.url, "sha256": s.sha256} for s in sources

@@ -64,20 +64,21 @@ native search. Raw runs: [`references/paired-176/`](references/paired-176/).
 
 ## Paper set reference gap (#178)
 
-`paper_set/reference_gap.py` runs every instance of the pinned set at one equal total evaluation
-budget and reports the gap to the pinned reference. It is a descriptive report, **not a
+`paper_set/reference_gap.py` runs every instance of the pinned set at a total budget of `1000 * n`
+evaluations (`n` = cities, items or facilities) over seeds 0-9 and reports the gap to the pinned reference. It is a descriptive report, **not a
 qualification**: there is no paired design, no statistical test and no performance claim.
 
 ```bash
 cargo build --release --manifest-path benchmarks/paper_set/Cargo.toml
 python3 -m benchmarks.paper_set.reference_gap \
   --binary benchmarks/paper_set/target/release/rko-paper-set \
-  --cache-dir /tmp/rko-paper-set-cache --total-evaluations 10000 --seeds 0 \
+  --cache-dir /tmp/rko-paper-set-cache \
   --output /tmp/rko-paper-set-gaps.json
 ```
 
-The set has 53 instances: 10 TSPLIB, 7 `mknap1`, 30 `mknapcb1` and 6 QAPLIB. The budget must be
-divisible by 10 in `default` mode. Each row has one status: `gap`, `unknown_reference`,
+The set has 53 instances: 10 TSPLIB, 7 `mknap1`, 30 `mknapcb1` and 6 QAPLIB. `1000 * n` is a project choice:
+neither the project nor the RKO framework paper defines a budget. Change it with
+`--evaluations-per-element`; the total must be divisible by 10 in `default` mode. Each row has one status: `gap`, `unknown_reference`,
 `infeasible` (no gap) or `failed`; the command exits non-zero for the last two. Gaps are signed,
 so a negative value means the run beat the reference.
 

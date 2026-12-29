@@ -39,6 +39,7 @@ from benchmarks.paper_set.reference_gap import Instance
 from benchmarks.paper_set.reference_gap import Settings
 from benchmarks.paper_set.reference_gap import classify
 from benchmarks.paper_set.reference_gap import format_table
+from benchmarks.paper_set.reference_gap import instance_size
 from benchmarks.paper_set.reference_gap import paper_instances
 from benchmarks.paper_set.reference_gap import run_report
 from pathlib import Path
@@ -199,14 +200,33 @@ def test_report_classifies_unknown_and_infeasible_results(
     assert row["gap"] == (pytest.approx(1.0) if status == "gap" else None)
 
 
+@pytest.mark.parametrize(
+    ("family", "text", "index", "size"),
+    [
+        ("tsp", "NAME: a\nDIMENSION : 52\n", 0, 52),
+        ("qap", " 12\n\n0 1\n", 0, 12),
+        ("mdkp", "2\n2 1 0\n5 6\n1 2\n3\n3 2 0\n1 2 3\n1 1 1\n2 2 2\n4 4\n", 0, 2),
+        ("mdkp", "2\n2 1 0\n5 6\n1 2\n3\n3 2 0\n1 2 3\n1 1 1\n2 2 2\n4 4\n", 1, 3),
+    ],
+)
+def test_instance_size_counts_cities_items_and_facilities(
+    tmp_path: Path, family: str, text: str, index: int, size: int
+) -> None:
+    """Assert the budget multiplier reads the size of the selected instance."""
+    path = tmp_path / "instance.txt"
+    path.write_text(text, encoding="utf-8")
+    assert instance_size(Instance(family, "any", "instance", index), path) == size
+
+
 def test_report_keeps_solver_failures_as_rows(paper_set_binary: Path, tmp_path: Path) -> None:
     """Run the report on one solvable and one unreadable instance."""
     good = tmp_path / "tiny.tsp"
     good.write_text(TINY_TSP, encoding="utf-8")
     instances = (Instance("tsp", "tiny4", "good"), Instance("tsp", "broken", "missing"))
     paths = {"good": good, "missing": tmp_path / "missing.tsp"}
-    rows = run_report(instances, paths, Settings(paper_set_binary, "default", 200, (7,)))
+    rows = run_report(instances, paths, Settings(paper_set_binary, "default", 50, (7,)))
     assert [row["status"] for row in rows] == ["unknown_reference", "failed"]
+    assert (rows[0]["size"], rows[0]["budget"], rows[0]["evaluations"]) == (4, 200, 200)
     table = format_table(rows)
     assert "unknown" in table
     assert "error:" in table
