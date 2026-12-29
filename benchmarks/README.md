@@ -235,6 +235,42 @@ Tables reproduce with `uv run python -m benchmarks.public.delta_report benchmark
 | ILS | 10 | 3 | 6 | 1 | 0.508 | +0.00315 |
 | ILS | 60 | 2 | 7 | 1 | 0.180 | +0.00642 |
 
+## Native end-to-end cost (#105)
+
+Unlike the historical studies on this page, `measurement/native_cost.py` runs on `main`. It builds the
+two example packages with a cold target directory and launches the executables as separate
+processes. It needs Linux, Cargo, Git and GNU `time`:
+
+```bash
+python3 -m benchmarks.measurement.native_cost --output results/native-cost.jsonl
+```
+
+Defaults: seeds 0-9, three cold builds per package with two Cargo jobs, 20,000 evaluations per
+search for fixed work and one second for real-clock runs. Instances are the shipped
+`medium.json` and `grid36.tsp` plus a generated 1000-city TSP (generator seed 105). Every row
+keeps its wall time, peak resident set and the CPU busy share of the host probed just before
+it; a row is `contaminated` above 5%. Rerun on a quiet host before reading any time as a
+baseline. No row supports a speed or quality comparison.
+
+The recorded run [`references/native-cost-c5d47d0.jsonl`](references/native-cost-c5d47d0.jsonl)
+(revision `c5d47d0`, default settings) is **contaminated**: other processes kept the host busy
+(median 36% before a row, up to 100%) and 217 of its 219 measured rows carry the label. It shows
+that every phase runs and what each row holds. Do not read its times as a baseline.
+
+| Item of #105 | Native workflow |
+| --- | --- |
+| Whole public-API invocations | Measured: launch to exit of `--help`, `validate`, `solve` and `verify`; `solve_seconds` times the library call `run_portfolio` |
+| Process portfolios | Out of scope: the process backend left with the Python package; a portfolio is threads of one process. `solve` is measured with one and two threads |
+| Realistic expensive callbacks | Out of scope: decoders are statically linked Rust and no package here has a simulation-class objective. The 1000-city TSP only shows cost at a larger size |
+| Stage counters | Measured as the CLI reports them: read, solve and verify seconds, evaluations per search and of initialization, stop reason. Out of scope: timers inside an evaluation, which would instrument the hot path |
+| Peak process-tree memory | Measured: GNU `time` peak of each executable, sampled tree sum for cold builds and one sampled `solve` per instance |
+| Real-clock adaptive quality | Recorded: `fixed` and `adaptive` in alternating order under one time limit. Judging them belongs to #279 |
+| C++ equal-resource comparisons | Out of scope: C++ is a retired research asset without these packages' decoders and input contract, so semantics do not match (#356) |
+
+The build row's `peak_rss_kib` is the largest single process and `peak_tree_rss_kib` the sum
+sampled every 20 ms, which counts shared pages more than once. Wall times include the GNU
+`time` wrapper. Downloading dependencies is excluded from the cold build.
+
 ## Layout
 
 Run studies from the repository root with `uv run --locked python -m benchmarks.<group>.<study>`.
