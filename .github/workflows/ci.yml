@@ -85,6 +85,8 @@ jobs:
           fetch-depth: 0
       - name: Set up uv v10.3.2
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+      - name: Restore Rust build cache v2.9.3
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
       - name: Document noise
         if: github.event_name == 'pull_request'
         env:
@@ -107,6 +109,8 @@ jobs:
         run: uv run $PYTHON_TOOLS python tools/quality_gate.py
       - name: Rust function complexity, length and parameter ratchet
         run: python3 tools/rust_function_gate.py
+      - name: Architecture contract
+        run: python3 tools/architecture_gate.py
       - name: Debt counter
         run: uv run $PYTHON_TOOLS python tools/debt_counter.py
       - name: Dead code

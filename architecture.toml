@@ -1,0 +1,177 @@
+version = 1
+
+[layers]
+core = { root = "engines/rust/", may_depend_on = [] }
+cli = { root = "engines/rust/", may_depend_on = [] }
+probe = { root = "engines/rust/", may_depend_on = ["core"] }
+problem = { root = "examples/", may_depend_on = ["core"], module_boundaries = true }
+evolve = { root = "engines/rust/", may_depend_on = ["problem"] }
+benchmark = { root = "benchmarks/", may_depend_on = ["core"], isolated = true }
+research = { root = "research/", may_depend_on = ["core"], isolated = true }
+
+[[package]]
+path = "engines/rust/rko-core"
+layer = "core"
+
+[[package]]
+path = "engines/rust/rko-cli"
+layer = "cli"
+
+[[package]]
+path = "engines/rust/rko-probe"
+layer = "probe"
+dependencies = [
+    "normal rko-core path:engines/rust/rko-core",
+]
+
+[[package]]
+path = "examples/native-knapsack"
+layer = "problem"
+dependencies = [
+    "normal rko-core path:engines/rust/rko-core",
+    "normal serde crates.io",
+    "normal serde_json crates.io",
+]
+
+[package.modules]
+input = "examples/native-knapsack/src/input.rs"
+instance = "examples/native-knapsack/src/instance.rs"
+decoder = "examples/native-knapsack/src/decoder.rs"
+objective = "examples/native-knapsack/src/objective.rs"
+verify = "examples/native-knapsack/src/verify.rs"
+
+[[package]]
+path = "examples/native-tsp"
+layer = "problem"
+dependencies = [
+    "normal rko-core path:engines/rust/rko-core",
+    "normal serde crates.io",
+    "normal serde_json crates.io",
+]
+
+[package.modules]
+input = "examples/native-knapsack/src/input.rs"
+instance = "examples/native-tsp/src/instance.rs"
+decoder = "examples/native-tsp/src/decoder.rs"
+objective = "examples/native-tsp/src/objective.rs"
+verify = "examples/native-tsp/src/verify.rs"
+
+[[package]]
+path = "engines/rust/rko-evolve"
+layer = "evolve"
+dependencies = [
+    "normal proc-macro2 crates.io",
+    "normal rko-knapsack path:examples/native-knapsack",
+    "normal serde crates.io",
+    "normal serde_json crates.io",
+    "normal sha2 crates.io",
+]
+
+[[package]]
+path = "benchmarks/gate"
+layer = "benchmark"
+dependencies = [
+    "normal rko-core path:engines/rust/rko-core",
+]
+
+[[package]]
+path = "benchmarks/paper_set"
+layer = "benchmark"
+dependencies = [
+    "normal rko-core path:engines/rust/rko-core",
+]
+
+[[package]]
+path = "research/cpp-reference"
+layer = "research"
+dependencies = [
+    "normal rko-core path:engines/rust/rko-core",
+    "build cc crates.io",
+]
+
+[[package]]
+path = "research/blood-poc/rust"
+layer = "research"
+
+[[boundary]]
+rule = "reader-independence"
+modules = ["input", "instance"]
+
+[[boundary]]
+rule = "decoder-independence"
+modules = ["input", "instance", "decoder"]
+
+[[boundary]]
+rule = "objective-independence"
+modules = ["input", "instance", "verify", "objective"]
+
+[[boundary]]
+rule = "verifier-independence"
+modules = ["input", "instance", "verify"]
+
+[[exception]]
+package = "engines/rust/rko-cli"
+reason = "`rko new` embeds the text of the verified example packages that it scaffolds; it links none of them."
+files = [
+    "examples/native-knapsack/build.rs",
+    "examples/native-knapsack/Cargo.lock",
+    "examples/native-knapsack/Cargo.toml",
+    "examples/native-knapsack/instances/medium.json",
+    "examples/native-knapsack/instances/tiny.json",
+    "examples/native-knapsack/src/cli.rs",
+    "examples/native-knapsack/src/decoder.rs",
+    "examples/native-knapsack/src/input.rs",
+    "examples/native-knapsack/src/instance.rs",
+    "examples/native-knapsack/src/lib.rs",
+    "examples/native-knapsack/src/main.rs",
+    "examples/native-knapsack/src/objective.rs",
+    "examples/native-knapsack/src/problem.rs",
+    "examples/native-knapsack/src/report.rs",
+    "examples/native-knapsack/src/solve.rs",
+    "examples/native-knapsack/src/telemetry.rs",
+    "examples/native-knapsack/src/verify.rs",
+    "examples/native-knapsack/tests/cli.rs",
+    "examples/native-knapsack/tests/library.rs",
+    "examples/native-tsp/Cargo.lock",
+    "examples/native-tsp/Cargo.toml",
+    "examples/native-tsp/instances/grid36.tsp",
+    "examples/native-tsp/instances/tiny.tsp",
+    "examples/native-tsp/src/decoder.rs",
+    "examples/native-tsp/src/instance.rs",
+    "examples/native-tsp/src/lib.rs",
+    "examples/native-tsp/src/objective.rs",
+    "examples/native-tsp/src/verify.rs",
+    "examples/native-tsp/tests/cli.rs",
+    "examples/native-tsp/tests/library.rs",
+]
+
+[[exception]]
+package = "engines/rust/rko-probe"
+reason = "The allocation probe measures the same model fixtures that the core tests use."
+files = [
+    "engines/rust/rko-core/src/math_model/tests/facility_fixture.rs",
+    "engines/rust/rko-core/src/program_ir/tests/tour_fixture.rs",
+]
+
+[[exception]]
+package = "examples/native-tsp"
+reason = "The problem-independent adapter modules and build script have one copy, owned by the Knapsack package."
+files = [
+    "examples/native-knapsack/build.rs",
+    "examples/native-knapsack/src/cli.rs",
+    "examples/native-knapsack/src/input.rs",
+    "examples/native-knapsack/src/main.rs",
+    "examples/native-knapsack/src/problem.rs",
+    "examples/native-knapsack/src/report.rs",
+    "examples/native-knapsack/src/solve.rs",
+    "examples/native-knapsack/src/telemetry.rs",
+]
+
+[[exception]]
+package = "engines/rust/rko-evolve"
+reason = "Self-Evolve tests screen and replay the decoders and instance that the example packages publish."
+files = [
+    "examples/native-knapsack/instances/tiny.json",
+    "examples/native-knapsack/src/decoder.rs",
+    "examples/native-tsp/src/decoder.rs",
+]

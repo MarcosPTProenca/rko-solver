@@ -53,6 +53,13 @@ repos:
         pass_filenames: false
         types: [rust]
         stages: [pre-push]
+      - id: architecture
+        name: architecture contract
+        entry: python3 tools/architecture_gate.py
+        language: system
+        pass_filenames: false
+        files: (\.rs|Cargo\.(toml|lock)|architecture\.toml|architecture_gate\.py)$
+        stages: [pre-push]
       - id: debt-counter
         name: technical debt counters
         entry: uv run --no-project --python 3.12 --with lizard==1.25.1 --with vulture==2.14 python tools/debt_counter.py
