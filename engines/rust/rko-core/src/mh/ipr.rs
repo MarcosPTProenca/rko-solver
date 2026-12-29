@@ -40,6 +40,8 @@
 //! - `docs/references.md, section implicit-path-relinking-ipr`.
 
 use super::{Context, Spec};
+use crate::mh::ipr_endpoints::select_pair;
+pub use crate::mh::ipr_endpoints::{IprEndpointSelector, KeyMetric};
 use crate::mh::ipr_paths::{
     ALPHA_PER_MILLE, Blocks, PATH_KINDS, PathKind, Workspace, improves_both, relink,
 };
@@ -119,11 +121,13 @@ impl FromStr for IprStrategy {
     }
 }
 
-/// Opt-in RKO 3.0 path-relinking settings of the IPR search.
+/// Opt-in RKO 3.0 path-relinking and endpoint-selection settings of the IPR search.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct IprOptions {
     /// Path relinking policy; `Legacy` keeps the original search.
     pub strategy: IprStrategy,
+    /// Elite endpoint selection policy; `Random` keeps uniform distinct pool sampling.
+    pub endpoint_selector: IprEndpointSelector,
 }
 
 /// Learns which (block size, path kind) arm to run next with sample-average rewards.
@@ -402,10 +406,15 @@ fn run_legacy(_spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
     }
     let mut relinker = LegacyRelinker::new(n);
     loop {
-        if context
-            .pool
-            .sample_pair(context.rng, &mut relinker.current, &mut relinker.guide)
-            .is_none()
+        if select_pair(
+            context.pool,
+            context.rng,
+            n,
+            context.ipr_options.endpoint_selector,
+            &mut relinker.current,
+            &mut relinker.guide,
+        )
+        .is_none()
         {
             context.search.check()?;
             std::thread::sleep(Duration::from_millis(1));
@@ -463,10 +472,14 @@ fn run_relinking(context: &mut Context<'_, '_>, fixed: Option<PathKind>) -> Resu
     let mut bandit = Bandit::new();
     loop {
         context.search.check()?;
-        let Some((cost_a, cost_b)) = context
-            .pool
-            .sample_pair(context.rng, &mut first, &mut second)
-        else {
+        let Some((cost_a, cost_b)) = select_pair(
+            context.pool,
+            context.rng,
+            n,
+            context.ipr_options.endpoint_selector,
+            &mut first,
+            &mut second,
+        ) else {
             std::thread::sleep(Duration::from_millis(1));
             continue;
         };

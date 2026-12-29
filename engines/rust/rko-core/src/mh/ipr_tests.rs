@@ -98,6 +98,7 @@ fn relink_once(
         crate::mh::brkga_cs_community::tests::make_context(&mut search, &pool, &mut rng);
     context.ipr_options = IprOptions {
         strategy: IprStrategy::OneWay,
+        ..IprOptions::default()
     };
     let result = relink(&mut context, &mut workspace, kind, blocks, start, guide);
     let evaluations = search.evaluations();
