@@ -43,6 +43,8 @@ use std::time::Duration;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
+/// Seconds allowed for the immutable in-image verifier container.
+pub const VERIFY_SECONDS: u64 = 15;
 /// Seconds that one container may take beyond its own guard, including its removal.
 pub const GRACE_SECONDS: u64 = 40;
 /// Largest accepted executable.
@@ -97,26 +99,42 @@ while read -r _ point kind options _; do echo "mount $point $kind $options"; don
 /// Replaces the decoder and builds the package without a network.
 const COMPILE: &str = r#"
 set -eu
+pkg_dir="${RKO_EVOLVE_PACKAGE_DIR:-examples/native-knapsack}"
+pkg_bin="${RKO_EVOLVE_PACKAGE_BIN:-rko-knapsack}"
 cp -R /opt/rko/. /work/
-cd /work/examples/native-knapsack
+cd "/work/$pkg_dir"
 cat > src/decoder.rs
 timeout --kill-after=1 "$1" cargo build --release --locked --offline --quiet >&2 || {
   code=$?
   [ "$code" = 124 ] && exit 64
   exit 65
 }
-cat target/release/rko-knapsack
+cat "target/release/$pkg_bin"
 "#;
 
 /// Splits the input into the executable and the instance, then solves one cell.
 const SOLVE: &str = r#"
 set -eu
 head -c "$1" > /work/candidate
-cat > /work/instance.json
+cat > /work/instance
 chmod 500 /work/candidate
 cd /work
-timeout --kill-after=1 "$2" ./candidate solve --instance instance.json --seed "$3" \
+timeout --kill-after=1 "$2" ./candidate solve --instance instance --seed "$3" \
   --max-evaluations "$4" --time-limit "$5" --threads 1 --format json < /dev/null || {
+  code=$?
+  [ "$code" = 124 ] && exit 64
+  exit 65
+}
+"#;
+
+/// Splits the input into the instance and solve document, then runs the immutable verifier.
+const VERIFY: &str = r#"
+set -eu
+head -c "$1" > /work/instance
+cat > /work/solution.json
+cd /work
+timeout --kill-after=1 "$2" /opt/rko/bin/verifier verify --instance instance \
+  --solution solution.json --format json < /dev/null || {
   code=$?
   [ "$code" = 124 ] && exit 64
   exit 65
@@ -505,95 +523,26 @@ impl Runner for Podman {
         };
         self.execute(image, task)
     }
+
+    /// Verifies a solve document with the immutable verifier binary baked into the image.
+    fn verify(
+        &mut self,
+        image: &str,
+        instance: &[u8],
+        document: &[u8],
+    ) -> Result<Vec<u8>, RunError> {
+        let task = Task {
+            profile: SOLVER,
+            script: VERIFY,
+            arguments: vec![instance.len().to_string(), VERIFY_SECONDS.to_string()],
+            input: [instance, document].concat(),
+            seconds: VERIFY_SECONDS + 10,
+            output: MAX_DOCUMENT,
+        };
+        self.execute(image, task)
+    }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    /// Probe output of a correctly restricted solver container.
-    fn report() -> String {
-        let none = "0000000000000000";
-        format!(
-            "uid 65534\npid 1\nnetwork lo\nNoNewPrivs 1\nCapInh {none}\nCapPrm {none}\nCapEff {none}\n\
-             CapBnd {none}\nCapAmb {none}\nSeccomp 2\nmemory.max 268435456\nmemory.swap.max 0\n\
-             pids.max 16\ncpu.max 100000 100000\nmount / overlay ro,nodev\n\
-             mount /proc/sys proc ro\nmount /work tmpfs rw,nosuid,nodev\n"
-        )
-    }
-
-    #[test]
-    fn accepts_only_the_exact_policy() {
-        assert_eq!(check_probe(&report(), &SOLVER), Ok(()));
-        assert!(check_probe(&report(), &COMPILER).is_err());
-        for (from, to) in [
-            ("uid 65534", "uid 0"),
-            ("pid 1", "pid 4321"),
-            ("network lo", "network eth0 lo"),
-            ("NoNewPrivs 1", "NoNewPrivs 0"),
-            ("CapEff 0000000000000000", "CapEff 00000000a80425fb"),
-            ("Seccomp 2", "Seccomp 0"),
-            ("memory.max 268435456", "memory.max max"),
-            ("memory.swap.max 0", "memory.swap.max max"),
-            ("pids.max 16", "pids.max max"),
-            ("cpu.max 100000 100000", "cpu.max max 100000"),
-            ("mount / overlay ro,nodev", "mount / overlay rw,nodev"),
-            ("mount / overlay ro,nodev\n", ""),
-            ("mount /work", "mount /home/user ext4 ro\nmount /work"),
-            ("mount /work", "mount /workspace ext4 ro\nmount /work"),
-            ("mount /work", "mount /run/secrets tmpfs ro\nmount /work"),
-            ("mount /work", "writable /opt/rko\nmount /work"),
-        ] {
-            let altered = report().replace(from, to);
-            assert_ne!(altered, report(), "{from}");
-            assert!(check_probe(&altered, &SOLVER).is_err(), "{to}");
-        }
-    }
-
-    #[test]
-    fn mounts_nothing_from_the_host() {
-        for profile in [COMPILER, SOLVER] {
-            let arguments = restrictions(&profile);
-            let mounts = |argument: &&String| {
-                ["--volume", "-v", "--mount", "--device", "--privileged"]
-                    .iter()
-                    .any(|flag| argument.starts_with(flag))
-            };
-            assert_eq!(arguments.iter().find(mounts), None);
-            for required in "--rm --pull=never --network=none --pid=private --ipc=private \
-                --read-only --read-only-tmpfs=false --user=65534:65534 --cap-drop=all \
-                --security-opt=no-new-privileges"
-                .split(' ')
-            {
-                assert!(arguments.iter().any(|argument| argument == required));
-            }
-        }
-    }
-
-    #[test]
-    fn refuses_an_unsuitable_engine() {
-        let info = json!({
-            "host": {
-                "security": {"rootless": true},
-                "serviceIsRemote": false,
-                "cgroupVersion": "v2",
-                "cgroupControllers": ["cpu", "memory", "pids"],
-            },
-            "version": {"Version": "5.0.0"},
-        });
-        assert_eq!(check_engine(&info), Ok("5.0.0".to_owned()));
-        for (pointer, value) in [
-            ("/host/security/rootless", json!(false)),
-            ("/host/serviceIsRemote", json!(true)),
-            ("/host/cgroupVersion", json!("v1")),
-            ("/host/cgroupControllers", json!(["memory", "pids"])),
-            ("/host/cgroupControllers", json!([])),
-        ] {
-            let mut altered = info.clone();
-            *altered.pointer_mut(pointer).unwrap() = value;
-            assert!(check_engine(&altered).is_err(), "{pointer}");
-        }
-        assert!(check_engine(&json!({})).is_err());
-    }
-}
+#[path = "podman_tests.rs"]
+mod tests;

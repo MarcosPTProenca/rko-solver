@@ -20,6 +20,7 @@
 //! - Input: a validated `Instance`, or two profits.
 //! - Output: profits, or a loss.
 
+use crate::spec::Direction;
 use problem_package::instance::Instance;
 
 /// Largest accepted number of table updates.
@@ -81,4 +82,41 @@ pub fn loss(optimum: u64, profit: u64) -> Result<f64, String> {
         .checked_sub(profit)
         .map(|gap| gap as f64 / optimum as f64)
         .ok_or_else(|| "verified profit exceeds the exact reference".to_owned())
+}
+
+/// Directed loss of a verified external objective value (lower is always better).
+///
+/// When `reference` is `Some(r)` with `r > 0`, computes the normalized gap to `r`:
+/// `(value - r) / r` for minimization and `(r - value) / r` for maximization.
+/// When `reference` is `None`, returns `value` for minimization and `-value` for maximization.
+///
+/// # Errors
+///
+/// Returns a message when `value` is not finite or `reference` is not finite and positive.
+pub fn external_loss(
+    direction: Direction,
+    reference: Option<f64>,
+    value: f64,
+) -> Result<f64, String> {
+    if !value.is_finite() {
+        return Err("verified objective is not finite".to_owned());
+    }
+    let sign = match direction {
+        Direction::Minimize => 1.0,
+        Direction::Maximize => -1.0,
+    };
+    let score = match reference {
+        Some(reference) => {
+            if !reference.is_finite() || reference <= 0.0 {
+                return Err("reference objective must be finite and positive".to_owned());
+            }
+            sign * (value - reference) / reference
+        }
+        None => sign * value,
+    };
+    if score.is_finite() {
+        Ok(score)
+    } else {
+        Err("computed loss is not finite".to_owned())
+    }
 }

@@ -7,7 +7,7 @@ edition = "2024"
 rust-version = "1.90"
 license = "Apache-2.0"
 publish = false
-description = "Experimental, isolated and review-gated evolution of a native Knapsack decoder."
+description = "Experimental, isolated and review-gated evolution of native Rust problem decoders."
 
 [dependencies]
 proc-macro2 = { version = "1", default-features = false }
