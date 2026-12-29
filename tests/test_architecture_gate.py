@@ -22,6 +22,7 @@ Inputs/Outputs:
 
 import pytest
 import subprocess
+import tomllib
 from pathlib import Path
 from tools import architecture_gate
 
@@ -286,3 +287,19 @@ def test_stale_lock_file_stops_the_gate(repository: Repository) -> None:
     repository.manifest(CLI, "rko-cli", {"rko-core": "../rko-core"})
     with pytest.raises(RuntimeError, match="cargo metadata"):
         architecture_gate.ArchitectureGate(repository.root).run()
+
+
+def test_committed_contract_keeps_its_invariants() -> None:
+    """Loosening a layer or dropping a boundary takes a test change as well as a contract one."""
+    contract = tomllib.loads(
+        (Path(__file__).resolve().parents[1] / "architecture.toml").read_text(encoding="utf-8")
+    )
+    layers = contract["layers"]
+    assert layers["core"]["may_depend_on"] == [] and layers["cli"]["may_depend_on"] == []
+    assert layers["research"]["isolated"] and layers["benchmark"]["isolated"]
+    assert layers["problem"]["module_boundaries"]
+    boundaries = {item["rule"]: set(item["modules"]) for item in contract["boundary"]}
+    assert boundaries["verifier-independence"] == {"input", "instance", "verify"}
+    assert boundaries["decoder-independence"] == {"input", "instance", "decoder"}
+    assert boundaries["objective-independence"] == {"input", "instance", "verify", "objective"}
+    assert boundaries["reader-independence"] == {"input", "instance"}

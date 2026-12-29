@@ -87,6 +87,7 @@ class ArchitectureGate:
         boundaries (list[Json]): Module boundary rules.
         exceptions (list[Json]): Reviewed cross-package source inclusions.
         violations (set[Violation]): Broken rules found so far.
+        coverage (dict[str, int]): Packages, boundary crates and compiled files checked.
     """
 
     def __init__(self, root: Path) -> None:
@@ -109,6 +110,7 @@ class ArchitectureGate:
         self.boundaries: list[Json] = contract.get("boundary", [])
         self.exceptions: list[Json] = contract.get("exception", [])
         self.violations: set[Violation] = set()
+        self.coverage = {"packages": 0, "boundary crates": 0, "compiled files": 0}
         self._validate()
 
     def _validate(self) -> None:
@@ -414,6 +416,7 @@ class ArchitectureGate:
         """
         path = self.directory(package)
         crate = self.probe(package, boundary)
+        self.coverage["boundary crates"] += 1
         events, failure = self.cargo.check(str(crate / "Cargo.toml"), "boundaries", ["--offline"])
         if failure:
             self.report_errors(path, boundary["rule"], events, failure)
@@ -494,6 +497,7 @@ class ArchitectureGate:
         files = self.sources(graph)
         if files is None:
             return paths
+        self.coverage["compiled files"] += len(set().union(*files.values()))
         self.check_sources(files)
         for package in members:
             self.check_boundaries(package, files.get(self.directory(package), set()))
@@ -511,6 +515,7 @@ class ArchitectureGate:
         seen: set[str] = set()
         for graph in self.workspaces():
             seen |= self.check_workspace(graph)
+        self.coverage["packages"] = len(seen)
         for path in set(self.packages) - seen:
             self.report("stale-allowance", path, "package", CONTRACT)
         return sorted(self.violations)
@@ -530,7 +535,8 @@ def main() -> int:
     args = parser.parse_args()
     started = time.monotonic()
     try:
-        violations = ArchitectureGate(args.root).run()
+        gate = ArchitectureGate(args.root)
+        violations = gate.run()
     except (RuntimeError, OSError, KeyError, subprocess.CalledProcessError, ValueError) as error:
         print(f"Architecture gate failed: {error}")
         return 1
@@ -538,6 +544,7 @@ def main() -> int:
         print("Architecture gate failed:\n- " + "\n- ".join(map(str, violations)))
     else:
         print("Architecture gate: OK")
+    print("Checked: " + ", ".join(f"{count} {name}" for name, count in gate.coverage.items()))
     print(f"Duration: {time.monotonic() - started:.1f} s")
     return 1 if violations else 0
 
