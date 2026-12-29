@@ -32,6 +32,7 @@ use rko_core::config::Config;
 use rko_core::engine::run_portfolio;
 use rko_core::mh::ipr::{IprEndpointSelector, IprOptions, IprStrategy};
 use rko_core::mh::{Algorithm, Spec};
+use rko_core::operators::NmPairSelector;
 use rko_core::pool::ReplacementPolicy;
 use rko_core::presets::{self, ParameterProfile};
 use std::env;
@@ -51,6 +52,7 @@ struct Args {
     pool_size: usize,
     pool_replacement: ReplacementPolicy,
     ipr_options: IprOptions,
+    nm_pair_selector: NmPairSelector,
     seed: u64,
     threads: usize,
 }
@@ -106,6 +108,9 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
         "--ipr-selector" => {
             args.ipr_options.endpoint_selector = IprEndpointSelector::from_str(val)?;
         }
+        "--nm-pair-selector" => {
+            args.nm_pair_selector = NmPairSelector::from_str(val)?;
+        }
         "--seed" => {
             args.seed = val.parse().map_err(|_| format!("invalid --seed '{val}'"))?;
         }
@@ -136,6 +141,7 @@ fn parse_args() -> Result<Args, String> {
         pool_size: Config::default().pool_size,
         pool_replacement: ReplacementPolicy::Current,
         ipr_options: IprOptions::default(),
+        nm_pair_selector: NmPairSelector::Default,
         seed: 0,
         threads: 1,
     };
@@ -193,6 +199,7 @@ fn build_config(args: &Args, spec_count: usize) -> Result<Config, String> {
         pool_size: args.pool_size,
         pool_replacement: args.pool_replacement,
         ipr_options: args.ipr_options,
+        nm_pair_selector: args.nm_pair_selector,
         threads: Some(args.threads),
         max_evaluations,
         ..Config::default()

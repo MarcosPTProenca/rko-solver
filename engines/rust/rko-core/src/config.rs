@@ -39,7 +39,7 @@ use crate::mh::sa_cycle::SaCycleOptions;
 use crate::mh::vns::{MAX_VNS_INIT_STARTS, VnsOptions};
 use crate::mh::{Algorithm, Spec};
 use crate::nm_exchange::NmExchangeOptions;
-use crate::operators::{BlendSettings, ShakeMoves};
+use crate::operators::{BlendSettings, NmPairSelector, ShakeMoves};
 use crate::qlearning::QTableSnapshot;
 use crate::seeding::{PrefillCollision, Seeding};
 use std::sync::Arc;
@@ -144,6 +144,8 @@ pub struct Config {
     pub candidate_intensification: CandidateIntensification,
     /// Opt-in RKO 3.0 interval-gated Nelder-Mead information exchange settings.
     pub nm_exchange: NmExchangeOptions,
+    /// Opt-in vector-guided elite pair selection policy for Nelder-Mead simplex initialization.
+    pub nm_pair_selector: NmPairSelector,
     /// Opt-in RKO 3.0 SA cycle Q-learning, improving-level RVND, and cycle restart settings.
     pub sa_cycle: SaCycleOptions,
     /// Fraction of `time_limit` per restart cycle, in `(0, 1]`; `1.0` keeps one legacy cycle.
@@ -194,6 +196,7 @@ impl Default for Config {
             ga_generation: GaGeneration::Legacy,
             candidate_intensification: CandidateIntensification::default(),
             nm_exchange: NmExchangeOptions::default(),
+            nm_pair_selector: NmPairSelector::Default,
             sa_cycle: SaCycleOptions::default(),
             restart_fraction: 1.0,
             ipr_options: IprOptions::default(),
