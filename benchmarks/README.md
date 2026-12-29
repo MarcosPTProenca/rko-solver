@@ -62,6 +62,36 @@ native search. Raw runs: [`references/paired-176/`](references/paired-176/).
 - Not measured: a second host, a pinned control, and equal wall time. The idle-host control of
   [issue 99](#idle-host-control-issue-99) remains a separate, earlier observation.
 
+## Paper set reference gap (#178)
+
+`paper_set/reference_gap.py` runs every instance of the pinned set at one equal total evaluation
+budget and reports the gap to the pinned reference. It is a descriptive report, **not a
+qualification**: there is no paired design, no statistical test and no performance claim.
+
+```bash
+cargo build --release --manifest-path benchmarks/paper_set/Cargo.toml
+python3 -m benchmarks.paper_set.reference_gap \
+  --binary benchmarks/paper_set/target/release/rko-paper-set \
+  --cache-dir /tmp/rko-paper-set-cache --total-evaluations 10000 --seeds 0 \
+  --output /tmp/rko-paper-set-gaps.json
+```
+
+The set has 53 instances: 10 TSPLIB, 7 `mknap1`, 30 `mknapcb1` and 6 QAPLIB. The budget must be
+divisible by 10 in `default` mode. Each row has one status: `gap`, `unknown_reference`,
+`infeasible` (no gap) or `failed`; the command exits non-zero for the last two. Gaps are signed,
+so a negative value means the run beat the reference.
+
+| References | Kind | Source |
+| --- | --- | --- |
+| TSP | optimum | TSPLIB mirror `solutions` file (SHA-256 pinned) |
+| `mknap1` | optimum | instance headers of OR-Library `mknap1.txt` |
+| `mknapcb1` | best known | [OR-Library `mkcbres.txt`](https://people.brunel.ac.uk/~mastjjb/jeb/orlib/files/mkcbres.txt), SHA-256 `b7965362550910ce93220f0522a0f5dbd7e6e3ea30640576ba1359a4ddfe9607` |
+| QAP | best known | QAPLIB GitHub mirror `didoudiaz/QAP-instances` headers |
+
+The `mkcbres.txt` values are the best feasible solutions found by the Chu and Beasley genetic
+algorithm, not proven optima; later literature may report better ones. Only `mknapcb1`
+(100 items, 5 constraints) is in the set; `mknapcb2` to `mknapcb9` are not pinned.
+
 ## Public-instance measurement protocol (#156)
 
 `public/study.py` measures the unchanged solver on hash-verified public inputs.
