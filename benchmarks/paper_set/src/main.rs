@@ -17,6 +17,8 @@
 //!
 //! Important criteria:
 //! - Exits non-zero if verification fails or arguments are invalid.
+//! - `verified` means the claimed cost matches an independent recomputation; for MDKP an
+//!   infeasible incumbent keeps `feasible: false` and is checked against its penalized cost.
 //!
 //! Inputs/Outputs:
 //! - Input: CLI flags and local path to a digest-verified instance file.
@@ -280,11 +282,7 @@ fn run(args: &Args) -> Result<(), String> {
                 .map_err(|err| format!("solver failed: {err}"))?;
             let selected = mdkp::decode_selection(&result.best_keys);
             let check = mdkp::verify_selection(problem.instance(), &selected);
-            let verified = if check.feasible {
-                (-check.profit - result.best_cost).abs() <= 1e-9
-            } else {
-                true
-            };
+            let verified = problem.instance().witnesses_cost(&check, result.best_cost);
             emit_json(
                 &EmitOutcome {
                     family: "mdkp",

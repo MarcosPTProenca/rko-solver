@@ -57,6 +57,23 @@ pub struct MdkpVerification {
     pub total_violation: f64,
 }
 
+impl MdkpInstance {
+    /// Checks a solver's claimed minimization cost against an independent verification.
+    ///
+    /// A feasible selection must cost `-profit`; an infeasible one must cost
+    /// `(sum(positive profits) + 1) * (1 + total_violation) - profit`.
+    #[must_use]
+    pub fn witnesses_cost(&self, check: &MdkpVerification, claimed: f64) -> bool {
+        let expected = if check.feasible {
+            -check.profit
+        } else {
+            let scale = self.profits.iter().map(|v| v.max(0.0)).sum::<f64>() + 1.0;
+            scale * (1.0 + check.total_violation) - check.profit
+        };
+        (claimed - expected).abs() <= 1e-9 * expected.abs().max(1.0)
+    }
+}
+
 /// Parses all instances from an OR-Library MDKP text file.
 pub fn parse_orlib_mdkp(text: &str) -> Result<Vec<MdkpInstance>, String> {
     let tokens: Vec<f64> = text
@@ -248,6 +265,21 @@ mod tests {
         }
         assert_eq!(best_feasible_profit, 50.0);
         assert!(worst_feasible_cost < best_infeasible_cost);
+    }
+
+    #[test]
+    fn witness_compares_costs_for_feasible_and_infeasible_selections() {
+        let inst = parse_orlib_mdkp(TINY_MDKP).unwrap().remove(0);
+        let problem = MdkpProblem::new(inst.clone());
+        for keys in [[0.2, 0.2, 0.2, 0.2], [0.8, 0.8, 0.8, 0.8]] {
+            let check = verify_selection(&inst, &decode_selection(&keys));
+            let cost = problem.evaluate(&keys);
+            assert!(inst.witnesses_cost(&check, cost));
+            assert!(!inst.witnesses_cost(&check, cost + 1.0));
+            assert!(!inst.witnesses_cost(&check, -check.profit - 1.0));
+        }
+        let all = verify_selection(&inst, &[true; 4]);
+        assert!(!all.feasible);
     }
 
     #[test]

@@ -62,6 +62,99 @@ native search. Raw runs: [`references/paired-176/`](references/paired-176/).
 - Not measured: a second host, a pinned control, and equal wall time. The idle-host control of
   [issue 99](#idle-host-control-issue-99) remains a separate, earlier observation.
 
+## Paper set reference gap (#178)
+
+`paper_set/reference_gap.py` runs every instance of the pinned set at a total budget of `1000 * n`
+evaluations (`n` = cities, items or facilities) over seeds 0-9 and reports the gap to the pinned reference. It is a descriptive report, **not a
+qualification**: there is no paired design, no statistical test and no performance claim.
+
+```bash
+cargo build --release --manifest-path benchmarks/paper_set/Cargo.toml
+python3 -m benchmarks.paper_set.reference_gap \
+  --binary benchmarks/paper_set/target/release/rko-paper-set \
+  --cache-dir /tmp/rko-paper-set-cache \
+  --output /tmp/rko-paper-set-gaps.json
+```
+
+The set has 53 instances: 10 TSPLIB, 7 `mknap1`, 30 `mknapcb1` and 6 QAPLIB. `1000 * n` is a project choice:
+neither the project nor the RKO framework paper defines a budget. Change it with
+`--evaluations-per-element`; the total must be divisible by 10 in `default` mode. Each row has one status: `gap`, `unknown_reference`,
+`infeasible` (no gap) or `failed`; the command exits non-zero for the last two. Gaps are signed,
+so a negative value means the run beat the reference.
+
+| References | Kind | Source |
+| --- | --- | --- |
+| TSP | optimum | TSPLIB mirror `solutions` file (SHA-256 pinned) |
+| `mknap1` | optimum | instance headers of OR-Library `mknap1.txt` |
+| `mknapcb1` | best known | [OR-Library `mkcbres.txt`](https://people.brunel.ac.uk/~mastjjb/jeb/orlib/files/mkcbres.txt), SHA-256 `b7965362550910ce93220f0522a0f5dbd7e6e3ea30640576ba1359a4ddfe9607` |
+| QAP | best known | QAPLIB GitHub mirror `didoudiaz/QAP-instances` headers |
+
+The `mkcbres.txt` values are the best feasible solutions found by the Chu and Beasley genetic
+algorithm, not proven optima; later literature may report better ones. Only `mknapcb1`
+(100 items, 5 constraints) is in the set; `mknapcb2` to `mknapcb9` are not pinned.
+
+### Measured gaps at `1000 * n` evaluations
+
+Commit `23b10e4`, `default` mode, one thread, seeds 0-9: 530 rows, all feasible and verified. Raw rows:
+[`references/paper-set-gaps-23b10e4.json`](references/paper-set-gaps-23b10e4.json). Gaps are in percent. **Not a
+qualification.** The budget is small for TSP, where a plain random-key decoder ends far from the optimum.
+
+| Family | Instance | n | Evaluations | Median gap | Best gap | Worst gap |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| tsp | eil51 | 51 | 51000 | 23.474 | 15.493 | 27.934 |
+| tsp | berlin52 | 52 | 52000 | 29.680 | 17.237 | 38.093 |
+| tsp | st70 | 70 | 70000 | 46.370 | 37.333 | 52.444 |
+| tsp | kroA100 | 100 | 100000 | 85.687 | 79.452 | 97.387 |
+| tsp | kroB100 | 100 | 100000 | 74.017 | 64.821 | 89.309 |
+| tsp | ch150 | 150 | 150000 | 100.360 | 84.911 | 109.743 |
+| tsp | tsp225 | 225 | 225000 | 103.511 | 85.546 | 123.544 |
+| tsp | a280 | 280 | 280000 | 85.673 | 66.033 | 107.988 |
+| tsp | pcb442 | 442 | 442000 | 183.638 | 166.934 | 202.151 |
+| tsp | rat783 | 783 | 783000 | 183.523 | 167.443 | 201.965 |
+| mdkp | mknap1:0 | 6 | 6000 | 0.000 | 0.000 | 0.000 |
+| mdkp | mknap1:1 | 10 | 10000 | 0.000 | 0.000 | 0.000 |
+| mdkp | mknap1:2 | 15 | 15000 | 0.000 | 0.000 | 0.000 |
+| mdkp | mknap1:3 | 20 | 20000 | 0.082 | 0.000 | 0.980 |
+| mdkp | mknap1:4 | 28 | 28000 | 0.081 | 0.000 | 0.323 |
+| mdkp | mknap1:5 | 39 | 39000 | 0.565 | 0.132 | 1.309 |
+| mdkp | mknap1:6 | 50 | 50000 | 0.877 | 0.079 | 1.651 |
+| mdkp | mknapcb1:0 | 100 | 100000 | 4.645 | 1.915 | 5.611 |
+| mdkp | mknapcb1:1 | 100 | 100000 | 4.546 | 2.785 | 4.935 |
+| mdkp | mknapcb1:2 | 100 | 100000 | 3.624 | 1.987 | 5.494 |
+| mdkp | mknapcb1:3 | 100 | 100000 | 4.162 | 2.320 | 6.799 |
+| mdkp | mknapcb1:4 | 100 | 100000 | 4.404 | 2.826 | 6.127 |
+| mdkp | mknapcb1:5 | 100 | 100000 | 4.563 | 2.836 | 6.411 |
+| mdkp | mknapcb1:6 | 100 | 100000 | 4.253 | 3.114 | 6.666 |
+| mdkp | mknapcb1:7 | 100 | 100000 | 4.218 | 2.939 | 6.002 |
+| mdkp | mknapcb1:8 | 100 | 100000 | 4.592 | 2.800 | 6.756 |
+| mdkp | mknapcb1:9 | 100 | 100000 | 3.685 | 1.540 | 4.338 |
+| mdkp | mknapcb1:10 | 100 | 100000 | 2.814 | 2.159 | 3.546 |
+| mdkp | mknapcb1:11 | 100 | 100000 | 2.028 | 1.721 | 3.439 |
+| mdkp | mknapcb1:12 | 100 | 100000 | 1.699 | 0.584 | 3.105 |
+| mdkp | mknapcb1:13 | 100 | 100000 | 2.083 | 1.069 | 3.014 |
+| mdkp | mknapcb1:14 | 100 | 100000 | 2.439 | 1.803 | 3.252 |
+| mdkp | mknapcb1:15 | 100 | 100000 | 1.883 | 1.437 | 3.513 |
+| mdkp | mknapcb1:16 | 100 | 100000 | 2.165 | 1.419 | 3.713 |
+| mdkp | mknapcb1:17 | 100 | 100000 | 2.173 | 1.060 | 3.210 |
+| mdkp | mknapcb1:18 | 100 | 100000 | 2.285 | 1.296 | 3.731 |
+| mdkp | mknapcb1:19 | 100 | 100000 | 2.045 | 1.279 | 3.156 |
+| mdkp | mknapcb1:20 | 100 | 100000 | 1.514 | 0.694 | 1.919 |
+| mdkp | mknapcb1:21 | 100 | 100000 | 1.280 | 0.962 | 2.062 |
+| mdkp | mknapcb1:22 | 100 | 100000 | 1.349 | 1.087 | 1.716 |
+| mdkp | mknapcb1:23 | 100 | 100000 | 1.276 | 0.648 | 1.799 |
+| mdkp | mknapcb1:24 | 100 | 100000 | 1.033 | 0.805 | 1.824 |
+| mdkp | mknapcb1:25 | 100 | 100000 | 1.510 | 0.953 | 1.771 |
+| mdkp | mknapcb1:26 | 100 | 100000 | 1.263 | 0.850 | 2.025 |
+| mdkp | mknapcb1:27 | 100 | 100000 | 1.118 | 0.811 | 1.578 |
+| mdkp | mknapcb1:28 | 100 | 100000 | 1.584 | 1.181 | 2.182 |
+| mdkp | mknapcb1:29 | 100 | 100000 | 1.438 | 0.886 | 2.053 |
+| qap | nug12 | 12 | 12000 | 3.460 | 0.000 | 5.190 |
+| qap | nug14 | 14 | 14000 | 2.071 | 0.789 | 4.931 |
+| qap | nug20 | 20 | 20000 | 3.696 | 1.401 | 5.759 |
+| qap | had12 | 12 | 12000 | 0.484 | 0.000 | 1.695 |
+| qap | chr12a | 12 | 12000 | 22.016 | 12.961 | 44.996 |
+| qap | tai12a | 12 | 12000 | 7.729 | 0.000 | 9.602 |
+
 ## Public-instance measurement protocol (#156)
 
 `public/study.py` measures the unchanged solver on hash-verified public inputs.
