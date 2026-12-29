@@ -1,7 +1,8 @@
 //! Unit tests for the Podman container restriction policy and engine checks.
 //!
 //! Objective:
-//! - Verify probe parsing, restriction flags, and engine capability checks without Podman.
+//! - Verify probe parsing, restriction flags, engine capability checks and the verifier command
+//!   without Podman.
 //!
 //! Technical approach:
 //! - Feed synthetic probe and `podman info` documents into `check_probe`, `restrictions`, and
@@ -11,6 +12,7 @@
 //! 1. Mutate one required restriction at a time and assert rejection.
 //! 2. Assert no host mount flags appear in `restrictions`.
 //! 3. Mutate `podman info` fields and assert unsuitable engines are rejected.
+//! 4. Feed the flags of the verifier script to the real package command line.
 //!
 //! Important criteria:
 //! - Runs deterministically without invoking Podman.
@@ -105,4 +107,17 @@ fn refuses_an_unsuitable_engine() {
         assert!(check_engine(&altered).is_err(), "{pointer}");
     }
     assert!(check_engine(&json!({})).is_err());
+}
+
+#[test]
+fn verifier_script_uses_only_flags_of_the_package_command_line() {
+    let (_, call) = VERIFY.split_once("/opt/rko/bin/verifier ").unwrap();
+    let (call, _) = call.split_once("< /dev/null").unwrap();
+    let arguments: Vec<OsString> = call
+        .split_whitespace()
+        .filter(|word| *word != "\\")
+        .map(OsString::from)
+        .collect();
+    let failure = problem_package::cli::run(&arguments).unwrap_err();
+    assert_eq!(failure.code, 1, "{}", failure.message);
 }
