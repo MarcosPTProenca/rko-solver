@@ -1,0 +1,5 @@
+Package {
+    name: "rko_blood_poc"
+    version: "0.1.0"
+    entry: "rko_blood_poc.main"
+}
