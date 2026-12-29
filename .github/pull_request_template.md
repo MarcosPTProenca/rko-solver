@@ -16,6 +16,8 @@ Replace every placeholder; delete lines that do not apply. State facts you obser
 
 <!-- Select technical implementation or scientific qualification. For RKO v3 implementation, link the corresponding deferred experiment in #279 (or #274), preserve defaults, and state unqualified. A qualification PR must report the scientific protocol/evidence. A deferred equal-time campaign is not a failed correctness gate. -->
 
+Scientific claim: <!-- Replace this line with exactly `none` or `yes`; see docs/scientific-qualification-pr-template.md -->
+
 ## Evidence
 
 - **Before:** <!-- Observed output or failing test that shows the problem; say so if not applicable. -->

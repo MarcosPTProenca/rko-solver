@@ -92,6 +92,11 @@ jobs:
         env:
           BASE_REF: ${{ github.event.pull_request.base.sha }}
         run: python3 tools/comment_gate.py --require-base
+      - name: Scientific claim declaration
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: python3 tools/scientific_claim_gate.py
       - name: Structure, comment and type-error ratchet
         run: uv run $PYTHON_TOOLS python tools/quality_gate.py
       - name: Rust function complexity, length and parameter ratchet
