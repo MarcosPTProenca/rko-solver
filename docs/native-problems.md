@@ -120,10 +120,15 @@ distance types (`GEO`, `ATT`, `CEIL_2D`, explicit matrices) are rejected.
 
 ## Budgets and reproducibility
 
-`solve` runs a fixed portfolio through `engine::run_portfolio`: offline BRKGA
+By default `solve` runs a fixed portfolio through `engine::run_portfolio`: offline BRKGA
 `[50, 0.15, 0.10, 0.70]` and offline ILS `[0.10, 0.20]`, with no prefill.
 
-- `--max-evaluations N` limits **each search separately**, so the total is up to `2 N`.
+- `--algorithms LIST` selects searches by name, separated by commas, with the parameters of
+  `rko_core::presets`.
+- `--adaptation adaptive` lets Q-learning control the parameters; the default is `fixed`.
+- `--pool-size N` sets the capacity of the elite pool.
+
+- `--max-evaluations N` limits **each search separately**, so the total is up to `N` times the number of searches.
 - `--time-limit SECONDS` (default 10) is shared by the portfolio and also applies when an
   evaluation limit is given; each search reports which limit stopped it.
 - `--threads N` caps the workers (default: one per search). `--seed` defaults to 0.

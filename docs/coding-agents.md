@@ -120,9 +120,9 @@ target/release/my-problem verify \
   --solution solution.json
 ```
 
-Currently supported `solve` flags are `--instance`, `--seed`, `--max-evaluations`,
-`--time-limit`, `--threads` and `--format json`. Unknown flags or missing values exit `2` with
-empty stdout; data, solver or verification errors exit `1`.
+Supported `solve` flags are `--instance`, `--seed`, `--max-evaluations`, `--time-limit`,
+`--threads`, `--algorithms`, `--adaptation`, `--pool-size` and `--format json`. Unknown flags or
+missing values exit `2` with empty stdout; data, solver or verification errors exit `1`.
 
 ### 8. Interpret structured results
 
@@ -217,15 +217,12 @@ to produce artificial improvements:
 - Dependency manifests (`Cargo.toml`, `Cargo.lock`), build scripts, tests and container image
 - Campaign configuration, frozen panel, seeds, budgets and stopping limits
 
-## Known CLI and Self-Evolve gaps
+## Known gaps
 
-This guide documents only implemented commands. Two follow-up capabilities are tracked as open
-issues rather than assumed to exist today:
+This guide documents only implemented commands.
 
 - **Generalizing `rko-evolve` beyond Knapsack** ([#361](https://github.com/MarcosPTProenca/rko-solver/issues/361)):
   today `rko-evolve` targets only `examples/native-knapsack` on Linux with rootless Podman.
   Steps 1–8 work for any external Rust problem package; steps 9–11 currently apply to the
   Knapsack family until #361 lands.
-- **CLI algorithm and preset selection** ([#362](https://github.com/MarcosPTProenca/rko-solver/issues/362)):
-  scaffolded `solve` executables do not yet expose flags to select individual metaheuristics,
-  adaptation modes or target costs without editing `src/solve.rs`.
+- **Target cost and hyperparameters:** `solve` has no flag for either; edit `src/solve.rs`.

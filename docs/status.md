@@ -7,7 +7,7 @@ Reviewed on **2026-12-28** for development `main`. This is an alpha project.
 | Area | Boundary |
 | --- | --- |
 | Distribution | Nothing is published for the Rust product. The release archive is Linux x86_64 only. |
-| Command line | A problem package runs a fixed BRKGA and ILS portfolio; other algorithms need the library. |
+| Command line | A problem package runs BRKGA and ILS unless `--algorithms` selects others; hyperparameters need the library. |
 | Scaffolding | `rko new` offers Knapsack and TSP. |
 | Instance formats | JSON for Knapsack, a TSPLIB `EUC_2D` subset for TSP. |
 | Time limits | Cooperative: a slow evaluation can overrun. |
