@@ -221,8 +221,4 @@ to produce artificial improvements:
 
 This guide documents only implemented commands.
 
-- **Generalizing `rko-evolve` beyond Knapsack** ([#361](https://github.com/MarcosPTProenca/rko-solver/issues/361)):
-  today `rko-evolve` targets only `examples/native-knapsack` on Linux with rootless Podman.
-  Steps 1–8 work for any external Rust problem package; steps 9–11 currently apply to the
-  Knapsack family until #361 lands.
 - **Target cost and hyperparameters:** `solve` has no flag for either; edit `src/solve.rs`.

@@ -38,7 +38,7 @@ installation guide. Neither receives fixes.
 | Python oracles of the IR | None on `main`; at `284653b` |
 | Reports, tracing, diagrams, decision traces | None; `solve` prints versioned JSON |
 | FastAPI and Docker service | None |
-| Python Self-Evolve | `rko-evolve`, one Knapsack package |
+| Python Self-Evolve | `rko-evolve`, native problem packages |
 | `engine="cpp"` | None; reference kept in `research/cpp-reference` |
 
 The command line of a problem package runs BRKGA and ILS unless `--algorithms` selects others.

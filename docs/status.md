@@ -14,7 +14,7 @@ Reviewed on **2026-12-28** for development `main`. This is an alpha project.
 | Reproducibility | Repeatable with one thread, a fixed seed and an evaluation limit reached first. |
 | Feasibility | A verifier rejects a wrong witness; no decoder is guaranteed to reach a feasible or optimal one. |
 | Typed IR | Library types only: no parser, builder or command-line use. |
-| Decoder evolution | One Knapsack package, rootless Podman on Linux, not a service for hostile code. |
+| Decoder evolution | Native problem packages, rootless Podman on Linux, not a service for hostile code. |
 | Coding agents | The skills are tested with a shell, not with a live agent. |
 | Research code | `benchmarks/` runs against `284653b`; nothing keeps `research/` in step with the core. |
 | Science | No quality or speed claim follows from the move to Rust. |

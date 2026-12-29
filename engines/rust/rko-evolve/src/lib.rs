@@ -1,4 +1,4 @@
-//! Experimental hill climbing over the decoder of the native Knapsack package.
+//! Experimental hill climbing over the decoder of a native Rust problem package.
 //!
 //! Objective:
 //! - Let an external coding harness propose decoders while trusted code decides which one is

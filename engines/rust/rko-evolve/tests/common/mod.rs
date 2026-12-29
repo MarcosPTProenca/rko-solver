@@ -216,6 +216,24 @@ impl Runner for Mock {
         }
         Ok(self.answer(&behavior, job.seed).into_bytes())
     }
+
+    fn verify(&mut self, _: &str, _: &[u8], document: &[u8]) -> Result<Vec<u8>, RunError> {
+        let parsed: Value = serde_json::from_slice(document)
+            .map_err(|error| RunError::Candidate(format!("malformed solution: {error}")))?;
+        if parsed["status"] != "ok" {
+            return Err(RunError::Candidate(
+                "solution has no witness to verify".to_owned(),
+            ));
+        }
+        Ok(json!({
+            "schema_version": 2,
+            "status": "verified",
+            "feasible": true,
+            "objective": parsed["objective"],
+        })
+        .to_string()
+        .into_bytes())
+    }
 }
 
 /// Rewrites a text file of a campaign.

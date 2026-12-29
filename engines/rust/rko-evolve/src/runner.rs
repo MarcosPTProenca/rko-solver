@@ -4,12 +4,13 @@
 //! - Let the campaign logic run against the container runtime or a test double.
 //!
 //! Technical approach:
-//! - Three operations exchange bytes only; no path or handle of the host crosses the boundary.
+//! - Four operations exchange bytes only; no path or handle of the host crosses the boundary.
 //!
 //! Flow (pseudocode):
 //! 1. `qualify` the pinned image before spending any budget.
 //! 2. `compile` one source into executable bytes.
 //! 3. `solve` one panel cell with those bytes.
+//! 4. `verify` a solve document with the image's immutable trusted verifier.
 //!
 //! Important criteria:
 //! - `Candidate` errors reject a proposal; `Infrastructure` errors stop the campaign, because
@@ -80,4 +81,17 @@ pub trait Runner {
     ///
     /// Returns `RunError` when the process did not finish normally within its limits.
     fn solve(&mut self, image: &str, binary: &[u8], job: &Job) -> Result<Vec<u8>, RunError>;
+
+    /// Verifies a solve document against `instance` using the image's immutable trusted verifier.
+    ///
+    /// # Errors
+    ///
+    /// Returns `RunError::Candidate` when the document is malformed or fails verification,
+    /// or `RunError::Infrastructure` when the container runtime fails.
+    fn verify(
+        &mut self,
+        image: &str,
+        instance: &[u8],
+        document: &[u8],
+    ) -> Result<Vec<u8>, RunError>;
 }

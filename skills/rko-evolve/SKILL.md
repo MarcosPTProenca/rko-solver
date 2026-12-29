@@ -1,6 +1,6 @@
 ---
 name: rko-evolve
-description: Improve the decoder of the native RKO Knapsack package by bounded, review-gated hill climbing. Use when a user asks to evolve or tune an RKO decoder with a coding agent, or to continue, inspect, export or replay such a campaign. Needs Cargo and rootless Podman on Linux; no Python, no API key and no LLM API. Experimental.
+description: Improve the decoder of a native RKO problem package by bounded, review-gated hill climbing. Use when a user asks to evolve or tune an RKO decoder with a coding agent, or to continue, inspect, export or replay such a campaign. Needs Cargo and rootless Podman on Linux; no Python, no API key and no LLM API. Experimental.
 license: Apache-2.0
 ---
 
@@ -29,15 +29,21 @@ describes, and writes a configuration. All paths are relative to that file:
 
 ```json
 {
+  "family": "tsp",
+  "objective_direction": "minimize",
   "image": "64-digit image id",
   "seed_decoder": "decoder.rs",
-  "instances": ["tiny.json", "medium.json"],
+  "instances": ["tiny.tsp", "grid36.tsp"],
   "solver_seeds": [1, 2],
   "max_evaluations": 2000,
   "min_improvement": 0.0,
   "limits": { "proposals": 10, "patience": 4 }
 }
 ```
+
+Omit `family` and `objective_direction` for the built-in Knapsack package (which computes exact
+DP optima automatically). For external packages, set `family`, `objective_direction`
+(`"minimize"` or `"maximize"`), and optionally positive per-instance `references`.
 
 `CAMPAIGN` is a new directory outside the repository. The seed is an existing decoder; do not
 invent one. Nothing in the configuration can change after `create`:
