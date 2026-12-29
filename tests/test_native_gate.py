@@ -282,3 +282,21 @@ def test_public_family_runs_through_the_paper_set_binary(
     assert [row["instance"] for row in rows[2:-1]] == [
         solvers.paper_instances("paper-tsp", cache)[0].name
     ] * 2
+
+
+def test_paper_mdkp_skips_reference_files(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """A pinned reference file listed with the MDKP sources is not solved as an instance.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Replaces the catalog with offline stand-ins.
+        tmp_path (Path): Stand-in cache directory.
+    """
+    sources = tuple(
+        solvers.catalog.PaperSource("mdkp", name, name, "https://example.invalid", "0" * 64)
+        for name in ("mknap1.txt", "mkcbres.txt")
+    )
+    monkeypatch.setattr(solvers.catalog, "all_sources", lambda families: sources)
+    monkeypatch.setattr(solvers.catalog, "verify_or_fetch", lambda source, cache: tmp_path)
+    found = solvers.paper_instances("paper-mdkp", tmp_path)
+    assert len(found) == solvers.MDKP_FILES["mknap1.txt"]
+    assert all("mkcbres" not in instance.name for instance in found)

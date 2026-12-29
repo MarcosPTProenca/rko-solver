@@ -116,7 +116,7 @@ def paper_instances(family: str, cache_dir: Path) -> list[Instance]:
     short = family.removeprefix("paper-")
     instances: list[Instance] = []
     for source in catalog.all_sources((short,)):
-        if source.name == "solutions":
+        if source.name == "solutions" or (short == "mdkp" and source.name not in MDKP_FILES):
             continue
         path = catalog.verify_or_fetch(source, cache_dir)
         for index in range(MDKP_FILES.get(source.name, 1)):
