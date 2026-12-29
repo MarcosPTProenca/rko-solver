@@ -30,7 +30,7 @@ use rko_core::config::Config;
 use rko_core::engine::run_portfolio;
 use rko_core::mh::{Algorithm, Spec};
 use rko_core::pool::ReplacementPolicy;
-use rko_core::presets;
+use rko_core::presets::{self, ParameterProfile};
 use std::env;
 use std::fs;
 use std::process::ExitCode;
@@ -41,6 +41,8 @@ struct Args {
     instance: String,
     index: usize,
     mode: String,
+    profile: ParameterProfile,
+    adaptive: bool,
     total_evaluations: Option<u64>,
     time_limit: Option<f64>,
     pool_size: usize,
@@ -59,6 +61,18 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
                 .map_err(|_| format!("invalid --index '{val}'"))?;
         }
         "--mode" => args.mode = val.to_owned(),
+        "--profile" => args.profile = ParameterProfile::from_str(val)?,
+        "--adaptation" => {
+            args.adaptive = match val {
+                "adaptive" => true,
+                "fixed" => false,
+                other => {
+                    return Err(format!(
+                        "invalid --adaptation '{other}'; use adaptive or fixed"
+                    ));
+                }
+            };
+        }
         "--total-evaluations" => {
             let parsed = val
                 .parse()
@@ -98,13 +112,15 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
 fn parse_args() -> Result<Args, String> {
     let raw: Vec<String> = env::args().skip(1).collect();
     if raw.first().map(String::as_str) != Some("solve") {
-        return Err("usage: rko-paper-set solve --family tsp|mdkp|qap --instance PATH [--index N] --mode default|multistart [--total-evaluations N] [--time-limit S] [--pool-size N] [--pool-replacement current|rank|rank_cosine] --seed S [--threads T]".to_owned());
+        return Err("usage: rko-paper-set solve --family tsp|mdkp|qap --instance PATH [--index N] --mode default|multistart [--profile default|v3] [--adaptation adaptive|fixed] [--total-evaluations N] [--time-limit S] [--pool-size N] [--pool-replacement current|rank|rank_cosine] --seed S [--threads T]".to_owned());
     }
     let mut args = Args {
         family: String::new(),
         instance: String::new(),
         index: 0,
         mode: String::from("default"),
+        profile: ParameterProfile::Default,
+        adaptive: true,
         total_evaluations: None,
         time_limit: None,
         pool_size: Config::default().pool_size,
@@ -133,10 +149,14 @@ fn parse_args() -> Result<Args, String> {
     Ok(args)
 }
 
-fn build_specs(mode: &str) -> Result<Vec<Spec>, String> {
-    match mode {
-        "default" => Ok(presets::portfolio()),
-        "multistart" => Ok(vec![presets::spec(Algorithm::MultiStart, false)]),
+fn build_specs(args: &Args) -> Result<Vec<Spec>, String> {
+    match args.mode.as_str() {
+        "default" => Ok(presets::portfolio_for_profile(args.profile, args.adaptive)),
+        "multistart" => Ok(vec![presets::spec_for_profile(
+            Algorithm::MultiStart,
+            false,
+            args.profile,
+        )?]),
         other => Err(format!(
             "unknown --mode '{other}'; expected 'default' or 'multistart'"
         )),
@@ -210,7 +230,7 @@ fn emit_json(outcome: &EmitOutcome<'_>, result: &rko_core::report::PortfolioResu
 fn run(args: &Args) -> Result<(), String> {
     let text = fs::read_to_string(&args.instance)
         .map_err(|err| format!("failed to read '{}': {err}", args.instance))?;
-    let specs = build_specs(&args.mode)?;
+    let specs = build_specs(args)?;
     let config = build_config(args, specs.len())?;
     match args.family.as_str() {
         "tsp" => {
