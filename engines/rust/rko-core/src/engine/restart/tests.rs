@@ -182,7 +182,7 @@ fn merge_sums_counters_keeps_the_lower_incumbent_and_offsets_history() {
         Some(init(5, 0.1, 9)),
         16,
     );
-    let result = ledger.into_result(1.0, 1, None);
+    let result = ledger.into_result(1.0, 1, None, None);
     let merged = &result.reports[0];
     assert_eq!(merged.evaluations, 17);
     assert!((merged.elapsed - 1.0).abs() < 1e-12);
@@ -220,7 +220,7 @@ fn merged_history_is_thinned_to_the_limit_keeping_both_ends() {
         None,
         2,
     );
-    let result = ledger.into_result(1.0, 1, None);
+    let result = ledger.into_result(1.0, 1, None, None);
     let costs: Vec<f64> = result.reports[0]
         .history
         .iter()
@@ -244,7 +244,7 @@ fn a_later_cycle_that_does_not_improve_keeps_the_earlier_incumbent() {
         None,
         8,
     );
-    let result = ledger.into_result(0.4, 1, None);
+    let result = ledger.into_result(0.4, 1, None, None);
     assert_eq!(result.best_cost, -4.0);
     assert_eq!(result.best_keys, vec![0.4]);
     assert_eq!(result.reports[0].history.len(), 1);
