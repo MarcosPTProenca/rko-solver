@@ -54,6 +54,8 @@ DOC_ALLOW = frozenset(
         "docs/migration.md",
         "docs/local-search-budgets.md",
         "docs/references.md",
+        "docs/scientific-qualification.md",
+        "docs/scientific-qualification-pr-template.md",
         "docs/declarative-decoder.md",
         "docs/declarative-decoder-adr.md",
         "docs/declarative-ir-spec.md",

@@ -45,6 +45,9 @@ nav:
       - Coding agents and Self-Evolve: coding-agents.md
       - Experimental decoder evolution: self-evolve.md
       - Building and publishing these docs: documentation-site.md
+  - Scientific qualification:
+      - Protocol: scientific-qualification.md
+      - PR section template: scientific-qualification-pr-template.md
   - Reference:
       - Current limitations: status.md
       - Convergence guarantees: guarantees.md
