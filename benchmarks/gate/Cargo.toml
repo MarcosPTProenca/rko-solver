@@ -1,0 +1,20 @@
+[package]
+name = "rko-gate"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+publish = false
+
+[workspace]
+
+[dependencies]
+rko-core = { path = "../../engines/rust/rko-core" }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
