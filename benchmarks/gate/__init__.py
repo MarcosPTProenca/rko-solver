@@ -1,13 +1,14 @@
 """Native Rust multi-family non-inferiority promotion gate (#115).
 
 Objective:
-- Expose the multi-family Holm-corrected non-inferiority gate over native Rust `rko-gate`.
+- Hold the canonical gate that compares two `rko-gate` builds.
 
 Technical approach:
-- Zero dependency on the retired Python `rko_solver` package.
+- `run` is the command line; `solvers`, `build` and `non_inferiority` do the runs, the builds and
+  the statistics. No dependency on the retired Python `rko_solver` package.
 
 Flow (pseudocode):
-1. Import `non_inferiority` to evaluate paired candidate vs baseline outcomes across families.
+1. Run `python3 -m benchmarks.gate.run`.
 
 Important criteria:
 - Default families remain `("knapsack", "rastrigin")`; extended families are opt-in.
