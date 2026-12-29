@@ -73,6 +73,9 @@ jobs:
 
   quality-gate:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     env:
       PYTHON_TOOLS: --no-project --python 3.12 --with lizard==1.25.1 --with vulture==2.14 --with mypy==1.19.1 --with mkdocs==1.6.1
     steps:
@@ -93,10 +96,13 @@ jobs:
           BASE_REF: ${{ github.event.pull_request.base.sha }}
         run: python3 tools/comment_gate.py --require-base
       - name: Scientific claim declaration
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]'
         env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-        run: python3 tools/scientific_claim_gate.py
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.body // ""' > "$RUNNER_TEMP/pr-body.md"
+          python3 tools/scientific_claim_gate.py --body-file "$RUNNER_TEMP/pr-body.md"
       - name: Structure, comment and type-error ratchet
         run: uv run $PYTHON_TOOLS python tools/quality_gate.py
       - name: Rust function complexity, length and parameter ratchet

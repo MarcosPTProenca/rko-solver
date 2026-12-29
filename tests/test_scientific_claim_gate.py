@@ -73,11 +73,22 @@ def test_declaration_inside_fenced_block_is_ignored() -> None:
     assert scientific_claim_gate.parse_declaration(body).claim == "none"
 
 
-def test_none_with_artifacts_is_rejected() -> None:
-    """Artifacts listed under a `none` claim signal an inconsistent declaration."""
-    body = "Scientific claim: none\nTable: benchmarks/table.csv"
-    with pytest.raises(ValueError, match="must not list artifacts"):
-        scientific_claim_gate.parse_declaration(body)
+@pytest.mark.parametrize(
+    "body",
+    [
+        "Scientific claim: none\nReport: see the CI logs for details.",
+        "Scientific claim: none\nExperiment: none",
+        "Scientific claim: none\nTable: benchmarks/table.csv",
+    ],
+)
+def test_none_ignores_artifact_like_lines(body: str) -> None:
+    """A `none` claim never parses artifact lines, so prose that starts with a kind name passes.
+
+    Args:
+        body (str): Pull request body with a `none` declaration and artifact-like prose.
+    """
+    declaration = scientific_claim_gate.parse_declaration(body)
+    assert declaration == scientific_claim_gate.Declaration(claim="none")
 
 
 def test_yes_requires_every_artifact_kind() -> None:

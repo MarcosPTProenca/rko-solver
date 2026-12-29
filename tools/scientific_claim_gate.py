@@ -109,20 +109,17 @@ def _collect_artifacts(lines: list[str]) -> dict[str, str]:
     return artifacts
 
 
-def _check_artifact_set(claim: str, artifacts: dict[str, str]) -> None:
-    """Check that the artifact lines match the declared claim.
+def _check_artifact_set(artifacts: dict[str, str]) -> None:
+    """Check that a `yes` claim names every required artifact kind.
 
     Args:
-        claim (str): Either `none` or `yes`.
         artifacts (dict[str, str]): Declared artifact paths by kind.
 
     Raises:
-        ValueError: If `none` lists artifacts, or `yes` omits one of the required kinds.
+        ValueError: If one of the required kinds is missing.
     """
-    if claim == "none" and artifacts:
-        raise ValueError("'Scientific claim: none' must not list artifacts")
     missing = sorted(set(ARTIFACT_SUFFIXES) - set(artifacts))
-    if claim == "yes" and missing:
+    if missing:
         raise ValueError(f"'Scientific claim: yes' requires artifacts: {', '.join(missing)}")
 
 
@@ -145,8 +142,10 @@ def parse_declaration(body: str) -> Declaration:
         raise ValueError("missing 'Scientific claim: none|yes' declaration outside code blocks")
     if len(claims) > 1:
         raise ValueError("the scientific-claim declaration appears more than once")
+    if claims[0] == "none":
+        return Declaration(claim="none")
     artifacts = _collect_artifacts(lines)
-    _check_artifact_set(claims[0], artifacts)
+    _check_artifact_set(artifacts)
     return Declaration(claim=claims[0], artifacts=artifacts)
 
 

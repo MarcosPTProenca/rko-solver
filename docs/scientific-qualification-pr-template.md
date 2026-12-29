@@ -37,3 +37,7 @@ Scientific claim: none
 Write `none` only when the PR makes no performance, quality, promotion or autonomous-selection claim.
 A technical PR that only states its tests and gates is not a qualification PR, even if it is
 labelled as an experiment.
+
+Editing the pull request body is enough: the gate reads the current body when its job runs, so
+re-running the failed `quality-gate` job after the edit checks the new text. Pushing a commit is not
+required. Dependabot pull requests are not checked.
