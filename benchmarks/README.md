@@ -437,14 +437,23 @@ built with `cargo build --release --locked`. A revision must already contain the
 - **Output.** A new JSONL file (never overwritten) with the plan, binary hashes, host, margins,
   every raw run with its load and time, and the verdict.
 
-`--families paper-tsp,paper-mdkp,paper-qap` runs the public #178 instances through
-`rko-paper-set` (built from the revisions, or given by `--baseline-paper-set` and
-`--candidate-paper-set`), downloading digest-verified files into `--paper-cache`. Differences are
-relative, `(candidate - baseline) / |baseline|`, and the margin is `--margin` itself. Limits:
-only `paper-mdkp` has at least 15 instances (10 TSP and 6 QAP exist, so those are non-qualifying);
-the public files have no calibration, test and confirmation split; `brkga_ils` maps to the
-`rko-paper-set` default portfolio; and its witness is verified by the arm's own binary, not by the
-baseline.
+`--families paper-tsp,paper-mdkp,paper-qap` runs public instances through `rko-paper-set` (built
+from the revisions, or given by `--baseline-paper-set` and `--candidate-paper-set`), downloading
+digest-verified files into `--paper-cache`. Differences are relative,
+`(candidate - baseline) / |baseline|`, and the margin is `--margin` itself. `--cohort` selects one
+of the fixed cohorts in `gate/public_set.py`:
+
+| Family | `calibration` (non-qualifying) | `test` | `confirmation` |
+| --- | --- | --- | --- |
+| `paper-tsp` | the 10 #178 instances | 15 other TSPLIB `EUC_2D` | 15 other TSPLIB `EUC_2D` |
+| `paper-qap` | the 6 #178 instances | 15 other QAPLIB | 15 other QAPLIB |
+| `paper-mdkp` | 7 `mknap1` | 15 even `mknapcb1` | 15 odd `mknapcb1` |
+
+The baseline's `rko-paper-set verify` re-scores every reported key vector, and both binaries must
+report the same fingerprint of the parsed instance data. A baseline revision must therefore already
+contain that command. Limits: the `mknapcb1` instances were already reported above, so they are not
+unseen data, and only they keep the MDKP cohorts at 15; `brkga_ils` maps to the `rko-paper-set`
+default portfolio.
 
 A pass shows non-inferiority on the families run, not superiority, and a smoke run shows only that
 the command works.
