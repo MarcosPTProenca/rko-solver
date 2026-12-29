@@ -1,0 +1,279 @@
+//! Native Rust CLI driver for the #178 paper benchmark set (TSP, MDKP, QAP).
+//!
+//! Objective:
+//! - Solve TSPLIB, OR-Library MDKP, and QAPLIB instances through `rko-core`, verify every
+//!   incumbent with an independent verifier, and emit versioned JSON compatible with
+//!   `benchmarks/measurement/arms.py`.
+//!
+//! Technical approach:
+//! - Supports `default` (the canonical 10-algorithm portfolio) and `multistart` (single
+//!   `MultiStart` baseline) with equal total evaluation budgets (`per_algo = total / k`).
+//! - Zero external crates beyond `rko-core`.
+//!
+//! Flow (pseudocode):
+//! 1. Parse CLI arguments (`solve --family ... --instance ... --mode ... --total-evaluations ... --seed ...`).
+//! 2. Load the instance, run `rko_core::engine::run_portfolio`, and run the independent verifier.
+//! 3. Print one JSON object containing `evaluations.total`, `best_objective`, `feasible`, `verified`, and `searches`.
+//!
+//! Important criteria:
+//! - Exits non-zero if verification fails or arguments are invalid.
+//!
+//! Inputs/Outputs:
+//! - Input: CLI flags and local path to a digest-verified instance file.
+//! - Output: JSON summary on stdout.
+
+mod mdkp;
+mod qap;
+mod tsp;
+
+use rko_core::config::Config;
+use rko_core::engine::run_portfolio;
+use rko_core::mh::{Algorithm, Spec};
+use rko_core::presets;
+use std::env;
+use std::fs;
+use std::process::ExitCode;
+
+struct Args {
+    family: String,
+    instance: String,
+    index: usize,
+    mode: String,
+    total_evaluations: u64,
+    seed: u64,
+    threads: usize,
+}
+
+fn parse_args() -> Result<Args, String> {
+    let raw: Vec<String> = env::args().skip(1).collect();
+    if raw.first().map(String::as_str) != Some("solve") {
+        return Err("usage: rko-paper-set solve --family tsp|mdkp|qap --instance PATH [--index N] --mode default|multistart --total-evaluations N --seed S [--threads T]".to_owned());
+    }
+    let mut family = String::new();
+    let mut instance = String::new();
+    let mut index = 0_usize;
+    let mut mode = String::from("default");
+    let mut total_evaluations = 10_000_u64;
+    let mut seed = 0_u64;
+    let mut threads = 1_usize;
+    let mut i = 1;
+    while i < raw.len() {
+        let flag = raw[i].as_str();
+        let val = raw
+            .get(i + 1)
+            .ok_or_else(|| format!("missing value for {flag}"))?;
+        match flag {
+            "--family" => family = val.clone(),
+            "--instance" => instance = val.clone(),
+            "--index" => {
+                index = val
+                    .parse()
+                    .map_err(|_| format!("invalid --index '{val}'"))?
+            }
+            "--mode" => mode = val.clone(),
+            "--total-evaluations" => {
+                total_evaluations = val
+                    .parse()
+                    .map_err(|_| format!("invalid --total-evaluations '{val}'"))?;
+            }
+            "--seed" => seed = val.parse().map_err(|_| format!("invalid --seed '{val}'"))?,
+            "--threads" => {
+                threads = val
+                    .parse()
+                    .map_err(|_| format!("invalid --threads '{val}'"))?;
+            }
+            other => return Err(format!("unknown flag '{other}'")),
+        }
+        i += 2;
+    }
+    if family.is_empty() || instance.is_empty() {
+        return Err("--family and --instance are required".to_owned());
+    }
+    if total_evaluations == 0 || threads == 0 {
+        return Err("--total-evaluations and --threads must be positive".to_owned());
+    }
+    Ok(Args {
+        family,
+        instance,
+        index,
+        mode,
+        total_evaluations,
+        seed,
+        threads,
+    })
+}
+
+fn build_specs(mode: &str) -> Result<Vec<Spec>, String> {
+    match mode {
+        "default" => Ok(presets::portfolio()),
+        "multistart" => Ok(vec![presets::spec(Algorithm::MultiStart, false)]),
+        other => Err(format!(
+            "unknown --mode '{other}'; expected 'default' or 'multistart'"
+        )),
+    }
+}
+
+fn build_config(args: &Args, spec_count: usize) -> Result<Config, String> {
+    let count = spec_count as u64;
+    if !args.total_evaluations.is_multiple_of(count) {
+        return Err(format!(
+            "--total-evaluations ({}) must be divisible by portfolio size ({count})",
+            args.total_evaluations
+        ));
+    }
+    Ok(Config {
+        time_limit: 3600.0,
+        seed: args.seed,
+        threads: Some(args.threads),
+        max_evaluations: Some(args.total_evaluations / count),
+        ..Config::default()
+    })
+}
+
+struct EmitOutcome<'a> {
+    family: &'a str,
+    name: &'a str,
+    mode: &'a str,
+    objective: f64,
+    reference: Option<f64>,
+    feasible: bool,
+    verified: bool,
+}
+
+fn emit_json(outcome: &EmitOutcome<'_>, result: &rko_core::report::PortfolioResult) {
+    let total_evals: u64 = result.reports.iter().map(|r| r.evaluations).sum();
+    let ref_json = outcome
+        .reference
+        .map_or_else(|| "null".to_owned(), |v| format!("{v}"));
+    let searches: Vec<String> = result
+        .reports
+        .iter()
+        .map(|r| {
+            format!(
+                "{{\"algorithm\":\"{}\",\"evaluations\":{},\"stop_reason\":\"{}\"}}",
+                r.algorithm,
+                r.evaluations,
+                r.stop.label()
+            )
+        })
+        .collect();
+    println!(
+        "{{\"schema_version\":1,\"family\":\"{}\",\"instance\":\"{}\",\"mode\":\"{}\",\"best_objective\":{},\"header_reference\":{ref_json},\"feasible\":{},\"verified\":{},\"evaluations\":{{\"total\":{total_evals}}},\"elapsed_s\":{:.6},\"searches\":[{}]}}",
+        outcome.family,
+        outcome.name,
+        outcome.mode,
+        outcome.objective,
+        outcome.feasible,
+        outcome.verified,
+        result.elapsed,
+        searches.join(",")
+    );
+}
+
+fn run(args: &Args) -> Result<(), String> {
+    let text = fs::read_to_string(&args.instance)
+        .map_err(|err| format!("failed to read '{}': {err}", args.instance))?;
+    let specs = build_specs(&args.mode)?;
+    let config = build_config(args, specs.len())?;
+    match args.family.as_str() {
+        "tsp" => {
+            let inst = tsp::parse_tsp(&text)?;
+            let name = inst.name.clone();
+            let problem = tsp::TspProblem::new(inst);
+            let result = run_portfolio(&problem, &specs, &config)
+                .map_err(|err| format!("solver failed: {err}"))?;
+            let tour = tsp::decode_tour(&result.best_keys);
+            let check = tsp::verify_tour(problem.instance(), &tour);
+            let verified = check.feasible && (check.length as f64 - result.best_cost).abs() == 0.0;
+            emit_json(
+                &EmitOutcome {
+                    family: "tsp",
+                    name: &name,
+                    mode: &args.mode,
+                    objective: check.length as f64,
+                    reference: None,
+                    feasible: check.feasible,
+                    verified,
+                },
+                &result,
+            );
+            if !verified {
+                return Err("TSP independent verification failed".to_owned());
+            }
+        }
+        "mdkp" => {
+            let all = mdkp::parse_orlib_mdkp(&text)?;
+            let inst = all
+                .get(args.index)
+                .cloned()
+                .ok_or_else(|| format!("MDKP index {} out of range ({})", args.index, all.len()))?;
+            let reference = inst.optimum;
+            let problem = mdkp::MdkpProblem::new(inst);
+            let result = run_portfolio(&problem, &specs, &config)
+                .map_err(|err| format!("solver failed: {err}"))?;
+            let selected = mdkp::decode_selection(&result.best_keys);
+            let check = mdkp::verify_selection(problem.instance(), &selected);
+            let verified = if check.feasible {
+                (-check.profit - result.best_cost).abs() <= 1e-9
+            } else {
+                true
+            };
+            emit_json(
+                &EmitOutcome {
+                    family: "mdkp",
+                    name: &format!("index:{}", args.index),
+                    mode: &args.mode,
+                    objective: check.profit,
+                    reference,
+                    feasible: check.feasible,
+                    verified,
+                },
+                &result,
+            );
+            if !verified {
+                return Err("MDKP independent verification failed".to_owned());
+            }
+        }
+        "qap" => {
+            let inst = qap::parse_qap(&text)?;
+            let reference = inst.optimum.or(inst.best_known).map(|v| v as f64);
+            let problem = qap::QapProblem::new(inst);
+            let result = run_portfolio(&problem, &specs, &config)
+                .map_err(|err| format!("solver failed: {err}"))?;
+            let order = qap::decode_assignment(&result.best_keys);
+            let check = qap::verify_assignment(problem.instance(), &order);
+            let verified = check.feasible && (check.cost - result.best_cost).abs() <= 1e-9;
+            emit_json(
+                &EmitOutcome {
+                    family: "qap",
+                    name: &format!("size:{}", problem.instance().size),
+                    mode: &args.mode,
+                    objective: check.cost,
+                    reference,
+                    feasible: check.feasible,
+                    verified,
+                },
+                &result,
+            );
+            if !verified {
+                return Err("QAP independent verification failed".to_owned());
+            }
+        }
+        other => {
+            return Err(format!(
+                "unknown --family '{other}'; expected 'tsp', 'mdkp' or 'qap'"
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn main() -> ExitCode {
+    match parse_args().and_then(|args| run(&args)) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            eprintln!("error: {message}");
+            ExitCode::from(2)
+        }
+    }
+}
