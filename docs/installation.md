@@ -37,6 +37,6 @@ rko-core = { git = "https://github.com/MarcosPTProenca/rko-solver", rev = "FULL_
 
 ## The earlier Python package
 
-The prereleases `0.3.0a2` to `0.3.0a5` remain on
+The prereleases `0.3.0a2` to `0.3.0a4` remain on
 [PyPI](https://pypi.org/project/rko-solver/) and are no longer developed. See the
 [migration guide](migration.md).
