@@ -64,7 +64,9 @@ DOC_ALLOW = frozenset(
         ".github/pull_request_template.md",
         "skills/rko-evolve/SKILL.md",
         "skills/rko-problem/SKILL.md",
+        "benchmarks/landscape/protocol.md",
         "benchmarks/replacement_policy/protocol.md",
+        "benchmarks/v3_profile/protocol.md",
     }
 )
 

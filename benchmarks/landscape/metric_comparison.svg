@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="540" viewBox="0 0 820 540">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="18" y="26" font-family="monospace" font-size="14" font-weight="bold">RKO #190 Decoder Landscape: Spearman Correlation with Phenotype Oracle</text>
+<text x="18" y="44" font-family="monospace" font-size="11" fill="#555555">Dashed line marks 0.50 preregistered qualification threshold</text>
+<line x1="505.0" y1="50" x2="505.0" y2="496" stroke="#334155" stroke-dasharray="4,3"/>
+<text x="18" y="70" font-family="monospace" font-size="10.5" fill="#111827">tsp        | norm_l2</text>
+<rect x="250" y="60" width="189.9" height="12" fill="#0f766e"/>
+<text x="445.9" y="70" font-family="monospace" font-size="10" fill="#111827">0.372</text>
+<text x="18" y="92" font-family="monospace" font-size="10.5" fill="#111827">tsp        | manhattan</text>
+<rect x="250" y="82" width="191.8" height="12" fill="#0284c7"/>
+<text x="447.8" y="92" font-family="monospace" font-size="10" fill="#111827">0.376</text>
+<text x="18" y="114" font-family="monospace" font-size="10.5" fill="#111827">tsp        | raw_cosine</text>
+<rect x="250" y="104" width="188.7" height="12" fill="#dc2626"/>
+<text x="444.7" y="114" font-family="monospace" font-size="10" fill="#111827">0.370</text>
+<text x="18" y="136" font-family="monospace" font-size="10.5" fill="#111827">tsp        | kendall_rank</text>
+<rect x="250" y="126" width="190.5" height="12" fill="#7c3aed"/>
+<text x="446.5" y="136" font-family="monospace" font-size="10" fill="#111827">0.374</text>
+<text x="18" y="158" font-family="monospace" font-size="10.5" fill="#111827">tsp        | threshold_hamming</text>
+<rect x="250" y="148" width="186.7" height="12" fill="#d97706"/>
+<text x="442.7" y="158" font-family="monospace" font-size="10" fill="#111827">0.366</text>
+<text x="18" y="180" font-family="monospace" font-size="10.5" fill="#111827">mdkp       | norm_l2</text>
+<rect x="250" y="170" width="321.3" height="12" fill="#0f766e"/>
+<text x="577.3" y="180" font-family="monospace" font-size="10" fill="#111827">0.630</text>
+<text x="18" y="202" font-family="monospace" font-size="10.5" fill="#111827">mdkp       | manhattan</text>
+<rect x="250" y="192" width="332.9" height="12" fill="#0284c7"/>
+<text x="588.9" y="202" font-family="monospace" font-size="10" fill="#111827">0.653</text>
+<text x="18" y="224" font-family="monospace" font-size="10.5" fill="#111827">mdkp       | raw_cosine</text>
+<rect x="250" y="214" width="340.1" height="12" fill="#dc2626"/>
+<text x="596.1" y="224" font-family="monospace" font-size="10" fill="#111827">0.667</text>
+<text x="18" y="246" font-family="monospace" font-size="10.5" fill="#111827">mdkp       | kendall_rank</text>
+<rect x="250" y="236" width="326.7" height="12" fill="#7c3aed"/>
+<text x="582.7" y="246" font-family="monospace" font-size="10" fill="#111827">0.641</text>
+<text x="18" y="268" font-family="monospace" font-size="10.5" fill="#111827">mdkp       | threshold_hamming</text>
+<rect x="250" y="258" width="393.7" height="12" fill="#d97706"/>
+<text x="649.7" y="268" font-family="monospace" font-size="10" fill="#111827">0.772</text>
+<text x="18" y="290" font-family="monospace" font-size="10.5" fill="#111827">qap        | norm_l2</text>
+<rect x="250" y="280" width="250.5" height="12" fill="#0f766e"/>
+<text x="506.5" y="290" font-family="monospace" font-size="10" fill="#111827">0.491</text>
+<text x="18" y="312" font-family="monospace" font-size="10.5" fill="#111827">qap        | manhattan</text>
+<rect x="250" y="302" width="263.5" height="12" fill="#0284c7"/>
+<text x="519.5" y="312" font-family="monospace" font-size="10" fill="#111827">0.517</text>
+<text x="18" y="334" font-family="monospace" font-size="10.5" fill="#111827">qap        | raw_cosine</text>
+<rect x="250" y="324" width="249.6" height="12" fill="#dc2626"/>
+<text x="505.6" y="334" font-family="monospace" font-size="10" fill="#111827">0.490</text>
+<text x="18" y="356" font-family="monospace" font-size="10.5" fill="#111827">qap        | kendall_rank</text>
+<rect x="250" y="346" width="264.2" height="12" fill="#7c3aed"/>
+<text x="520.2" y="356" font-family="monospace" font-size="10" fill="#111827">0.518</text>
+<text x="18" y="378" font-family="monospace" font-size="10.5" fill="#111827">qap        | threshold_hamming</text>
+<rect x="250" y="368" width="230.9" height="12" fill="#d97706"/>
+<text x="486.9" y="378" font-family="monospace" font-size="10" fill="#111827">0.453</text>
+<text x="18" y="400" font-family="monospace" font-size="10.5" fill="#111827">continuous | norm_l2</text>
+<rect x="250" y="390" width="510.0" height="12" fill="#0f766e"/>
+<text x="766.0" y="400" font-family="monospace" font-size="10" fill="#111827">1.000</text>
+<text x="18" y="422" font-family="monospace" font-size="10.5" fill="#111827">continuous | manhattan</text>
+<rect x="250" y="412" width="483.7" height="12" fill="#0284c7"/>
+<text x="739.7" y="422" font-family="monospace" font-size="10" fill="#111827">0.949</text>
+<text x="18" y="444" font-family="monospace" font-size="10.5" fill="#111827">continuous | raw_cosine</text>
+<rect x="250" y="434" width="469.8" height="12" fill="#dc2626"/>
+<text x="725.8" y="444" font-family="monospace" font-size="10" fill="#111827">0.921</text>
+<text x="18" y="466" font-family="monospace" font-size="10.5" fill="#111827">continuous | kendall_rank</text>
+<rect x="250" y="456" width="440.8" height="12" fill="#7c3aed"/>
+<text x="696.8" y="466" font-family="monospace" font-size="10" fill="#111827">0.864</text>
+<text x="18" y="488" font-family="monospace" font-size="10.5" fill="#111827">continuous | threshold_hamming</text>
+<rect x="250" y="478" width="372.5" height="12" fill="#d97706"/>
+<text x="628.5" y="488" font-family="monospace" font-size="10" fill="#111827">0.730</text>
+</svg>

@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="456" viewBox="0 0 860 456">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="20" y="28" font-family="monospace" font-size="15" font-weight="bold">RKO #267 V3 Parameter Profile: Mean Relative Gain vs Default (95% CI)</text>
+<text x="20" y="46" font-family="monospace" font-size="11" fill="#555555">Positive favors V3 over Default; shaded band is [-0.5%, +0.5%] margin</text>
+<rect x="523.3" y="52" width="43.4" height="346" fill="#f1f5f9"/>
+<line x1="545.0" y1="52" x2="545.0" y2="398" stroke="#334155" stroke-dasharray="4,3"/>
+<text x="18" y="78" font-family="monospace" font-size="11" fill="#111827">fixed_eval | adaptive | tsp</text>
+<line x1="290.0" y1="74" x2="537.4" y2="74" stroke="#0f766e" stroke-width="2.2"/>
+<circle cx="414.6" cy="74" r="3.6" fill="#0f766e"/>
+<text x="18" y="106" font-family="monospace" font-size="11" fill="#111827">fixed_eval | adaptive | mdkp</text>
+<line x1="543.9" y1="102" x2="545.0" y2="102" stroke="#0f766e" stroke-width="2.2"/>
+<circle cx="544.6" cy="102" r="3.6" fill="#0f766e"/>
+<text x="18" y="134" font-family="monospace" font-size="11" fill="#111827">fixed_eval | adaptive | qap</text>
+<line x1="399.6" y1="130" x2="655.9" y2="130" stroke="#0f766e" stroke-width="2.2"/>
+<circle cx="533.1" cy="130" r="3.6" fill="#0f766e"/>
+<text x="18" y="162" font-family="monospace" font-size="11" fill="#111827">fixed_eval | fixed | tsp</text>
+<line x1="322.7" y1="158" x2="539.6" y2="158" stroke="#7c3aed" stroke-width="2.2"/>
+<circle cx="436.5" cy="158" r="3.6" fill="#7c3aed"/>
+<text x="18" y="190" font-family="monospace" font-size="11" fill="#111827">fixed_eval | fixed | mdkp</text>
+<line x1="544.3" y1="186" x2="547.2" y2="186" stroke="#7c3aed" stroke-width="2.2"/>
+<circle cx="545.7" cy="186" r="3.6" fill="#7c3aed"/>
+<text x="18" y="218" font-family="monospace" font-size="11" fill="#111827">fixed_eval | fixed | qap</text>
+<line x1="427.5" y1="214" x2="619.8" y2="214" stroke="#7c3aed" stroke-width="2.2"/>
+<circle cx="529.7" cy="214" r="3.6" fill="#7c3aed"/>
+<text x="18" y="246" font-family="monospace" font-size="11" fill="#111827">equal_wall | adaptive | tsp</text>
+<line x1="434.4" y1="242" x2="622.5" y2="242" stroke="#0f766e" stroke-width="2.2"/>
+<circle cx="528.4" cy="242" r="3.6" fill="#0f766e"/>
+<text x="18" y="274" font-family="monospace" font-size="11" fill="#111827">equal_wall | adaptive | mdkp</text>
+<line x1="545.0" y1="270" x2="545.0" y2="270" stroke="#0f766e" stroke-width="2.2"/>
+<circle cx="545.0" cy="270" r="3.6" fill="#0f766e"/>
+<text x="18" y="302" font-family="monospace" font-size="11" fill="#111827">equal_wall | adaptive | qap</text>
+<line x1="540.2" y1="298" x2="600.7" y2="298" stroke="#0f766e" stroke-width="2.2"/>
+<circle cx="571.3" cy="298" r="3.6" fill="#0f766e"/>
+<text x="18" y="330" font-family="monospace" font-size="11" fill="#111827">equal_wall | fixed | tsp</text>
+<line x1="473.1" y1="326" x2="564.2" y2="326" stroke="#7c3aed" stroke-width="2.2"/>
+<circle cx="521.0" cy="326" r="3.6" fill="#7c3aed"/>
+<text x="18" y="358" font-family="monospace" font-size="11" fill="#111827">equal_wall | fixed | mdkp</text>
+<line x1="545.0" y1="354" x2="545.0" y2="354" stroke="#7c3aed" stroke-width="2.2"/>
+<circle cx="545.0" cy="354" r="3.6" fill="#7c3aed"/>
+<text x="18" y="386" font-family="monospace" font-size="11" fill="#111827">equal_wall | fixed | qap</text>
+<line x1="529.1" y1="382" x2="624.7" y2="382" stroke="#7c3aed" stroke-width="2.2"/>
+<circle cx="575.2" cy="382" r="3.6" fill="#7c3aed"/>
+<text x="290.0" y="418" text-anchor="middle" font-family="monospace" font-size="10" fill="#475569">-5.9%</text>
+<text x="523.3" y="418" text-anchor="middle" font-family="monospace" font-size="10" fill="#475569">-0.5%</text>
+<text x="545.0" y="418" text-anchor="middle" font-family="monospace" font-size="10" fill="#475569">+0.0%</text>
+<text x="566.7" y="418" text-anchor="middle" font-family="monospace" font-size="10" fill="#475569">+0.5%</text>
+<text x="800.0" y="418" text-anchor="middle" font-family="monospace" font-size="10" fill="#475569">+5.9%</text>
+</svg>
