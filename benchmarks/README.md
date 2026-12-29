@@ -9,6 +9,59 @@ See [the C++ acceptance target and native-backend gates](../docs/performance.md)
 for end-to-end quality/time/resource criteria; historical Python results must not
 be merged with corrected-revision observations as if they were one experiment.
 
+## Paired, interleaved measurement on a shared host (#176)
+
+`measurement/` compares the time two commands need for the same work without waiting for an idle
+host. Unlike the frozen studies on this page, which reproduce at
+[`284653b`](https://github.com/MarcosPTProenca/rko-solver/tree/284653b/benchmarks), it is
+maintained for native Rust arms; the statistics functions the older studies import are unchanged.
+It is repository tooling, needs only Linux and the Python standard library, and no product build
+depends on it.
+
+```bash
+cargo build --release --locked --manifest-path examples/native-knapsack/Cargo.toml
+ARM="examples/native-knapsack/target/release/rko-knapsack solve \
+  --instance examples/native-knapsack/instances/medium.json --seed {seed} \
+  --max-evaluations 20000 --time-limit 600 --algorithms BRKGA,ILS,SA,GA"
+python3 -m benchmarks.measurement.run --a "$ARM --threads 1" --b "$ARM --threads 4" \
+  --pairs 20 --order-seed 176 --output threads.json
+```
+
+- Both arms of a pair share a seed and run back to back. Half of the pairs run A first and half B
+  first, in a shuffled order fixed by `--order-seed`.
+- An arm is any command that prints `evaluations.total` as JSON, as the `solve` command of a native
+  package does. Pairs with different counts are left out of the ratio.
+- The ratio is the geometric mean of B time over A time with a 95% bootstrap interval over pairs.
+  `verdict` is `inconclusive` whenever the interval covers 1. The exact sign test is reported too.
+- Each run records the one-minute load before and after, the busy share of every CPU sampled from
+  `/proc/stat` every 0.25 s, the CPUs used by other processes, the stop reasons, and provenance
+  (commit, executable SHA-256, arguments, kernel, CPU count, affinity and memory).
+- The design is fixed work only. It says nothing about solution quality at equal wall time.
+- Null and known-effect checks on synthetic timings run in CI (`tests/test_paired_measurement.py`).
+
+### Validation under contention (2026-12-29)
+
+One WSL2 host with 6 CPUs, while other processes were compiling and testing: median CPUs used by
+others 5.2 to 5.5 of 6, one-minute load 11 to 14, 20 pairs each, `max_evaluations` reached by every
+native search. Raw runs: [`references/paired-176/`](references/paired-176/).
+
+| Check | Arm A | Arm B | Ratio B/A | 95% interval | Sign-test p | Verdict |
+| --- | --- | --- | ---: | --- | ---: | --- |
+| Null | Knapsack, 1 thread | identical | 1.062 | 0.926 to 1.211 | 0.50 | inconclusive (no false difference) |
+| Known effect | `calibration`, 2000 units per evaluation | 2500 units | 1.196 | 1.057 to 1.357 | 0.12 | B slower |
+| Matched comparison | Knapsack, 1 thread | 4 threads | 0.437 | 0.406 to 0.471 | 2e-6 | B faster |
+
+- The injected 25% of extra work, diluted by interpreter startup, was detected by the interval but
+  not by the sign test at 0.05. The null interval spans about ±14% around its centre at 20 pairs, far wider
+  than the ±5% of the November validation at a load near 4. Effects of this size or smaller need more
+  pairs or a quieter host.
+- The thread comparison validates the harness on a large difference and replaces the retired #143
+  Python comparison. Both arms reach the same evaluation count, but thread timing changes the search
+  trajectory, so the work is equal in count, not identical. It is one instance under contention and
+  is not a product performance claim.
+- Not measured: a second host, a pinned control, and equal wall time. The idle-host control of
+  [issue 99](#idle-host-control-issue-99) remains a separate, earlier observation.
+
 ## Public-instance measurement protocol (#156)
 
 `public/study.py` measures the unchanged solver on hash-verified public inputs.
@@ -182,6 +235,42 @@ Tables reproduce with `uv run python -m benchmarks.public.delta_report benchmark
 | ILS | 10 | 3 | 6 | 1 | 0.508 | +0.00315 |
 | ILS | 60 | 2 | 7 | 1 | 0.180 | +0.00642 |
 
+## Native end-to-end cost (#105)
+
+Unlike the historical studies on this page, `measurement/native_cost.py` runs on `main`. It builds the
+two example packages with a cold target directory and launches the executables as separate
+processes. It needs Linux, Cargo, Git and GNU `time`:
+
+```bash
+python3 -m benchmarks.measurement.native_cost --output results/native-cost.jsonl
+```
+
+Defaults: seeds 0-9, three cold builds per package with two Cargo jobs, 20,000 evaluations per
+search for fixed work and one second for real-clock runs. Instances are the shipped
+`medium.json` and `grid36.tsp` plus a generated 1000-city TSP (generator seed 105). Every row
+keeps its wall time, peak resident set and the CPU busy share of the host probed just before
+it; a row is `contaminated` above 5%. Rerun on a quiet host before reading any time as a
+baseline. No row supports a speed or quality comparison.
+
+The recorded run [`references/native-cost-c5d47d0.jsonl`](references/native-cost-c5d47d0.jsonl)
+(revision `c5d47d0`, default settings) is **contaminated**: other processes kept the host busy
+(median 36% before a row, up to 100%) and 217 of its 219 measured rows carry the label. It shows
+that every phase runs and what each row holds. Do not read its times as a baseline.
+
+| Item of #105 | Native workflow |
+| --- | --- |
+| Whole public-API invocations | Measured: launch to exit of `--help`, `validate`, `solve` and `verify`; `solve_seconds` times the library call `run_portfolio` |
+| Process portfolios | Out of scope: the process backend left with the Python package; a portfolio is threads of one process. `solve` is measured with one and two threads |
+| Realistic expensive callbacks | Out of scope: decoders are statically linked Rust and no package here has a simulation-class objective. The 1000-city TSP only shows cost at a larger size |
+| Stage counters | Measured as the CLI reports them: read, solve and verify seconds, evaluations per search and of initialization, stop reason. Out of scope: timers inside an evaluation, which would instrument the hot path |
+| Peak process-tree memory | Measured: GNU `time` peak of each executable, sampled tree sum for cold builds and one sampled `solve` per instance |
+| Real-clock adaptive quality | Recorded: `fixed` and `adaptive` in alternating order under one time limit. Judging them belongs to #279 |
+| C++ equal-resource comparisons | Out of scope: C++ is a retired research asset without these packages' decoders and input contract, so semantics do not match (#356) |
+
+The build row's `peak_rss_kib` is the largest single process and `peak_tree_rss_kib` the sum
+sampled every 20 ms, which counts shared pages more than once. Wall times include the GNU
+`time` wrapper. Downloading dependencies is excluded from the cold build.
+
 ## Layout
 
 Run studies from the repository root with `uv run --locked python -m benchmarks.<group>.<study>`.
@@ -191,6 +280,7 @@ The benchmark package is repository-only; it is not installed with the solver.
 | --- | --- |
 | `runtime/` | Fixed-work profiling, callback overhead, startup, scheduling and resource diagnostics. |
 | `algorithms/` | Operator, population, adaptation, elite-pool and prefill studies. |
+| `measurement/` | Paired, interleaved fixed-work timing on a shared host. |
 | `engines/` | Engine comparisons, native-study reports and the throughput-ratio gate. |
 | `modeling/` | Model validation, independent references, provenance and overhead measurements. |
 | `problems/` | Shared numerical problem definitions and exact Knapsack reference helpers. |

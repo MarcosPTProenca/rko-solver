@@ -134,7 +134,7 @@ head -c "$1" > /work/instance
 cat > /work/solution.json
 cd /work
 timeout --kill-after=1 "$2" /opt/rko/bin/verifier verify --instance instance \
-  --solution solution.json --format json < /dev/null || {
+  --solution solution.json < /dev/null || {
   code=$?
   [ "$code" = 124 ] && exit 64
   exit 65

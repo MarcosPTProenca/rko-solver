@@ -156,6 +156,32 @@ What it does **not** stop:
 The image and the frozen files identify an evaluation. Hashes prove identity, not safety. A
 campaign gives development evidence only, no statistical result and no change of a default.
 
+## Tested boundary
+
+On each push, and on pull requests that change more than Markdown files, CI builds one image
+for `examples/native-knapsack` and one for `examples/native-tsp` from the checked-out commit and
+runs real rootless Podman containers:
+
+| Package | Ignored test | What it exercises |
+| --- | --- | --- |
+| Knapsack | `--test isolation` | A campaign with export and replay, and hostile decoders. |
+| TSP | `--test isolation_tsp` | A minimizing external campaign: verification by the image's verifier, strict improvement, export and replay. |
+
+Other packages that follow the `rko new` contract use the same path, but none of them is tested
+individually. This is technical evidence, not a claim about solution quality.
+
+To run the TSP test on your own host, build the `rko-native-evolve-tsp` image as above from a
+clean checkout of the commit under test, then run it in a delegated session. It fails when the
+variable, Podman or the image is missing:
+
+```bash
+export RKO_NATIVE_EVOLVE_TSP_IMAGE=$(podman image inspect --format '{{.Id}}' localhost/rko-native-evolve-tsp)
+systemd-run --user --wait --pipe --collect --property=Delegate=yes --working-directory="$PWD" \
+  --setenv=PATH --setenv=HOME --setenv=RKO_NATIVE_EVOLVE_TSP_IMAGE \
+  cargo test --manifest-path engines/rust/rko-evolve/Cargo.toml --release --locked \
+  --test isolation_tsp -- --ignored --test-threads 1
+```
+
 ## Scope
 
 A campaign gives development evidence only. The earlier Python

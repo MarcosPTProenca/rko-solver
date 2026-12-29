@@ -1,0 +1,74 @@
+{
+  "experiment": "blood-vs-rust-poc",
+  "issue": 370,
+  "status": "preregistered",
+  "base_commit_main": "3e4a4822e66a98a074b76e7f0f37c24d33a02d0d",
+  "pinned_toolchains": {
+    "container_base": "rust:1.90-slim-bookworm",
+    "rust_version": "1.90.0",
+    "rust_flags": {
+      "opt_level": 3,
+      "lto": "fat",
+      "codegen_units": 1,
+      "target_cpu": "x86-64-v3",
+      "overflow_checks_baseline": false,
+      "overflow_checks_checked": true
+    },
+    "blood_version": "0.0.26",
+    "blood_archive": "blood-0.0.26-linux-x86_64.tar.gz",
+    "blood_sha256": "48d8559540831112ae35d5699db990eec5176566eee8e3ac29505fd34e62c1e6",
+    "blood_flags": {
+      "mode": "release",
+      "opt": 3,
+      "lto": "full",
+      "target_cpu": "x86-64-v3",
+      "overflow_checks": "default_trap"
+    },
+    "clang_version": "16.0.6"
+  },
+  "hypotheses": {
+    "H1": "On equivalent random-key vector kernels and native stable-rank TSP decoding/evaluation, Blood may deliver >= 15% higher throughput over a matched or tuned Rust implementation with identical semantics, verified outputs and <= +10% peak RSS.",
+    "Null": "Matched implementations show no material advantage (< 15% or 95% CI covers 1.0), results are workload-specific, the toolchain cannot reliably support the workload, or gains come from implementation choices reproducible in Rust."
+  },
+  "screening_threshold": {
+    "min_throughput_gain_ratio": 1.15,
+    "ci95_excludes_parity": true,
+    "max_rss_regression_ratio": 1.10,
+    "zero_semantic_failures": true
+  },
+  "numeric_tolerances": {
+    "cosine_max_abs_err": 1e-12,
+    "tsp_tour_exact_match": true,
+    "tsp_length_exact_match": true
+  },
+  "measurement_schedule": {
+    "design": "paired_interleaved",
+    "pairs_per_workload": 15,
+    "warmup_runs_per_arm": 2,
+    "threads": 1,
+    "bootstrap_samples": 5000,
+    "bootstrap_seed": 20261229,
+    "resource_cap": "single working day PoC; bounded timing session; no idle-host retry loop"
+  },
+  "arms": [
+    "rust_baseline",
+    "rust_checked",
+    "blood_matched",
+    "rust_tuned"
+  ],
+  "workloads": {
+    "cosine": [
+      {"name": "dim52_pool32", "dim": 52, "pool_size": 32, "queries": 128, "repeats": 250},
+      {"name": "dim100_pool64", "dim": 100, "pool_size": 64, "queries": 128, "repeats": 100},
+      {"name": "dim280_pool64", "dim": 280, "pool_size": 64, "queries": 128, "repeats": 40},
+      {"name": "dim500_pool64", "dim": 500, "pool_size": 64, "queries": 128, "repeats": 25}
+    ],
+    "tsp": [
+      {"name": "tiny", "source": "examples/native-tsp/instances/tiny.tsp", "cities": 8, "optimal": 198, "key_sets": 256, "repeats": 2000},
+      {"name": "grid36", "source": "examples/native-tsp/instances/grid36.tsp", "cities": 36, "optimal": 360, "key_sets": 256, "repeats": 500},
+      {"name": "berlin52", "source": "tsplib:berlin52", "cities": 52, "optimal": 7542, "key_sets": 256, "repeats": 300},
+      {"name": "kroA100", "source": "tsplib:kroA100", "cities": 100, "optimal": 21282, "key_sets": 256, "repeats": 150},
+      {"name": "a280", "source": "tsplib:a280", "cities": 280, "optimal": 2579, "key_sets": 256, "repeats": 40}
+    ]
+  }
+}

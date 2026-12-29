@@ -83,8 +83,8 @@ fn main() {
 ```
 
 The default portfolio is SA, ILS, VNS, LNS, BRKGA, BRKGA-CS, PSO, GA, GRASP and IPR with
-Q-learning parameter control. `presets::spec` also selects MultiStart, DE, E-ILS, TS, EDA or
-ACOR, fixed or adaptive.
+Q-learning parameter control. `presets::spec` also selects MultiStart, DE, E-ILS, TS, EDA,
+ACOR, AILS-II or ALNS, fixed or adaptive.
 
 ## Use with coding agents
 
@@ -94,7 +94,8 @@ or load the portable skills directly into Claude Code, Codex, Pi or another harn
 - [`rko-problem`](skills/rko-problem/SKILL.md): scaffold a problem, confirm its mathematical
   formulation, implement typed readers/decoders and independent checks, test and solve.
 - [`rko-evolve`](skills/rko-evolve/SKILL.md): experimental native decoder hill climbing
-  (currently Knapsack, Linux/rootless Podman, exact-source human review). The harness proposes
+  (native problem packages, Linux/rootless Podman, exact-source human review; CI runs the
+  Knapsack and TSP examples in real containers). The harness proposes
   only the decoder; RKO controls evaluation and incumbents, with no direct LLM API.
   See [Self-Evolve](https://marcosptproenca.github.io/rko-solver/self-evolve/#native-rust-decoders).
 

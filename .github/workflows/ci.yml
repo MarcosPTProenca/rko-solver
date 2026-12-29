@@ -219,6 +219,15 @@ jobs:
     steps:
       - name: Checkout v7.0.1
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+      - name: Skip the TSP image for documentation-only pull requests
+        run: |
+          needed=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && git diff --quiet HEAD^1 HEAD -- . ':(exclude,glob)**/*.md'; then
+            needed=false
+          fi
+          echo "TSP_ISOLATION=$needed" >> "$GITHUB_ENV"
       - name: Format
         run: cargo fmt --manifest-path "$MANIFEST" --check
       - name: Lint every target
@@ -257,3 +266,22 @@ jobs:
           systemd-run --user --wait --pipe --collect --property=Delegate=yes --working-directory="$PWD" \
             --setenv=PATH --setenv=HOME --setenv=RKO_NATIVE_EVOLVE_IMAGE \
             cargo test --manifest-path "$MANIFEST" --release --locked --test isolation -- --ignored --test-threads 1
+      - name: Build the external TSP runtime image from the checked-out commit
+        if: env.TSP_ISOLATION == 'true'
+        run: |
+          mkdir "$RUNNER_TEMP/tsp-context"
+          git archive HEAD Cargo.toml engines/rust/rko-core examples/native-knapsack examples/native-tsp \
+            engines/rust/rko-evolve/Containerfile | tar -x -C "$RUNNER_TEMP/tsp-context"
+          revision="$(git rev-parse HEAD)"
+          podman build --tag localhost/rko-native-evolve-tsp:ci --build-arg RKO_CORE_REVISION="$revision" \
+            --build-arg PACKAGE_DIR=examples/native-tsp --build-arg PACKAGE_BIN=rko-tsp \
+            --file "$RUNNER_TEMP/tsp-context/engines/rust/rko-evolve/Containerfile" "$RUNNER_TEMP/tsp-context"
+          image="$(podman image inspect --format '{{.Id}}' localhost/rko-native-evolve-tsp:ci)"
+          echo "TSP image $image from commit $revision"
+          echo "RKO_NATIVE_EVOLVE_TSP_IMAGE=$image" >> "$GITHUB_ENV"
+      - name: Evolve and replay the external TSP package in rootless Podman
+        if: env.TSP_ISOLATION == 'true'
+        run: |
+          systemd-run --user --wait --pipe --collect --property=Delegate=yes --working-directory="$PWD" \
+            --setenv=PATH --setenv=HOME --setenv=RKO_NATIVE_EVOLVE_TSP_IMAGE \
+            cargo test --manifest-path "$MANIFEST" --release --locked --test isolation_tsp -- --ignored --test-threads 1
