@@ -1,0 +1,5 @@
+representation_contract,metric_or_no_go,allowed_use,failure_mode,cost_us,evidence_ref
+sort-order cyclic tour (TSP),NO-GO (fallback: random/current),none; #269/#270 must keep random/current policy,raw cosine ignores cyclic edge order; L2 sensitive to monotone key shifts,2.71,benchmarks/landscape/summary.csv#tsp:manhattan
+threshold + repair feasible set (MDKP),threshold_hamming,opt-in #269/#270 guide selection (fallback to random on ties),raw cosine invariant to positive scaling (counterexample); repair alters bits,1.75,benchmarks/landscape/summary.csv#mdkp:threshold_hamming
+sort-order assignment permutation (QAP),kendall_rank,opt-in #269/#270 guide selection (fallback to random on ties),raw cosine concentrates near 0.75; L2 sensitive to rank-preserving shifts,6.37,benchmarks/landscape/summary.csv#qap:kendall_rank
+direct coordinate identity (Continuous),norm_l2,opt-in #269/#270 guide selection (fallback to random on ties),raw cosine invariant to radial magnitude; non-separable ridges,1.90,benchmarks/landscape/summary.csv#continuous:norm_l2
