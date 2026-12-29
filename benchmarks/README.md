@@ -26,6 +26,11 @@ keeps its wall time, peak resident set and the CPU busy share of the host probed
 it; a row is `contaminated` above 5%. Rerun on a quiet host before reading any time as a
 baseline. No row supports a speed or quality comparison.
 
+The recorded run [`references/native-cost-0559db2.jsonl`](references/native-cost-0559db2.jsonl)
+(revision `0559db2`, one cold build per package, other defaults) is **contaminated**: other
+compilations kept the host 77-100% busy and all 215 measured rows carry the label. It shows that
+every phase runs and what each row holds. Do not read its times as a baseline.
+
 | Item of #105 | Native workflow |
 | --- | --- |
 | Whole public-API invocations | Measured: launch to exit of `--help`, `validate`, `solve` and `verify`; `solve_seconds` times the library call `run_portfolio` |
