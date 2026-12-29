@@ -25,9 +25,11 @@ use crate::input;
 use crate::instance::Instance;
 use crate::problem::PackageProblem;
 use crate::report;
+use crate::solve::Adaptation;
 use crate::solve::Settings;
 use crate::solve::solve;
 use crate::verify::verify;
+use rko_core::mh::Algorithm;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::ffi::OsStr;
@@ -44,7 +46,8 @@ pub const USAGE: &str = concat!(
     " COMMAND [OPTIONS]
   validate --instance FILE
   solve --instance FILE [--seed N] [--max-evaluations N] [--time-limit SECONDS]
-        [--threads N] [--format json]
+        [--threads N] [--algorithms LIST] [--adaptation fixed|adaptive]
+        [--pool-size N] [--format json]
   verify --instance FILE --solution FILE
   --help"
 );
@@ -59,6 +62,9 @@ const SOLVE_FLAGS: &[&str] = &[
     "--max-evaluations",
     "--time-limit",
     "--threads",
+    "--algorithms",
+    "--adaptation",
+    "--pool-size",
     "--format",
 ];
 
@@ -185,11 +191,47 @@ fn check_format(flags: &Flags) -> Result<(), Failure> {
     }
 }
 
+/// Parses a comma-separated list of algorithm names.
+fn parse_algorithms(flags: &Flags) -> Result<Option<Vec<Algorithm>>, Failure> {
+    let Some(raw) = flags.optional::<String>("--algorithms")? else {
+        return Ok(None);
+    };
+    let mut parsed = Vec::new();
+    for token in raw.split(',') {
+        let name = token.trim();
+        if name.is_empty() {
+            return Err(Failure::usage("--algorithms must not contain empty names"));
+        }
+        let algorithm = Algorithm::parse(name)
+            .ok_or_else(|| Failure::usage(format!("unknown algorithm '{name}'")))?;
+        parsed.push(algorithm);
+    }
+    Ok(Some(parsed))
+}
+
+/// Parses the optional adaptation mode (`fixed` by default).
+fn parse_adaptation(flags: &Flags) -> Result<Adaptation, Failure> {
+    match flags.optional::<String>("--adaptation")? {
+        Some(value) => Adaptation::parse(&value).map_err(Failure::usage),
+        None => Ok(Adaptation::Fixed),
+    }
+}
+
+/// Populates the optional portfolio, adaptation, and pool-size fields on `settings`.
+fn apply_portfolio_flags(settings: &mut Settings, flags: &Flags) -> Result<(), Failure> {
+    settings.algorithms = parse_algorithms(flags)?;
+    settings.adaptation = parse_adaptation(flags)?;
+    settings.pool_size = flags
+        .optional::<NonZeroUsize>("--pool-size")?
+        .map(NonZeroUsize::get);
+    Ok(())
+}
+
 /// Builds the run settings from the flags.
 fn settings(flags: &Flags) -> Result<Settings, Failure> {
     check_format(flags)?;
     let defaults = Settings::default();
-    Ok(Settings {
+    let mut settings = Settings {
         seed: flags.optional("--seed")?.unwrap_or(defaults.seed),
         time_limit: flags
             .optional("--time-limit")?
@@ -198,7 +240,10 @@ fn settings(flags: &Flags) -> Result<Settings, Failure> {
         threads: flags
             .optional::<NonZeroUsize>("--threads")?
             .map(NonZeroUsize::get),
-    })
+        ..defaults
+    };
+    apply_portfolio_flags(&mut settings, flags)?;
+    Ok(settings)
 }
 
 /// Solves an instance.

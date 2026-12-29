@@ -25,7 +25,7 @@ installation guide. Neither receives fixes.
 | `decoder`, `objective`, `validate` callbacks | `decoder.rs`, `objective.rs`, `verify.rs` |
 | `read_data` | `instance.rs` |
 | `engine=`, `execution=` | Removed; there is one engine with threads |
-| `algorithms=`, `adaptation=` | `rko_core::presets::spec` (library) |
+| `algorithms=`, `adaptation=` | `solve --algorithms`, `--adaptation`; `rko_core::presets::spec` |
 | Default portfolio | `rko_core::presets::portfolio()` |
 | `hyperparameters=`, TOML parameter files | `Spec::offline` and `Spec::states` |
 | `config.toml` `[run]` options | Fields of `rko_core::engine::Config` |
@@ -38,11 +38,11 @@ installation guide. Neither receives fixes.
 | Python oracles of the IR | None on `main`; at `284653b` |
 | Reports, tracing, diagrams, decision traces | None; `solve` prints versioned JSON |
 | FastAPI and Docker service | None |
-| Python Self-Evolve | `rko-evolve`, one Knapsack package |
+| Python Self-Evolve | `rko-evolve`, native problem packages |
 | `engine="cpp"` | None; reference kept in `research/cpp-reference` |
 
-The command line of a problem package runs a fixed BRKGA and ILS portfolio. It does not select
-algorithms or hyperparameters; use the library for that.
+The command line of a problem package runs BRKGA and ILS unless `--algorithms` selects others.
+It does not set hyperparameters; use the library for that.
 
 ## Move one problem
 

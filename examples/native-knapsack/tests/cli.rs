@@ -255,7 +255,7 @@ fn rejects_oversized_files() {
 fn reports_usage_errors_with_exit_two() {
     let tiny = tiny();
     let tiny = tiny.to_str().unwrap();
-    let cases: [&[&str]; 9] = [
+    let cases: [&[&str]; 13] = [
         &[],
         &["optimize"],
         &["validate"],
@@ -265,11 +265,53 @@ fn reports_usage_errors_with_exit_two() {
         &["solve", "--instance", tiny, "--seed", "-1"],
         &["solve", "--instance", tiny, "--threads", "0"],
         &["solve", "--instance", tiny, "--format", "yaml"],
+        &["solve", "--instance", tiny, "--algorithms", "NOT_AN_ALGO"],
+        &["solve", "--instance", tiny, "--algorithms", "BRKGA,"],
+        &["solve", "--instance", tiny, "--adaptation", "invalid"],
+        &["solve", "--instance", tiny, "--pool-size", "0"],
     ];
     for arguments in cases {
         let message = failure(run(arguments), 2);
         assert!(message.contains("usage:"), "{arguments:?}");
     }
+}
+
+#[test]
+fn selects_algorithms_adaptation_and_pool_size_from_cli() {
+    let custom: Value = serde_json::from_str(&success(on_instance(
+        "solve",
+        &tiny(),
+        &[
+            "--seed",
+            "5",
+            "--max-evaluations",
+            "40",
+            "--threads",
+            "1",
+            "--algorithms",
+            "SA,ILS",
+            "--adaptation",
+            "adaptive",
+            "--pool-size",
+            "8",
+        ],
+    )))
+    .unwrap();
+    let searches = custom["searches"].as_array().unwrap();
+    let names: Vec<&str> = searches
+        .iter()
+        .map(|s| s["algorithm"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, vec!["SA", "ILS"]);
+    assert_eq!(custom["configuration"]["adaptation"], "adaptive");
+    assert_eq!(custom["configuration"]["pool_size"], 8);
+    let portfolio = custom["configuration"]["portfolio"].as_array().unwrap();
+    assert_eq!(portfolio.len(), 2);
+    assert_eq!(portfolio[0]["adaptive"], true);
+    let verified: Value =
+        serde_json::from_str(&success(verify("custom.json", &custom.to_string()))).unwrap();
+    assert_eq!(verified["status"], "verified");
+    assert_eq!(verified["objective"], custom["objective"]);
 }
 
 #[cfg(target_os = "linux")]

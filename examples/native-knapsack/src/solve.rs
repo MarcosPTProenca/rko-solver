@@ -41,8 +41,43 @@ pub const ILS_PARAMETERS: [f64; 2] = [0.10, 0.20];
 /// Seconds allowed when no time limit is given.
 pub const DEFAULT_TIME_LIMIT: f64 = 10.0;
 
+/// Parameter control mode for portfolio searches.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Adaptation {
+    /// Fixed offline parameters.
+    Fixed,
+    /// Online Q-learning control over the algorithm's parameter grid.
+    Adaptive,
+}
+
+impl Adaptation {
+    /// Parses `"fixed"` or `"adaptive"` case-insensitively.
+    ///
+    /// # Errors
+    ///
+    /// Returns a diagnostic for any other value.
+    pub fn parse(value: &str) -> Result<Self, String> {
+        match value.to_ascii_lowercase().as_str() {
+            "fixed" => Ok(Self::Fixed),
+            "adaptive" => Ok(Self::Adaptive),
+            _ => Err(format!(
+                "unknown adaptation mode '{value}'; expected 'fixed' or 'adaptive'"
+            )),
+        }
+    }
+
+    /// Canonical lowercase label for JSON reporting.
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Fixed => "fixed",
+            Self::Adaptive => "adaptive",
+        }
+    }
+}
+
 /// Run settings chosen by the caller.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Settings {
     /// Base seed of the per-search random streams.
     pub seed: u64,
@@ -52,6 +87,12 @@ pub struct Settings {
     pub max_evaluations: Option<u64>,
     /// Worker threads; `None` runs one per search.
     pub threads: Option<usize>,
+    /// Opt-in portfolio algorithms; `None` uses the default `[BRKGA, ILS]`.
+    pub algorithms: Option<Vec<Algorithm>>,
+    /// Parameter control mode (`Fixed` by default).
+    pub adaptation: Adaptation,
+    /// Optional elite pool capacity override (`None` uses `Config::default().pool_size`).
+    pub pool_size: Option<usize>,
 }
 
 impl Default for Settings {
@@ -62,6 +103,9 @@ impl Default for Settings {
             time_limit: DEFAULT_TIME_LIMIT,
             max_evaluations: None,
             threads: None,
+            algorithms: None,
+            adaptation: Adaptation::Fixed,
+            pool_size: None,
         }
     }
 }
@@ -71,6 +115,8 @@ impl Default for Settings {
 pub struct Solution {
     /// Engine telemetry and best keys.
     pub result: PortfolioResult,
+    /// Effective specs submitted to the engine.
+    pub specs: Vec<Spec>,
     /// Verified witness, when a feasible one was found.
     pub witness: Option<Claim>,
     /// Seconds spent in `engine::run_portfolio`.
@@ -121,26 +167,56 @@ pub fn portfolio() -> [Spec; 2] {
     })
 }
 
+/// Builds the validated portfolio specs for `settings` using `rko_core::presets::spec`.
+///
+/// Preserves the exact default `[BRKGA, ILS]` offline portfolio when no override is requested.
+///
+/// # Errors
+///
+/// Returns an engine error when an algorithm rejects the requested adaptation mode or parameters.
+pub fn portfolio_for(settings: &Settings) -> Result<Vec<Spec>, EngineError> {
+    if settings.algorithms.is_none() && settings.adaptation == Adaptation::Fixed {
+        return Ok(portfolio().to_vec());
+    }
+    let selected = settings
+        .algorithms
+        .as_deref()
+        .unwrap_or(&[Algorithm::Brkga, Algorithm::Ils]);
+    let adaptive = settings.adaptation == Adaptation::Adaptive;
+    let mut specs = Vec::with_capacity(selected.len());
+    for &algorithm in selected {
+        let spec = rko_core::presets::spec(algorithm, adaptive);
+        spec.validate().map_err(EngineError::Invalid)?;
+        specs.push(spec);
+    }
+    Ok(specs)
+}
+
 /// Runs the portfolio and verifies the best solution.
 ///
 /// # Errors
 ///
 /// Returns `SolveError` for rejected settings, engine failures or an unverifiable witness.
 pub fn solve(problem: &PackageProblem, settings: &Settings) -> Result<Solution, SolveError> {
-    let config = Config {
+    let specs = portfolio_for(settings).map_err(SolveError::Engine)?;
+    let mut config = Config {
         seed: settings.seed,
         time_limit: settings.time_limit,
         max_evaluations: settings.max_evaluations,
         threads: settings.threads,
         ..Config::default()
     };
+    if let Some(pool_size) = settings.pool_size {
+        config.pool_size = pool_size;
+    }
     let started = Instant::now();
-    let result = run_portfolio(problem, &portfolio(), &config).map_err(SolveError::Engine)?;
+    let result = run_portfolio(problem, &specs, &config).map_err(SolveError::Engine)?;
     let solve_seconds = started.elapsed().as_secs_f64();
     let started = Instant::now();
     let witness = witness(problem, &result.best_keys, result.best_cost)?;
     Ok(Solution {
         result,
+        specs,
         witness,
         solve_seconds,
         verify_seconds: started.elapsed().as_secs_f64(),

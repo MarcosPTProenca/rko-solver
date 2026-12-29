@@ -102,6 +102,7 @@ fn bounded(problem: &PackageProblem, threads: usize, seed: u64) -> Solution {
         time_limit: 600.0,
         max_evaluations: Some(2_000),
         threads: Some(threads),
+        ..Settings::default()
     };
     solve(problem, &settings).unwrap()
 }
@@ -332,7 +333,7 @@ fn stops_at_the_time_limit_and_rejects_bad_settings() {
     for time_limit in [0.0, -1.0, f64::NAN, f64::INFINITY] {
         let bad = Settings {
             time_limit,
-            ..settings
+            ..settings.clone()
         };
         assert!(solve(&problem, &bad).is_err());
     }

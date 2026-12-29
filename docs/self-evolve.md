@@ -158,6 +158,6 @@ campaign gives development evidence only, no statistical result and no change of
 
 ## Scope
 
-This covers one Knapsack package and gives development evidence only. The earlier Python
+A campaign gives development evidence only. The earlier Python
 pilot, its Pi transport and its locked studies are preserved at revision
 [`284653b`](https://github.com/MarcosPTProenca/rko-solver/blob/284653b/docs/self-evolve.md).
