@@ -29,6 +29,7 @@ mod tsp;
 use rko_core::config::Config;
 use rko_core::engine::run_portfolio;
 use rko_core::mh::{Algorithm, Spec};
+use rko_core::pool::ReplacementPolicy;
 use rko_core::presets::{self, ParameterProfile};
 use std::env;
 use std::fs;
@@ -44,6 +45,8 @@ struct Args {
     adaptive: bool,
     total_evaluations: Option<u64>,
     time_limit: Option<f64>,
+    pool_size: usize,
+    pool_replacement: ReplacementPolicy,
     seed: u64,
     threads: usize,
 }
@@ -85,6 +88,14 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
             }
             args.time_limit = Some(parsed);
         }
+        "--pool-size" => {
+            args.pool_size = val
+                .parse()
+                .map_err(|_| format!("invalid --pool-size '{val}'"))?;
+        }
+        "--pool-replacement" => {
+            args.pool_replacement = ReplacementPolicy::from_str(val)?;
+        }
         "--seed" => {
             args.seed = val.parse().map_err(|_| format!("invalid --seed '{val}'"))?;
         }
@@ -101,7 +112,7 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
 fn parse_args() -> Result<Args, String> {
     let raw: Vec<String> = env::args().skip(1).collect();
     if raw.first().map(String::as_str) != Some("solve") {
-        return Err("usage: rko-paper-set solve --family tsp|mdkp|qap --instance PATH [--index N] --mode default|multistart [--profile default|v3] [--adaptation adaptive|fixed] [--total-evaluations N] [--time-limit S] --seed S [--threads T]".to_owned());
+        return Err("usage: rko-paper-set solve --family tsp|mdkp|qap --instance PATH [--index N] --mode default|multistart [--profile default|v3] [--adaptation adaptive|fixed] [--total-evaluations N] [--time-limit S] [--pool-size N] [--pool-replacement current|rank|rank_cosine] --seed S [--threads T]".to_owned());
     }
     let mut args = Args {
         family: String::new(),
@@ -112,6 +123,8 @@ fn parse_args() -> Result<Args, String> {
         adaptive: true,
         total_evaluations: None,
         time_limit: None,
+        pool_size: Config::default().pool_size,
+        pool_replacement: ReplacementPolicy::Current,
         seed: 0,
         threads: 1,
     };
@@ -130,8 +143,8 @@ fn parse_args() -> Result<Args, String> {
     if args.total_evaluations.is_none() && args.time_limit.is_none() {
         args.total_evaluations = Some(10_000);
     }
-    if args.total_evaluations == Some(0) || args.threads == 0 {
-        return Err("--total-evaluations and --threads must be positive".to_owned());
+    if args.total_evaluations == Some(0) || args.threads == 0 || args.pool_size == 0 {
+        return Err("--total-evaluations, --threads and --pool-size must be positive".to_owned());
     }
     Ok(args)
 }
@@ -166,6 +179,8 @@ fn build_config(args: &Args, spec_count: usize) -> Result<Config, String> {
     Ok(Config {
         time_limit: args.time_limit.unwrap_or(3600.0),
         seed: args.seed,
+        pool_size: args.pool_size,
+        pool_replacement: args.pool_replacement,
         threads: Some(args.threads),
         max_evaluations,
         ..Config::default()

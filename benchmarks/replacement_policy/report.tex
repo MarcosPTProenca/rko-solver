@@ -1,0 +1,69 @@
+\documentclass[11pt]{article}
+\usepackage[margin=0.8in]{geometry}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\title{RKO 3.0 Elite Replacement-Policy Qualification Campaign (\#274)}
+\date{}
+\begin{document}
+\maketitle
+\section{Protocol and Provenance}
+Preregistered protocol commit: \texttt{839d1c2}. Measurement revision: \texttt{839d1c27712e} on kernel \texttt{6.18.33.2-microsoft-standard-WSL2} (6 CPUs, single-worker \texttt{threads=1}). Upstream RKO 3.0 provenance is pinned in \texttt{benchmarks/references/upstream-v3-230/manifest.json} (MIT, SHA-256 \texttt{878e6d5d...}). Total paired runs: 720 (720/720 independently verified; 1 pairs exceeded the 0.85 host CPU busy flag; median 1-minute load 3.25).
+
+\textbf{Cosine similarity caveat:} \texttt{rank\_cosine} computes cosine similarity between random-key vectors, not decoded solutions (phenotypes). No claim of decoded-solution diversity is made.
+
+\section{Equal-Evaluation Budget (10{,}000 Evaluations)}
+Positive relative gain favors the candidate policy over \texttt{current}. The ratio column reports median wall-time ratio ($t_B / t_A$).
+
+\begin{center}
+\scriptsize
+\begin{tabular}{rllrrrrrrl}
+\toprule
+Cap & Policy & Fam & W/T/L & Med $\Delta$ & Mean $\Delta$ & 95\% CI & Sign $p$ & $t_B/t_A$ & Verdict \\
+\midrule
+10 & rank & TSP & 0/30/0 & +0.000\% & +0.000\% & [+0.000\%, +0.000\%] & 1.0000 & 0.962 & inconclusive \\
+10 & rank & MDKP & 0/30/0 & +0.000\% & +0.000\% & [+0.000\%, +0.000\%] & 1.0000 & 1.000 & inconclusive \\
+10 & rank & QAP & 0/30/0 & +0.000\% & +0.000\% & [+0.000\%, +0.000\%] & 1.0000 & 1.009 & inconclusive \\
+10 & rank\_cosine & TSP & 4/17/9 & +0.000\% & -0.597\% & [-1.765\%, +0.411\%] & 0.2668 & 1.016 & inconclusive \\
+10 & rank\_cosine & MDKP & 0/30/0 & +0.000\% & +0.000\% & [+0.000\%, +0.000\%] & 1.0000 & 0.986 & inconclusive \\
+10 & rank\_cosine & QAP & 1/27/2 & +0.000\% & +0.052\% & [-0.483\%, +0.680\%] & 1.0000 & 1.007 & inconclusive \\
+20 & rank & TSP & 0/30/0 & +0.000\% & +0.000\% & [+0.000\%, +0.000\%] & 1.0000 & 0.975 & inconclusive \\
+20 & rank & MDKP & 0/30/0 & +0.000\% & +0.000\% & [+0.000\%, +0.000\%] & 1.0000 & 0.977 & inconclusive \\
+20 & rank & QAP & 0/30/0 & +0.000\% & +0.000\% & [+0.000\%, +0.000\%] & 1.0000 & 1.007 & inconclusive \\
+20 & rank\_cosine & TSP & 1/23/6 & +0.000\% & -0.497\% & [-1.064\%, -0.072\%] & 0.1250 & 1.006 & inconclusive \\
+20 & rank\_cosine & MDKP & 0/30/0 & +0.000\% & +0.000\% & [+0.000\%, +0.000\%] & 1.0000 & 1.000 & inconclusive \\
+20 & rank\_cosine & QAP & 0/28/2 & +0.000\% & -0.498\% & [-1.483\%, +0.000\%] & 0.5000 & 0.982 & inconclusive \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Equal Wall-Clock Budget (0.08 s)}
+The ratio column reports median completed-evaluation ratio ($\text{eval}_B / \text{eval}_A$).
+
+\begin{center}
+\scriptsize
+\begin{tabular}{rllrrrrrrl}
+\toprule
+Cap & Policy & Fam & W/T/L & Med $\Delta$ & Mean $\Delta$ & 95\% CI & Sign $p$ & $e_B/e_A$ & Verdict \\
+\midrule
+10 & rank & TSP & 10/16/4 & +0.000\% & +0.420\% & [-0.040\%, +0.935\%] & 0.1796 & 1.010 & inconclusive \\
+10 & rank & MDKP & 0/30/0 & +0.000\% & +0.000\% & [+0.000\%, +0.000\%] & 1.0000 & 0.997 & inconclusive \\
+10 & rank & QAP & 5/23/2 & +0.000\% & +0.374\% & [-0.339\%, +1.220\%] & 0.4531 & 0.982 & inconclusive \\
+10 & rank\_cosine & TSP & 16/4/10 & +0.065\% & +0.045\% & [-0.947\%, +1.016\%] & 0.3269 & 1.011 & inconclusive \\
+10 & rank\_cosine & MDKP & 0/30/0 & +0.000\% & +0.000\% & [+0.000\%, +0.000\%] & 1.0000 & 1.007 & inconclusive \\
+10 & rank\_cosine & QAP & 5/19/6 & +0.000\% & -1.289\% & [-3.131\%, +0.129\%] & 1.0000 & 1.001 & inconclusive \\
+20 & rank & TSP & 6/18/6 & +0.000\% & +0.215\% & [-0.095\%, +0.586\%] & 1.0000 & 1.002 & inconclusive \\
+20 & rank & MDKP & 0/30/0 & +0.000\% & +0.000\% & [+0.000\%, +0.000\%] & 1.0000 & 1.009 & inconclusive \\
+20 & rank & QAP & 3/24/3 & +0.000\% & -0.152\% & [-0.460\%, +0.067\%] & 1.0000 & 1.011 & inconclusive \\
+20 & rank\_cosine & TSP & 7/20/3 & +0.000\% & +0.287\% & [-0.047\%, +0.719\%] & 0.3438 & 0.991 & inconclusive \\
+20 & rank\_cosine & MDKP & 0/30/0 & +0.000\% & +0.000\% & [+0.000\%, +0.000\%] & 1.0000 & 1.005 & inconclusive \\
+20 & rank\_cosine & QAP & 3/25/2 & +0.000\% & -0.137\% & [-0.569\%, +0.137\%] & 1.0000 & 0.984 & inconclusive \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Decisions}
+\begin{itemize}
+\item \textbf{rank}: \textbf{Inconclusive}. Keep opt-in only; preserve `current` as default.
+\item \textbf{rank\_cosine}: \textbf{Inconclusive}. Keep opt-in only; preserve `current` as default.
+\end{itemize}
+\end{document}
