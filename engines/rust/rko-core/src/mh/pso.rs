@@ -449,6 +449,13 @@ fn intensify_generation(
             Some(particle) => refine_generation_best(local, refined, particle, state, context),
             None => Ok(()),
         },
+        Intensification::Both => {
+            refine_personal(local, refined, state, improved_before_nm, context)?;
+            match generation_best {
+                Some(particle) => refine_generation_best(local, refined, particle, state, context),
+                None => Ok(()),
+            }
+        }
     }
 }
 

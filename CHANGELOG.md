@@ -5,6 +5,10 @@ versions must be verified against their tag, manifest and package-index metadata
 
 ## Unreleased
 
+### Added
+
+- Opt-in bounded local-search intensification in `rko-core`: `Intensification::Both` (Nelder-Mead followed by RVND), `CandidateIntensification::sa` (extending `nelder_mead`/`rvnd`/`both` to SA alongside GA, BRKGA and PSO), and `CandidateIntensification::ls_fraction` (`Option<f64>` in `(0, 1]`, requiring `max_evaluations`) capping cumulative local-search evaluations per worker via `Search::local_search_budget()` / `Search::local_search_evaluations()`. Existing defaults (`NelderMead`, `ls_fraction = None`) preserve seeded trajectories unchanged. No performance or quality claim; qualification remains in issues 279 and 115 (issue 109).
+
 ## 0.1.0 - 2026-12-29 — native Rust CLI release candidate
 
 This is the first candidate of the Rust-only product: the `rko` command, the `rko-knapsack` and `rko-tsp` example problems and the `rko-core` library at the revision that builds the archive. It is a release candidate: nothing is tagged, published or uploaded to a registry until the owner approves it (issue 108). It breaks the 0.3 Python prerelease line and is not a continuation of it. Read the [migration guide](docs/migration.md) before moving any Python or C++ code.

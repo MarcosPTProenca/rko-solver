@@ -89,6 +89,19 @@ fn intensify_offspring(
             refined,
             context,
         ),
+        Intensification::Both => {
+            let nm_cost =
+                refine_random_individual(offspring, offspring_costs, local, refined, context)?;
+            let rvnd_cost = refine_best_modified(
+                offspring,
+                offspring_costs,
+                modified,
+                local,
+                refined,
+                context,
+            )?;
+            Ok(nm_cost.min(rvnd_cost))
+        }
     }
 }
 

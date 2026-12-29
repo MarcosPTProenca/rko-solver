@@ -37,6 +37,7 @@
 //! - `docs/references.md, section nelder-mead-simplex`.
 //! - `docs/references.md, section random-variable-neighborhood-descent-rvnd`.
 
+pub use crate::intensification::{CandidateIntensification, Intensification};
 use crate::operators::{NelderMead, PoolPolicy};
 use crate::pool::Pool;
 use crate::rng::Rng;
@@ -102,54 +103,6 @@ impl Default for RvndOptions {
             include_nelder_mead: true,
         }
     }
-}
-
-/// Per-generation refinement of a metaheuristic: the local search applied to one candidate.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Intensification {
-    /// Legacy refinement: Nelder-Mead on one randomly chosen individual per generation.
-    #[default]
-    NelderMead,
-    /// RKO 3.0 refinement: one RVND call on the best newly evaluated candidate of the generation.
-    Rvnd,
-}
-
-impl std::str::FromStr for Intensification {
-    type Err = String;
-
-    /// Parses `nelder_mead` or `rvnd`.
-    ///
-    /// # Arguments
-    ///
-    /// * `value` - Exact policy name.
-    ///
-    /// # Returns
-    ///
-    /// The matching `Intensification` variant.
-    ///
-    /// # Errors
-    ///
-    /// Returns a message naming the accepted values when `value` is neither name.
-    fn from_str(value: &str) -> Result<Self, Self::Err> {
-        match value {
-            "nelder_mead" => Ok(Self::NelderMead),
-            "rvnd" => Ok(Self::Rvnd),
-            other => Err(format!(
-                "unknown intensification '{other}'; expected 'nelder_mead' or 'rvnd'"
-            )),
-        }
-    }
-}
-
-/// Opt-in per-method intensification policies of the GA, BRKGA and PSO searches.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct CandidateIntensification {
-    /// Refinement policy of the genetic algorithm.
-    pub ga: Intensification,
-    /// Refinement policy of BRKGA.
-    pub brkga: Intensification,
-    /// Refinement policy of particle swarm optimization.
-    pub pso: Intensification,
 }
 
 /// Stack-allocated active and remaining neighborhood list for one RVND call.
@@ -266,6 +219,7 @@ impl Move {
 pub struct LocalSearch {
     order: Vec<usize>,
     candidate: Vec<f64>,
+    snapshot: Vec<f64>,
     rows: Vec<f64>,
     costs: Vec<f64>,
     changes: Vec<Changes>,
@@ -288,6 +242,37 @@ impl LocalSearch {
         }
     }
 
+    /// Runs `body` under the worker's optional local-search evaluation cap, restoring `keys`
+    /// if the cap interrupts the call before completion.
+    fn run_bounded<F>(
+        &mut self,
+        keys: &mut [f64],
+        cost: f64,
+        search: &mut Search<'_>,
+        body: F,
+    ) -> Result<f64, Stop>
+    where
+        F: FnOnce(&mut Self, &mut [f64], &mut Search<'_>) -> Result<f64, Stop>,
+    {
+        if search.local_search_budget().is_none() {
+            return body(self, keys, search);
+        }
+        let mut snapshot = std::mem::take(&mut self.snapshot);
+        snapshot.clear();
+        snapshot.extend_from_slice(keys);
+        let mut completed = false;
+        let result = search.run_bounded_local_search(cost, |search| {
+            let value = body(self, keys, search)?;
+            completed = true;
+            Ok(value)
+        });
+        if !completed {
+            keys.copy_from_slice(&snapshot);
+        }
+        self.snapshot = snapshot;
+        result
+    }
+
     /// Runs Nelder-Mead from `keys`.
     pub fn nelder_mead(
         &mut self,
@@ -297,7 +282,9 @@ impl LocalSearch {
         pool: &Pool,
         rng: &mut Rng,
     ) -> Result<f64, Stop> {
-        self.nelder_mead.run(keys, cost, search, pool, rng)
+        self.run_bounded(keys, cost, search, |local, keys, search| {
+            local.nelder_mead.run(keys, cost, search, pool, rng)
+        })
     }
 
     /// Returns mutable access to the owned Nelder-Mead searcher for gated pool exchanges.
@@ -530,16 +517,28 @@ impl LocalSearch {
         pool: &Pool,
         rng: &mut Rng,
     ) -> Result<f64, Stop> {
+        self.run_bounded(keys, cost, search, |local, keys, search| {
+            let mut env = DescentEnv {
+                strategy,
+                search,
+                pool,
+                rng,
+            };
+            local.rvnd_unbounded(keys, cost, &mut env)
+        })
+    }
+
+    /// Executes the RVND sweep loop without re-entering the local-search budget guard.
+    fn rvnd_unbounded(
+        &mut self,
+        keys: &mut [f64],
+        cost: f64,
+        env: &mut DescentEnv<'_, '_>,
+    ) -> Result<f64, Stop> {
         let mut current_cost = cost;
-        let options = search.rvnd_options();
+        let options = env.search.rvnd_options();
         let mut list =
-            NeighborhoodList::new(options.include_nelder_mead, search.chaos_local_search());
-        let mut env = DescentEnv {
-            strategy,
-            search,
-            pool,
-            rng,
-        };
+            NeighborhoodList::new(options.include_nelder_mead, env.search.chaos_local_search());
         let mut sweeps = 0_usize;
         let mut candidate = std::mem::take(&mut self.candidate);
         let result = (|| {
@@ -550,7 +549,7 @@ impl LocalSearch {
                 sweeps += 1;
                 candidate.clear();
                 candidate.extend_from_slice(keys);
-                let value = self.run_neighborhood(kind, &mut candidate, current_cost, &mut env)?;
+                let value = self.run_neighborhood(kind, &mut candidate, current_cost, env)?;
                 if value < current_cost {
                     keys.copy_from_slice(&candidate);
                     current_cost = value;

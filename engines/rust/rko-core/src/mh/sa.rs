@@ -35,7 +35,7 @@ use super::sa_temperature::{
     TARGET_ACCEPTANCE,
 };
 use super::{Context, Spec};
-use crate::local_search::LocalSearch;
+use crate::local_search::{Intensification, LocalSearch};
 use crate::operators::{PoolPolicy, random_keys};
 use crate::qlearning::{ExportedController, Schedule};
 use crate::search::Stop;
@@ -362,7 +362,40 @@ fn run_scalar_level(
     Ok((steps, level_best))
 }
 
-/// Runs optional improving-level RVND and legacy Nelder-Mead refinement after a temperature level.
+/// Runs the configured post-level intensification on `trajectory.current`.
+fn refine_current_level(
+    local: &mut LocalSearch,
+    refined: &mut [f64],
+    trajectory: &SaTrajectory<'_>,
+    improved: bool,
+    context: &mut Context<'_, '_>,
+) -> Result<f64, Stop> {
+    refined.copy_from_slice(trajectory.current);
+    let mut cost = *trajectory.current_cost;
+    let policy = context.candidate_intensification.sa;
+    if matches!(policy, Intensification::NelderMead | Intensification::Both) {
+        cost = if context.nm_exchange_enabled() {
+            context
+                .try_nm_exchange(local.nelder_mead_mut(), refined, cost, improved)?
+                .map_or(cost, |(value, _)| value)
+        } else {
+            local.nelder_mead(refined, cost, context.search, context.pool, context.rng)?
+        };
+    }
+    if matches!(policy, Intensification::Rvnd | Intensification::Both) {
+        cost = local.rvnd(
+            refined,
+            cost,
+            context.strategy,
+            context.search,
+            context.pool,
+            context.rng,
+        )?;
+    }
+    Ok(cost)
+}
+
+/// Runs optional improving-level RVND and configured post-level refinement after a temperature level.
 fn refine_after_level(
     cycle_driver: &mut SaCycleDriver,
     local: &mut LocalSearch,
@@ -371,32 +404,15 @@ fn refine_after_level(
     previous_best: f64,
     context: &mut Context<'_, '_>,
 ) -> Result<bool, Stop> {
-    cycle_driver.refine_improving_level(
-        *trajectory.best_cost < previous_best,
+    let improved = *trajectory.best_cost < previous_best;
+    cycle_driver.refine_improving_level(improved, local, refined, trajectory, context)?;
+    let refined_cost = refine_current_level(
         local,
         refined,
         trajectory,
+        *trajectory.best_cost < previous_best,
         context,
     )?;
-    refined.copy_from_slice(trajectory.current);
-    let refined_cost = if context.nm_exchange_enabled() {
-        context
-            .try_nm_exchange(
-                local.nelder_mead_mut(),
-                refined,
-                *trajectory.current_cost,
-                *trajectory.best_cost < previous_best,
-            )?
-            .map_or(*trajectory.current_cost, |(cost, _)| cost)
-    } else {
-        local.nelder_mead(
-            refined,
-            *trajectory.current_cost,
-            context.search,
-            context.pool,
-            context.rng,
-        )?
-    };
     if refined_cost < *trajectory.best_cost {
         *trajectory.best_cost = refined_cost;
         trajectory.best.copy_from_slice(refined);

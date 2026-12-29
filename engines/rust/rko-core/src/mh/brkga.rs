@@ -42,7 +42,7 @@
 use super::population::Population;
 use super::{Context, Spec};
 use crate::local_search::{Intensification, LocalSearch};
-use crate::operators::{NelderMead, random_keys};
+use crate::operators::random_keys;
 use crate::qlearning::ExportedController;
 use crate::rng::Rng;
 use crate::search::Stop;
@@ -420,22 +420,20 @@ fn intensify_brkga_generation(
                 .iter()
                 .copied()
                 .fold(f64::INFINITY, f64::min);
-            legacy_nm_refine(
-                local.nelder_mead_mut(),
-                next,
-                elite,
-                candidate.len(),
-                context,
-            )?;
+            legacy_nm_refine(local, next, elite, candidate.len(), context)?;
             Ok(best)
         }
         Intensification::Rvnd => refine_best_offspring(next, offspring, local, candidate, context),
+        Intensification::Both => {
+            legacy_nm_refine(local, next, elite, candidate.len(), context)?;
+            refine_best_offspring(next, offspring, local, candidate, context)
+        }
     }
 }
 
 /// Runs legacy ungated Nelder-Mead on a random elite slot when exchange gating is disabled.
 fn legacy_nm_refine(
-    searcher: &mut NelderMead,
+    local: &mut LocalSearch,
     next: &mut Population,
     elite: usize,
     n: usize,
@@ -447,7 +445,7 @@ fn legacy_nm_refine(
     let refined = context.rng.below(elite);
     let refined_cost = next.costs[refined];
     let refined_keys = &mut next.keys[refined * n..(refined + 1) * n];
-    next.costs[refined] = searcher.run(
+    next.costs[refined] = local.nelder_mead(
         refined_keys,
         refined_cost,
         context.search,
