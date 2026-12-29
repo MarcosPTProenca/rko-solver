@@ -379,3 +379,54 @@ fn ls_fraction_bounds_local_search_while_completing_global_budget() {
         }
     }
 }
+
+#[test]
+fn ls_fraction_bounds_gated_nelder_mead_exchange() {
+    use rko_core::nm_exchange::{ExchangeEnv, ExchangeTarget, NmExchangeGate, NmExchangeOptions};
+    use rko_core::operators::{NelderMead, PoolPolicy, random_keys};
+    use rko_core::pool::Pool;
+    use rko_core::rng::Rng;
+    use rko_core::search::Search;
+    use std::sync::atomic::AtomicBool;
+    use std::time::{Duration, Instant};
+
+    let problem = knapsack();
+    let cancel = AtomicBool::new(false);
+    let now = Instant::now();
+    let mut search = Search::new(&problem, &cancel, now, now + Duration::from_secs(10), 0)
+        .with_local_search_budget(Some(2));
+    let pool = Pool::new(4);
+    let mut rng = Rng::new(23);
+    for _ in 0..4 {
+        let mut elite = vec![0.0; problem.dimension()];
+        random_keys(&mut elite, &mut rng);
+        let cost = search.eval(&elite).unwrap();
+        pool.insert(cost, &elite, 0);
+    }
+    let options = NmExchangeOptions {
+        enabled: true,
+        ..NmExchangeOptions::default()
+    };
+    let mut gate = NmExchangeGate::new(0, options);
+    let mut searcher = NelderMead::new(PoolPolicy::Elite);
+    let mut keys = vec![0.5; problem.dimension()];
+    let cost = search.eval(&keys).unwrap();
+    for progress in [0.5, 1.0] {
+        let target = ExchangeTarget {
+            searcher: &mut searcher,
+            keys: &mut keys,
+            cost,
+            improved: true,
+        };
+        let env = ExchangeEnv {
+            search: &mut search,
+            pool: &pool,
+            rng: &mut rng,
+        };
+        gate.try_exchange_at(progress, target, env).unwrap();
+        assert!(search.local_search_evaluations() <= 2);
+    }
+    assert_eq!(search.local_search_evaluations(), 2);
+    assert_eq!(gate.stats().executed, 1);
+    assert_eq!(gate.stats().skipped, 1);
+}
