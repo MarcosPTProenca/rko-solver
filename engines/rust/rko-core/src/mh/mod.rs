@@ -45,6 +45,7 @@ pub mod grasp;
 pub mod grasp_rcl;
 pub mod ils;
 pub mod ipr;
+mod ipr_endpoints;
 mod ipr_paths;
 pub mod lns;
 pub mod multi_start;
