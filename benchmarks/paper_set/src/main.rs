@@ -159,6 +159,15 @@ fn parse_args() -> Result<Args, String> {
 }
 
 fn build_specs(args: &Args) -> Result<Vec<Spec>, String> {
+    if let Some(name) = args.mode.strip_prefix("single:") {
+        let algo = Algorithm::parse(name)
+            .ok_or_else(|| format!("unknown algorithm '{name}' in --mode"))?;
+        return Ok(vec![presets::spec_for_profile(
+            algo,
+            args.adaptive,
+            args.profile,
+        )?]);
+    }
     match args.mode.as_str() {
         "default" => Ok(presets::portfolio_for_profile(args.profile, args.adaptive)),
         "multistart" => Ok(vec![presets::spec_for_profile(
@@ -167,7 +176,7 @@ fn build_specs(args: &Args) -> Result<Vec<Spec>, String> {
             args.profile,
         )?]),
         other => Err(format!(
-            "unknown --mode '{other}'; expected 'default' or 'multistart'"
+            "unknown --mode '{other}'; expected 'default', 'multistart', or 'single:<algo>'"
         )),
     }
 }
