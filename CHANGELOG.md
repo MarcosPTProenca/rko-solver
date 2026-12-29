@@ -8,6 +8,7 @@ versions must be verified against their tag, manifest and package-index metadata
 ### Added
 
 - Opt-in bounded local-search intensification in `rko-core`: `Intensification::Both` (Nelder-Mead followed by RVND), `CandidateIntensification::sa` (extending `nelder_mead`/`rvnd`/`both` to SA alongside GA, BRKGA and PSO), and `CandidateIntensification::ls_fraction` (`Option<f64>` in `(0, 1]`, requiring `max_evaluations`) capping cumulative local-search evaluations per worker via `Search::local_search_budget()` / `Search::local_search_evaluations()`. Existing defaults (`NelderMead`, `ls_fraction = None`) preserve seeded trajectories unchanged. No performance or quality claim; qualification remains in issues 279 and 115 (issue 109).
+- Native Rust `#178` paper benchmark set under `benchmarks/paper_set/` (`rko-paper-set` crate outside the root Cargo workspace, statically linking `rko-core`, zero external dependencies) covering TSPLIB `EUC_2D` (TSP), OR-Library `mknap1`/`mknapcb` (MDKP), and QAPLIB `.dat`/`.qap` (QAP) with independent verifiers, pinned SHA-256 digest catalog (`benchmarks/paper_set/catalog.py`) with explicit provenance and zero committed instance files, and offline pytest integration tests (`tests/test_paper_set.py`). No performance or quality claim (issue 178).
 
 ## 0.1.0 - 2026-12-29 — native Rust CLI release candidate
 
