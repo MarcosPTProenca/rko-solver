@@ -1,0 +1,313 @@
+namespace rko_blood_poc
+
+fn read_u32_le(data: [u8], pos: u64) -> u32 {
+    let b0: u32 = data[pos].to_u32()
+    let b1: u32 = data[pos + 1u64].to_u32()
+    let b2: u32 = data[pos + 2u64].to_u32()
+    let b3: u32 = data[pos + 3u64].to_u32()
+    b0 | (b1 << 8u32) | (b2 << 16u32) | (b3 << 24u32)
+}
+
+fn read_u64_le(data: [u8], pos: u64) -> u64 {
+    let lo: u64 = read_u32_le(data, pos).to_u64()
+    let hi: u64 = read_u32_le(data, pos + 4u64).to_u64()
+    lo | (hi << 32u64)
+}
+
+fn read_f64_le(data: [u8], pos: u64) -> f64 {
+    std.f64.from_bits(read_u64_le(data, pos))
+}
+
+fn read_u32_vec(data: [u8], start: u64, count: u64) -> Vec<u32> {
+    let out = Vec.with_capacity<u32>(count)
+    let i: u64 = 0u64
+    let pos: u64 = start
+    while i < count {
+        out.push(read_u32_le(data, pos))
+        pos = pos + 4u64
+        i = i + 1u64
+    }
+    out
+}
+
+fn read_f64_vec(data: [u8], start: u64, count: u64) -> Vec<f64> {
+    let out = Vec.with_capacity<f64>(count)
+    let i: u64 = 0u64
+    let pos: u64 = start
+    while i < count {
+        out.push(read_f64_le(data, pos))
+        pos = pos + 8u64
+        i = i + 1u64
+    }
+    out
+}
+
+fn cosine_matched(a: [f64], a_off: u64, b: [f64], b_off: u64, dim: u64) -> f64 {
+    let dot: f64 = 0.0
+    let norm_a: f64 = 0.0
+    let norm_b: f64 = 0.0
+    let i: u64 = 0u64
+    while i < dim {
+        let x: f64 = a[a_off + i]
+        let y: f64 = b[b_off + i]
+        dot = dot + x * y
+        norm_a = norm_a + x * x
+        norm_b = norm_b + y * y
+        i = i + 1u64
+    }
+    if norm_a == 0.0 || norm_b == 0.0 {
+        return 0.0
+    }
+    let sim: f64 = dot / (std.f64.sqrt(norm_a) * std.f64.sqrt(norm_b))
+    if std.f64.is_finite(sim) {
+        std.f64.clamp(sim, -1.0, 1.0)
+    } else {
+        0.0
+    }
+}
+
+fn f64_total_key(x: f64) -> u64 {
+    let bits: u64 = std.f64.to_bits(x)
+    if (bits >> 63u64) != 0u64 {
+        bits ^ 0xffffffffffffffffu64
+    } else {
+        bits ^ 0x8000000000000000u64
+    }
+}
+
+fn cmp_f64_total(a: f64, b: f64) -> std.Ordering {
+    let ka: u64 = f64_total_key(a)
+    let kb: u64 = f64_total_key(b)
+    if ka < kb {
+        std.Ordering.Less
+    } else if ka > kb {
+        std.Ordering.Greater
+    } else {
+        std.Ordering.Equal
+    }
+}
+
+fn decode_matched(keys: [f64], base: u64, n: u64, mut tour: Vec<u64>) {
+    let i: u64 = 0u64
+    while i < n {
+        tour[i] = i
+        i = i + 1u64
+    }
+    tour.sort_unstable_by(|left: u64, right: u64| {
+        let ord = cmp_f64_total(keys[base + left], keys[base + right])
+        match ord {
+            std.Ordering.Equal => {
+                if left < right {
+                    std.Ordering.Less
+                } else if left > right {
+                    std.Ordering.Greater
+                } else {
+                    std.Ordering.Equal
+                }
+            },
+            other => other,
+        }
+    })
+}
+
+fn tour_length(n: u64, distances: [u32], tour: [u64]) -> u64 {
+    let previous: u64 = tour[n - 1u64]
+    let total: u64 = 0u64
+    let i: u64 = 0u64
+    while i < n {
+        let city: u64 = tour[i]
+        total = total + distances[previous * n + city].to_u64()
+        previous = city
+        i = i + 1u64
+    }
+    total
+}
+
+fn run_verify_cosine_edge(path: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read(path)?
+    let data: [u8] = raw.view_of()
+    let pair_count: u64 = read_u64_le(data, 0u64)
+    let dim: u64 = read_u64_le(data, 8u64)
+    let pos: u64 = 16u64
+    let pair_bytes: u64 = dim * 8u64
+    let p: u64 = 0u64
+    while p < pair_count {
+        let a = read_f64_vec(data, pos, dim)
+        let b = read_f64_vec(data, pos + pair_bytes, dim)
+        let val: f64 = cosine_matched(a.view_of(), 0u64, b.view_of(), 0u64, dim)
+        let line = std.text.show(val)
+        line.push("\n")
+        std.sys.Stdio.write_out(line)?
+        pos = pos + pair_bytes * 2u64
+        p = p + 1u64
+    }
+}
+
+fn run_bench_cosine(path: str, repeats: u64) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read(path)?
+    let data: [u8] = raw.view_of()
+    let dim: u64 = read_u64_le(data, 0u64)
+    let pool_size: u64 = read_u64_le(data, 8u64)
+    let queries: u64 = read_u64_le(data, 16u64)
+    let pool_count: u64 = pool_size * dim
+    let query_count: u64 = queries * dim
+    let pool = read_f64_vec(data, 24u64, pool_count)
+    let query_vecs = read_f64_vec(data, 24u64 + pool_count * 8u64, query_count)
+    let sims = Vec.filled<f64>(pool_size, 0.0)
+    let pool_view: [f64] = pool.view_of()
+    let query_view: [f64] = query_vecs.view_of()
+    let checksum: f64 = 0.0
+    let allocs_before: u64 = std.perf.heap_allocs()
+    let start_ns: u64 = std.perf.now_ns()
+    let r: u64 = 0u64
+    while r < repeats {
+        let q: u64 = 0u64
+        while q < queries {
+            let q_off: u64 = q * dim
+            let p: u64 = 0u64
+            while p < pool_size {
+                sims[p] = cosine_matched(query_view, q_off, pool_view, p * dim, dim)
+                p = p + 1u64
+            }
+            let s: u64 = 0u64
+            while s < pool_size {
+                checksum = checksum + sims[s]
+                s = s + 1u64
+            }
+            q = q + 1u64
+        }
+        r = r + 1u64
+    }
+    let elapsed_ns: u64 = std.perf.now_ns() - start_ns
+    let allocs_delta: u64 = std.perf.heap_allocs() - allocs_before
+    let evals: u64 = repeats * queries * pool_size
+    let kept: f64 = std.f64.black_box(checksum)
+    let out = "RESULT elapsed_ns=${elapsed_ns} evals=${evals} checksum=${kept} heap_allocs=${allocs_delta}\n"
+    std.sys.Stdio.write_out(out)?
+}
+
+fn run_verify_tsp(path: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read(path)?
+    let data: [u8] = raw.view_of()
+    let n: u64 = read_u64_le(data, 0u64)
+    let key_sets: u64 = read_u64_le(data, 8u64)
+    let dist_count: u64 = n * n
+    let distances = read_u32_vec(data, 16u64, dist_count)
+    let all_keys = read_f64_vec(data, 16u64 + dist_count * 4u64, key_sets * n)
+    let dist_view: [u32] = distances.view_of()
+    let keys_view: [f64] = all_keys.view_of()
+    let tour = Vec.filled<u64>(n, 0u64)
+    let total_length: u64 = 0u64
+    let pos_hash: u64 = 0u64
+    let k: u64 = 0u64
+    while k < key_sets {
+        decode_matched(keys_view, k * n, n, mut tour)
+        let len: u64 = tour_length(n, dist_view, tour.view_of())
+        total_length = total_length + len
+        let pos: u64 = 0u64
+        while pos < n {
+            pos_hash = pos_hash + (pos + 1u64) * (tour[pos] + 1u64)
+            pos = pos + 1u64
+        }
+        if k < 16u64 {
+            let line = std.bytes.Bytes.with_capacity(n * 4u64 + 32u64)
+            line.push_u64(len)
+            line.push_str(" ")
+            let j: u64 = 0u64
+            while j < n {
+                if j > 0u64 {
+                    line.push_str(",")
+                }
+                line.push_u64(tour[j])
+                j = j + 1u64
+            }
+            line.push_str("\n")
+            std.sys.Stdio.write_out(line.view_of())?
+        }
+        k = k + 1u64
+    }
+    let footer = "TOTAL ${total_length} ${pos_hash}\n"
+    std.sys.Stdio.write_out(footer)?
+}
+
+fn run_bench_tsp(path: str, repeats: u64, with_objective: bool) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read(path)?
+    let data: [u8] = raw.view_of()
+    let n: u64 = read_u64_le(data, 0u64)
+    let key_sets: u64 = read_u64_le(data, 8u64)
+    let dist_count: u64 = n * n
+    let distances = read_u32_vec(data, 16u64, dist_count)
+    let all_keys = read_f64_vec(data, 16u64 + dist_count * 4u64, key_sets * n)
+    let dist_view: [u32] = distances.view_of()
+    let keys_view: [f64] = all_keys.view_of()
+    let tour = Vec.filled<u64>(n, 0u64)
+    let checksum: u64 = 0u64
+    let allocs_before: u64 = std.perf.heap_allocs()
+    let start_ns: u64 = std.perf.now_ns()
+    let r: u64 = 0u64
+    while r < repeats {
+        let k: u64 = 0u64
+        while k < key_sets {
+            decode_matched(keys_view, k * n, n, mut tour)
+            if with_objective {
+                checksum = checksum + tour_length(n, dist_view, tour.view_of())
+            } else {
+                checksum = checksum + tour[0u64] + tour[n - 1u64] * 31u64
+            }
+            k = k + 1u64
+        }
+        r = r + 1u64
+    }
+    let elapsed_ns: u64 = std.perf.now_ns() - start_ns
+    let allocs_delta: u64 = std.perf.heap_allocs() - allocs_before
+    let evals: u64 = repeats * key_sets
+    let out = "RESULT elapsed_ns=${elapsed_ns} evals=${evals} checksum=${checksum} heap_allocs=${allocs_delta}\n"
+    std.sys.Stdio.write_out(out)?
+}
+
+pub fn main() fails { std.sys.IoError, std.Malformed, std.Overflow } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() != 4u64 {
+            std.sys.Stdio.eprintln("usage: rko-blood-poc <mode> <fixture> <repeats> <variant>")
+            return ()
+        }
+        let mode = args[0u64]
+        let fixture = args[1u64]
+        let repeats = std.num.parse_u64(args[2u64])?
+        if mode == "verify_cosine_edge" {
+            run_verify_cosine_edge(fixture)?
+        } else if mode == "verify_tsp" {
+            run_verify_tsp(fixture)?
+        } else if mode == "bench_cosine" {
+            run_bench_cosine(fixture, repeats)?
+        } else if mode == "bench_tsp_decode" {
+            run_bench_tsp(fixture, repeats, false)?
+        } else if mode == "bench_tsp_eval" {
+            run_bench_tsp(fixture, repeats, true)?
+        } else {
+            std.sys.Stdio.eprintln("unknown mode")
+        }
+    }
+}
+
+test "cosine policy handles zero and finite" {
+    let z = [0.0f64, 0.0f64]
+    let v = [1.0f64, 2.0f64]
+    assert cosine_matched(z, 0u64, v, 0u64, 2u64) == 0.0
+    let a = [0.5f64, 0.5f64, 0.5f64, 0.5f64]
+    let b = [0.25f64, 0.25f64, 0.25f64, 0.25f64]
+    let sim = cosine_matched(a, 0u64, b, 0u64, 4u64)
+    assert std.f64.abs(sim - 1.0) < 1e-12
+}
+
+test "tsp decoder deterministic tie breaking" {
+    let keys = [0.5f64, 0.25f64, 0.5f64, 0.25f64, 0.0f64]
+    let tour = Vec.filled<u64>(5u64, 0u64)
+    decode_matched(keys, 0u64, 5u64, mut tour)
+    assert tour[0u64] == 4u64
+    assert tour[1u64] == 1u64
+    assert tour[2u64] == 3u64
+    assert tour[3u64] == 0u64
+    assert tour[4u64] == 2u64
+}

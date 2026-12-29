@@ -1,0 +1,26 @@
+FROM rust:1.90-slim-bookworm
+
+ARG BLOOD_VERSION=0.0.26
+ARG BLOOD_ARCHIVE=blood-0.0.26-linux-x86_64.tar.gz
+ARG BLOOD_SHA256=48d8559540831112ae35d5699db990eec5176566eee8e3ac29505fd34e62c1e6
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        clang-16 \
+        curl \
+        lld-16 \
+        python3 \
+        time \
+    && ln -sf /usr/bin/clang-16 /usr/local/bin/clang \
+    && ln -sf /usr/bin/lld-16 /usr/local/bin/lld \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN mkdir -p /opt/blood \
+    && curl -fsSL "https://github.com/anomalyco/blood/releases/download/v${BLOOD_VERSION}/${BLOOD_ARCHIVE}" -o "/tmp/${BLOOD_ARCHIVE}" \
+    && echo "${BLOOD_SHA256}  /tmp/${BLOOD_ARCHIVE}" | sha256sum -c - \
+    && tar -xzf "/tmp/${BLOOD_ARCHIVE}" -C /opt/blood \
+    && rm -f "/tmp/${BLOOD_ARCHIVE}"
+
+ENV PATH="/opt/blood:${PATH}"
+WORKDIR /work
