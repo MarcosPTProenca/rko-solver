@@ -193,3 +193,6 @@ real-clock adaptive quality or C++ equal-resource comparisons. Follow the
 [existing startup probes](https://github.com/MarcosPTProenca/rko-solver/blob/main/benchmarks/README.md#spawn-startup-and-installation-layout)
 for separate import/spawn evidence. Do not extrapolate a tiny CI smoke to speed,
 quality, a native-backend choice or release readiness.
+
+For the native workflow, the seven items above are measured or scoped out in the
+[native end-to-end cost section](https://github.com/MarcosPTProenca/rko-solver/blob/main/benchmarks/README.md#native-end-to-end-cost-105).
