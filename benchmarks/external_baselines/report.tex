@@ -1,0 +1,102 @@
+\documentclass[11pt]{article}
+\usepackage[margin=0.8in]{geometry}
+\usepackage{booktabs}
+\usepackage{longtable}
+\title{RKO \#191: External Baselines and Cooperative Portfolio Ablation}
+\date{Protocol commit \texttt{f3ff26a}}
+\begin{document}
+\maketitle
+\section{Go/No-Go Verdict for \#121 and \#122--\#124}
+\textbf{GO for \#121 (bounded coordination/reallocation) before \#122-\#124}: Cooperative portfolio does not dominate calibrated single/independent baselines or shows LOAO drag in at least one family; prioritize bounded budget/stagnation reallocation (\#121) over adding new metaheuristics (\#122-\#124).
+\section{Experimental Provenance and Resource Accounting}
+Host CPU: unknown (6 logical cores). Total confirmation pairs: 1260 (1260 independently verified, 1 flagged at host busy $> 0.85$, median busy 0.254, median process startup overhead 1.40\,ms). Continuous BBOB CMA-ES/DE is outside the \#178 paper set and was not run.
+\section{Calibration Selection (Disjoint Cohort)}
+\begin{tabular}{lllr}
+\toprule
+Regime & Family & Selected Single & Cal. Mean Gap \\
+\midrule
+fixed\_eval & tsp & brkga\_cs & 23.22\% \\
+fixed\_eval & mdkp & brkga & 0.00\% \\
+fixed\_eval & qap & ils & 1.63\% \\
+equal\_wall & tsp & grasp & 8.45\% \\
+equal\_wall & mdkp & brkga & 0.00\% \\
+equal\_wall & qap & ils & 0.00\% \\
+\bottomrule
+\end{tabular}
+\section{Confirmation Contrasts and LOAO Ablations}
+\begin{longtable}{llllrrrl}
+\toprule
+Regime & Contrast & Family & W/T/L & Mean Gain & 95\% CI & Sign $p$ & Verdict \\
+\midrule
+fixed\_eval & independent\_vs\_coop & tsp & 9/0/21 & -3.62\% & [-5.93\%, -1.32\%] & 0.04277 & regression \\
+fixed\_eval & best\_single\_vs\_coop & tsp & 30/0/0 & +47.50\% & [+45.45\%, +49.42\%] & 1.863e-09 & superior \\
+fixed\_eval & multistart\_vs\_coop & tsp & 0/0/30 & -64.85\% & [-68.08\%, -61.77\%] & 1.863e-09 & regression \\
+fixed\_eval & loao\_no\_ils\_vs\_coop & tsp & 24/0/6 & +3.30\% & [+0.79\%, +5.60\%] & 0.001431 & superior \\
+fixed\_eval & loao\_no\_brkga\_vs\_coop & tsp & 24/0/6 & +2.74\% & [+1.34\%, +4.29\%] & 0.001431 & superior \\
+fixed\_eval & loao\_no\_sa\_vs\_coop & tsp & 17/0/13 & +2.78\% & [+0.18\%, +5.36\%] & 0.5847 & inconclusive \\
+fixed\_eval & loao\_no\_ipr\_vs\_coop & tsp & 24/0/6 & +2.59\% & [+1.36\%, +3.82\%] & 0.001431 & superior \\
+fixed\_eval & independent\_vs\_coop & mdkp & 7/11/12 & -0.30\% & [-0.63\%, +0.00\%] & 0.3593 & inconclusive \\
+fixed\_eval & best\_single\_vs\_coop & mdkp & 10/9/11 & +0.01\% & [-0.19\%, +0.22\%] & 1 & inconclusive \\
+fixed\_eval & multistart\_vs\_coop & mdkp & 0/3/27 & -2.25\% & [-2.91\%, -1.60\%] & 1.49e-08 & regression \\
+fixed\_eval & loao\_no\_ils\_vs\_coop & mdkp & 11/12/7 & +0.05\% & [-0.10\%, +0.20\%] & 0.4807 & inconclusive \\
+fixed\_eval & loao\_no\_brkga\_vs\_coop & mdkp & 6/11/13 & -0.14\% & [-0.34\%, +0.05\%] & 0.1671 & inconclusive \\
+fixed\_eval & loao\_no\_sa\_vs\_coop & mdkp & 11/10/9 & -0.21\% & [-0.56\%, +0.09\%] & 0.8238 & inconclusive \\
+fixed\_eval & loao\_no\_ipr\_vs\_coop & mdkp & 2/23/5 & -0.04\% & [-0.23\%, +0.11\%] & 0.4531 & inconclusive \\
+fixed\_eval & independent\_vs\_coop & qap & 15/0/15 & +0.41\% & [-1.99\%, +3.03\%] & 1 & inconclusive \\
+fixed\_eval & best\_single\_vs\_coop & qap & 22/0/8 & +4.92\% & [+2.34\%, +7.84\%] & 0.01612 & superior \\
+fixed\_eval & multistart\_vs\_coop & qap & 1/0/29 & -14.80\% & [-20.58\%, -9.82\%] & 5.774e-08 & regression \\
+fixed\_eval & loao\_no\_ils\_vs\_coop & qap & 16/0/14 & +1.34\% & [-2.13\%, +4.64\%] & 0.8555 & inconclusive \\
+fixed\_eval & loao\_no\_brkga\_vs\_coop & qap & 15/6/9 & +0.11\% & [-2.93\%, +3.11\%] & 0.3075 & inconclusive \\
+fixed\_eval & loao\_no\_sa\_vs\_coop & qap & 18/0/12 & +2.51\% & [-0.92\%, +5.75\%] & 0.3616 & inconclusive \\
+fixed\_eval & loao\_no\_ipr\_vs\_coop & qap & 9/20/1 & +0.71\% & [-0.09\%, +1.81\%] & 0.02148 & inconclusive \\
+equal\_wall & independent\_vs\_coop & tsp & 16/0/14 & +0.28\% & [-2.14\%, +2.52\%] & 0.8555 & inconclusive \\
+equal\_wall & best\_single\_vs\_coop & tsp & 28/0/2 & +23.75\% & [+18.33\%, +28.96\%] & 8.68e-07 & superior \\
+equal\_wall & multistart\_vs\_coop & tsp & 0/0/30 & -185.96\% & [-192.84\%, -178.90\%] & 1.863e-09 & regression \\
+equal\_wall & loao\_no\_ils\_vs\_coop & tsp & 17/0/13 & -0.23\% & [-2.80\%, +2.22\%] & 0.5847 & inconclusive \\
+equal\_wall & loao\_no\_brkga\_vs\_coop & tsp & 21/1/8 & +1.13\% & [-0.60\%, +2.81\%] & 0.02412 & inconclusive \\
+equal\_wall & loao\_no\_sa\_vs\_coop & tsp & 19/0/11 & +2.24\% & [+0.37\%, +4.18\%] & 0.2005 & inconclusive \\
+equal\_wall & loao\_no\_ipr\_vs\_coop & tsp & 26/2/2 & +2.41\% & [+1.57\%, +3.29\%] & 3.032e-06 & superior \\
+equal\_wall & independent\_vs\_coop & mdkp & 2/27/1 & +0.01\% & [-0.01\%, +0.04\%] & 1 & inconclusive \\
+equal\_wall & best\_single\_vs\_coop & mdkp & 2/26/2 & +0.01\% & [-0.02\%, +0.03\%] & 1 & inconclusive \\
+equal\_wall & multistart\_vs\_coop & mdkp & 0/14/16 & -0.96\% & [-1.43\%, -0.54\%] & 3.052e-05 & regression \\
+equal\_wall & loao\_no\_ils\_vs\_coop & mdkp & 0/24/6 & -0.04\% & [-0.08\%, -0.01\%] & 0.03125 & inconclusive \\
+equal\_wall & loao\_no\_brkga\_vs\_coop & mdkp & 2/27/1 & +0.00\% & [-0.03\%, +0.03\%] & 1 & inconclusive \\
+equal\_wall & loao\_no\_sa\_vs\_coop & mdkp & 2/27/1 & +0.01\% & [-0.01\%, +0.04\%] & 1 & inconclusive \\
+equal\_wall & loao\_no\_ipr\_vs\_coop & mdkp & 1/29/0 & +0.01\% & [+0.00\%, +0.03\%] & 1 & inconclusive \\
+equal\_wall & independent\_vs\_coop & qap & 10/7/13 & -0.62\% & [-1.69\%, +0.46\%] & 0.6776 & inconclusive \\
+equal\_wall & best\_single\_vs\_coop & qap & 17/10/3 & +1.13\% & [+0.41\%, +1.85\%] & 0.002577 & inconclusive \\
+equal\_wall & multistart\_vs\_coop & qap & 0/0/30 & -14.02\% & [-17.85\%, -10.48\%] & 1.863e-09 & regression \\
+equal\_wall & loao\_no\_ils\_vs\_coop & qap & 5/1/24 & -2.62\% & [-4.04\%, -1.25\%] & 0.0005461 & regression \\
+equal\_wall & loao\_no\_brkga\_vs\_coop & qap & 8/16/6 & -0.10\% & [-1.10\%, +0.74\%] & 0.7905 & inconclusive \\
+equal\_wall & loao\_no\_sa\_vs\_coop & qap & 13/6/11 & -0.36\% & [-1.67\%, +0.88\%] & 0.8388 & inconclusive \\
+equal\_wall & loao\_no\_ipr\_vs\_coop & qap & 3/26/1 & +0.36\% & [-0.03\%, +0.87\%] & 0.625 & inconclusive \\
+\bottomrule
+\end{longtable}
+\section{External Specialized and Exact Baselines}
+\begin{tabular}{lllrrrl}
+\toprule
+Family & Instance & External Solver & Ext. Gap & Coop. Wall Gap & Time & Status \\
+\midrule
+tsp & st70 & tsp\_nn\_2opt & 1.63\% & 41.78\% & 0.1000s & restarts=32 \\
+tsp & kroA100 & tsp\_nn\_2opt & 1.98\% & 136.15\% & 0.1000s & restarts=7 \\
+tsp & kroB100 & tsp\_nn\_2opt & 2.12\% & 116.43\% & 0.1000s & restarts=7 \\
+mdkp & mknap1:2 & mdkp\_highs & 0.00\% & 0.00\% & 0.0368s & optimal \\
+mdkp & mknap1:3 & mdkp\_highs & 0.00\% & 0.00\% & 0.0294s & optimal \\
+mdkp & mknap1:4 & mdkp\_highs & 0.00\% & 0.00\% & 0.0276s & optimal \\
+qap & chr12a & qap\_rots & 12.36\% & 3.81\% & 0.1001s & iters=574 \\
+qap & nug14 & qap\_rots & 0.20\% & 1.38\% & 0.1002s & iters=412 \\
+qap & tai12a & qap\_rots & 0.00\% & 0.00\% & 0.1001s & iters=652 \\
+\bottomrule
+\end{tabular}
+\section{Pinned C++ v2/v3 RKO Reference (\#230)}
+\begin{tabular}{lrrl}
+\toprule
+Comparison & Geomean Ratio & 95\% CI & Decision \\
+\midrule
+rko\_main vs upstream\_v3 (TSP) & 0.570 & [0.503, 0.647] & inferior \\
+rko\_main vs v3 repo-dec (TSP) & 0.981 & [0.945, 1.016] & inconclusive \\
+rko\_main vs upstream\_v3 (KP) & 1.002 & [0.963, 1.046] & inconclusive \\
+rko\_v2\_cpp vs v3 repo-dec (TSP) & 0.983 & [0.956, 1.012] & inconclusive \\
+\bottomrule
+\end{tabular}
+\end{document}

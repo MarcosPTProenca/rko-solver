@@ -34,6 +34,8 @@ use rko_core::mh::ipr::{IprEndpointSelector, IprOptions, IprStrategy};
 use rko_core::mh::{Algorithm, Spec};
 use rko_core::pool::ReplacementPolicy;
 use rko_core::presets::{self, ParameterProfile};
+use rko_core::problem::Problem;
+use rko_core::report::PortfolioResult;
 use std::env;
 use std::fs;
 use std::process::ExitCode;
@@ -51,6 +53,7 @@ struct Args {
     pool_size: usize,
     pool_replacement: ReplacementPolicy,
     ipr_options: IprOptions,
+    history_limit: usize,
     seed: u64,
     threads: usize,
 }
@@ -106,6 +109,11 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
         "--ipr-selector" => {
             args.ipr_options.endpoint_selector = IprEndpointSelector::from_str(val)?;
         }
+        "--history-limit" => {
+            args.history_limit = val
+                .parse()
+                .map_err(|_| format!("invalid --history-limit '{val}'"))?;
+        }
         "--seed" => {
             args.seed = val.parse().map_err(|_| format!("invalid --seed '{val}'"))?;
         }
@@ -136,6 +144,7 @@ fn parse_args() -> Result<Args, String> {
         pool_size: Config::default().pool_size,
         pool_replacement: ReplacementPolicy::Current,
         ipr_options: IprOptions::default(),
+        history_limit: 0,
         seed: 0,
         threads: 1,
     };
@@ -161,15 +170,36 @@ fn parse_args() -> Result<Args, String> {
 }
 
 fn build_specs(args: &Args) -> Result<Vec<Spec>, String> {
+    if let Some(name) = args.mode.strip_prefix("single:") {
+        let algo = Algorithm::parse(name)
+            .ok_or_else(|| format!("unknown algorithm '{name}' in --mode {}", args.mode))?;
+        return Ok(vec![presets::spec_for_profile(
+            algo,
+            args.adaptive,
+            args.profile,
+        )?]);
+    }
+    if let Some(name) = args.mode.strip_prefix("drop:") {
+        let algo = Algorithm::parse(name)
+            .ok_or_else(|| format!("unknown algorithm '{name}' in --mode {}", args.mode))?;
+        let base = presets::portfolio_for_profile(args.profile, args.adaptive);
+        let kept: Vec<Spec> = base.into_iter().filter(|s| s.algorithm != algo).collect();
+        if kept.is_empty() {
+            return Err(format!("dropping '{name}' leaves an empty portfolio"));
+        }
+        return Ok(kept);
+    }
     match args.mode.as_str() {
-        "default" => Ok(presets::portfolio_for_profile(args.profile, args.adaptive)),
+        "default" | "independent" => {
+            Ok(presets::portfolio_for_profile(args.profile, args.adaptive))
+        }
         "multistart" => Ok(vec![presets::spec_for_profile(
             Algorithm::MultiStart,
             false,
             args.profile,
         )?]),
         other => Err(format!(
-            "unknown --mode '{other}'; expected 'default' or 'multistart'"
+            "unknown --mode '{other}'; expected 'default', 'independent', 'multistart', 'single:<algo>', or 'drop:<algo>'"
         )),
     }
 }
@@ -193,9 +223,55 @@ fn build_config(args: &Args, spec_count: usize) -> Result<Config, String> {
         pool_size: args.pool_size,
         pool_replacement: args.pool_replacement,
         ipr_options: args.ipr_options,
+        history_limit: args.history_limit,
         threads: Some(args.threads),
         max_evaluations,
         ..Config::default()
+    })
+}
+
+fn execute_mode(
+    problem: &dyn Problem,
+    args: &Args,
+    specs: &[Spec],
+    config: &Config,
+) -> Result<PortfolioResult, String> {
+    if args.mode != "independent" {
+        return run_portfolio(problem, specs, config)
+            .map_err(|err| format!("solver failed: {err}"));
+    }
+    let mut best_cost = f64::INFINITY;
+    let mut best_keys = Vec::new();
+    let mut reports = Vec::with_capacity(specs.len());
+    let mut total_elapsed = 0.0;
+    let per_time = if args.time_limit.is_some() {
+        config.time_limit / specs.len() as f64
+    } else {
+        config.time_limit
+    };
+    for (idx, spec) in specs.iter().enumerate() {
+        let mut per_cfg = config.clone();
+        per_cfg.seed = config.seed.wrapping_add(idx as u64);
+        per_cfg.time_limit = per_time;
+        per_cfg.threads = Some(1);
+        let sub = run_portfolio(problem, std::slice::from_ref(spec), &per_cfg)
+            .map_err(|err| format!("independent solver failed: {err}"))?;
+        if sub.best_cost < best_cost {
+            best_cost = sub.best_cost;
+            best_keys = sub.best_keys;
+        }
+        total_elapsed += sub.elapsed;
+        reports.extend(sub.reports);
+    }
+    Ok(PortfolioResult {
+        best_keys,
+        best_cost,
+        reports,
+        elapsed: total_elapsed,
+        workers: 1,
+        initialization: None,
+        pool_credit: None,
+        cycles: 1,
     })
 }
 
@@ -209,7 +285,30 @@ struct EmitOutcome<'a> {
     verified: bool,
 }
 
-fn emit_json(outcome: &EmitOutcome<'_>, result: &rko_core::report::PortfolioResult) {
+fn anytime_json(result: &PortfolioResult) -> String {
+    let mut points = Vec::new();
+    let mut cum_evals = 0u64;
+    let mut cum_elapsed = 0.0f64;
+    let mut best = f64::INFINITY;
+    for report in &result.reports {
+        for pt in &report.history {
+            if pt.cost < best {
+                best = pt.cost;
+                points.push(format!(
+                    "[{},{:.6},{}]",
+                    cum_evals + pt.evaluations,
+                    cum_elapsed + pt.elapsed,
+                    pt.cost
+                ));
+            }
+        }
+        cum_evals += report.evaluations;
+        cum_elapsed += report.elapsed;
+    }
+    points.join(",")
+}
+
+fn emit_json(outcome: &EmitOutcome<'_>, result: &PortfolioResult) {
     let total_evals: u64 = result.reports.iter().map(|r| r.evaluations).sum();
     let ref_json = outcome
         .reference
@@ -226,8 +325,9 @@ fn emit_json(outcome: &EmitOutcome<'_>, result: &rko_core::report::PortfolioResu
             )
         })
         .collect();
+    let anytime = anytime_json(result);
     println!(
-        "{{\"schema_version\":1,\"family\":\"{}\",\"instance\":\"{}\",\"mode\":\"{}\",\"best_objective\":{},\"header_reference\":{ref_json},\"feasible\":{},\"verified\":{},\"evaluations\":{{\"total\":{total_evals}}},\"elapsed_s\":{:.6},\"searches\":[{}]}}",
+        "{{\"schema_version\":1,\"family\":\"{}\",\"instance\":\"{}\",\"mode\":\"{}\",\"best_objective\":{},\"header_reference\":{ref_json},\"feasible\":{},\"verified\":{},\"evaluations\":{{\"total\":{total_evals}}},\"elapsed_s\":{:.6},\"searches\":[{}],\"anytime\":[{anytime}]}}",
         outcome.family,
         outcome.name,
         outcome.mode,
@@ -249,8 +349,7 @@ fn run(args: &Args) -> Result<(), String> {
             let inst = tsp::parse_tsp(&text)?;
             let name = inst.name.clone();
             let problem = tsp::TspProblem::new(inst);
-            let result = run_portfolio(&problem, &specs, &config)
-                .map_err(|err| format!("solver failed: {err}"))?;
+            let result = execute_mode(&problem, args, &specs, &config)?;
             let tour = tsp::decode_tour(&result.best_keys);
             let check = tsp::verify_tour(problem.instance(), &tour);
             let verified = check.feasible && (check.length as f64 - result.best_cost).abs() == 0.0;
@@ -278,8 +377,7 @@ fn run(args: &Args) -> Result<(), String> {
                 .ok_or_else(|| format!("MDKP index {} out of range ({})", args.index, all.len()))?;
             let reference = inst.optimum;
             let problem = mdkp::MdkpProblem::new(inst);
-            let result = run_portfolio(&problem, &specs, &config)
-                .map_err(|err| format!("solver failed: {err}"))?;
+            let result = execute_mode(&problem, args, &specs, &config)?;
             let selected = mdkp::decode_selection(&result.best_keys);
             let check = mdkp::verify_selection(problem.instance(), &selected);
             let verified = problem.instance().witnesses_cost(&check, result.best_cost);
@@ -303,8 +401,7 @@ fn run(args: &Args) -> Result<(), String> {
             let inst = qap::parse_qap(&text)?;
             let reference = inst.optimum.or(inst.best_known).map(|v| v as f64);
             let problem = qap::QapProblem::new(inst);
-            let result = run_portfolio(&problem, &specs, &config)
-                .map_err(|err| format!("solver failed: {err}"))?;
+            let result = execute_mode(&problem, args, &specs, &config)?;
             let order = qap::decode_assignment(&result.best_keys);
             let check = qap::verify_assignment(problem.instance(), &order);
             let verified = check.feasible && (check.cost - result.best_cost).abs() <= 1e-9;

@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="300" viewBox="0 0 900 300">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="20" y="26" font-family="monospace" font-size="14" font-weight="bold">RKO #191 Anytime Median Gap to Reference (Fixed-Eval Confirmation)</text>
+<line x1="20" y1="42" x2="38" y2="42" stroke="#0f766e" stroke-width="2.5"/>
+<text x="44" y="46" font-family="monospace" font-size="11" fill="#111827">cooperative</text>
+<line x1="170" y1="42" x2="188" y2="42" stroke="#1d4ed8" stroke-width="2.5"/>
+<text x="194" y="46" font-family="monospace" font-size="11" fill="#111827">independent</text>
+<line x1="320" y1="42" x2="338" y2="42" stroke="#b45309" stroke-width="2.5"/>
+<text x="344" y="46" font-family="monospace" font-size="11" fill="#111827">best_single</text>
+<line x1="470" y1="42" x2="488" y2="42" stroke="#dc2626" stroke-width="2.5"/>
+<text x="494" y="46" font-family="monospace" font-size="11" fill="#111827">multistart</text>
+<rect x="40" y="70" width="250" height="180" fill="#f8fafc" stroke="#cbd5e1"/>
+<text x="165.0" y="62" text-anchor="middle" font-family="monospace" font-size="12" font-weight="bold">TSP</text>
+<polyline fill="none" stroke="#0f766e" stroke-width="2.0" points="52.5,102.4 65.0,124.8 90.1,163.0 140.1,169.4 190.2,169.4 240.2,172.9 290.0,173.0"/>
+<polyline fill="none" stroke="#1d4ed8" stroke-width="2.0" points="52.5,102.4 65.0,124.8 90.1,160.1 140.1,166.5 190.2,169.8 240.2,169.8 290.0,169.8"/>
+<polyline fill="none" stroke="#b45309" stroke-width="2.0" points="52.5,70.0 65.0,70.0 90.1,70.0 140.1,209.2 190.2,218.5 240.2,223.7 290.0,226.6"/>
+<polyline fill="none" stroke="#dc2626" stroke-width="2.0" points="52.5,99.4 65.0,101.6 90.1,103.6 140.1,104.6 190.2,106.7 240.2,107.1 290.0,108.0"/>
+<text x="40" y="266" font-family="monospace" font-size="9" fill="#475569">0 evals (max gap 659.3%)</text>
+<text x="290" y="266" text-anchor="end" font-family="monospace" font-size="9" fill="#475569">9990</text>
+<rect x="330" y="70" width="250" height="180" fill="#f8fafc" stroke="#cbd5e1"/>
+<text x="455.0" y="62" text-anchor="middle" font-family="monospace" font-size="12" font-weight="bold">MDKP</text>
+<polyline fill="none" stroke="#0f766e" stroke-width="2.0" points="342.5,70.0 355.0,101.7 380.1,170.6 430.1,229.3 480.2,241.4 530.2,246.6 580.0,247.4"/>
+<polyline fill="none" stroke="#1d4ed8" stroke-width="2.0" points="342.5,70.0 355.0,101.7 380.1,129.2 430.1,176.4 480.2,240.6 530.2,245.6 580.0,246.5"/>
+<polyline fill="none" stroke="#b45309" stroke-width="2.0" points="342.5,169.7 355.0,211.1 380.1,232.1 430.1,239.6 480.2,243.9 530.2,244.7 580.0,247.4"/>
+<polyline fill="none" stroke="#dc2626" stroke-width="2.0" points="342.5,99.6 355.0,130.9 380.1,159.6 430.1,189.6 480.2,189.6 530.2,193.1 580.0,193.1"/>
+<text x="330" y="266" font-family="monospace" font-size="9" fill="#475569">0 evals (max gap 8.5%)</text>
+<text x="580" y="266" text-anchor="end" font-family="monospace" font-size="9" fill="#475569">9990</text>
+<rect x="620" y="70" width="250" height="180" fill="#f8fafc" stroke="#cbd5e1"/>
+<text x="745.0" y="62" text-anchor="middle" font-family="monospace" font-size="12" font-weight="bold">QAP</text>
+<polyline fill="none" stroke="#0f766e" stroke-width="2.0" points="632.5,70.0 645.0,73.7 670.1,133.5 720.1,149.8 770.2,171.1 820.2,171.2 870.0,171.2"/>
+<polyline fill="none" stroke="#1d4ed8" stroke-width="2.0" points="632.5,70.0 645.0,73.7 670.1,143.6 720.1,158.5 770.2,169.7 820.2,169.7 870.0,189.6"/>
+<polyline fill="none" stroke="#b45309" stroke-width="2.0" points="632.5,72.1 645.0,143.6 670.1,174.2 720.1,187.2 770.2,193.1 820.2,198.4 870.0,202.6"/>
+<polyline fill="none" stroke="#dc2626" stroke-width="2.0" points="632.5,75.2 645.0,81.7 670.1,97.1 720.1,101.3 770.2,109.9 820.2,118.3 870.0,121.1"/>
+<text x="620" y="266" font-family="monospace" font-size="9" fill="#475569">0 evals (max gap 18.9%)</text>
+<text x="870" y="266" text-anchor="end" font-family="monospace" font-size="9" fill="#475569">9990</text>
+</svg>

@@ -1,0 +1,20 @@
+{
+  "files": {
+    "anytime.csv": "5844c051d9ea340cfc7795f8c4eee679a56e5f7b81360bddc8b8fe206e570b6a",
+    "calibration.csv": "1c40448f0374460deb3774fd7cf5d77bbf7807d62875a14811261bb79b6e7849",
+    "external_baselines.csv": "b655b0e79fb6655cf9149d27a4813385a099deeb3c3482ea80136346c8026c01",
+    "raw_pairs.csv": "52d8e3d4023028b4bf88ba27a0a5d20b54a47457f0c0bcc2fe53387bf2cac12d",
+    "summary.csv": "c48a3019f3082bd4c2324c5dbd46d5fcba061a80b6a2b880c912a4a05a515747"
+  },
+  "host": {
+    "cpu_affinity": 6,
+    "cpu_count": 6,
+    "git_commit": "f3ff26a00f98ebb80c191403647b03f5b56c52e4",
+    "git_dirty": true,
+    "kernel": "6.18.33.2-microsoft-standard-WSL2",
+    "machine": "x86_64",
+    "memory_total_kib": 11217012
+  },
+  "issue": 191,
+  "protocol_commit": "f3ff26a"
+}
