@@ -5,6 +5,7 @@
 This is a **breaking change**, decided on 2026-12-28 and tracked in
 [#356](https://github.com/MarcosPTProenca/rko-solver/issues/356). It is on `main` and not yet released. The last mixed-language revision
 is [`284653b`](https://github.com/MarcosPTProenca/rko-solver/tree/284653b).
+It ships first in the native release candidate `0.1.0` (CHANGELOG, 2026-12-29), which is not yet published.
 
 ## Staying on the Python package
 
