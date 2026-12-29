@@ -5,15 +5,16 @@ Objective:
   requiring an idle machine.
 
 Technical approach:
-- Run the arms alternately (A, B, A, B, ...) so slow drift in load affects both arms alike.
+- Run the two arms of each pair back to back, so slow drift in load affects both arms alike, in
+  a randomized and balanced AB/BA order, so that running second favors neither arm.
 - Require equal work per pair (the same evaluation count) before a time ratio means anything.
 - Summarize the paired ratios by their geometric mean, a bootstrap interval over pairs and an
   exact two-sided sign test on the pair-wise winners.
 - Read the CPU busy fraction from the kernel counters over each run, which is finer than the
-  one-minute load average.
+  one-minute load average; `load.py` samples it during the run and `arms.py` records it.
 
 Flow (pseudocode):
-1. Produce the alternating order of arms for the requested number of pairs.
+1. Produce the randomized order of arms for the requested number of pairs.
 2. Run each arm with a shared seed, recording time, work and load for every run.
 3. Compute each pair's ratio and check equal work.
 4. Summarize the ratios with an interval and a sign-test p-value.
@@ -24,7 +25,8 @@ Important criteria:
 
 Inputs/Outputs:
 - Input: a runner that performs one run for an arm and a seed, and the number of pairs.
-- Output: per-pair records, and a summary with the ratio, interval, p-value and load statistics.
+- Output: per-pair records, and a summary with the ratio (B time over A time), interval,
+  p-value, verdict and load statistics.
 """
 
 from __future__ import annotations
@@ -48,6 +50,21 @@ def interleaved_order(pairs: int) -> list[tuple[str, int]]:
         list[tuple[str, int]]: (arm, pair index) in execution order.
     """
     return [(arm, index) for index in range(pairs) for arm in ("A", "B")]
+
+
+def randomized_order(pairs: int, rng: random.Random) -> list[tuple[str, int]]:
+    """Return the arm order with AB and BA pairs balanced and shuffled.
+
+    Args:
+        pairs (int): Number of pairs; must be positive.
+        rng (random.Random): Generator that fixes the order.
+
+    Returns:
+        list[tuple[str, int]]: (arm, pair index) in execution order, pairs kept adjacent.
+    """
+    orders = ["AB", "BA"] * (pairs // 2) + [rng.choice(["AB", "BA"]) for _ in range(pairs % 2)]
+    rng.shuffle(orders)
+    return [(arm, index) for index, order in enumerate(orders) for arm in order]
 
 
 def busy_fraction(before: str, after: str) -> float:
@@ -167,33 +184,50 @@ def _load_statistics(rows: list[dict[str, dict[str, Any]]]) -> tuple[float, floa
 
 
 def summarize_pairs(
-    rows: list[dict[str, dict[str, Any]]],
+    rows: list[dict[str, Any]],
     rng: random.Random,
 ) -> dict[str, Any]:
     """Summarize interleaved pairs: ratio, interval, sign test, equal-work check and load.
 
     Args:
-        rows (list[dict[str, dict[str, Any]]]): One {"a": run, "b": run} record per pair, where a
-            run has "elapsed", "evaluations", "load_before" and "load_after".
+        rows (list[dict[str, Any]]): One {"a": run, "b": run} record per pair, where a run has
+            "elapsed", "evaluations", "load_before" and "load_after", and optionally "load"
+            (from `summarize_load`) and "external_cpus".
         rng (random.Random): Generator for the bootstrap.
 
     Returns:
-        dict[str, Any]: Summary with the ratio, interval, coverage of one, sign-test p-value,
-            equal-work flag and load statistics.
+        dict[str, Any]: Summary over the pairs with equal work: ratio of B time over A time,
+            interval, coverage of one, sign-test p-value and verdict ("inconclusive",
+            "b_slower" or "b_faster"); ratio, interval and coverage are None without such a
+            pair. Load statistics cover every run.
     """
-    ratios = [row["b"]["elapsed"] / row["a"]["elapsed"] for row in rows]
-    centre, low, high = bootstrap_ratio_ci(ratios, rng)
-    wins, losses = _pair_outcomes(rows)
+    comparable = [row for row in rows if row["a"]["evaluations"] == row["b"]["evaluations"]]
+    centre, interval, covers, verdict = None, None, None, "inconclusive"
+    if comparable:
+        ratios = [row["b"]["elapsed"] / row["a"]["elapsed"] for row in comparable]
+        centre, low, high = bootstrap_ratio_ci(ratios, rng)
+        interval, covers = [low, high], low <= 1.0 <= high
+        if not covers:
+            verdict = "b_slower" if low > 1.0 else "b_faster"
+    wins, losses = _pair_outcomes(comparable)
     load_median, load_max = _load_statistics(rows)
+    runs = [run for row in rows for run in (row["a"], row["b"])]
+    external = [run["external_cpus"] for run in runs if run.get("external_cpus") is not None]
+    peaks = [run["load"]["busy_peak"] for run in runs if run.get("load")]
     return {
         "pairs": len(rows),
+        "comparable_pairs": len(comparable),
         "ratio_geometric_mean": centre,
-        "ci95": [low, high],
-        "covers_1": low <= 1.0 <= high,
+        "ci95": interval,
+        "covers_1": covers,
+        "verdict": verdict,
         "sign_p": sign_test_p(wins, losses),
-        "equal_work": all(row["a"]["evaluations"] == row["b"]["evaluations"] for row in rows),
+        "equal_work": len(comparable) == len(rows),
         "load1_median": load_median,
         "load1_max": load_max,
+        "external_cpus_median": statistics.median(external) if external else None,
+        "external_cpus_max": max(external, default=None),
+        "busy_peak_max": max((peak for peak in peaks if peak is not None), default=None),
     }
 
 
@@ -201,18 +235,21 @@ def run_interleaved(
     runner: Callable[[str, int], dict[str, Any]],
     pairs: int,
     seed_start: int = 0,
-) -> list[dict[str, dict[str, Any]]]:
+    order_seed: int = 0,
+) -> list[dict[str, Any]]:
     """Run interleaved pairs with one seed per pair, shared by both arms.
 
     Args:
         runner (Callable[[str, int], dict[str, Any]]): Performs one run for an arm and a seed.
         pairs (int): Number of pairs; must be positive.
         seed_start (int): Seed of the first pair.
+        order_seed (int): Seed of the randomized AB/BA order.
 
     Returns:
-        list[dict[str, dict[str, Any]]]: One {"a": run, "b": run} record per pair.
+        list[dict[str, Any]]: One {"a": run, "b": run, "order": "AB" or "BA"} record per pair.
     """
-    records: list[dict[str, dict[str, Any]]] = [{} for _ in range(pairs)]
-    for arm, index in interleaved_order(pairs):
+    records: list[dict[str, Any]] = [{"order": ""} for _ in range(pairs)]
+    for arm, index in randomized_order(pairs, random.Random(order_seed)):
         records[index][arm.lower()] = runner(arm, seed_start + index)
+        records[index]["order"] += arm
     return records
