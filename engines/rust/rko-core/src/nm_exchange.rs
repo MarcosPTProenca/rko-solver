@@ -201,6 +201,7 @@ pub struct NmExchangeGate {
     options: NmExchangeOptions,
     last_progress: f64,
     stats: ExchangeStats,
+    snapshot: Vec<f64>,
 }
 
 impl NmExchangeGate {
@@ -212,6 +213,7 @@ impl NmExchangeGate {
             options,
             last_progress: 0.0,
             stats: ExchangeStats::default(),
+            snapshot: Vec::new(),
         }
     }
 
@@ -310,18 +312,14 @@ impl NmExchangeGate {
     ) -> Result<Option<(f64, PoolReadReason)>, Stop> {
         env.search.check()?;
         self.stats.checks += 1;
-        let Some(reason) = self.decide(progress, target.improved) else {
+        let exhausted = env.search.local_search.remaining() == Some(0);
+        let decision = self.decide(progress, target.improved);
+        let Some(reason) = decision.filter(|_| !exhausted) else {
             self.stats.skipped += 1;
             return Ok(None);
         };
         let current = normalize_progress(progress);
-        let refined_cost = target.searcher.run_exchange(
-            target.keys,
-            target.cost,
-            env.search,
-            env.pool,
-            env.rng,
-        )?;
+        let refined_cost = self.run_capped(target, env)?;
         self.last_progress = current.max(self.last_progress);
         self.stats.executed += 1;
         self.stats.last_reason = Some(reason);
@@ -333,6 +331,37 @@ impl NmExchangeGate {
             refined_cost,
             PoolReadReason::NelderMeadExchange(reason),
         )))
+    }
+
+    /// Runs the authorized Nelder-Mead under the worker's local-search cap, restoring the keys
+    /// when the cap interrupts the call.
+    fn run_capped(
+        &mut self,
+        target: ExchangeTarget<'_>,
+        env: ExchangeEnv<'_, '_>,
+    ) -> Result<f64, Stop> {
+        let ExchangeTarget {
+            searcher,
+            keys,
+            cost,
+            ..
+        } = target;
+        let ExchangeEnv { search, pool, rng } = env;
+        if search.local_search_budget().is_none() {
+            return searcher.run_exchange(keys, cost, search, pool, rng);
+        }
+        self.snapshot.clear();
+        self.snapshot.extend_from_slice(keys);
+        let mut completed = false;
+        let result = search.run_bounded_local_search(cost, |search| {
+            let value = searcher.run_exchange(keys, cost, search, pool, rng)?;
+            completed = true;
+            Ok(value)
+        });
+        if !completed {
+            keys.copy_from_slice(&self.snapshot);
+        }
+        result
     }
 }
 
