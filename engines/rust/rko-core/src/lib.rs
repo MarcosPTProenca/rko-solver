@@ -28,6 +28,7 @@ pub mod chaos_ls;
 pub mod config;
 pub mod decoder;
 pub mod engine;
+mod intensification;
 pub mod local_search;
 pub mod math_model;
 pub mod mh;

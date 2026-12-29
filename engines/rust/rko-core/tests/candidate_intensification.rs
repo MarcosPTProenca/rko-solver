@@ -43,6 +43,7 @@ fn spec(algorithm: Algorithm) -> Spec {
         Algorithm::Brkga => vec![20.0, 0.20, 0.10, 0.70],
         Algorithm::Ga => vec![20.0, 0.8, 0.02],
         Algorithm::Pso => vec![16.0, 1.5, 1.5, 0.7],
+        Algorithm::Sa => vec![10.0, 100.0, 0.90, 0.10, 0.25],
         other => panic!("unsupported test algorithm {other:?}"),
     };
     Spec {
@@ -54,26 +55,20 @@ fn spec(algorithm: Algorithm) -> Spec {
     }
 }
 
-fn rvnd_only(algorithm: Algorithm) -> CandidateIntensification {
-    let rvnd = Intensification::Rvnd;
-    let nelder_mead = Intensification::NelderMead;
+fn with_policy(algorithm: Algorithm, policy: Intensification) -> CandidateIntensification {
+    let mut policies = CandidateIntensification::default();
     match algorithm {
-        Algorithm::Brkga => CandidateIntensification {
-            brkga: rvnd,
-            ga: nelder_mead,
-            pso: nelder_mead,
-        },
-        Algorithm::Ga => CandidateIntensification {
-            brkga: nelder_mead,
-            ga: rvnd,
-            pso: nelder_mead,
-        },
-        _ => CandidateIntensification {
-            brkga: nelder_mead,
-            ga: nelder_mead,
-            pso: rvnd,
-        },
+        Algorithm::Brkga => policies.brkga = policy,
+        Algorithm::Ga => policies.ga = policy,
+        Algorithm::Pso => policies.pso = policy,
+        Algorithm::Sa => policies.sa = policy,
+        other => panic!("unsupported test algorithm {other:?}"),
     }
+    policies
+}
+
+fn rvnd_only(algorithm: Algorithm) -> CandidateIntensification {
+    with_policy(algorithm, Intensification::Rvnd)
 }
 
 fn config_with(policies: CandidateIntensification, max_evaluations: u64, seed: u64) -> Config {
@@ -88,7 +83,12 @@ fn config_with(policies: CandidateIntensification, max_evaluations: u64, seed: u
     }
 }
 
-const METHODS: [Algorithm; 3] = [Algorithm::Brkga, Algorithm::Ga, Algorithm::Pso];
+const METHODS: [Algorithm; 4] = [
+    Algorithm::Brkga,
+    Algorithm::Ga,
+    Algorithm::Pso,
+    Algorithm::Sa,
+];
 
 #[test]
 fn intensification_policy_names_parse_and_default_is_nelder_mead() {
@@ -100,6 +100,10 @@ fn intensification_policy_names_parse_and_default_is_nelder_mead() {
         "rvnd".parse::<Intensification>().unwrap(),
         Intensification::Rvnd
     );
+    assert_eq!(
+        "both".parse::<Intensification>().unwrap(),
+        Intensification::Both
+    );
     assert!("random".parse::<Intensification>().is_err());
     assert_eq!(
         CandidateIntensification::default(),
@@ -107,6 +111,8 @@ fn intensification_policy_names_parse_and_default_is_nelder_mead() {
             ga: Intensification::NelderMead,
             brkga: Intensification::NelderMead,
             pso: Intensification::NelderMead,
+            sa: Intensification::NelderMead,
+            ls_fraction: None,
         }
     );
     assert_eq!(
@@ -122,6 +128,8 @@ fn explicit_nelder_mead_matches_default_for_every_method() {
         ga: Intensification::NelderMead,
         brkga: Intensification::NelderMead,
         pso: Intensification::NelderMead,
+        sa: Intensification::NelderMead,
+        ls_fraction: None,
     };
     for algorithm in METHODS {
         let spec = [spec(algorithm)];
@@ -223,7 +231,8 @@ fn rvnd_policy_is_rejected_before_search_when_its_method_is_absent() {
         let expected = match algorithm {
             Algorithm::Brkga => "BRKGA",
             Algorithm::Ga => "GA",
-            _ => "PSO",
+            Algorithm::Pso => "PSO",
+            _ => "SA",
         };
         assert!(
             matches!(
@@ -243,8 +252,130 @@ fn rvnd_policy_is_accepted_when_its_method_is_part_of_a_mixed_portfolio() {
         ga: Intensification::Rvnd,
         brkga: Intensification::NelderMead,
         pso: Intensification::Rvnd,
+        sa: Intensification::NelderMead,
+        ls_fraction: None,
     };
     let result = run_portfolio(&problem, &portfolio, &config_with(policies, 120, 3)).unwrap();
     assert_eq!(result.reports.len(), 2);
     assert_eq!(problem.evaluate(&result.best_keys), result.best_cost);
+}
+
+#[test]
+fn both_intensification_is_deterministic_budgeted_and_witnessed_for_each_method() {
+    let problem = knapsack();
+    for algorithm in METHODS {
+        let spec = [spec(algorithm)];
+        let policies = with_policy(algorithm, Intensification::Both);
+        let first = run_portfolio(&problem, &spec, &config_with(policies, 300, 17)).unwrap();
+        let second = run_portfolio(&problem, &spec, &config_with(policies, 300, 17)).unwrap();
+        assert_eq!(first.reports[0].evaluations, 300, "{algorithm:?}");
+        assert_eq!(first.best_cost, second.best_cost, "{algorithm:?}");
+        assert_eq!(first.best_keys, second.best_keys, "{algorithm:?}");
+        assert_eq!(
+            problem.evaluate(&first.best_keys),
+            first.best_cost,
+            "{algorithm:?}"
+        );
+    }
+}
+
+#[test]
+fn ls_fraction_validation_rejects_invalid_values_and_unbounded_runs() {
+    let problem = knapsack();
+    let spec = [spec(Algorithm::Ga)];
+    for bad in [0.0, -0.1, 1.01, f64::NAN, f64::INFINITY] {
+        let policies = CandidateIntensification {
+            ls_fraction: Some(bad),
+            ..CandidateIntensification::default()
+        };
+        assert!(
+            matches!(
+                run_portfolio(&problem, &spec, &config_with(policies, 100, 1)),
+                Err(EngineError::Invalid(msg)) if msg.contains("ls_fraction")
+            ),
+            "{bad:?}"
+        );
+    }
+    let no_eval_cap = Config {
+        time_limit: 1.0,
+        max_evaluations: None,
+        candidate_intensification: CandidateIntensification {
+            ls_fraction: Some(0.25),
+            ..CandidateIntensification::default()
+        },
+        ..Config::default()
+    };
+    assert!(matches!(
+        run_portfolio(&problem, &spec, &no_eval_cap),
+        Err(EngineError::Invalid(msg)) if msg.contains("max_evaluations")
+    ));
+}
+
+#[test]
+fn ls_fraction_bounds_local_search_while_completing_global_budget() {
+    use rko_core::local_search::LocalSearch;
+    use rko_core::pool::Pool;
+    use rko_core::rng::Rng;
+    use rko_core::search::Search;
+    use std::sync::atomic::AtomicBool;
+    use std::time::{Duration, Instant};
+
+    let problem = knapsack();
+    let cancel = AtomicBool::new(false);
+    let now = Instant::now();
+    let cfg = config_with(
+        CandidateIntensification {
+            ga: Intensification::Both,
+            ls_fraction: Some(0.10),
+            ..CandidateIntensification::default()
+        },
+        200,
+        23,
+    );
+    let mut search =
+        Search::from_config(&problem, &cancel, now, now + Duration::from_secs(10), &cfg);
+    assert_eq!(search.local_search_budget(), Some(20));
+    let pool = Pool::new(4);
+    let mut rng = Rng::new(23);
+    let mut local = LocalSearch::new();
+    let mut keys = vec![0.5; problem.dimension()];
+    let initial_cost = search.eval(&keys).unwrap();
+    let after_first = local
+        .rvnd(&mut keys, initial_cost, 1, &mut search, &pool, &mut rng)
+        .unwrap();
+    assert_eq!(problem.evaluate(&keys), after_first);
+    assert!(search.local_search_evaluations() <= 20);
+    let evals_before_second = search.evaluations();
+    let after_second = local
+        .rvnd(&mut keys, after_first, 1, &mut search, &pool, &mut rng)
+        .unwrap();
+    assert!(search.local_search_evaluations() <= 20);
+    assert!(after_second <= after_first);
+    assert!(search.evaluations() >= evals_before_second);
+
+    for algorithm in METHODS {
+        for policy in [
+            Intensification::NelderMead,
+            Intensification::Rvnd,
+            Intensification::Both,
+        ] {
+            let mut policies = with_policy(algorithm, policy);
+            policies.ls_fraction = Some(0.15);
+            let result = run_portfolio(
+                &problem,
+                &[spec(algorithm)],
+                &config_with(policies, 200, 31),
+            )
+            .unwrap();
+            assert_eq!(
+                result.reports[0].evaluations, 200,
+                "{algorithm:?} {policy:?}"
+            );
+            assert_eq!(
+                problem.evaluate(&result.best_keys),
+                result.best_cost,
+                "{algorithm:?} {policy:?}"
+            );
+        }
+    }
 }

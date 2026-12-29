@@ -28,6 +28,7 @@
 //! - Input: a `Problem`, a duration or deadline and a shared cancel flag.
 //! - Output: costs, a best-so-far incumbent and bounded history samples.
 
+use crate::intensification::LocalSearchBudget;
 use crate::local_search::{RvndOptions, SwapNeighborhood};
 use crate::operators::BlendSettings;
 use crate::problem::{Incremental, Problem};
@@ -39,15 +40,16 @@ use std::time::{Duration, Instant};
 /// Budget-aware evaluator and incumbent holder for one search.
 pub struct Search<'a> {
     problem: &'a dyn Problem,
-    cancel: &'a AtomicBool,
+    pub(crate) cancel: &'a AtomicBool,
     deadline: Instant,
     started: Instant,
     pub(crate) origin: Instant,
     stride: u32,
     tick: u32,
-    evaluations: u64,
+    pub(crate) evaluations: u64,
     delta_evaluations: u64,
-    max_evaluations: u64,
+    pub(crate) max_evaluations: u64,
+    pub(crate) local_search: LocalSearchBudget,
     nelder_mead_budget: Option<u64>,
     swap_neighborhood: SwapNeighborhood,
     chaos_local_search: bool,
@@ -85,6 +87,7 @@ impl<'a> Search<'a> {
             evaluations: 0,
             delta_evaluations: 0,
             max_evaluations: u64::MAX,
+            local_search: LocalSearchBudget::default(),
             nelder_mead_budget: None,
             swap_neighborhood: SwapNeighborhood::Exhaustive,
             chaos_local_search: false,
@@ -113,6 +116,11 @@ impl<'a> Search<'a> {
     ) -> Self {
         Self::new(problem, cancel, started, deadline, config.history_limit)
             .with_max_evaluations(config.max_evaluations.unwrap_or(u64::MAX))
+            .with_local_search_budget(
+                config
+                    .candidate_intensification
+                    .budget_for(config.max_evaluations),
+            )
             .with_nelder_mead_budget(config.nelder_mead_budget)
             .with_swap_neighborhood(config.swap_neighborhood)
             .with_chaos_local_search(config.chaos_local_search)

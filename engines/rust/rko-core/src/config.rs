@@ -25,7 +25,7 @@ use crate::boundary::Boundary;
 use crate::engine::EngineError;
 use crate::engine::restart::validate_restart;
 use crate::local_search::{
-    CandidateIntensification, Intensification, MAX_RVND_MAX_SWEEPS, RvndOptions, SwapNeighborhood,
+    CandidateIntensification, MAX_RVND_MAX_SWEEPS, RvndOptions, SwapNeighborhood,
 };
 use crate::mh::brkga::{BrkgaOptions, BrkgaParentSelection, BrkgaPopulationGrowth};
 use crate::mh::brkga_cs_community::CommunityRule;
@@ -319,29 +319,18 @@ impl Config {
     }
 
     /// Returns the first intensification rule violated by these settings.
-    fn intensification_rule(&self, ga: bool, brkga: bool, pso: bool) -> Option<&'static str> {
-        let policies = self.candidate_intensification;
-        let rules = [
-            (
-                self.ga_generation == GaGeneration::V3 && !ga,
-                "ga_generation v3 requires a GA search",
-            ),
-            (
-                policies.ga == Intensification::Rvnd && !ga,
-                "RVND GA intensification requires a GA search",
-            ),
-            (
-                policies.brkga == Intensification::Rvnd && !brkga,
-                "RVND BRKGA intensification requires a BRKGA search",
-            ),
-            (
-                policies.pso == Intensification::Rvnd && !pso,
-                "RVND PSO intensification requires a PSO search",
-            ),
-        ];
-        rules
-            .into_iter()
-            .find_map(|(violated, message)| violated.then_some(message))
+    fn intensification_rule(
+        &self,
+        ga: bool,
+        brkga: bool,
+        pso: bool,
+        sa: bool,
+    ) -> Option<&'static str> {
+        if self.ga_generation == GaGeneration::V3 && !ga {
+            return Some("ga_generation v3 requires a GA search");
+        }
+        self.candidate_intensification
+            .presence_rule(ga, brkga, pso, sa)
     }
 
     /// Returns the first cross-setting rule that the portfolio violates.
@@ -396,14 +385,13 @@ impl Config {
         let adaptive_brkga = specs
             .iter()
             .any(|spec| spec.algorithm == Algorithm::Brkga && spec.adaptive);
-        let sa_or_grasp = specs
-            .iter()
-            .any(|spec| matches!(spec.algorithm, Algorithm::Sa | Algorithm::Grasp));
+        let sa = specs.iter().any(|spec| spec.algorithm == Algorithm::Sa);
+        let sa_or_grasp = sa || specs.iter().any(|spec| spec.algorithm == Algorithm::Grasp);
         self.nm_exchange_rule(specs)
             .or_else(|| self.pso_rule(pso))
             .or_else(|| self.temperature_rule(specs, sa_or_grasp))
             .or_else(|| self.brkga_rule(brkga, adaptive_brkga))
-            .or_else(|| self.intensification_rule(ga, brkga, pso))
+            .or_else(|| self.intensification_rule(ga, brkga, pso, sa))
             .or_else(|| self.de_rule(de))
     }
 
@@ -539,6 +527,9 @@ impl Config {
                 "rvnd_max_sweeps must be from 1 to {MAX_RVND_MAX_SWEEPS}"
             )));
         }
+        self.candidate_intensification
+            .validate_fraction(self.max_evaluations)
+            .map_err(EngineError::Invalid)?;
         Ok(())
     }
 
