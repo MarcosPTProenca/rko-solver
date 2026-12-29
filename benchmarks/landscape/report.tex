@@ -1,0 +1,65 @@
+\documentclass[11pt]{article}
+\usepackage[margin=0.8in]{geometry}
+\usepackage{booktabs}
+\title{Random-Key Decoder Landscape and Phenotype Redundancy (\#190)}
+\date{}
+\begin{document}
+\maketitle
+\section{Protocol and Counterexamples}
+Preregistered protocol commit: \texttt{914fa59}. Revision: \texttt{914fa594d009}. Zero runtime changes in \texttt{rko-core}. Unit tests verify all mandatory counterexamples: positive scaling $(0.2,0.4,0.3)$ vs $(0.4,0.8,0.6)$ gives cosine similarity $1.0$ yet threshold-0.5 Hamming $2/3$ and Jaccard $1.0$; rank-preserving shift $(0.1,0.2,0.3)$ vs $(0.7,0.8,0.9)$ gives normalized $L_2=0.6$ yet Kendall distance $0.0$; zero norms, ties, $n=1$, symmetric TSP reversal/rotation, and repaired MDKP feasibility are handled explicitly.
+
+\section{Metric Retrieval and Concentration}
+\begin{center}\scriptsize
+\begin{tabular}{llrrrrr}\toprule
+Family & Metric & Spearman $\rho$ & Top-5 & NB Ratio & IQR/Med & Cost ($\mu$s) \\
+\midrule
+tsp & norm\_l2 & 0.372 & 0.217 & 0.977 & 0.270 & 2.62 \\
+tsp & manhattan & 0.376 & 0.215 & 0.977 & 0.318 & 2.71 \\
+tsp & raw\_cosine & 0.370 & 0.211 & 0.978 & 0.539 & 9.78 \\
+tsp & kendall\_rank & 0.374 & 0.215 & 0.978 & 0.329 & 81.68 \\
+tsp & threshold\_hamming & 0.366 & 0.192 & 0.983 & 0.469 & 5.53 \\
+tsp & random & 0.008 & 0.076 & 1.001 & 0.997 & 0.04 \\
+mdkp & norm\_l2 & 0.630 & 0.346 & 0.693 & 0.660 & 0.89 \\
+mdkp & manhattan & 0.653 & 0.342 & 0.690 & 0.683 & 0.88 \\
+mdkp & raw\_cosine & 0.667 & 0.351 & 0.689 & 1.189 & 3.39 \\
+mdkp & kendall\_rank & 0.641 & 0.340 & 0.708 & 0.755 & 5.61 \\
+mdkp & threshold\_hamming & 0.772 & 0.664 & 0.676 & 0.925 & 1.75 \\
+mdkp & random & 0.000 & 0.076 & 0.986 & 0.988 & 0.03 \\
+qap & norm\_l2 & 0.491 & 0.290 & 0.817 & 0.620 & 0.92 \\
+qap & manhattan & 0.517 & 0.297 & 0.806 & 0.651 & 1.09 \\
+qap & raw\_cosine & 0.490 & 0.281 & 0.819 & 1.087 & 3.60 \\
+qap & kendall\_rank & 0.518 & 0.409 & 0.762 & 0.708 & 6.37 \\
+qap & threshold\_hamming & 0.453 & 0.232 & 0.867 & 0.852 & 1.83 \\
+qap & random & -0.002 & 0.082 & 0.988 & 0.998 & 0.03 \\
+continuous & norm\_l2 & 1.000 & 1.000 & 0.567 & 0.372 & 1.90 \\
+continuous & manhattan & 0.949 & 0.774 & 0.572 & 0.428 & 1.88 \\
+continuous & raw\_cosine & 0.921 & 0.814 & 0.572 & 0.711 & 7.20 \\
+continuous & kendall\_rank & 0.864 & 0.619 & 0.579 & 0.467 & 38.80 \\
+continuous & threshold\_hamming & 0.730 & 0.388 & 0.611 & 0.620 & 3.78 \\
+continuous & random & -0.006 & 0.088 & 0.956 & 0.999 & 0.04 \\
+\bottomrule\end{tabular}\end{center}
+
+\section{Neutrality, Initialization Coverage and Cosine Concentration}
+\begin{center}\scriptsize
+\begin{tabular}{lrrrrrrr}\toprule
+Family & Neut 0.05 & Neut 0.20 & Dup & Unif Cov & LHS Cov & Opp Cov & Mean Cos \\
+\midrule
+tsp & 0.000 & 0.000 & 0.000 & 1.000 & 1.000 & 0.500 & 0.749 \\
+mdkp & 0.800 & 0.394 & 0.229 & 0.771 & 0.779 & 0.779 & 0.759 \\
+qap & 0.111 & 0.000 & 0.000 & 1.000 & 1.000 & 1.000 & 0.758 \\
+continuous & 0.000 & 0.000 & 0.000 & 1.000 & 1.000 & 1.000 & 0.748 \\
+\bottomrule\end{tabular}\end{center}
+
+\section{VG-RKO Decision Matrix (\#269--\#272)}
+Retrieval accuracy alone does not establish optimization superiority; downstream consumers (\#269--\#272) must still qualify at equal evaluations and equal wall time.
+
+\begin{center}\scriptsize
+\begin{tabular}{llr}\toprule
+Representation Contract & Qualified Metric / Status & Cost ($\mu$s) \\
+\midrule
+sort-order cyclic tour (TSP) & NO-GO (fallback: random/current) & 2.71 \\
+threshold + repair feasible set (MDKP) & threshold\_hamming & 1.75 \\
+sort-order assignment permutation (QAP) & kendall\_rank & 6.37 \\
+direct coordinate identity (Continuous) & norm\_l2 & 1.90 \\
+\bottomrule\end{tabular}\end{center}
+\end{document}
