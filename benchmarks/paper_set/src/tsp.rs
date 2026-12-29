@@ -247,6 +247,26 @@ EOF
     }
 
     #[test]
+    fn evaluation_matches_independent_verifier_over_many_key_vectors() {
+        let text = "DIMENSION: 7\nNODE_COORD_SECTION\n\
+                    1 0 0\n2 13 2\n3 7 19\n4 1 8\n5 22 11\n6 4 4\n7 16 17\nEOF\n";
+        let inst = parse_tsp(text).unwrap();
+        let problem = TspProblem::new(inst.clone());
+        let mut state = 1_u64;
+        for _ in 0..500 {
+            let keys: Vec<f64> = (0..7)
+                .map(|_| {
+                    state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+                    (state >> 61) as f64 / 8.0
+                })
+                .collect();
+            let check = verify_tour(&inst, &decode_tour(&keys));
+            assert!(check.feasible);
+            assert_eq!(problem.evaluate(&keys), check.length as f64);
+        }
+    }
+
+    #[test]
     fn rejects_invalid_tsp_and_duplicate_tours() {
         assert!(parse_tsp("NAME: bad\nTYPE: ATSP\nDIMENSION: 3\n").is_err());
         let inst = parse_tsp(TINY_TSP).unwrap();
