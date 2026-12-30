@@ -131,7 +131,7 @@ code, until the seed is drawn.
 | Knapsack distribution | Integer weights and profits uniform in 1 to 1000; capacity is half of the total weight, rounded down |
 | TSP distribution | Integer coordinates uniform in 0 to 10000 in both axes |
 | Solver seeds | 1 to 10 |
-| `1000 * n` evaluations per run | Per search, the unit of `--max-evaluations`: the two searches of a run do `2000 * n` in total |
+| `1000 * n` evaluations per run | The total of a run, split equally: each of its two searches gets `500 * n` as its `--max-evaluations` |
 | TSP reference | Nearest-neighbour tour from every city, each improved by 2-opt and Or-opt moves of 1 to 3 cities to a local optimum; the shortest |
 | Time ceilings | 300 s per run and per compilation; reaching one is a failure |
 | Random edit: draw | The operator is uniform among those with a site in the parent, then the site, then double or half |

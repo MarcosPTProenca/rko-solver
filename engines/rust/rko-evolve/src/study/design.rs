@@ -93,7 +93,7 @@ pub struct Design {
     pub tsp_max_coordinate: u32,
     /// Paired solver seeds of every instance.
     pub solver_seeds: Vec<u64>,
-    /// Evaluations per search for each item or city.
+    /// Evaluations of one run for each item or city, split equally between its searches.
     pub evaluations_per_unit: u64,
     /// Safety ceiling of one search run.
     pub cell_seconds: u64,

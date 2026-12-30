@@ -383,7 +383,8 @@ impl<'a> Collector<'a> {
         let job = Job {
             instance: &content,
             seed: key.solver_seed,
-            max_evaluations: design.evaluations_per_unit * key.size as u64,
+            max_evaluations: design.evaluations_per_unit * key.size as u64
+                / portfolio().len() as u64,
             seconds: design.cell_seconds,
         };
         let image = self.family(key.family)?.image.clone();
@@ -434,7 +435,7 @@ impl<'a> Collector<'a> {
         let loss = objective.map_or(Ok(1.0), |value| study_loss(key.family, reference, value))?;
         let budget = self.study.manifest().design.evaluations_per_unit * key.size as u64;
         Ok(Measurement {
-            evaluations: objective.map(|_| budget * portfolio().len() as u64),
+            evaluations: objective.map(|_| budget),
             cell: key,
             loss,
             objective,
