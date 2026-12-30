@@ -32,7 +32,7 @@ mod tsp;
 
 use instance::{Instance, Judgement};
 use rko_core::config::Config;
-use rko_core::engine::run_portfolio;
+use rko_core::engine::{ArchiveRetention, ArchiveRetrieval, RestartArchiveOptions, run_portfolio};
 use rko_core::mh::ipr::{IprEndpointSelector, IprOptions, IprStrategy};
 use rko_core::mh::{Algorithm, Spec};
 use rko_core::pool::ReplacementPolicy;
@@ -57,6 +57,8 @@ struct Args {
     pool_size: usize,
     pool_replacement: ReplacementPolicy,
     ipr_options: IprOptions,
+    restart_fraction: f64,
+    restart_archive: RestartArchiveOptions,
     seed: u64,
     threads: usize,
 }
@@ -116,6 +118,25 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
         "--ipr-selector" => {
             args.ipr_options.endpoint_selector = IprEndpointSelector::from_str(val)?;
         }
+        "--restart-fraction" => {
+            args.restart_fraction = val
+                .parse()
+                .map_err(|_| format!("invalid --restart-fraction '{val}'"))?;
+        }
+        "--restart-archive-retention" => {
+            args.restart_archive.enabled = true;
+            args.restart_archive.retention = ArchiveRetention::from_str(val)?;
+        }
+        "--restart-archive-retrieval" => {
+            args.restart_archive.enabled = true;
+            args.restart_archive.retrieval = ArchiveRetrieval::from_str(val)?;
+        }
+        "--restart-archive-capacity" => {
+            args.restart_archive.enabled = true;
+            args.restart_archive.capacity = val
+                .parse()
+                .map_err(|_| format!("invalid --restart-archive-capacity '{val}'"))?;
+        }
         "--seed" => {
             args.seed = val.parse().map_err(|_| format!("invalid --seed '{val}'"))?;
         }
@@ -159,6 +180,8 @@ fn parse_args() -> Result<Args, String> {
         pool_size: Config::default().pool_size,
         pool_replacement: ReplacementPolicy::Current,
         ipr_options: IprOptions::default(),
+        restart_fraction: 1.0,
+        restart_archive: RestartArchiveOptions::default(),
         seed: 0,
         threads: 1,
     };
@@ -216,6 +239,8 @@ fn build_config(args: &Args, spec_count: usize) -> Result<Config, String> {
         pool_size: args.pool_size,
         pool_replacement: args.pool_replacement,
         ipr_options: args.ipr_options,
+        restart_fraction: args.restart_fraction,
+        restart_archive: args.restart_archive,
         threads: Some(args.threads),
         max_evaluations,
         ..Config::default()
