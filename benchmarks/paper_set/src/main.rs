@@ -43,6 +43,13 @@ use std::fs;
 use std::process::ExitCode;
 use std::str::FromStr;
 
+#[derive(Clone, Copy)]
+enum NmBudgetArg {
+    Legacy,
+    Dimension,
+    Fixed(u64),
+}
+
 struct Args {
     verify: bool,
     keys: Vec<f64>,
@@ -60,6 +67,7 @@ struct Args {
     prefill: bool,
     prefill_collision: PrefillCollision,
     prefill_collision_retries: usize,
+    nelder_mead_budget: NmBudgetArg,
     ipr_options: IprOptions,
     restart_fraction: f64,
     restart_archive: RestartArchiveOptions,
@@ -126,6 +134,9 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
                 .parse()
                 .map_err(|_| format!("invalid --prefill-retries '{val}'"))?;
         }
+        "--nelder-mead-budget" => {
+            args.nelder_mead_budget = parse_nm_budget(val)?;
+        }
         "--ipr-strategy" => {
             args.ipr_options.strategy = IprStrategy::from_str(val)?;
         }
@@ -175,6 +186,24 @@ fn parse_prefill_mode(text: &str) -> Result<(bool, PrefillCollision), String> {
     }
 }
 
+fn parse_nm_budget(text: &str) -> Result<NmBudgetArg, String> {
+    match text {
+        "legacy" => Ok(NmBudgetArg::Legacy),
+        "dim" => Ok(NmBudgetArg::Dimension),
+        other => {
+            let parsed: u64 = other.parse().map_err(|_| {
+                format!(
+                    "invalid --nelder-mead-budget '{other}'; use legacy, dim, or a positive integer"
+                )
+            })?;
+            if parsed == 0 {
+                return Err("--nelder-mead-budget must be positive".to_owned());
+            }
+            Ok(NmBudgetArg::Fixed(parsed))
+        }
+    }
+}
+
 fn parse_keys(text: &str) -> Result<Vec<f64>, String> {
     text.split(',')
         .map(|part| match part.parse::<f64>() {
@@ -207,6 +236,7 @@ fn parse_args() -> Result<Args, String> {
         prefill: false,
         prefill_collision: PrefillCollision::Keep,
         prefill_collision_retries: Config::default().prefill_collision_retries,
+        nelder_mead_budget: NmBudgetArg::Legacy,
         ipr_options: IprOptions::default(),
         restart_fraction: 1.0,
         restart_archive: RestartArchiveOptions::default(),
@@ -248,7 +278,7 @@ fn build_specs(args: &Args) -> Result<Vec<Spec>, String> {
     }
 }
 
-fn build_config(args: &Args, spec_count: usize) -> Result<Config, String> {
+fn build_config(args: &Args, spec_count: usize, dimension: usize) -> Result<Config, String> {
     let count = spec_count as u64;
     let max_evaluations = match args.total_evaluations {
         Some(total) => {
@@ -261,6 +291,11 @@ fn build_config(args: &Args, spec_count: usize) -> Result<Config, String> {
         }
         None => None,
     };
+    let nelder_mead_budget = match args.nelder_mead_budget {
+        NmBudgetArg::Legacy => None,
+        NmBudgetArg::Dimension => Some(u64::try_from(dimension).unwrap_or(u64::MAX)),
+        NmBudgetArg::Fixed(limit) => Some(limit),
+    };
     Ok(Config {
         time_limit: args.time_limit.unwrap_or(3600.0),
         seed: args.seed,
@@ -269,6 +304,7 @@ fn build_config(args: &Args, spec_count: usize) -> Result<Config, String> {
         prefill: args.prefill,
         prefill_collision: args.prefill_collision,
         prefill_collision_retries: args.prefill_collision_retries,
+        nelder_mead_budget,
         ipr_options: args.ipr_options,
         restart_fraction: args.restart_fraction,
         restart_archive: args.restart_archive,
@@ -356,7 +392,7 @@ fn verify(args: &Args) -> Result<(), String> {
 fn run(args: &Args) -> Result<(), String> {
     let instance = load(args)?;
     let specs = build_specs(args)?;
-    let config = build_config(args, specs.len())?;
+    let config = build_config(args, specs.len(), instance.problem().dimension())?;
     let result = run_portfolio(instance.problem(), &specs, &config)
         .map_err(|err| format!("solver failed: {err}"))?;
     let judgement = instance.judge(&result.best_keys, result.best_cost);
