@@ -289,3 +289,9 @@ jobs:
           systemd-run --user --wait --pipe --collect --property=Delegate=yes --working-directory="$PWD" \
             --setenv=PATH --setenv=HOME --setenv=RKO_NATIVE_EVOLVE_TSP_IMAGE \
             cargo test --manifest-path "$MANIFEST" --release --locked --test isolation_tsp -- --ignored --test-threads 1
+      - name: Collect a tiny study with a fake seed in rootless Podman
+        if: env.TSP_ISOLATION == 'true'
+        run: |
+          systemd-run --user --wait --pipe --collect --property=Delegate=yes --working-directory="$PWD" \
+            --setenv=PATH --setenv=HOME --setenv=RKO_NATIVE_EVOLVE_IMAGE --setenv=RKO_NATIVE_EVOLVE_TSP_IMAGE \
+            cargo test --manifest-path "$MANIFEST" --release --locked --test isolation_study -- --ignored --test-threads 1

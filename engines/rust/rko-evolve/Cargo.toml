@@ -10,7 +10,7 @@ publish = false
 description = "Experimental, isolated and review-gated evolution of native Rust problem decoders."
 
 [dependencies]
-proc-macro2 = { version = "1", default-features = false }
+proc-macro2 = { version = "1", default-features = false, features = ["span-locations"] }
 rko-knapsack = { path = "../../../examples/native-knapsack" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }

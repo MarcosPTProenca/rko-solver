@@ -2,8 +2,10 @@
 
 ## Native status (issue 179, audited 2026-12-29)
 
-No confirmation study can run on the native workflow today, and none has been run. This audit
-opened no test data and called no model.
+No confirmation study has been run. The table records the audit of 2026-12-29, which opened no
+test data and called no model. The [study tooling](#study-tooling) added afterwards covers the
+evaluation, freeze, collector, analysis, random-edit and TSP reference rows; the other gaps
+remain.
 
 | Part | On `main` | Gap before a sealed study | Effort |
 | --- | --- | --- | --- |
@@ -56,8 +58,99 @@ the paired difference (evolved minus control) lies below zero and the mean reduc
 0.001. **Failure**: any of these is missing; a negative or inconclusive result is reported in the
 same format. No result changes a default.
 
-Missing before this can run: the freeze, collector, analysis, random-edit arm and TSP reference in
-the table above.
+### Study tooling
+
+`rko-evolve` implements the protocol. It has run only in tests, with fake seeds and tiny sizes;
+no sealed seed was drawn and no sealed instance exists.
+
+**1. Campaigns.** For each family, run one evolution and one random-edit campaign from the same
+configuration, hence the same seed decoder, panel, budget, image and limit of 10 proposals.
+Evolution follows the [evolution workflow](self-evolve.md), and every `submit` declares
+`--model gpt-6-luna`. In the other campaign, each attempt is one registered edit of its
+incumbent, which the owner reviews and approves like any proposal. Both campaigns of a family
+must use the same number of attempts.
+
+```bash
+rko-evolve random-edit "$RANDOM_CAMPAIGN" --seed 7
+```
+
+**2. Freeze.** The configuration names the four campaigns and every other instance file that a
+proposer or a test has seen; paths are relative to it:
+
+```json
+{
+  "knapsack": { "evolved": "knapsack-evolved", "random": "knapsack-random" },
+  "tsp": { "evolved": "tsp-evolved", "random": "tsp-random" },
+  "exposed": ["instances/medium.json"]
+}
+```
+
+```bash
+rko-evolve study-freeze "$STUDY" --config "$STUDY_CONFIG" --reviewed-local-work
+```
+
+It writes the decoders of the four arms of each family, the core revision, the images, the
+declared proposals, the design and the exposed hashes to `study.json`, and prints the hash of
+that file. A first proposal that the source screen refused is frozen but never compiled. A first
+proposal that was never approved is compiled, so the confirmation covers it.
+
+**3. Cohort.** Only now does the owner draw the seed, where no agent can read it, for example
+with `(umask 077; od -An -N8 -tu8 /dev/urandom > "$SEED_FILE")`. The generator creates the 40
+instances of each family and their references, refuses an exposed instance, and runs once per
+study. The seed is not stored or printed; keep it to reproduce the cohort.
+
+```bash
+rko-evolve study-cohort "$STUDY" --seed-file "$SEED_FILE"
+```
+
+**4. Collect.** 3200 cells, on one host, in a delegated session with rootless Podman. Repeat the
+command to resume after an interruption between cells.
+
+```bash
+rko-evolve study-run "$STUDY" --sha256 "$MANIFEST_SHA256"
+rko-evolve study-status "$STUDY"
+```
+
+A cell that was running when the controller or the runtime failed is never run again: after
+checking that no container runs, `--confirmed-stopped` records it with loss one.
+
+**5. Report.** Only a complete study has one: `analysis.json`, raw `cells.csv`,
+`comparisons.csv`, `differences.svg` and `section.tex`.
+
+```bash
+rko-evolve study-report "$STUDY" --output "$REPORT"
+```
+
+### Choices where the protocol is silent
+
+These were fixed with the tooling, before any sealed data. The owner may revise them, in the
+code, until the seed is drawn.
+
+| Point | Implemented |
+| --- | --- |
+| Knapsack distribution | Integer weights and profits uniform in 1 to 1000; capacity is half of the total weight, rounded down |
+| TSP distribution | Integer coordinates uniform in 0 to 10000 in both axes |
+| Solver seeds | 1 to 10 |
+| `1000 * n` evaluations per run | Per search, the unit of `--max-evaluations`: the two searches of a run do `2000 * n` in total |
+| TSP reference | Nearest-neighbour tour from every city, each improved by 2-opt and Or-opt moves of 1 to 3 cities to a local optimum; the shortest |
+| Time ceilings | 300 s per run and per compilation; reaching one is a failure |
+| Random edit: draw | The operator is uniform among those with a site in the parent, then the site, then double or half |
+| Random edit: sites | Decimal literals other than zero; spaced `<`, `<=`, `>`, `>=` and `cmp`, `total_cmp`, `partial_cmp` calls; terms of a `then` chain or `*_by_key` tuple; loops and local calls at the top level of `decode` after the first one |
+| Random edit: wasted attempts | A repeated source, or a parent without any site, consumes its attempt |
+| Sign test and interval | Ties are dropped; percentile bootstrap of 10000 resamples over instances, not stratified by size |
+| Order | Blocks of one instance and solver seed, and arms inside them, permuted by the manifest hash |
+| Lost and uncompilable work | A given-up cell has loss one; a decoder that does not compile loses all its cells and is not compiled again |
+| Budget | 12 hours of container wall time on one processor, compilations included; work that might not fit does not start |
+
+Not covered by the tooling:
+
+- The limit of 200,000 tokens per campaign and the model are what the submitter declares. The
+  freeze refuses another declared model; it cannot verify either fact. A proposal that the source
+  screen refused leaves no declaration in the journal, so it is not checked.
+- There is no convergence plot against evaluations, because solver documents carry no history.
+- No equal-wall-time regime and no load threshold were registered. Load average and processor
+  use are recorded for every cell and no cell is excluded.
+- Exposure is checked by the hash of exact files, not by similarity.
 
 ## Historical study
 
