@@ -1,5 +1,42 @@
 # Locked decoder artifact studies
 
+## Native status (issue 179, audited 2026-12-29)
+
+No confirmation study can run on the native workflow today, and none has been run. This audit
+opened no test data and called no model.
+
+| Part | On `main` | Gap before a sealed study | Effort |
+| --- | --- | --- | --- |
+| Isolated execution | `rko-evolve` compiles and runs one decoder in rootless Podman ([tested in CI](self-evolve.md#tested-boundary) on Knapsack and TSP) | None for execution. A study needs its own image identity and resource allowance | None |
+| Evaluation of a fixed decoder | `evaluation::evaluate` scores one source on a panel; `replay` runs one instance and compiles each time | `evaluate` stops at the first failed cell. A study needs every cell, with loss one for a failure, and interleaved arms | Small to medium |
+| Study freeze and collector | A campaign freezes its development panel only | Manifest of test cohorts and artifacts, check against every exposed instance hash, resumable ledger, one-time execution | Medium |
+| Analysis | None; a campaign compares mean losses | Paired per-family differences, intervals, a preregistered test and multiplicity correction, plus the report of [#177](https://github.com/MarcosPTProenca/rko-solver/issues/177) | Medium |
+| Families | Native packages for Knapsack and TSP | No native scheduling or set cover package or verifier | Medium each |
+| Exact references | Knapsack dynamic programming, checked against enumeration; other packages take references typed by the owner | Independent exact references for every other family in the study | Small to medium each |
+| Controls | Seed decoder, lineage, a greedy control for Knapsack | No random-edit arm with the same budget, no random-key or fixed-key arm, no constructive control outside Knapsack. The first proposal is retained but not labelled | Small to medium |
+| Provenance | Request documents, decoder sources, provider, harness, model, temperature and usage as declared, journal times, runtime identity | Harness prompts and transcripts are not stored; calls and tokens are free text; evaluations per cell follow from the frozen budget | Small |
+
+A campaign is not a collector: it takes at most 8 instances of 64 KiB and 8 solver seeds, with
+ceilings of 10 proposals and 1800 charged seconds.
+
+The study below is Python. It left `main` with the Python product and cannot evaluate a Rust
+decoder, so its results stay separate evidence and are not native measurements. Its artifacts and
+raw cells were recorded under `~/.local/share/rko/self-evolve/`; that directory was not present on
+the audit host, so their preservation is unverified.
+
+The owner decides these before any sealed data exists:
+
+1. Families: port scheduling and set cover to native packages, or register a revised protocol.
+   TSP, MDKP or QAP cohorts are a separate, justified addition and are not pooled with these.
+2. Arms, the random-edit procedure and which campaign artifact each arm freezes.
+3. Primary effect size in loss units, statistical test, sample sizes and power justification.
+4. Compute allowance: proposals, model calls and tokens, evaluations, CPU and elapsed time.
+5. Model: confirm that `gpt-6-luna` is available to the harness in use, or revise the protocol.
+   Availability was not verified by a call.
+6. The pinned image and core revision, and who creates and holds the sealed cohorts.
+
+## Historical study
+
 > **Historical record** from the mixed-language repository. The code, commands and APIs named
 > here exist at revision [`284653b`](https://github.com/MarcosPTProenca/rko-solver/tree/284653b), not on `main`.
 

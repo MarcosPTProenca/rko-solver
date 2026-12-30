@@ -27,11 +27,15 @@ use common::provenance;
 use common::rewrite;
 use common::source;
 use rko_evolve::campaign::Campaign;
+use rko_evolve::cli;
 use rko_evolve::export::Replay;
 use rko_evolve::export::export;
 use rko_evolve::export::replay;
+use rko_evolve::journal::Event;
+use rko_evolve::journal::Record;
 use rko_evolve::source::sha256;
 use serde_json::json;
+use std::ffi::OsString;
 use std::fs;
 use std::panic::AssertUnwindSafe;
 use std::panic::catch_unwind;
@@ -402,4 +406,51 @@ fn stop_is_final_and_the_incumbent_can_be_replayed() {
     assert!(again(&"0".repeat(64)).is_err());
     fs::write(target.join("decoder.rs"), source("p100")).unwrap();
     assert!(again(hash).unwrap_err().contains("expected hash"));
+}
+
+#[test]
+fn a_journal_without_provider_or_temperature_reads_them_as_unknown() {
+    let line = r#"{"at":1,"event":"submitted","source_sha256":"a","provenance":
+        {"hypothesis":"h","harness":"pi","model":"m","usage":"u"}}"#;
+    let record: Record = serde_json::from_str(line).unwrap();
+    let Event::Submitted { provenance, .. } = record.event else {
+        panic!("another event");
+    };
+    assert_eq!(provenance.provider, "unknown");
+    assert_eq!(provenance.temperature, "unknown");
+    assert!(provenance.check().is_ok());
+}
+
+#[test]
+fn the_command_line_records_the_declared_provider_and_temperature() {
+    let workspace = Workspace::new("provenance");
+    let mut campaign = calibrated(&workspace, json!({}));
+    let request = campaign.request().unwrap();
+    drop(campaign);
+    let decoder = workspace.directory().with_extension("rs");
+    fs::write(&decoder, source("p80")).unwrap();
+    let directory = workspace.directory();
+    let arguments: Vec<OsString> = [
+        "submit",
+        directory.to_str().unwrap(),
+        "--request",
+        request["request_sha256"].as_str().unwrap(),
+        "--source",
+        decoder.to_str().unwrap(),
+        "--hypothesis",
+        "h",
+        "--provider",
+        "vendor",
+        "--temperature",
+        "0.2",
+    ]
+    .iter()
+    .map(OsString::from)
+    .collect();
+    cli::run(&arguments, &mut Mock::default()).unwrap();
+    let history = Campaign::open(&directory).unwrap().status()["history"].clone();
+    let declared = &history.as_array().unwrap().last().unwrap()["provenance"];
+    assert_eq!(declared["provider"], "vendor");
+    assert_eq!(declared["temperature"], "0.2");
+    assert_eq!(declared["model"], "unknown");
 }
