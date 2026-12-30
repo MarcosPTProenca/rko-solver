@@ -6,6 +6,7 @@
 //! Technical approach:
 //! - The first argument is the command and the second its directory. Options are
 //!   `--name value` pairs, except the two confirmations, which take no value.
+//! - The commands of the sealed study live in `study::cli`.
 //!
 //! Flow (pseudocode):
 //! 1. Return the help text when it is requested.
@@ -27,6 +28,7 @@ use crate::export::Replay;
 use crate::journal::Provenance;
 use crate::runner::Runner;
 use crate::source::MAX_BYTES;
+use crate::study::cli as study;
 use problem_package::input::read_file;
 use problem_package::instance::MAX_FILE_BYTES;
 use serde_json::Value;
@@ -52,6 +54,12 @@ pub const USAGE: &str = "usage: rko-evolve COMMAND DIRECTORY [OPTIONS]
   export CAMPAIGN --output DIRECTORY
   replay EXPORT --sha256 HASH --instance FILE [--seed N] [--max-evaluations N]
          [--time-limit SECONDS]
+  random-edit CAMPAIGN --seed N
+  study-freeze STUDY --config FILE --reviewed-local-work
+  study-cohort STUDY --seed-file FILE
+  study-run STUDY --sha256 HASH [--max-cells N] [--confirmed-stopped]
+  study-status STUDY
+  study-report STUDY --output DIRECTORY
   --help
 
 Experimental. Candidates are compiled and run only in rootless Podman containers.";
@@ -60,7 +68,7 @@ Experimental. Candidates are compiled and run only in rootless Podman containers
 type Operation = fn(&Path, &Options, &mut dyn Runner) -> Result<Value, Failure>;
 
 /// Every command with the options it accepts.
-const COMMANDS: [(&str, &[&str], Operation); 11] = [
+const COMMANDS: [(&str, &[&str], Operation); 17] = [
     ("qualify", &[], qualify),
     ("create", &["--config"], create),
     ("calibrate", &[], calibrate),
@@ -95,6 +103,20 @@ const COMMANDS: [(&str, &[&str], Operation); 11] = [
         ],
         replay,
     ),
+    ("random-edit", &["--seed"], study::random_edit),
+    (
+        "study-freeze",
+        &["--config", "--reviewed-local-work"],
+        study::freeze,
+    ),
+    ("study-cohort", &["--seed-file"], study::draw_cohort),
+    (
+        "study-run",
+        &["--sha256", "--max-cells", "--confirmed-stopped"],
+        study::run_study,
+    ),
+    ("study-status", &[], study::study_status),
+    ("study-report", &["--output"], study::write_report),
 ];
 
 /// Options without a value.
@@ -111,7 +133,7 @@ pub struct Failure {
 
 impl Failure {
     /// A usage error.
-    fn usage(message: impl AsRef<str>) -> Self {
+    pub(crate) fn usage(message: impl AsRef<str>) -> Self {
         Self {
             code: 2,
             message: format!("{}\n{USAGE}", message.as_ref()),
@@ -128,7 +150,7 @@ impl Failure {
 }
 
 /// Parsed options of one command.
-struct Options(HashMap<&'static str, OsString>);
+pub(crate) struct Options(HashMap<&'static str, OsString>);
 
 impl Options {
     /// Reads the options, accepting only the names in `allowed`.
@@ -156,21 +178,21 @@ impl Options {
     }
 
     /// Value of a mandatory option.
-    fn required(&self, name: &str) -> Result<&OsString, Failure> {
+    pub(crate) fn required(&self, name: &str) -> Result<&OsString, Failure> {
         self.0
             .get(name)
             .ok_or_else(|| Failure::usage(format!("{name} is required")))
     }
 
     /// Mandatory option as text.
-    fn text(&self, name: &str) -> Result<&str, Failure> {
+    pub(crate) fn text(&self, name: &str) -> Result<&str, Failure> {
         self.required(name)?
             .to_str()
             .ok_or_else(|| Failure::usage(format!("{name} must be UTF-8")))
     }
 
     /// Parsed value of an optional option.
-    fn optional<T: FromStr>(&self, name: &str, default: T) -> Result<T, Failure> {
+    pub(crate) fn optional<T: FromStr>(&self, name: &str, default: T) -> Result<T, Failure> {
         if !self.0.contains_key(name) {
             return Ok(default);
         }
@@ -179,8 +201,15 @@ impl Options {
             .map_err(|_| Failure::usage(format!("invalid value for {name}")))
     }
 
+    /// Parsed value of a mandatory option.
+    pub(crate) fn number(&self, name: &str) -> Result<u64, Failure> {
+        self.text(name)?
+            .parse()
+            .map_err(|_| Failure::usage(format!("invalid value for {name}")))
+    }
+
     /// Whether a confirmation was given.
-    fn confirmed(&self, name: &str) -> bool {
+    pub(crate) fn confirmed(&self, name: &str) -> bool {
         self.0.contains_key(name)
     }
 }

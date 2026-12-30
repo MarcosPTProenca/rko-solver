@@ -167,6 +167,7 @@ runs real rootless Podman containers:
 | --- | --- | --- |
 | Knapsack | `--test isolation` | A campaign with export and replay, and hostile decoders. |
 | TSP | `--test isolation_tsp` | A minimizing external campaign: verification by the image's verifier, strict improvement, export and replay. |
+| Both | `--test isolation_study` | A tiny [sealed study](confirmation-study.md#study-tooling) with a fake seed: freeze, cohort, collection and report. It needs both images. |
 
 Other packages that follow the `rko new` contract use the same path, but none of them is tested
 individually. This is technical evidence, not a claim about solution quality.
@@ -184,6 +185,9 @@ systemd-run --user --wait --pipe --collect --property=Delegate=yes --working-dir
 ```
 
 ## Scope
+
+The `random-edit` and `study-*` commands run the registered
+[confirmation study](confirmation-study.md#study-tooling) over finished campaigns.
 
 A campaign gives development evidence only. The earlier Python
 pilot, its Pi transport and its locked studies are preserved at revision
