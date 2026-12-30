@@ -43,7 +43,8 @@ pub const USAGE: &str = "usage: rko-evolve COMMAND DIRECTORY [OPTIONS]
   calibrate CAMPAIGN
   request CAMPAIGN
   submit CAMPAIGN --request HASH --source FILE --hypothesis TEXT
-         [--harness TEXT] [--model TEXT] [--usage TEXT]
+         [--provider TEXT] [--harness TEXT] [--model TEXT] [--temperature TEXT]
+         [--usage TEXT]
   approve CAMPAIGN --sha256 HASH --reviewed-local-work
   reject CAMPAIGN --reason TEXT [--confirmed-stopped]
   status CAMPAIGN
@@ -70,8 +71,10 @@ const COMMANDS: [(&str, &[&str], Operation); 11] = [
             "--request",
             "--source",
             "--hypothesis",
+            "--provider",
             "--harness",
             "--model",
+            "--temperature",
             "--usage",
         ],
         submit,
@@ -222,8 +225,10 @@ fn provenance(options: &Options) -> Result<Provenance, Failure> {
     let unknown = || "unknown".to_owned();
     Ok(Provenance {
         hypothesis: options.text("--hypothesis")?.to_owned(),
+        provider: options.optional("--provider", unknown())?,
         harness: options.optional("--harness", unknown())?,
         model: options.optional("--model", unknown())?,
+        temperature: options.optional("--temperature", unknown())?,
         usage: options.optional("--usage", unknown())?,
     })
 }

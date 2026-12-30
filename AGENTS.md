@@ -59,6 +59,7 @@ The repository gates and documentation hook in `tools/` and `tests/` are small P
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --release -- -D warnings
 cargo test --release
+python3 tools/architecture_gate.py
 ```
 
 - A speed or quality claim needs paired measurement evidence against the current `main` or the

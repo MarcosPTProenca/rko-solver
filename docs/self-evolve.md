@@ -151,7 +151,8 @@ What it does **not** stop:
   hostile code.
 - The command cannot know who runs `approve`. A harness that can run commands in your account can
   also write to the campaign directory. Restrict its permissions if that matters to you.
-- Harness, model and usage are what the submitter declares.
+- Provider, harness, model, temperature and usage are what the submitter declares. The journal
+  records each undeclared one as `unknown`; it does not keep the harness prompt or transcript.
 
 The image and the frozen files identify an evaluation. Hashes prove identity, not safety. A
 campaign gives development evidence only, no statistical result and no change of a default.
