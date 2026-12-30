@@ -37,6 +37,7 @@ use rko_core::mh::ipr::{IprEndpointSelector, IprOptions, IprStrategy};
 use rko_core::mh::{Algorithm, Spec};
 use rko_core::pool::ReplacementPolicy;
 use rko_core::presets::{self, ParameterProfile};
+use rko_core::seeding::PrefillCollision;
 use std::env;
 use std::fs;
 use std::process::ExitCode;
@@ -56,6 +57,9 @@ struct Args {
     time_limit: Option<f64>,
     pool_size: usize,
     pool_replacement: ReplacementPolicy,
+    prefill: bool,
+    prefill_collision: PrefillCollision,
+    prefill_collision_retries: usize,
     ipr_options: IprOptions,
     restart_fraction: f64,
     restart_archive: RestartArchiveOptions,
@@ -112,6 +116,16 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
         "--pool-replacement" => {
             args.pool_replacement = ReplacementPolicy::from_str(val)?;
         }
+        "--prefill-mode" => {
+            let (prefill, collision) = parse_prefill_mode(val)?;
+            args.prefill = prefill;
+            args.prefill_collision = collision;
+        }
+        "--prefill-retries" => {
+            args.prefill_collision_retries = val
+                .parse()
+                .map_err(|_| format!("invalid --prefill-retries '{val}'"))?;
+        }
         "--ipr-strategy" => {
             args.ipr_options.strategy = IprStrategy::from_str(val)?;
         }
@@ -150,6 +164,17 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn parse_prefill_mode(text: &str) -> Result<(bool, PrefillCollision), String> {
+    match text {
+        "none" => Ok((false, PrefillCollision::Keep)),
+        "keep" => Ok((true, PrefillCollision::Keep)),
+        "v3" => Ok((true, PrefillCollision::V3Perturb)),
+        other => Err(format!(
+            "invalid --prefill-mode '{other}'; use none, keep, or v3"
+        )),
+    }
+}
+
 fn parse_keys(text: &str) -> Result<Vec<f64>, String> {
     text.split(',')
         .map(|part| match part.parse::<f64>() {
@@ -179,6 +204,9 @@ fn parse_args() -> Result<Args, String> {
         time_limit: None,
         pool_size: Config::default().pool_size,
         pool_replacement: ReplacementPolicy::Current,
+        prefill: false,
+        prefill_collision: PrefillCollision::Keep,
+        prefill_collision_retries: Config::default().prefill_collision_retries,
         ipr_options: IprOptions::default(),
         restart_fraction: 1.0,
         restart_archive: RestartArchiveOptions::default(),
@@ -238,6 +266,9 @@ fn build_config(args: &Args, spec_count: usize) -> Result<Config, String> {
         seed: args.seed,
         pool_size: args.pool_size,
         pool_replacement: args.pool_replacement,
+        prefill: args.prefill,
+        prefill_collision: args.prefill_collision,
+        prefill_collision_retries: args.prefill_collision_retries,
         ipr_options: args.ipr_options,
         restart_fraction: args.restart_fraction,
         restart_archive: args.restart_archive,
@@ -253,7 +284,17 @@ fn print_solve(
     judgement: &Judgement,
     result: &rko_core::report::PortfolioResult,
 ) {
-    let total_evals: u64 = result.reports.iter().map(|r| r.evaluations).sum();
+    let search_evals: u64 = result.reports.iter().map(|r| r.evaluations).sum();
+    let (init_evals, init_collisions, init_collision_evals, init_pool_len) =
+        result.initialization.map_or((0, 0, 0, 0), |init| {
+            (
+                init.evaluations,
+                init.collisions,
+                init.collision_evaluations,
+                init.pool_len,
+            )
+        });
+    let total_evals = search_evals + init_evals;
     let ref_json = instance
         .reference()
         .map_or_else(|| "null".to_owned(), |v| format!("{v}"));
@@ -271,7 +312,7 @@ fn print_solve(
         .collect();
     let keys: Vec<String> = result.best_keys.iter().map(f64::to_string).collect();
     println!(
-        "{{\"schema_version\":2,\"family\":\"{}\",\"instance\":\"{}\",\"mode\":\"{mode}\",\"best_objective\":{},\"best_cost\":{},\"header_reference\":{ref_json},\"feasible\":{},\"verified\":{},\"fingerprint\":\"{:016x}\",\"evaluations\":{{\"total\":{total_evals}}},\"elapsed_s\":{:.6},\"searches\":[{}],\"keys\":[{}]}}",
+        "{{\"schema_version\":2,\"family\":\"{}\",\"instance\":\"{}\",\"mode\":\"{mode}\",\"best_objective\":{},\"best_cost\":{},\"header_reference\":{ref_json},\"feasible\":{},\"verified\":{},\"fingerprint\":\"{:016x}\",\"evaluations\":{{\"total\":{total_evals},\"search\":{search_evals},\"initialization\":{init_evals}}},\"initialization\":{{\"evaluations\":{init_evals},\"collisions\":{init_collisions},\"collision_evaluations\":{init_collision_evals},\"pool_len\":{init_pool_len}}},\"elapsed_s\":{:.6},\"searches\":[{}],\"keys\":[{}]}}",
         instance.family(),
         instance.name(),
         judgement.objective,
