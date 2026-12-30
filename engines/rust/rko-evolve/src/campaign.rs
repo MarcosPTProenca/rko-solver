@@ -89,7 +89,7 @@ pub fn decide(incumbent: f64, margin: f64, evaluation: &Evaluation) -> (Decision
 }
 
 /// Writes a file that must not exist yet, or that already has the same content.
-fn store(path: &Path, bytes: &[u8]) -> Result<(), String> {
+pub(crate) fn store(path: &Path, bytes: &[u8]) -> Result<(), String> {
     if fs::read(path).is_ok_and(|existing| existing == bytes) {
         return Ok(());
     }
@@ -108,7 +108,7 @@ fn to_text(document: &impl Serialize) -> Result<Vec<u8>, String> {
 }
 
 /// Takes the lock of a campaign directory.
-fn lock(directory: &Path) -> Result<File, String> {
+pub(crate) fn lock(directory: &Path) -> Result<File, String> {
     let file = File::create(directory.join("controller.lock"))
         .map_err(|error| format!("cannot open the campaign: {error}"))?;
     file.try_lock()
