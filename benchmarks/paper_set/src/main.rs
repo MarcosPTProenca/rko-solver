@@ -33,6 +33,7 @@ mod tsp;
 use instance::{Instance, Judgement};
 use rko_core::config::Config;
 use rko_core::engine::{ArchiveRetention, ArchiveRetrieval, RestartArchiveOptions, run_portfolio};
+use rko_core::local_search::SwapNeighborhood;
 use rko_core::mh::ipr::{IprEndpointSelector, IprOptions, IprStrategy};
 use rko_core::mh::{Algorithm, Spec};
 use rko_core::pool::ReplacementPolicy;
@@ -60,6 +61,8 @@ struct Args {
     prefill: bool,
     prefill_collision: PrefillCollision,
     prefill_collision_retries: usize,
+    ls_strategy: u8,
+    swap_neighborhood: SwapNeighborhood,
     ipr_options: IprOptions,
     restart_fraction: f64,
     restart_archive: RestartArchiveOptions,
@@ -125,6 +128,14 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
             args.prefill_collision_retries = val
                 .parse()
                 .map_err(|_| format!("invalid --prefill-retries '{val}'"))?;
+        }
+        "--ls-strategy" => {
+            args.ls_strategy = val
+                .parse()
+                .map_err(|_| format!("invalid --ls-strategy '{val}'"))?;
+        }
+        "--swap-neighborhood" => {
+            args.swap_neighborhood = SwapNeighborhood::from_str(val)?;
         }
         "--ipr-strategy" => {
             args.ipr_options.strategy = IprStrategy::from_str(val)?;
@@ -207,6 +218,8 @@ fn parse_args() -> Result<Args, String> {
         prefill: false,
         prefill_collision: PrefillCollision::Keep,
         prefill_collision_retries: Config::default().prefill_collision_retries,
+        ls_strategy: Config::default().ls_strategy,
+        swap_neighborhood: SwapNeighborhood::Exhaustive,
         ipr_options: IprOptions::default(),
         restart_fraction: 1.0,
         restart_archive: RestartArchiveOptions::default(),
@@ -269,6 +282,8 @@ fn build_config(args: &Args, spec_count: usize) -> Result<Config, String> {
         prefill: args.prefill,
         prefill_collision: args.prefill_collision,
         prefill_collision_retries: args.prefill_collision_retries,
+        ls_strategy: args.ls_strategy,
+        swap_neighborhood: args.swap_neighborhood,
         ipr_options: args.ipr_options,
         restart_fraction: args.restart_fraction,
         restart_archive: args.restart_archive,
