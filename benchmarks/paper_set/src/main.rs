@@ -35,6 +35,7 @@ use rko_core::config::Config;
 use rko_core::engine::{ArchiveRetention, ArchiveRetrieval, RestartArchiveOptions, run_portfolio};
 use rko_core::mh::ipr::{IprEndpointSelector, IprOptions, IprStrategy};
 use rko_core::mh::{Algorithm, Spec};
+use rko_core::operators::ShakeMoves;
 use rko_core::pool::ReplacementPolicy;
 use rko_core::presets::{self, ParameterProfile};
 use rko_core::seeding::PrefillCollision;
@@ -42,6 +43,30 @@ use std::env;
 use std::fs;
 use std::process::ExitCode;
 use std::str::FromStr;
+
+#[derive(Clone, Copy)]
+enum ShakeMovesArg {
+    Exact(ShakeMoves),
+    RankBlockHalf,
+}
+
+impl ShakeMovesArg {
+    fn parse(text: &str) -> Result<Self, String> {
+        if text == "rank_block:half" {
+            return Ok(Self::RankBlockHalf);
+        }
+        ShakeMoves::from_str(text).map(Self::Exact)
+    }
+
+    fn resolve(self, dimension: usize) -> ShakeMoves {
+        match self {
+            Self::Exact(moves) => moves,
+            Self::RankBlockHalf => ShakeMoves::RankBlockReversal {
+                changed_keys: (dimension / 2).max(2),
+            },
+        }
+    }
+}
 
 struct Args {
     verify: bool,
@@ -60,6 +85,7 @@ struct Args {
     prefill: bool,
     prefill_collision: PrefillCollision,
     prefill_collision_retries: usize,
+    shake_moves: ShakeMovesArg,
     ipr_options: IprOptions,
     restart_fraction: f64,
     restart_archive: RestartArchiveOptions,
@@ -125,6 +151,9 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
             args.prefill_collision_retries = val
                 .parse()
                 .map_err(|_| format!("invalid --prefill-retries '{val}'"))?;
+        }
+        "--shake-moves" => {
+            args.shake_moves = ShakeMovesArg::parse(val)?;
         }
         "--ipr-strategy" => {
             args.ipr_options.strategy = IprStrategy::from_str(val)?;
@@ -207,6 +236,7 @@ fn parse_args() -> Result<Args, String> {
         prefill: false,
         prefill_collision: PrefillCollision::Keep,
         prefill_collision_retries: Config::default().prefill_collision_retries,
+        shake_moves: ShakeMovesArg::Exact(ShakeMoves::Classic),
         ipr_options: IprOptions::default(),
         restart_fraction: 1.0,
         restart_archive: RestartArchiveOptions::default(),
@@ -248,7 +278,7 @@ fn build_specs(args: &Args) -> Result<Vec<Spec>, String> {
     }
 }
 
-fn build_config(args: &Args, spec_count: usize) -> Result<Config, String> {
+fn build_config(args: &Args, spec_count: usize, dimension: usize) -> Result<Config, String> {
     let count = spec_count as u64;
     let max_evaluations = match args.total_evaluations {
         Some(total) => {
@@ -269,6 +299,7 @@ fn build_config(args: &Args, spec_count: usize) -> Result<Config, String> {
         prefill: args.prefill,
         prefill_collision: args.prefill_collision,
         prefill_collision_retries: args.prefill_collision_retries,
+        shake_moves: args.shake_moves.resolve(dimension),
         ipr_options: args.ipr_options,
         restart_fraction: args.restart_fraction,
         restart_archive: args.restart_archive,
@@ -356,7 +387,7 @@ fn verify(args: &Args) -> Result<(), String> {
 fn run(args: &Args) -> Result<(), String> {
     let instance = load(args)?;
     let specs = build_specs(args)?;
-    let config = build_config(args, specs.len())?;
+    let config = build_config(args, specs.len(), instance.problem().dimension())?;
     let result = run_portfolio(instance.problem(), &specs, &config)
         .map_err(|err| format!("solver failed: {err}"))?;
     let judgement = instance.judge(&result.best_keys, result.best_cost);
