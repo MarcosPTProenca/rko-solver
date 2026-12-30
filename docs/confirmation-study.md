@@ -24,16 +24,40 @@ decoder, so its results stay separate evidence and are not native measurements. 
 raw cells were recorded under `~/.local/share/rko/self-evolve/`; that directory was not present on
 the audit host, so their preservation is unverified.
 
-The owner decides these before any sealed data exists:
+## Native protocol, registered 2026-12-29
 
-1. Families: port scheduling and set cover to native packages, or register a revised protocol.
-   TSP, MDKP or QAP cohorts are a separate, justified addition and are not pooled with these.
-2. Arms, the random-edit procedure and which campaign artifact each arm freezes.
-3. Primary effect size in loss units, statistical test, sample sizes and power justification.
-4. Compute allowance: proposals, model calls and tokens, evaluations, CPU and elapsed time.
-5. Model: confirm that `gpt-6-luna` is available to the harness in use, or revise the protocol.
-   Availability was not verified by a call.
-6. The pinned image and core revision, and who creates and holds the sealed cohorts.
+On 2026-12-29 the owner delegated these choices to the coding agent. They are registered before any
+sealed data exists, nothing below has been run, and the owner may revise them until the seed of the
+sealed cohorts is drawn.
+
+**Hypothesis.** For Knapsack and for TSP, the decoder chosen by an evolution campaign has a lower
+loss on unseen instances than the seed decoder and than a decoder chosen by random edits with the
+same number of proposals.
+
+| Item | Choice |
+| --- | --- |
+| Families | Knapsack and TSP, the two native packages with isolated execution. Scheduling, set cover, MDKP and QAP are not part of this study |
+| Arms | Seed decoder; evolved incumbent; incumbent of random edits; first proposal of the campaign (secondary) |
+| Random edit | One operator drawn uniformly: double or halve one numeric literal, reverse one comparison, swap two sort-key terms, delete one optional improvement pass. An edit that does not compile consumes its proposal |
+| Instances | Sealed: 20 of each size per family, 40 in total; Knapsack 200 and 500 items, TSP 100 and 200 cities, uniform random |
+| Seeds and budget | 10 paired solver seeds per instance; `1000 * n` evaluations per run; arms interleaved on one host with load recorded |
+| Reference | Knapsack: dynamic programming optimum. TSP: the best of a multistart 2-opt and Or-opt tour computed before any arm runs, so a gap may be negative |
+| Loss | `0.5 * g / (1 + g)` for relative gap `g`, with negative `g` counted as zero; one for a failure or infeasible result |
+| Unit and test | The instance, with seeds averaged; paired differences; one-sided sign test; 95% bootstrap interval; Holm over the four primary comparisons (two controls, two families) |
+| Practical effect | Mean loss reduction of at least 0.001, the value used by the historical study |
+| Sample | 40 instances give about 80% power at a one-sided 0.0125 level when the evolved arm wins on 75% of the instances. It is not a power statement about the effect size |
+| Compute | 10 proposals per campaign and 10 per random-edit arm, per family; at most 200,000 reported tokens per campaign; at most 12 CPU-hours for the sealed run |
+| Model | `gpt-6-luna`, the owner's earlier decision. If the harness cannot use it, the study stops; no substitute |
+| Sealed data | A committed generator, run with a secret 64-bit seed that the owner draws after every arm artifact is frozen. The agent that evolves decoders never holds it |
+| Code identity | Core revision and container image recorded when the artifacts are frozen |
+
+**Success** for a family and control: the Holm-adjusted sign test is below 0.05, the 95% interval of
+the paired difference (evolved minus control) lies below zero and the mean reduction is at least
+0.001. **Failure**: any of these is missing; a negative or inconclusive result is reported in the
+same format. No result changes a default.
+
+Missing before this can run: the freeze, collector, analysis, random-edit arm and TSP reference in
+the table above.
 
 ## Historical study
 
