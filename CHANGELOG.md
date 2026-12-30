@@ -19,7 +19,7 @@ versions must be verified against their tag, manifest and package-index metadata
 
 ## 0.1.0 - 2026-12-29 — native Rust CLI release candidate
 
-This is the first candidate of the Rust-only product: the `rko` command, the `rko-knapsack` and `rko-tsp` example problems and the `rko-core` library at the revision that builds the archive. It is a release candidate: nothing is tagged, published or uploaded to a registry until the owner approves it (issue 108). It breaks the 0.3 Python prerelease line and is not a continuation of it. Read the [migration guide](docs/migration.md) before moving any Python or C++ code.
+This is the first candidate of the Rust-only product: the `rko` command, the `rko-knapsack` and `rko-tsp` example problems and the `rko-core` library at the revision that builds the archive. It was published on 2026-12-29 as the unsigned GitHub [pre-release `rko-v0.1.0`](https://github.com/MarcosPTProenca/rko-solver/releases/tag/rko-v0.1.0) for Linux x86_64, built from `f9bceda`; nothing is in a package registry (issue 108). It breaks the 0.3 Python prerelease line and is not a continuation of it. Read the [migration guide](docs/migration.md) before moving any Python or C++ code.
 
 ### Removed (breaking)
 
