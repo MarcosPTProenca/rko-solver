@@ -34,6 +34,7 @@ use instance::{Instance, Judgement};
 use rko_core::config::Config;
 use rko_core::engine::{ArchiveRetention, ArchiveRetrieval, RestartArchiveOptions, run_portfolio};
 use rko_core::local_search::SwapNeighborhood;
+use rko_core::local_search::{RvndOptions, RvndOrder};
 use rko_core::mh::ipr::{IprEndpointSelector, IprOptions, IprStrategy};
 use rko_core::mh::{Algorithm, Spec};
 use rko_core::operators::NmPairSelector;
@@ -101,6 +102,7 @@ struct Args {
     ls_strategy: u8,
     swap_neighborhood: SwapNeighborhood,
     chaos_local_search: bool,
+    rvnd_options: RvndOptions,
     ipr_options: IprOptions,
     nm_pair_selector: NmPairSelector,
     history_limit: usize,
@@ -186,6 +188,15 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
         "--chaos-local-search" => {
             args.chaos_local_search = parse_on_off(val, "--chaos-local-search")?;
         }
+        "--rvnd-order" => {
+            args.rvnd_options.order = RvndOrder::from_str(val)?;
+        }
+        "--rvnd-max-sweeps" => {
+            args.rvnd_options.max_sweeps = parse_rvnd_max_sweeps(val)?;
+        }
+        "--rvnd-inline-nm" => {
+            args.rvnd_options.include_nelder_mead = parse_on_off(val, "--rvnd-inline-nm")?;
+        }
         "--ipr-strategy" => {
             args.ipr_options.strategy = IprStrategy::from_str(val)?;
         }
@@ -268,6 +279,14 @@ fn parse_nm_budget(text: &str) -> Result<NmBudgetArg, String> {
         }
     }
 }
+fn parse_rvnd_max_sweeps(text: &str) -> Result<Option<usize>, String> {
+    if text == "none" {
+        return Ok(None);
+    }
+    text.parse::<usize>()
+        .map(Some)
+        .map_err(|_| format!("invalid --rvnd-max-sweeps '{text}'; use none or a positive integer"))
+}
 
 fn parse_keys(text: &str) -> Result<Vec<f64>, String> {
     text.split(',')
@@ -306,6 +325,7 @@ fn parse_args() -> Result<Args, String> {
         ls_strategy: Config::default().ls_strategy,
         swap_neighborhood: SwapNeighborhood::Exhaustive,
         chaos_local_search: false,
+        rvnd_options: RvndOptions::default(),
         ipr_options: IprOptions::default(),
         nm_pair_selector: NmPairSelector::Default,
         history_limit: 0,
@@ -401,6 +421,7 @@ fn build_config(args: &Args, spec_count: usize, dimension: usize) -> Result<Conf
         ls_strategy: args.ls_strategy,
         swap_neighborhood: args.swap_neighborhood,
         chaos_local_search: args.chaos_local_search,
+        rvnd_options: args.rvnd_options,
         ipr_options: args.ipr_options,
         nm_pair_selector: args.nm_pair_selector,
         history_limit: args.history_limit,

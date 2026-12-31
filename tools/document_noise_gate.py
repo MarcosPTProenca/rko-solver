@@ -73,6 +73,7 @@ DOC_ALLOW = frozenset(
         "benchmarks/v3_portfolio/protocol.md",
         "benchmarks/shake_moves/protocol.md",
         "benchmarks/swap_neighborhood/protocol.md",
+        "benchmarks/rvnd_orchestration/protocol.md",
         "benchmarks/v3_profile/protocol.md",
     }
 )
