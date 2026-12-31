@@ -13,15 +13,15 @@
 //! Flow (pseudocode):
 //! 1. Extract greedy target indices for every state in each exported `QTableSnapshot`.
 //! 2. Compute per-snapshot normalized entropy, unique-target fraction, and self-action fraction.
-//! 3. Average the scalar metrics across all exported snapshots and serialize as JSON.
+//! 3. Average the scalar metrics across all exported snapshots and serialize as a JSON member.
 //!
 //! Important criteria:
-//! - Returns `null` JSON when no search exported a Q-table snapshot.
+//! - Emits nothing when no search exported a Q-table snapshot, so default output is unchanged.
 //! - Uses deterministic tie-breaking (strictly greater `q` replaces current maximum).
 //!
 //! Inputs/Outputs:
 //! - Input: `&[SearchReport]` from a finished portfolio run.
-//! - Output: Compact JSON string (`null` or object with diversity metrics and target arrays).
+//! - Output: Empty string, or the `qtable_summary` JSON member preceded by a comma.
 
 use rko_core::qlearning::QTableSnapshot;
 use rko_core::report::SearchReport;
@@ -91,9 +91,9 @@ fn summarize_snapshot(snapshot: &QTableSnapshot) -> TableSummary {
     }
 }
 
-/// Formats aggregated Q-table diversity and greedy target vectors as a JSON value.
+/// Formats aggregated Q-table diversity and greedy target vectors as a JSON member.
 ///
-/// Returns `"null"` when no search report carries an exported [`QTableSnapshot`].
+/// Returns an empty string when no search report carries an exported [`QTableSnapshot`].
 ///
 /// # Arguments
 ///
@@ -101,16 +101,16 @@ fn summarize_snapshot(snapshot: &QTableSnapshot) -> TableSummary {
 ///
 /// # Returns
 ///
-/// Compact JSON string (`null` or object with `tables`, `greedy_entropy_norm`,
-/// `greedy_unique_frac`, `greedy_self_frac`, and `greedy_targets`).
+/// Empty string, or `,"qtable_summary":{...}` holding `tables`, `greedy_entropy_norm`,
+/// `greedy_unique_frac`, `greedy_self_frac`, and `greedy_targets`.
 #[must_use]
-pub fn summary_json(reports: &[SearchReport]) -> String {
+pub fn summary_field(reports: &[SearchReport]) -> String {
     let summaries: Vec<TableSummary> = reports
         .iter()
         .filter_map(|r| r.qtable.as_ref().map(summarize_snapshot))
         .collect();
     if summaries.is_empty() {
-        return "null".to_owned();
+        return String::new();
     }
     let k = summaries.len() as f64;
     let entropy_norm = summaries.iter().map(|s| s.entropy_norm).sum::<f64>() / k;
@@ -124,7 +124,7 @@ pub fn summary_json(reports: &[SearchReport]) -> String {
         })
         .collect();
     format!(
-        "{{\"tables\":{},\"greedy_entropy_norm\":{entropy_norm:.6},\"greedy_unique_frac\":{unique_frac:.6},\"greedy_self_frac\":{self_frac:.6},\"greedy_targets\":[{}]}}",
+        ",\"qtable_summary\":{{\"tables\":{},\"greedy_entropy_norm\":{entropy_norm:.6},\"greedy_unique_frac\":{unique_frac:.6},\"greedy_self_frac\":{self_frac:.6},\"greedy_targets\":[{}]}}",
         summaries.len(),
         target_arrays.join(",")
     )
@@ -135,6 +135,11 @@ mod tests {
     use super::*;
     use rko_core::mh::Algorithm;
     use rko_core::qlearning::{Provenance, SnapshotState};
+
+    #[test]
+    fn omits_the_member_without_exported_tables() {
+        assert!(summary_field(&[]).is_empty());
+    }
 
     #[test]
     fn summarizes_uniform_and_collapsed_greedy_policies() {
