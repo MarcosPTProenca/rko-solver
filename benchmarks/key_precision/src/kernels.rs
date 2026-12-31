@@ -153,9 +153,8 @@ impl<K: Key> Cell<K> {
                     *slot = K::pack(rng.f64());
                 }
             }
-            expand_into(child, &mut self.scratch);
             let mut decoding = Decoding {
-                keys: black_box(&self.scratch),
+                keys: black_box(K::decodable(child, &mut self.scratch)),
                 order: &mut self.order,
                 weights: &self.weights,
             };
@@ -350,6 +349,18 @@ mod tests {
             wide.run("pipeline_threshold", &mut Rng::new(5)),
             fixed.run("pipeline_threshold", &mut Rng::new(5))
         );
+    }
+
+    #[test]
+    fn wide_keys_are_decoded_in_place_and_packed_keys_through_scratch() {
+        let mut scratch = [0.0; 2];
+        let wide = [0.25_f64, 0.5];
+        assert_eq!(
+            <f64 as Key>::decodable(&wide, &mut scratch).as_ptr(),
+            wide.as_ptr()
+        );
+        let packed = [u32::pack(0.25), u32::pack(0.5)];
+        assert_eq!(u32::decodable(&packed, &mut scratch), &wide);
     }
 
     #[test]

@@ -34,6 +34,14 @@ pub trait Key: Copy + Default + 'static {
     /// Expands the stored value to `f64`.
     fn expand(self) -> f64;
 
+    /// The `f64` keys a decoder reads: expanded into `scratch`, or the row itself for `f64`.
+    fn decodable<'a>(row: &'a [Self], scratch: &'a mut [f64]) -> &'a [f64] {
+        for (slot, &key) in scratch.iter_mut().zip(row) {
+            *slot = key.expand();
+        }
+        scratch
+    }
+
     /// Orders two stored keys by value.
     fn order(&self, other: &Self) -> Ordering;
 }
@@ -54,6 +62,11 @@ impl Key for f64 {
     #[inline]
     fn expand(self) -> f64 {
         self
+    }
+
+    #[inline]
+    fn decodable<'a>(row: &'a [Self], _scratch: &'a mut [f64]) -> &'a [f64] {
+        row
     }
 
     #[inline]
