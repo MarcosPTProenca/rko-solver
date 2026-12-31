@@ -11,6 +11,8 @@
 //! - `evaluation`: independent verification and scoring of every panel cell.
 //! - `journal` and `campaign`: durable state, budgets and the decision rule.
 //! - `export` and `cli`: replayable result and command line.
+//! - `edit`, `tour`, `stream` and `study`: the random-edit control and the sealed
+//!   confirmation study of the frozen decoders.
 //!
 //! Flow (pseudocode):
 //! 1. Freeze a specification and measure the seed decoder.
@@ -31,6 +33,7 @@
 
 pub mod campaign;
 pub mod cli;
+pub mod edit;
 pub mod evaluation;
 pub mod export;
 pub mod journal;
@@ -40,3 +43,6 @@ pub mod reference;
 pub mod runner;
 pub mod source;
 pub mod spec;
+pub mod stream;
+pub mod study;
+pub mod tour;

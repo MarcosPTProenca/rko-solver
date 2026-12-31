@@ -31,10 +31,11 @@ import json
 import pytest
 import subprocess
 import sys
+from benchmarks.gate import public_set
 from benchmarks.gate import run
-from benchmarks.gate import solvers
 from benchmarks.gate.non_inferiority import ALL_FAMILIES
 from benchmarks.gate.non_inferiority import DEFAULT_FAMILIES
+from benchmarks.gate.non_inferiority import MIN_INSTANCES
 from benchmarks.gate.non_inferiority import evaluate_non_inferiority
 from benchmarks.gate.non_inferiority import freeze_margin
 from benchmarks.gate.non_inferiority import resolve_families
@@ -239,13 +240,29 @@ def test_untrusted_candidate_run_aborts(gate_binary: Path, tmp_path: Path, state
     assert rows[-1]["type"] == "error"
 
 
-def test_public_family_runs_through_the_paper_set_binary(
-    gate_binary: Path,
-    tmp_path: Path,
-    tmp_path_factory: pytest.TempPathFactory,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A digest-pinned TSPLIB file is solved by both arms and compared in relative terms."""
+@pytest.fixture(scope="module")
+def paper_binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Compile `rko-paper-set` once per module.
+
+    Args:
+        tmp_path_factory (pytest.TempPathFactory): Pytest temporary directory factory.
+
+    Returns:
+        Path: Compiled executable.
+    """
+    return _build(tmp_path_factory, "paper_set", "rko-paper-set")
+
+
+def _tiny_public_tsp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Pin a local nine-city instance as the whole TSP test cohort.
+
+    Args:
+        tmp_path (Path): Test directory.
+        monkeypatch (pytest.MonkeyPatch): Replaces the pinned sources and the cohort.
+
+    Returns:
+        Path: Cache directory that holds the instance.
+    """
     cities = "".join(f"{i + 1} {i * 7 % 11} {i * 3 % 13}\n" for i in range(9))
     text = (
         "NAME: tiny9\nTYPE: TSP\nDIMENSION: 9\nEDGE_WEIGHT_TYPE: EUC_2D\n"
@@ -257,46 +274,96 @@ def test_public_family_runs_through_the_paper_set_binary(
     digest = hashlib.sha256(text.encode()).hexdigest()
     source = catalog.PaperSource("tsp", "tiny9", "tiny9.tsp", "file:///unused", digest)
     monkeypatch.setattr(catalog, "all_sources", lambda families: (source,))
-    paper = _build(tmp_path_factory, "paper_set", "rko-paper-set")
-    status, rows = _gate(
+    monkeypatch.setitem(public_set.COHORTS["tsp"], "test", ("tiny9",))
+    return cache
+
+
+def _public_gate(
+    tmp_path: Path, binaries: tuple[Path, Path, Path], cache: Path, *extra: str
+) -> tuple[int, list]:
+    """Run the gate on `paper-tsp`.
+
+    Args:
+        tmp_path (Path): Test directory.
+        binaries (tuple[Path, Path, Path]): `rko-gate`, baseline and candidate `rko-paper-set`.
+        cache (Path): Instance cache.
+        *extra (str): Further arguments.
+
+    Returns:
+        tuple[int, list]: Exit status and JSONL rows.
+    """
+    gate, baseline, candidate = binaries
+    return _gate(
         tmp_path,
-        gate_binary,
-        gate_binary,
+        gate,
+        gate,
         "--baseline-paper-set",
-        str(paper),
+        str(baseline),
         "--candidate-paper-set",
-        str(paper),
+        str(candidate),
         "--families",
         "paper-tsp",
         "--paper-cache",
         str(cache),
         "--evaluations",
         "100",
-        "--replicates",
-        "2",
         "--smoke",
+        *extra,
+    )
+
+
+def test_public_family_runs_through_the_paper_set_binary(
+    gate_binary: Path, paper_binary: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A digest-pinned TSPLIB file is solved by both arms and compared in relative terms."""
+    cache = _tiny_public_tsp(tmp_path, monkeypatch)
+    status, rows = _public_gate(
+        tmp_path, (gate_binary, paper_binary, paper_binary), cache, "--replicates", "2"
     )
     assert status == 0
     assert rows[1]["margins"] == {"paper-tsp": 0.02}
     assert rows[-1]["families"][0]["pairs"] == 1
-    assert [row["instance"] for row in rows[2:-1]] == [
-        solvers.paper_instances("paper-tsp", cache)[0].name
-    ] * 2
+    assert [row["instance"] for row in rows[2:-1]] == ["paper-tsp:test:tiny9"] * 2
 
 
-def test_paper_mdkp_skips_reference_files(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """A pinned reference file listed with the MDKP sources is not solved as an instance.
+@pytest.mark.parametrize(
+    "statement",
+    [
+        'document["best_objective"] -= 1',
+        'document["best_cost"] -= 1',
+        'document["fingerprint"] = "0" * 16',
+    ],
+)
+def test_untrusted_public_candidate_aborts(
+    gate_binary: Path,
+    paper_binary: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    statement: str,
+) -> None:
+    """The baseline re-scores public results, so a candidate cannot certify itself."""
+    cache = _tiny_public_tsp(tmp_path, monkeypatch)
+    candidate = _tampered(tmp_path, paper_binary, statement)
+    status, rows = _public_gate(tmp_path, (gate_binary, paper_binary, candidate), cache)
+    assert status == 2
+    assert rows[-1]["type"] == "error"
+
+
+@pytest.mark.parametrize("family", ["tsp", "mdkp", "qap"])
+def test_public_cohorts_qualify_and_never_overlap(family: str) -> None:
+    """Test and confirmation have 15 pinned instances that no other cohort holds.
 
     Args:
-        monkeypatch (pytest.MonkeyPatch): Replaces the catalog with offline stand-ins.
-        tmp_path (Path): Stand-in cache directory.
+        family (str): Public family.
     """
-    sources = tuple(
-        solvers.catalog.PaperSource("mdkp", name, name, "https://example.invalid", "0" * 64)
-        for name in ("mknap1.txt", "mkcbres.txt")
-    )
-    monkeypatch.setattr(solvers.catalog, "all_sources", lambda families: sources)
-    monkeypatch.setattr(solvers.catalog, "verify_or_fetch", lambda source, cache: tmp_path)
-    found = solvers.paper_instances("paper-mdkp", tmp_path)
-    assert len(found) == solvers.MDKP_FILES["mknap1.txt"]
-    assert all("mkcbres" not in instance.name for instance in found)
+    cohorts = public_set.COHORTS[family]
+    names = [name for cohort in cohorts.values() for name in cohort]
+    assert len(names) == len(set(names))
+    for cohort in ("test", "confirmation"):
+        assert len(public_set.members(family, cohort)) == MIN_INSTANCES
+    if family != "mdkp":
+        measured = set(catalog.REFERENCE_VALUES[family])
+        assert measured == set(cohorts["calibration"])
+    references = {"tsp": public_set.TSP_OPTIMA, "qap": public_set.QAP_REFERENCES}
+    if family in references:
+        assert set(references[family]) == set(cohorts["test"] + cohorts["confirmation"])

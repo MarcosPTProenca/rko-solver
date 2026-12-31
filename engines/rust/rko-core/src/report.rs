@@ -22,6 +22,7 @@
 //! - Input: finished `Search` values and their identities.
 //! - Output: `SearchReport`, `PortfolioResult` and `Initialization` values.
 
+use crate::engine::restart_archive::ArchiveStats;
 use crate::pool_credit::CreditReport;
 use crate::qlearning::Provenance;
 use crate::qlearning::QTableSnapshot;
@@ -96,6 +97,8 @@ pub struct PortfolioResult {
     pub pool_credit: Option<CreditReport>,
     /// Restart cycles executed; one for the legacy single cycle.
     pub cycles: usize,
+    /// Bounded restart archive counters, when `Config::restart_archive.enabled` is true.
+    pub restart_archive: Option<ArchiveStats>,
 }
 
 impl SearchReport {

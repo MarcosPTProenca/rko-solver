@@ -79,6 +79,16 @@ impl std::str::FromStr for PrefillCollision {
     }
 }
 
+/// Computes how many archive seeds and random draws a cycle initialization performs.
+fn prefill_counts(config: &Config, seed_count: usize) -> (usize, usize) {
+    if config.prefill {
+        let used = seed_count.min(config.pool_size);
+        (used, config.pool_size.saturating_sub(used))
+    } else {
+        (seed_count, 0)
+    }
+}
+
 /// Validation and evaluation of caller-supplied warm-start keys.
 pub struct Seeding;
 
@@ -134,8 +144,33 @@ impl Seeding {
         pool: &Pool,
         cancel: &AtomicBool,
     ) -> Result<Option<Initialization>, EngineError> {
-        let initialization = if config.prefill {
-            Some(Self::prefill(problem, config, searches, pool, cancel)?)
+        Self::start_with_archive_seeds(problem, config, searches, pool, cancel, &[])
+    }
+
+    /// Fills the pool, substituting up to `pool_size` random prefill draws with archival seeds
+    /// (or freshly evaluating them when `prefill` is false) so no evaluation is hidden.
+    ///
+    /// # Errors
+    ///
+    /// Returns `EngineError::InvalidCost` for a non-finite cost and `EngineError::Invalid` when
+    /// caller-row evaluation stops for another reason.
+    pub fn start_with_archive_seeds(
+        problem: &dyn Problem,
+        config: &Config,
+        searches: usize,
+        pool: &Pool,
+        cancel: &AtomicBool,
+        archive_seeds: &[Vec<f64>],
+    ) -> Result<Option<Initialization>, EngineError> {
+        let initialization = if config.prefill || !archive_seeds.is_empty() {
+            Some(Self::prefill(
+                problem,
+                config,
+                searches,
+                pool,
+                cancel,
+                archive_seeds,
+            )?)
         } else {
             None
         };
@@ -143,13 +178,14 @@ impl Seeding {
         Ok(initialization)
     }
 
-    /// Evaluates `pool_size` random vectors into the pool and reports the work.
+    /// Evaluates archival seeds and any remaining random prefill slots into the pool.
     fn prefill(
         problem: &dyn Problem,
         config: &Config,
         searches: usize,
         pool: &Pool,
         cancel: &AtomicBool,
+        archive_seeds: &[Vec<f64>],
     ) -> Result<Initialization, EngineError> {
         let seed = derive_seed(config.seed, u64::MAX);
         let mut rng = Rng::new(seed);
@@ -161,17 +197,16 @@ impl Seeding {
         let mut collisions = 0usize;
         let mut collision_evaluations = 0u64;
         let mut outcome = Ok(());
+        let (seed_limit, random_draws) = prefill_counts(config, archive_seeds.len());
         problem.with_thread_context(&mut || {
-            for _ in 0..config.pool_size {
-                crate::operators::random_keys(&mut keys, &mut rng);
-                match search.eval(&keys) {
-                    Ok(cost) => rows.push((cost, keys.clone())),
-                    Err(stop) => {
-                        outcome = Err(stop);
-                        break;
-                    }
-                }
-            }
+            outcome = Self::collect_prefill_rows(
+                &mut search,
+                &mut rng,
+                &mut keys,
+                &archive_seeds[..seed_limit],
+                random_draws,
+                &mut rows,
+            );
             let (found, stop) =
                 Self::settle(&mut search, &mut rng, &mut rows, config, pool, searches);
             collisions = found.0;
@@ -193,6 +228,25 @@ impl Seeding {
             collisions,
             collision_evaluations,
         })
+    }
+
+    /// Evaluates archival seed rows followed by random prefill draws into `rows`.
+    fn collect_prefill_rows(
+        search: &mut Search<'_>,
+        rng: &mut Rng,
+        keys: &mut [f64],
+        seeds: &[Vec<f64>],
+        random_draws: usize,
+        rows: &mut Vec<(f64, Vec<f64>)>,
+    ) -> Result<(), Stop> {
+        for row in seeds {
+            rows.push((search.eval(row)?, row.clone()));
+        }
+        for _ in 0..random_draws {
+            crate::operators::random_keys(keys, rng);
+            rows.push((search.eval(keys)?, keys.to_vec()));
+        }
+        Ok(())
     }
 
     /// Resolves prefill collisions under `V3Perturb`, then inserts every collected row into the pool.

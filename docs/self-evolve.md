@@ -151,7 +151,8 @@ What it does **not** stop:
   hostile code.
 - The command cannot know who runs `approve`. A harness that can run commands in your account can
   also write to the campaign directory. Restrict its permissions if that matters to you.
-- Harness, model and usage are what the submitter declares.
+- Provider, harness, model, temperature and usage are what the submitter declares. The journal
+  records each undeclared one as `unknown`; it does not keep the harness prompt or transcript.
 
 The image and the frozen files identify an evaluation. Hashes prove identity, not safety. A
 campaign gives development evidence only, no statistical result and no change of a default.
@@ -166,6 +167,7 @@ runs real rootless Podman containers:
 | --- | --- | --- |
 | Knapsack | `--test isolation` | A campaign with export and replay, and hostile decoders. |
 | TSP | `--test isolation_tsp` | A minimizing external campaign: verification by the image's verifier, strict improvement, export and replay. |
+| Both | `--test isolation_study` | A tiny [sealed study](confirmation-study.md#study-tooling) with a fake seed: freeze, cohort, collection and report. It needs both images. |
 
 Other packages that follow the `rko new` contract use the same path, but none of them is tested
 individually. This is technical evidence, not a claim about solution quality.
@@ -183,6 +185,9 @@ systemd-run --user --wait --pipe --collect --property=Delegate=yes --working-dir
 ```
 
 ## Scope
+
+The `random-edit` and `study-*` commands run the registered
+[confirmation study](confirmation-study.md#study-tooling) over finished campaigns.
 
 A campaign gives development evidence only. The earlier Python
 pilot, its Pi transport and its locked studies are preserved at revision

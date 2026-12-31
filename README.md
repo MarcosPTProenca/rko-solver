@@ -33,7 +33,7 @@ For portable builds, pin the core to a public commit with `--core-rev COMMIT`. T
 [native command-line guide](https://marcosptproenca.github.io/rko-solver/native-cli/)
 documents the verified Knapsack and TSP examples, archive installation, exact flags,
 JSON results, `verify` and platform limits. Compiled native executables require no Python.
-Native archives are experimental and unpublished; do not confuse a CI artifact with a released package.
+The Linux x86_64 archive is published as an unsigned [pre-release](https://github.com/MarcosPTProenca/rko-solver/releases/tag/rko-v0.1.0); a CI artifact is not a release.
 
 ## What you implement
 

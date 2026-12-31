@@ -32,6 +32,7 @@
 
 use crate::config::Config;
 use crate::engine::EngineError;
+use crate::engine::restart_archive::ArchiveStats;
 use crate::pool_credit::CreditReport;
 use crate::report::{Initialization, PortfolioResult, SearchReport};
 use crate::rng::derive_seed;
@@ -239,6 +240,7 @@ impl RestartLedger {
     /// * `elapsed` - Wall-clock seconds of the whole run.
     /// * `workers` - Worker threads used by every cycle.
     /// * `pool_credit` - Pool credit report of the last cycle, when recorded.
+    /// * `restart_archive` - Bounded restart archive counters, when enabled.
     ///
     /// # Returns
     ///
@@ -249,6 +251,7 @@ impl RestartLedger {
         elapsed: f64,
         workers: usize,
         pool_credit: Option<CreditReport>,
+        restart_archive: Option<ArchiveStats>,
     ) -> PortfolioResult {
         PortfolioResult {
             best_keys: self.best_keys,
@@ -259,6 +262,7 @@ impl RestartLedger {
             initialization: self.initialization,
             pool_credit,
             cycles: self.cycles,
+            restart_archive,
         }
     }
 }
@@ -412,7 +416,7 @@ pub(crate) fn validate_restart(config: &Config) -> Result<(), EngineError> {
         .find_map(|(violated, message)| violated.then_some(message))
     {
         Some(message) => Err(EngineError::Invalid(message.to_owned())),
-        None => Ok(()),
+        None => config.restart_archive.validate(cycles),
     }
 }
 

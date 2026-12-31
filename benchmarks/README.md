@@ -345,10 +345,14 @@ keeps its wall time, peak resident set and the CPU busy share of the host probed
 it; a row is `contaminated` above 5%. Rerun on a quiet host before reading any time as a
 baseline. No row supports a speed or quality comparison.
 
-The recorded run [`references/native-cost-c5d47d0.jsonl`](references/native-cost-c5d47d0.jsonl)
-(revision `c5d47d0`, default settings) is **contaminated**: other processes kept the host busy
-(median 36% before a row, up to 100%) and 217 of its 219 measured rows carry the label. It shows
-that every phase runs and what each row holds. Do not read its times as a baseline.
+The recorded run [`references/native-cost-f6fd8cd.jsonl`](references/native-cost-f6fd8cd.jsonl)
+(revision `f6fd8cd`, default settings) is **partly contaminated**: 42 of its 219 measured rows carry
+the label, spread over every phase, including 3 of 6 cold builds and 2 of 3 process-tree samples
+(median host busy share before a row 1.7%, up to 48%). Filter on `contaminated` before reading a time,
+and treat cold builds and process trees as not yet established. It is one host and one run.
+
+The earlier run [`references/native-cost-c5d47d0.jsonl`](references/native-cost-c5d47d0.jsonl) (revision
+`c5d47d0`) is kept as recorded; 217 of its 219 measured rows are contaminated.
 
 | Item of #105 | Native workflow |
 | --- | --- |
@@ -437,14 +441,23 @@ built with `cargo build --release --locked`. A revision must already contain the
 - **Output.** A new JSONL file (never overwritten) with the plan, binary hashes, host, margins,
   every raw run with its load and time, and the verdict.
 
-`--families paper-tsp,paper-mdkp,paper-qap` runs the public #178 instances through
-`rko-paper-set` (built from the revisions, or given by `--baseline-paper-set` and
-`--candidate-paper-set`), downloading digest-verified files into `--paper-cache`. Differences are
-relative, `(candidate - baseline) / |baseline|`, and the margin is `--margin` itself. Limits:
-only `paper-mdkp` has at least 15 instances (10 TSP and 6 QAP exist, so those are non-qualifying);
-the public files have no calibration, test and confirmation split; `brkga_ils` maps to the
-`rko-paper-set` default portfolio; and its witness is verified by the arm's own binary, not by the
-baseline.
+`--families paper-tsp,paper-mdkp,paper-qap` runs public instances through `rko-paper-set` (built
+from the revisions, or given by `--baseline-paper-set` and `--candidate-paper-set`), downloading
+digest-verified files into `--paper-cache`. Differences are relative,
+`(candidate - baseline) / |baseline|`, and the margin is `--margin` itself. `--cohort` selects one
+of the fixed cohorts in `gate/public_set.py`:
+
+| Family | `calibration` (non-qualifying) | `test` | `confirmation` |
+| --- | --- | --- | --- |
+| `paper-tsp` | the 10 #178 instances | 15 other TSPLIB `EUC_2D` | 15 other TSPLIB `EUC_2D` |
+| `paper-qap` | the 6 #178 instances | 15 other QAPLIB | 15 other QAPLIB |
+| `paper-mdkp` | 7 `mknap1` | 15 even `mknapcb1` | 15 odd `mknapcb1` |
+
+The baseline's `rko-paper-set verify` re-scores every reported key vector, and both binaries must
+report the same fingerprint of the parsed instance data. A baseline revision must therefore already
+contain that command. Limits: the `mknapcb1` instances were already reported above, so they are not
+unseen data, and only they keep the MDKP cohorts at 15; `brkga_ils` maps to the `rko-paper-set`
+default portfolio.
 
 A pass shows non-inferiority on the families run, not superiority, and a smoke run shows only that
 the command works.

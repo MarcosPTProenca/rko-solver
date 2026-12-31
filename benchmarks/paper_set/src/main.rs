@@ -12,8 +12,9 @@
 //!
 //! Flow (pseudocode):
 //! 1. Parse CLI arguments (`solve --family ... --instance ... --mode ... --total-evaluations ... --seed ...`).
-//! 2. Load the instance, run `rko_core::engine::run_portfolio`, and run the independent verifier.
-//! 3. Print one JSON object containing `evaluations.total`, `best_objective`, `feasible`, `verified`, and `searches`.
+//! 2. `solve` runs `rko_core::engine::run_portfolio` and the independent verifier; `verify` re-scores
+//!    given keys and a claimed cost without solving.
+//! 3. Print one JSON object; `solve` includes the winning keys and the instance data fingerprint.
 //!
 //! Important criteria:
 //! - Exits non-zero if verification fails or arguments are invalid.
@@ -24,24 +25,30 @@
 //! - Input: CLI flags and local path to a digest-verified instance file.
 //! - Output: JSON summary on stdout.
 
+mod instance;
 mod mdkp;
 mod qap;
 mod tsp;
 
+use instance::{Instance, Judgement};
 use rko_core::config::Config;
-use rko_core::engine::run_portfolio;
+use rko_core::engine::{ArchiveRetention, ArchiveRetrieval, RestartArchiveOptions, run_portfolio};
 use rko_core::mh::ipr::{IprEndpointSelector, IprOptions, IprStrategy};
 use rko_core::mh::{Algorithm, Spec};
 use rko_core::pool::ReplacementPolicy;
 use rko_core::presets::{self, ParameterProfile};
 use rko_core::problem::Problem;
 use rko_core::report::PortfolioResult;
+use rko_core::seeding::PrefillCollision;
 use std::env;
 use std::fs;
 use std::process::ExitCode;
 use std::str::FromStr;
 
 struct Args {
+    verify: bool,
+    keys: Vec<f64>,
+    cost: Option<f64>,
     family: String,
     instance: String,
     index: usize,
@@ -52,8 +59,13 @@ struct Args {
     time_limit: Option<f64>,
     pool_size: usize,
     pool_replacement: ReplacementPolicy,
+    prefill: bool,
+    prefill_collision: PrefillCollision,
+    prefill_collision_retries: usize,
     ipr_options: IprOptions,
     history_limit: usize,
+    restart_fraction: f64,
+    restart_archive: RestartArchiveOptions,
     seed: u64,
     threads: usize,
 }
@@ -61,6 +73,10 @@ struct Args {
 fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
     match flag {
         "--family" => args.family = val.to_owned(),
+        "--keys" => args.keys = parse_keys(val)?,
+        "--cost" => {
+            args.cost = Some(val.parse().map_err(|_| format!("invalid --cost '{val}'"))?);
+        }
         "--instance" => args.instance = val.to_owned(),
         "--index" => {
             args.index = val
@@ -103,6 +119,16 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
         "--pool-replacement" => {
             args.pool_replacement = ReplacementPolicy::from_str(val)?;
         }
+        "--prefill-mode" => {
+            let (prefill, collision) = parse_prefill_mode(val)?;
+            args.prefill = prefill;
+            args.prefill_collision = collision;
+        }
+        "--prefill-retries" => {
+            args.prefill_collision_retries = val
+                .parse()
+                .map_err(|_| format!("invalid --prefill-retries '{val}'"))?;
+        }
         "--ipr-strategy" => {
             args.ipr_options.strategy = IprStrategy::from_str(val)?;
         }
@@ -113,6 +139,25 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
             args.history_limit = val
                 .parse()
                 .map_err(|_| format!("invalid --history-limit '{val}'"))?;
+        }
+        "--restart-fraction" => {
+            args.restart_fraction = val
+                .parse()
+                .map_err(|_| format!("invalid --restart-fraction '{val}'"))?;
+        }
+        "--restart-archive-retention" => {
+            args.restart_archive.enabled = true;
+            args.restart_archive.retention = ArchiveRetention::from_str(val)?;
+        }
+        "--restart-archive-retrieval" => {
+            args.restart_archive.enabled = true;
+            args.restart_archive.retrieval = ArchiveRetrieval::from_str(val)?;
+        }
+        "--restart-archive-capacity" => {
+            args.restart_archive.enabled = true;
+            args.restart_archive.capacity = val
+                .parse()
+                .map_err(|_| format!("invalid --restart-archive-capacity '{val}'"))?;
         }
         "--seed" => {
             args.seed = val.parse().map_err(|_| format!("invalid --seed '{val}'"))?;
@@ -127,12 +172,36 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn parse_prefill_mode(text: &str) -> Result<(bool, PrefillCollision), String> {
+    match text {
+        "none" => Ok((false, PrefillCollision::Keep)),
+        "keep" => Ok((true, PrefillCollision::Keep)),
+        "v3" => Ok((true, PrefillCollision::V3Perturb)),
+        other => Err(format!(
+            "invalid --prefill-mode '{other}'; use none, keep, or v3"
+        )),
+    }
+}
+
+fn parse_keys(text: &str) -> Result<Vec<f64>, String> {
+    text.split(',')
+        .map(|part| match part.parse::<f64>() {
+            Ok(key) if (0.0..=1.0).contains(&key) => Ok(key),
+            _ => Err(format!("invalid random key '{part}'")),
+        })
+        .collect()
+}
+
 fn parse_args() -> Result<Args, String> {
     let raw: Vec<String> = env::args().skip(1).collect();
-    if raw.first().map(String::as_str) != Some("solve") {
-        return Err("usage: rko-paper-set solve --family tsp|mdkp|qap --instance PATH [--index N] --mode default|multistart [--profile default|v3] [--adaptation adaptive|fixed] [--total-evaluations N] [--time-limit S] [--pool-size N] [--pool-replacement current|rank|rank_cosine] --seed S [--threads T]".to_owned());
+    let command = raw.first().map(String::as_str);
+    if !matches!(command, Some("solve" | "verify")) {
+        return Err("usage: rko-paper-set solve --family tsp|mdkp|qap --instance PATH [--index N] --mode default|multistart [--profile default|v3] [--adaptation adaptive|fixed] [--total-evaluations N] [--time-limit S] [--pool-size N] [--pool-replacement current|rank|rank_cosine] --seed S [--threads T]; rko-paper-set verify --family F --instance PATH [--index N] --keys K,K,... --cost C".to_owned());
     }
     let mut args = Args {
+        verify: command == Some("verify"),
+        keys: Vec::new(),
+        cost: None,
         family: String::new(),
         instance: String::new(),
         index: 0,
@@ -143,8 +212,13 @@ fn parse_args() -> Result<Args, String> {
         time_limit: None,
         pool_size: Config::default().pool_size,
         pool_replacement: ReplacementPolicy::Current,
+        prefill: false,
+        prefill_collision: PrefillCollision::Keep,
+        prefill_collision_retries: Config::default().prefill_collision_retries,
         ipr_options: IprOptions::default(),
         history_limit: 0,
+        restart_fraction: 1.0,
+        restart_archive: RestartArchiveOptions::default(),
         seed: 0,
         threads: 1,
     };
@@ -222,8 +296,13 @@ fn build_config(args: &Args, spec_count: usize) -> Result<Config, String> {
         seed: args.seed,
         pool_size: args.pool_size,
         pool_replacement: args.pool_replacement,
+        prefill: args.prefill,
+        prefill_collision: args.prefill_collision,
+        prefill_collision_retries: args.prefill_collision_retries,
         ipr_options: args.ipr_options,
         history_limit: args.history_limit,
+        restart_fraction: args.restart_fraction,
+        restart_archive: args.restart_archive,
         threads: Some(args.threads),
         max_evaluations,
         ..Config::default()
@@ -271,18 +350,9 @@ fn execute_mode(
         workers: 1,
         initialization: None,
         pool_credit: None,
+        restart_archive: None,
         cycles: 1,
     })
-}
-
-struct EmitOutcome<'a> {
-    family: &'a str,
-    name: &'a str,
-    mode: &'a str,
-    objective: f64,
-    reference: Option<f64>,
-    feasible: bool,
-    verified: bool,
 }
 
 fn anytime_json(result: &PortfolioResult) -> String {
@@ -308,10 +378,25 @@ fn anytime_json(result: &PortfolioResult) -> String {
     points.join(",")
 }
 
-fn emit_json(outcome: &EmitOutcome<'_>, result: &PortfolioResult) {
-    let total_evals: u64 = result.reports.iter().map(|r| r.evaluations).sum();
-    let ref_json = outcome
-        .reference
+fn print_solve(
+    instance: &Instance,
+    mode: &str,
+    judgement: &Judgement,
+    result: &rko_core::report::PortfolioResult,
+) {
+    let search_evals: u64 = result.reports.iter().map(|r| r.evaluations).sum();
+    let (init_evals, init_collisions, init_collision_evals, init_pool_len) =
+        result.initialization.map_or((0, 0, 0, 0), |init| {
+            (
+                init.evaluations,
+                init.collisions,
+                init.collision_evaluations,
+                init.pool_len,
+            )
+        });
+    let total_evals = search_evals + init_evals;
+    let ref_json = instance
+        .reference()
         .map_or_else(|| "null".to_owned(), |v| format!("{v}"));
     let searches: Vec<String> = result
         .reports
@@ -325,113 +410,75 @@ fn emit_json(outcome: &EmitOutcome<'_>, result: &PortfolioResult) {
             )
         })
         .collect();
+    let keys: Vec<String> = result.best_keys.iter().map(f64::to_string).collect();
     let anytime = anytime_json(result);
     println!(
-        "{{\"schema_version\":1,\"family\":\"{}\",\"instance\":\"{}\",\"mode\":\"{}\",\"best_objective\":{},\"header_reference\":{ref_json},\"feasible\":{},\"verified\":{},\"evaluations\":{{\"total\":{total_evals}}},\"elapsed_s\":{:.6},\"searches\":[{}],\"anytime\":[{anytime}]}}",
-        outcome.family,
-        outcome.name,
-        outcome.mode,
-        outcome.objective,
-        outcome.feasible,
-        outcome.verified,
+        "{{\"schema_version\":2,\"family\":\"{}\",\"instance\":\"{}\",\"mode\":\"{mode}\",\"best_objective\":{},\"best_cost\":{},\"header_reference\":{ref_json},\"feasible\":{},\"verified\":{},\"fingerprint\":\"{:016x}\",\"evaluations\":{{\"total\":{total_evals},\"search\":{search_evals},\"initialization\":{init_evals}}},\"initialization\":{{\"evaluations\":{init_evals},\"collisions\":{init_collisions},\"collision_evaluations\":{init_collision_evals},\"pool_len\":{init_pool_len}}},\"elapsed_s\":{:.6},\"searches\":[{}],\"keys\":[{}],\"anytime\":[{anytime}]}}",
+        instance.family(),
+        instance.name(),
+        judgement.objective,
+        result.best_cost,
+        judgement.feasible,
+        judgement.verified,
+        instance.fingerprint(),
         result.elapsed,
-        searches.join(",")
+        searches.join(","),
+        keys.join(",")
     );
 }
 
-fn run(args: &Args) -> Result<(), String> {
+fn load(args: &Args) -> Result<Instance, String> {
     let text = fs::read_to_string(&args.instance)
         .map_err(|err| format!("failed to read '{}': {err}", args.instance))?;
+    Instance::load(&args.family, &text, args.index)
+}
+
+fn verify(args: &Args) -> Result<(), String> {
+    let instance = load(args)?;
+    let claimed = args.cost.ok_or("--cost is required")?;
+    let dimension = instance.problem().dimension();
+    if args.keys.len() != dimension {
+        return Err(format!(
+            "--keys must hold {dimension} values, got {}",
+            args.keys.len()
+        ));
+    }
+    let judgement = instance.judge(&args.keys, claimed);
+    println!(
+        "{{\"schema_version\":2,\"fingerprint\":\"{:016x}\",\"objective\":{},\"feasible\":{},\"verified\":{}}}",
+        instance.fingerprint(),
+        judgement.objective,
+        judgement.feasible,
+        judgement.verified
+    );
+    Ok(())
+}
+
+fn run(args: &Args) -> Result<(), String> {
+    let instance = load(args)?;
     let specs = build_specs(args)?;
     let config = build_config(args, specs.len())?;
-    match args.family.as_str() {
-        "tsp" => {
-            let inst = tsp::parse_tsp(&text)?;
-            let name = inst.name.clone();
-            let problem = tsp::TspProblem::new(inst);
-            let result = execute_mode(&problem, args, &specs, &config)?;
-            let tour = tsp::decode_tour(&result.best_keys);
-            let check = tsp::verify_tour(problem.instance(), &tour);
-            let verified = check.feasible && (check.length as f64 - result.best_cost).abs() == 0.0;
-            emit_json(
-                &EmitOutcome {
-                    family: "tsp",
-                    name: &name,
-                    mode: &args.mode,
-                    objective: check.length as f64,
-                    reference: None,
-                    feasible: check.feasible,
-                    verified,
-                },
-                &result,
-            );
-            if !verified {
-                return Err("TSP independent verification failed".to_owned());
-            }
-        }
-        "mdkp" => {
-            let all = mdkp::parse_orlib_mdkp(&text)?;
-            let inst = all
-                .get(args.index)
-                .cloned()
-                .ok_or_else(|| format!("MDKP index {} out of range ({})", args.index, all.len()))?;
-            let reference = inst.optimum;
-            let problem = mdkp::MdkpProblem::new(inst);
-            let result = execute_mode(&problem, args, &specs, &config)?;
-            let selected = mdkp::decode_selection(&result.best_keys);
-            let check = mdkp::verify_selection(problem.instance(), &selected);
-            let verified = problem.instance().witnesses_cost(&check, result.best_cost);
-            emit_json(
-                &EmitOutcome {
-                    family: "mdkp",
-                    name: &format!("index:{}", args.index),
-                    mode: &args.mode,
-                    objective: check.profit,
-                    reference,
-                    feasible: check.feasible,
-                    verified,
-                },
-                &result,
-            );
-            if !verified {
-                return Err("MDKP independent verification failed".to_owned());
-            }
-        }
-        "qap" => {
-            let inst = qap::parse_qap(&text)?;
-            let reference = inst.optimum.or(inst.best_known).map(|v| v as f64);
-            let problem = qap::QapProblem::new(inst);
-            let result = execute_mode(&problem, args, &specs, &config)?;
-            let order = qap::decode_assignment(&result.best_keys);
-            let check = qap::verify_assignment(problem.instance(), &order);
-            let verified = check.feasible && (check.cost - result.best_cost).abs() <= 1e-9;
-            emit_json(
-                &EmitOutcome {
-                    family: "qap",
-                    name: &format!("size:{}", problem.instance().size),
-                    mode: &args.mode,
-                    objective: check.cost,
-                    reference,
-                    feasible: check.feasible,
-                    verified,
-                },
-                &result,
-            );
-            if !verified {
-                return Err("QAP independent verification failed".to_owned());
-            }
-        }
-        other => {
-            return Err(format!(
-                "unknown --family '{other}'; expected 'tsp', 'mdkp' or 'qap'"
-            ));
-        }
+    let result = execute_mode(instance.problem(), args, &specs, &config)?;
+    let judgement = instance.judge(&result.best_keys, result.best_cost);
+    print_solve(&instance, &args.mode, &judgement, &result);
+    if !judgement.verified {
+        return Err(format!(
+            "{} independent verification failed",
+            instance.family()
+        ));
     }
     Ok(())
 }
 
 fn main() -> ExitCode {
-    match parse_args().and_then(|args| run(&args)) {
+    let outcome = parse_args().and_then(|args| {
+        if args.verify {
+            verify(&args)
+        } else {
+            run(&args)
+        }
+    });
+    match outcome {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
             eprintln!("error: {message}");
