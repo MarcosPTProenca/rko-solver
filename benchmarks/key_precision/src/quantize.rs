@@ -42,6 +42,9 @@ pub trait Key: Copy + Default + 'static {
         scratch
     }
 
+    /// `chosen` when `take` is true, otherwise `other`, computed with a bit mask.
+    fn masked(take: bool, chosen: Self, other: Self) -> Self;
+
     /// Orders two stored keys by value.
     fn order(&self, other: &Self) -> Ordering;
 }
@@ -54,6 +57,12 @@ pub fn clamp_unit(value: f64) -> f64 {
 }
 
 impl Key for f64 {
+    #[inline]
+    fn masked(take: bool, chosen: Self, other: Self) -> Self {
+        let mask = u64::from(take).wrapping_neg();
+        Self::from_bits((chosen.to_bits() & mask) | (other.to_bits() & !mask))
+    }
+
     #[inline]
     fn pack(value: f64) -> Self {
         clamp_unit(value)
@@ -77,6 +86,12 @@ impl Key for f64 {
 
 impl Key for f32 {
     #[inline]
+    fn masked(take: bool, chosen: Self, other: Self) -> Self {
+        let mask = u32::from(take).wrapping_neg();
+        Self::from_bits((chosen.to_bits() & mask) | (other.to_bits() & !mask))
+    }
+
+    #[inline]
     fn pack(value: f64) -> Self {
         (clamp_unit(value) as f32).min(1.0_f32.next_down())
     }
@@ -94,6 +109,12 @@ impl Key for f32 {
 
 impl Key for u32 {
     #[inline]
+    fn masked(take: bool, chosen: Self, other: Self) -> Self {
+        let mask = u32::from(take).wrapping_neg();
+        (chosen & mask) | (other & !mask)
+    }
+
+    #[inline]
     fn pack(value: f64) -> Self {
         (clamp_unit(value) * 4_294_967_296.0) as u32
     }
@@ -110,6 +131,12 @@ impl Key for u32 {
 }
 
 impl Key for u16 {
+    #[inline]
+    fn masked(take: bool, chosen: Self, other: Self) -> Self {
+        let mask = u16::from(take).wrapping_neg();
+        (chosen & mask) | (other & !mask)
+    }
+
     #[inline]
     fn pack(value: f64) -> Self {
         (clamp_unit(value) * 65_536.0) as u16
@@ -237,6 +264,14 @@ mod tests {
         assert!(under < 0.5);
         assert_eq!(Arm::F32.view(under), 0.5);
         assert_eq!(Arm::F32.view(BELOW_ONE), f64::from(1.0_f32.next_down()));
+    }
+
+    #[test]
+    fn masked_selection_returns_the_requested_key() {
+        assert_eq!(<f64 as Key>::masked(true, 0.25, 0.5), 0.25);
+        assert_eq!(<f32 as Key>::masked(false, 0.25, 0.5), 0.5);
+        assert_eq!(<u32 as Key>::masked(true, 7, 9), 7);
+        assert_eq!(<u16 as Key>::masked(false, 7, 9), 9);
     }
 
     #[test]

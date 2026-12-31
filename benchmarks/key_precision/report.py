@@ -36,7 +36,12 @@ POPULATIONS = (100, 1000)
 CANDIDATES = ("f32", "u32")
 TIMED = ("f32", "u32", "u16")
 PIPELINES = ("pipeline_sort", "pipeline_threshold")
-CONTROL_PIPELINES = ("pipeline_sort_unpredictable", "pipeline_threshold_unpredictable")
+CONTROL_PIPELINES = (
+    "pipeline_sort_unpredictable",
+    "pipeline_threshold_unpredictable",
+    "pipeline_sort_masked",
+    "pipeline_threshold_masked",
+)
 TOLERANCE = 0.001
 SPEED_RATIO = 0.90
 SPEED_UPPER = 0.95
@@ -332,6 +337,18 @@ def tex_table(columns: tuple[str, ...], rows: list[Row]) -> str:
     return "\n".join(lines)
 
 
+def _kernels(kind: str) -> tuple[str, ...]:
+    """Return the control pipelines of one selection kind.
+
+    Args:
+        kind (str): `unpredictable` or `masked`.
+
+    Returns:
+        tuple[str, ...]: Kernel names ending in that kind.
+    """
+    return tuple(name for name in CONTROL_PIPELINES if name.endswith(kind))
+
+
 def render_control(control: list[Row]) -> str:
     """Render the post-hoc control section, or nothing when the control did not run.
 
@@ -344,13 +361,16 @@ def render_control(control: list[Row]) -> str:
     if not control:
         return ""
     passing = ", ".join(
-        f"{arm}: {len(speed_cells(control, arm, CONTROL_PIPELINES))}" for arm in CANDIDATES
+        f"{arm} {kind}: {len(speed_cells(control, arm, _kernels(kind)))}"
+        for arm in CANDIDATES
+        for kind in ("unpredictable", "masked")
     )
     rows = [row for row in control if row["kernel"] in CONTROL_PIPELINES]
     return "\n".join(
         [
             r"\subsection*{Post-hoc control (not preregistered)}",
-            "Every arm selects parents through an unpredictable-branch hint. "
+            "Every arm selects parents through an unpredictable-branch hint, then through a bit "
+            "mask; only the mask control is read for attribution. "
             f"Pipeline cells still meeting the G1 numbers: {passing}.",
             tex_table(
                 ("kernel", "dimension", "population", "arm", "ratio", "ci_low", "ci_high"), rows

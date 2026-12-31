@@ -65,3 +65,7 @@ Applied separately to each candidate arm (`f32`, `u32`).
 The preregistered run passed G1 for `u32` only through crossover, where `u32` took about a third of the `f64` time while the narrower `u16` and the equally wide `f32` did not. That pattern points to the code the compiler emitted for the per-gene parent selection, not to the stored width. This control, written and committed before it ran, repeats the crossover and both pipelines with every arm selecting through `std::hint::select_unpredictable`, with the same cells, rounds and statistics. It writes `control.csv` and `control_summary.csv`.
 
 **Reading:** the speed benefit is attributed to storage only if a `u32` pipeline still meets the G1 numbers in this control. The preregistered verdict in `verdicts.csv` is reported unchanged either way.
+
+## Second post-hoc control (added after the first one)
+
+The first control left the `f64` crossover time where it was, so the hint most likely did not change the emitted selection and the control could not separate code generation from storage width. A second control, committed before it ran, makes every arm select with the same integer bit mask over its stored bits (`*_masked` kernels). Its reading rule replaces the first one: the speed benefit is attributed to storage only if a `u32` pipeline meets the G1 numbers with masked selection. `control.csv` is rerun with both sets.

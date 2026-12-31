@@ -43,12 +43,20 @@ pub const KERNELS: [&str; 8] = [
     "pipeline_threshold",
 ];
 
-/// Post-hoc control kernels, identical except for an unpredictable-branch hint on selection.
-pub const CONTROL_KERNELS: [&str; 3] = [
+/// Post-hoc control kernels, identical except for how a parent gene is selected: with an
+/// unpredictable-branch hint or with a bit mask.
+pub const CONTROL_KERNELS: [&str; 6] = [
     "crossover_unpredictable",
     "pipeline_sort_unpredictable",
     "pipeline_threshold_unpredictable",
+    "crossover_masked",
+    "pipeline_sort_masked",
+    "pipeline_threshold_masked",
 ];
+
+const BRANCH: u8 = 0;
+const HINTED: u8 = 1;
+const MASKED: u8 = 2;
 
 const GENES_PER_SAMPLE: usize = 1_000_000;
 const CONSTRAINTS: usize = 5;
@@ -94,14 +102,17 @@ impl<K: Key> Cell<K> {
             "quantize" => self.quantize(),
             "expand" => self.expand(),
             "copy" => self.copy(),
-            "crossover" => self.crossover::<false>(rng),
+            "crossover" => self.crossover::<BRANCH>(rng),
             "sort" => self.sort(),
             "threshold" => self.threshold(),
-            "pipeline_sort" => self.pipeline::<false>(rng, decode_sort),
-            "pipeline_threshold" => self.pipeline::<false>(rng, decode_threshold),
-            "crossover_unpredictable" => self.crossover::<true>(rng),
-            "pipeline_sort_unpredictable" => self.pipeline::<true>(rng, decode_sort),
-            "pipeline_threshold_unpredictable" => self.pipeline::<true>(rng, decode_threshold),
+            "pipeline_sort" => self.pipeline::<BRANCH>(rng, decode_sort),
+            "pipeline_threshold" => self.pipeline::<BRANCH>(rng, decode_threshold),
+            "crossover_unpredictable" => self.crossover::<HINTED>(rng),
+            "pipeline_sort_unpredictable" => self.pipeline::<HINTED>(rng, decode_sort),
+            "pipeline_threshold_unpredictable" => self.pipeline::<HINTED>(rng, decode_threshold),
+            "crossover_masked" => self.crossover::<MASKED>(rng),
+            "pipeline_sort_masked" => self.pipeline::<MASKED>(rng, decode_sort),
+            "pipeline_threshold_masked" => self.pipeline::<MASKED>(rng, decode_threshold),
             other => panic!("unknown kernel {other}"),
         }
     }
@@ -127,9 +138,9 @@ impl<K: Key> Cell<K> {
         black_box(&self.children).len() as u64
     }
 
-    fn crossover<const HINTED: bool>(&mut self, rng: &mut Rng) -> u64 {
+    fn crossover<const MODE: u8>(&mut self, rng: &mut Rng) -> u64 {
         for child in self.children.chunks_exact_mut(self.dimension) {
-            cross::<K, HINTED>(&self.parents, self.population, child, rng);
+            cross::<K, MODE>(&self.parents, self.population, child, rng);
         }
         black_box(&self.children).len() as u64
     }
@@ -152,12 +163,12 @@ impl<K: Key> Cell<K> {
         total
     }
 
-    fn pipeline<const HINTED: bool>(&mut self, rng: &mut Rng, decode: Decoder) -> u64 {
+    fn pipeline<const MODE: u8>(&mut self, rng: &mut Rng, decode: Decoder) -> u64 {
         let mutants = self.population / 10;
         let mut total = 0;
         for (index, child) in self.children.chunks_exact_mut(self.dimension).enumerate() {
             if index < self.population - mutants {
-                cross::<K, HINTED>(&self.parents, self.population, child, rng);
+                cross::<K, MODE>(&self.parents, self.population, child, rng);
             } else {
                 for slot in child.iter_mut() {
                     *slot = K::pack(rng.f64());
@@ -190,12 +201,7 @@ fn expand_into<K: Key>(row: &[K], out: &mut [f64]) {
 }
 
 #[inline]
-fn cross<K: Key, const HINTED: bool>(
-    parents: &[K],
-    population: usize,
-    child: &mut [K],
-    rng: &mut Rng,
-) {
+fn cross<K: Key, const MODE: u8>(parents: &[K], population: usize, child: &mut [K], rng: &mut Rng) {
     let width = child.len();
     let first = rng.below(population) * width;
     let second = rng.below(population) * width;
@@ -203,12 +209,11 @@ fn cross<K: Key, const HINTED: bool>(
     let other = &parents[second..second + width];
     for ((slot, &from_elite), &from_other) in child.iter_mut().zip(elite).zip(other) {
         let inherit = rng.f64() < 0.7;
-        *slot = if HINTED {
-            select_unpredictable(inherit, from_elite, from_other)
-        } else if inherit {
-            from_elite
-        } else {
-            from_other
+        *slot = match MODE {
+            HINTED => select_unpredictable(inherit, from_elite, from_other),
+            MASKED => K::masked(inherit, from_elite, from_other),
+            _ if inherit => from_elite,
+            _ => from_other,
         };
     }
 }
@@ -391,8 +396,10 @@ mod tests {
         let mut plain = Cell::<u32>::new(16, 8);
         let mut hinted = Cell::<u32>::new(16, 8);
         plain.run("crossover", &mut Rng::new(9));
-        hinted.run("crossover_unpredictable", &mut Rng::new(9));
-        assert_eq!(plain.children, hinted.children);
+        for kernel in ["crossover_unpredictable", "crossover_masked"] {
+            hinted.run(kernel, &mut Rng::new(9));
+            assert_eq!(plain.children, hinted.children);
+        }
     }
 
     #[test]
