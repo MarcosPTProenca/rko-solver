@@ -114,8 +114,12 @@ def test_summarize_and_decisions_handle_superior_and_regression(tmp_path: Path) 
     assert contrast_decision(summaries, "half_vs_classic")[0] == "Not supported"
     assert contrast_decision(summaries, "half_vs_block4")[0] == "Inconclusive"
     assert escape_tex("#279_test") == r"\#279\_test"
-    write_artifacts(tmp_path, summaries, raw, {"cpu": "test_cpu", "platform": "linux"}, "5c081dd")
+    write_artifacts(
+        tmp_path, summaries, raw, {"kernel": "1_k", "machine": "x86#64", "cpu_count": 6}, "5c081dd"
+    )
     tex = (tmp_path / "report.tex").read_text(encoding="utf-8")
     svg = (tmp_path / "paired_differences.svg").read_text(encoding="utf-8")
     assert r"\#279 / \#234" in tex
     assert "<svg" in svg
+    assert r"x86\#64, 6 CPUs, kernel 1\_k" in tex
+    assert r"\section{Limitations}" in tex

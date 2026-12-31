@@ -28,7 +28,7 @@ in two strictly separated regimes: equal evaluation budget (10,000 exact total e
 and equal wall time (0.08\,s per run).
 
 \paragraph{Host and Verification Integrity.}
-Host: \texttt{unknown} on \texttt{unknown}.
+Host: not recorded.
 Total paired runs: 540 (540/540 independently verified by
 \texttt{rko-paper-set}, 540/540 feasible).
 Measured CPU busy fraction across runs: mean 0.431, max 1.000;
@@ -83,4 +83,13 @@ Using the preregistered $\pm 0.5\%$ practical margin and two-sided sign test ($p
 \end{itemize}
 All options remain opt-in; no default promotion is performed without independent confirmation
 under \#115. Negative and inconclusive outcomes are retained as valid scientific evidence.
+
+\section{Limitations}
+\begin{itemize}
+  \item MDKP uses the small \texttt{mknap1} instances ($n = 6, 10, 15$), not the \texttt{mknapcb} set named by the project protocol, and almost all its pairs tie, so this study says little about MDKP.
+  \item Time ratios come from single short process runs without an interval and do not isolate the cost of rank sorting.
+  \item The second preregistered Not-supported clause (no family superior while showing net degradation) defines no net-degradation statistic and the report script does not apply it. Read as any negative family mean, every contrast here would be Not supported instead of Inconclusive; the default stays unchanged under either reading.
+  \item Sign-test $p$-values are per cell and are not corrected for multiple comparisons.
+  \item The committed artifacts record neither the host nor the source commit of the solver binary.
+\end{itemize}
 \end{document}

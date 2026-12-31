@@ -36,6 +36,25 @@ CONTRAST_COLORS: dict[str, str] = {
     "half_vs_classic": "#1d4ed8",
     "half_vs_block4": "#9333ea",
 }
+LIMITATIONS: tuple[str, ...] = (
+    (
+        "MDKP uses the small \\texttt{mknap1} instances ($n = 6, 10, 15$), not the "
+        "\\texttt{mknapcb} set named by the project protocol, and almost all its pairs tie, so "
+        "this study says little about MDKP."
+    ),
+    (
+        "Time ratios come from single short process runs without an interval and do not isolate "
+        "the cost of rank sorting."
+    ),
+    (
+        "The second preregistered Not-supported clause (no family superior while showing net "
+        "degradation) defines no net-degradation statistic and the report script does not apply "
+        "it. Read as any negative family mean, every contrast here would be Not supported instead"
+        " of Inconclusive; the default stays unchanged under either reading."
+    ),
+    "Sign-test $p$-values are per cell and are not corrected for multiple comparisons.",
+    ("The committed artifacts record neither the host nor the source commit of the solver binary."),
+)
 
 
 def escape_tex(text: str) -> str:
@@ -48,6 +67,31 @@ def escape_tex(text: str) -> str:
         str: Escaped string safe for LaTeX body and table cells.
     """
     return text.replace("\\", r"\textbackslash{}").replace("_", r"\_").replace("#", r"\#")
+
+
+def host_text(host: dict[str, Any]) -> str:
+    """Describe the measuring host from `host_provenance` fields.
+
+    Args:
+        host (dict[str, Any]): Host provenance dictionary.
+
+    Returns:
+        str: LaTeX-safe description, or `not recorded` when the fields are absent.
+    """
+    if "kernel" not in host:
+        return "not recorded"
+    text = f"{host['machine']}, {host['cpu_count']} CPUs, kernel {host['kernel']}"
+    return escape_tex(text)
+
+
+def limitations_tex() -> str:
+    """Render the study limitations as a LaTeX section.
+
+    Returns:
+        str: LaTeX section ending with a newline.
+    """
+    items = "".join(f"  \\item {text}\n" for text in LIMITATIONS)
+    return f"\\section{{Limitations}}\n\\begin{{itemize}}\n{items}\\end{{itemize}}\n"
 
 
 def contrast_decision(summaries: list[dict[str, Any]], contrast: str) -> tuple[str, str]:
@@ -231,8 +275,6 @@ def render_latex(
     mean_busy, max_busy, flagged = _load_stats(raw_rows)
     verified = sum(1 for r in raw_rows if r["verified_a"] and r["verified_b"])
     feasible = sum(1 for r in raw_rows if r["feasible_a"] and r["feasible_b"])
-    cpu_text = escape_tex(str(host.get("cpu", "unknown")))
-    plat_text = escape_tex(str(host.get("platform", "unknown")))
     proto_text = escape_tex(protocol_commit)
     fixed_rows = _latex_rows(summaries, "fixed_eval")
     wall_rows = _latex_rows(summaries, "equal_wall")
@@ -277,7 +319,7 @@ in two strictly separated regimes: equal evaluation budget (10,000 exact total e
 and equal wall time (0.08\\,s per run).
 
 \\paragraph{{Host and Verification Integrity.}}
-Host: \\texttt{{{cpu_text}}} on \\texttt{{{plat_text}}}.
+Host: {host_text(host)}.
 Total paired runs: {len(raw_rows)} ({verified}/{len(raw_rows)} independently verified by
 \\texttt{{rko-paper-set}}, {feasible}/{len(raw_rows)} feasible).
 Measured CPU busy fraction across runs: mean {mean_busy:.3f}, max {max_busy:.3f};
@@ -316,7 +358,8 @@ Using the preregistered $\\pm 0.5\\%$ practical margin and two-sided sign test (
 \\end{{itemize}}
 All options remain opt-in; no default promotion is performed without independent confirmation
 under \\#115. Negative and inconclusive outcomes are retained as valid scientific evidence.
-\\end{{document}}
+
+{limitations_tex()}\\end{{document}}
 """
 
 
