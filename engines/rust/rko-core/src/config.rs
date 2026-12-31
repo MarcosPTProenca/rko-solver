@@ -24,6 +24,7 @@
 use crate::boundary::Boundary;
 use crate::engine::EngineError;
 use crate::engine::restart::validate_restart;
+use crate::engine::restart_archive::RestartArchiveOptions;
 use crate::local_search::{
     CandidateIntensification, MAX_RVND_MAX_SWEEPS, RvndOptions, SwapNeighborhood,
 };
@@ -150,6 +151,8 @@ pub struct Config {
     pub sa_cycle: SaCycleOptions,
     /// Fraction of `time_limit` per restart cycle, in `(0, 1]`; `1.0` keeps one legacy cycle.
     pub restart_fraction: f64,
+    /// Opt-in bounded diversity-guided restart archive across `#247` cycles (`enabled = false` by default).
+    pub restart_archive: RestartArchiveOptions,
     /// Opt-in RKO 3.0 DE Metropolis selection and best-trial refinement; both require a DE search.
     pub de_options: DeOptions,
 }
@@ -199,6 +202,7 @@ impl Default for Config {
             nm_pair_selector: NmPairSelector::Default,
             sa_cycle: SaCycleOptions::default(),
             restart_fraction: 1.0,
+            restart_archive: RestartArchiveOptions::default(),
             ipr_options: IprOptions::default(),
             de_options: DeOptions::default(),
         }

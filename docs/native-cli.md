@@ -5,9 +5,9 @@
 A problem is a Rust package statically linked to `rko-core` and run from the command line.
 See [native problem packages](native-problems.md) to write one.
 
-This path is experimental and unpublished. No package registry or GitHub release carries it:
-build the archive from a checkout, or take the `rko-native-linux` artifact of a continuous
-integration run on `main`. An artifact of a pull request names a temporary merge commit.
+This path is experimental. The archive is published as an unsigned [pre-release](https://github.com/MarcosPTProenca/rko-solver/releases/tag/rko-v0.1.0), and no
+package registry carries it. It can also be built from a checkout, or taken from the
+`rko-native-linux` artifact of a continuous integration run on `main`. An artifact of a pull request names a temporary merge commit.
 
 ## What the archive holds
 

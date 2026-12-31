@@ -2,7 +2,8 @@
 
 [Documentation index](index.md) · [Native command line](native-cli.md)
 
-The Rust product is not published to a package registry or a GitHub release. Install it from a
+`rko` 0.1.0 is a GitHub [pre-release](https://github.com/MarcosPTProenca/rko-solver/releases/tag/rko-v0.1.0) for Linux x86_64. Nothing is published to a package
+registry. Download the archive and its `.sha256` file and run `sha256sum -c`, or install from a
 checkout.
 
 ## Requirements

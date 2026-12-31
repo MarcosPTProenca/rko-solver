@@ -34,6 +34,10 @@
 
 pub use crate::config::Config;
 use crate::engine::restart::{RestartLedger, cycle_config, cycle_ends};
+use crate::engine::restart_archive::RecordMeta;
+pub use crate::engine::restart_archive::{
+    ArchiveRetention, ArchiveRetrieval, ArchiveStats, RestartArchive, RestartArchiveOptions,
+};
 use crate::mh::{Context, Spec};
 use crate::pool::Pool;
 use crate::problem::Problem;
@@ -46,6 +50,9 @@ use std::time::{Duration, Instant};
 pub use crate::report::{Initialization, PortfolioResult, SearchReport};
 
 pub(crate) mod restart;
+pub mod restart_archive;
+
+const ARCHIVE_STREAM: u64 = 1 << 41;
 
 /// Failure of a portfolio run.
 #[derive(Debug)]
@@ -139,6 +146,10 @@ pub fn run_portfolio(
     let mut ledger = RestartLedger::new();
     let mut origin: Option<Instant> = None;
     let mut pool_credit = None;
+    let mut archive = config
+        .restart_archive
+        .enabled
+        .then(|| RestartArchive::new(problem.dimension(), config.restart_archive));
     for (cycle, &end) in cycle_ends(config.time_limit, config.restart_fraction)
         .iter()
         .enumerate()
@@ -154,7 +165,15 @@ pub fn run_portfolio(
         };
         let cycle_config = cycle_config(config, cycle, window);
         let mut pool = Pool::with_policy(cycle_config.pool_size, cycle_config.pool_replacement);
-        let initialization = Seeding::start(problem, &cycle_config, specs.len(), &pool, &cancel)?;
+        let seeds = draw_archive_seeds(archive.as_mut(), config.seed, cycle);
+        let initialization = Seeding::start_with_archive_seeds(
+            problem,
+            &cycle_config,
+            specs.len(),
+            &pool,
+            &cancel,
+            &seeds,
+        )?;
         if cycle_config.pool_credit {
             let labels: Vec<&'static str> =
                 specs.iter().map(|spec| spec.algorithm.name()).collect();
@@ -182,6 +201,7 @@ pub fn run_portfolio(
         };
         let reports = run_cycle(&run)?;
         let cycle_incumbent = incumbent(&reports, &pool);
+        absorb_cycle_archive(archive.as_mut(), &pool, &reports, cycle);
         pool_credit = pool.credit_report();
         ledger.absorb(
             reports,
@@ -194,7 +214,55 @@ pub fn run_portfolio(
         overall_started.elapsed().as_secs_f64(),
         workers,
         pool_credit,
+        archive.as_ref().map(RestartArchive::stats),
     ))
+}
+
+/// Draws archival restart seeds on a dedicated RNG stream for cycles after the first.
+fn draw_archive_seeds(
+    archive: Option<&mut RestartArchive>,
+    base_seed: u64,
+    cycle: usize,
+) -> Vec<Vec<f64>> {
+    match archive {
+        Some(arch) if cycle > 0 => {
+            let mut rng = Rng::new(derive_seed(base_seed, ARCHIVE_STREAM + cycle as u64));
+            arch.select_restart_seeds(&mut rng)
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Admits evaluated pool entries and per-search incumbents into the archive after workers join.
+fn absorb_cycle_archive(
+    archive: Option<&mut RestartArchive>,
+    pool: &Pool,
+    reports: &[SearchReport],
+    cycle: usize,
+) {
+    let Some(archive) = archive else {
+        return;
+    };
+    for entry in pool.top(pool.capacity()) {
+        let meta = RecordMeta {
+            source: entry.source,
+            cycle,
+            evaluation: 0,
+            feasible: true,
+        };
+        archive.admit(&entry.keys, entry.cost, meta);
+    }
+    for report in reports {
+        if !report.best_keys.is_empty() && report.best_cost.is_finite() {
+            let meta = RecordMeta {
+                source: report.index,
+                cycle,
+                evaluation: report.evaluations,
+                feasible: true,
+            };
+            archive.admit(&report.best_keys, report.best_cost, meta);
+        }
+    }
 }
 
 /// Inputs shared by the worker threads of one restart cycle.
