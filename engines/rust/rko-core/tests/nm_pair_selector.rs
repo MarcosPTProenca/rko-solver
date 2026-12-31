@@ -70,6 +70,22 @@ impl TinyKnapsack {
     }
 }
 
+struct BatchedKnapsack(TinyKnapsack);
+
+impl Problem for BatchedKnapsack {
+    fn dimension(&self) -> usize {
+        self.0.dimension()
+    }
+
+    fn evaluate(&self, keys: &[f64]) -> f64 {
+        self.0.evaluate(keys)
+    }
+
+    fn batch_size(&self) -> usize {
+        8
+    }
+}
+
 impl Problem for TinyKnapsack {
     fn dimension(&self) -> usize {
         self.weights.len()
@@ -178,6 +194,57 @@ fn guided_selectors_verify_witness_and_reproduce_deterministically() {
 }
 
 #[test]
+fn config_selector_reaches_search_and_needs_a_nelder_mead_method() {
+    let problem = TinyKnapsack::instance();
+    let selector = NmPairSelector::Complementary(KeyMetric::NormL2);
+    let config = Config {
+        threads: Some(1),
+        max_evaluations: Some(50),
+        nm_pair_selector: selector,
+        ..Config::default()
+    };
+    let cancel = AtomicBool::new(false);
+    let now = Instant::now();
+    let search = Search::from_config(
+        &problem,
+        &cancel,
+        now,
+        now + Duration::from_secs(5),
+        &config,
+    );
+    assert_eq!(search.nm_pair_selector(), selector);
+
+    let specs = [presets::spec(Algorithm::MultiStart, false)];
+    let error = run_portfolio(&problem, &specs, &config).err().unwrap();
+    assert!(error.to_string().contains("NM pair selector"), "{error}");
+}
+
+#[test]
+fn batched_nm_subbudget_is_respected_by_guided_selectors() {
+    let problem = BatchedKnapsack(TinyKnapsack::instance());
+    let pool = Pool::new(8);
+    let mut rng = Rng::new(19);
+    for _ in 0..8 {
+        let mut v = vec![0.0; problem.dimension()];
+        random_keys(&mut v, &mut rng);
+        pool.insert(problem.evaluate(&v), &v, 0);
+    }
+    let cancel = AtomicBool::new(false);
+    let now = Instant::now();
+    let mut search = Search::new(&problem, &cancel, now, now + Duration::from_secs(5), 0)
+        .with_nelder_mead_budget(Some(11))
+        .with_nm_pair_selector(NmPairSelector::Complementary(KeyMetric::NormL2));
+    let mut keys = vec![0.1; problem.dimension()];
+    let cost = search.eval(&keys).unwrap();
+    let mut nm = NelderMead::new(PoolPolicy::Elite);
+    nm.run_exchange(&mut keys, cost, &mut search, &pool, &mut rng)
+        .unwrap();
+    let stats = nm.last_call_stats().unwrap();
+    assert!(!stats.selection.fallback);
+    assert!(stats.evaluations > 0 && stats.evaluations <= 11);
+}
+
+#[test]
 fn cancellation_during_nm_preserves_exact_incumbent_and_budget() {
     let inner = TinyKnapsack::instance();
     let cancel = AtomicBool::new(false);
@@ -275,6 +342,7 @@ fn nm_subbudget_and_exchange_gating_are_strictly_respected() {
     let (base_stats, _, _) = run_gated(NmPairSelector::Default);
     let (guided_stats, guided_cost, guided_keys) =
         run_gated(NmPairSelector::Complementary(KeyMetric::NormL2));
+    assert!(base_stats.executed > 0);
     assert_eq!(base_stats.checks, guided_stats.checks);
     assert_eq!(base_stats.executed, guided_stats.executed);
     assert_eq!(base_stats.skipped, guided_stats.skipped);

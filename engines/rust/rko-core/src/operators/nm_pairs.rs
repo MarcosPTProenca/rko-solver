@@ -27,6 +27,9 @@
 //!
 //! Important criteria:
 //! - No pool lock is ever held during distance computation.
+//! - Guided modes allocate one bounded snapshot per Nelder-Mead call, never per evaluation.
+//! - At most `3 * P` distances per call; each is linear in the dimension except
+//!   `KeyMetric::KendallRank`, which is quadratic.
 //! - Never normalizes or mutates search keys; never manufactures evaluated vertices.
 //! - Equal cost with different keys is never treated as a duplicate.
 //!

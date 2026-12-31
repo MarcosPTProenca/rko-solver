@@ -209,6 +209,13 @@ impl Default for Config {
     }
 }
 
+/// Reports whether some search of the portfolio invokes Nelder-Mead.
+fn runs_nelder_mead(specs: &[Spec]) -> bool {
+    specs
+        .iter()
+        .any(|spec| !matches!(spec.algorithm, Algorithm::Ipr | Algorithm::MultiStart))
+}
+
 impl Config {
     /// Checks that the algorithm specifications are compatible with these settings.
     ///
@@ -377,6 +384,10 @@ impl Config {
                 "non-random IPR endpoint selector requires an IPR search",
             ),
             (
+                self.nm_pair_selector != NmPairSelector::Default && !runs_nelder_mead(specs),
+                "non-default NM pair selector requires a metaheuristic that runs Nelder-Mead",
+            ),
+            (
                 self.qtable_import.is_some() && !self.imports_into(specs),
                 "Q-table import requires an adaptive search of the snapshot's algorithm",
             ),
@@ -408,10 +419,7 @@ impl Config {
 
     /// Returns an error message when NM exchange gating is enabled without a capable algorithm.
     fn nm_exchange_rule(&self, specs: &[Spec]) -> Option<&'static str> {
-        let capable = specs
-            .iter()
-            .any(|spec| !matches!(spec.algorithm, Algorithm::Ipr | Algorithm::MultiStart));
-        (self.nm_exchange.enabled && !capable)
+        (self.nm_exchange.enabled && !runs_nelder_mead(specs))
             .then_some("NM exchange gating requires a metaheuristic with Nelder-Mead exchange")
     }
 
