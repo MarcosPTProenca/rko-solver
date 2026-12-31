@@ -19,7 +19,8 @@
 //! 4. Require no further content and compare the declared axes with the derived ones.
 //!
 //! Important criteria:
-//! - The state count is never used to preallocate, so a forged count cannot exhaust memory.
+//! - No declared count is used to preallocate, so a forged count cannot abort the process or
+//!   exhaust memory.
 //! - Every error names the rule it violates.
 //!
 //! Inputs/Outputs:
@@ -474,7 +475,7 @@ pub(super) fn read_axes(
     reader: &mut LineReader<'_>,
     parameters: usize,
 ) -> Result<Vec<Vec<f64>>, String> {
-    let mut declared = Vec::with_capacity(parameters);
+    let mut declared = Vec::new();
     for axis in 0..parameters {
         declared.push(parse_axis(reader.field("axis")?, axis)?);
     }

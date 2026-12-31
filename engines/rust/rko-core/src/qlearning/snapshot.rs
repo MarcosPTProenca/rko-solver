@@ -32,7 +32,7 @@
 //! - Only the algorithm names of `Algorithm::parse` and finite floats are accepted.
 //! - Import is opt-in and needs an adaptive search of the snapshot's algorithm; the default run
 //!   never reads or writes a snapshot.
-//! - Decoding allocates per parsed line only; the state count is never trusted for preallocation.
+//! - Decoding allocates per parsed line only; no declared count is trusted for preallocation.
 //!
 //! Inputs/Outputs:
 //! - Input: a `QLearning` controller, a `Spec`, or the text of a snapshot document.
