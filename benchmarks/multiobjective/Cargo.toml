@@ -1,0 +1,25 @@
+[package]
+name = "rko-multiobjective"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+license = "Apache-2.0"
+publish = false
+description = "Research spike (#413): decoder-based multiobjective search over the unchanged RKO core."
+
+[workspace]
+
+[dependencies]
+rko-core = { path = "../../engines/rust/rko-core" }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

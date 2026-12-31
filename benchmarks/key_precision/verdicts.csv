@@ -1,0 +1,3 @@
+arm,R1,R2,R3,G1,G1_cells,G2,decision
+f32,False,True,True,False,,False,no-go
+u32,True,True,True,True,pipeline_threshold 100x100; pipeline_threshold 100x1000; pipeline_threshold 783x100; pipeline_threshold 783x1000; pipeline_threshold 5000x100; pipeline_threshold 5000x1000,False,go
