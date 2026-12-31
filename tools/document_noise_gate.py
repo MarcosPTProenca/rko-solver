@@ -64,9 +64,18 @@ DOC_ALLOW = frozenset(
         ".github/pull_request_template.md",
         "skills/rko-evolve/SKILL.md",
         "skills/rko-problem/SKILL.md",
+        "benchmarks/external_baselines/protocol.md",
+        "benchmarks/chaos_local_search/protocol.md",
+        "benchmarks/blend_crossover/protocol.md",
         "benchmarks/landscape/protocol.md",
+        "benchmarks/nm_budget/protocol.md",
         "benchmarks/prefill_collision/protocol.md",
+        "benchmarks/reflected_boundary/protocol.md",
         "benchmarks/replacement_policy/protocol.md",
+        "benchmarks/v3_portfolio/protocol.md",
+        "benchmarks/shake_moves/protocol.md",
+        "benchmarks/swap_neighborhood/protocol.md",
+        "benchmarks/rvnd_orchestration/protocol.md",
         "benchmarks/v3_profile/protocol.md",
     }
 )
