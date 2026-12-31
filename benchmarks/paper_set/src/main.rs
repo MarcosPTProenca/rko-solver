@@ -45,12 +45,15 @@ use rko_core::operators::{BlendKernel, BlendSettings};
 use rko_core::pool::ReplacementPolicy;
 use rko_core::presets::{self, ParameterProfile};
 use rko_core::problem::Problem;
+use rko_core::qlearning::{ActionSpace, QLearning};
 use rko_core::report::PortfolioResult;
+use rko_core::rng::Rng;
 use rko_core::seeding::PrefillCollision;
 use std::env;
 use std::fs;
 use std::process::ExitCode;
 use std::str::FromStr;
+use std::time::Instant;
 
 #[derive(Clone, Copy)]
 enum NmBudgetArg {
@@ -84,7 +87,7 @@ impl ShakeMovesArg {
 }
 
 struct Args {
-    verify: bool,
+    command: String,
     keys: Vec<f64>,
     cost: Option<f64>,
     family: String,
@@ -93,6 +96,8 @@ struct Args {
     mode: String,
     profile: ParameterProfile,
     adaptive: bool,
+    adjacent_actions: Option<bool>,
+    progress_schedule: bool,
     total_evaluations: Option<u64>,
     time_limit: Option<f64>,
     pool_size: usize,
@@ -143,6 +148,12 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
                     ));
                 }
             };
+        }
+        "--action-space" => {
+            args.adjacent_actions = Some(parse_action_space(val)?);
+        }
+        "--progress-schedule" => {
+            args.progress_schedule = parse_on_off(val, "--progress-schedule")?;
         }
         "--total-evaluations" => {
             let parsed = val
@@ -264,6 +275,16 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn parse_action_space(text: &str) -> Result<bool, String> {
+    match text {
+        "unrestricted" => Ok(false),
+        "adjacent" => Ok(true),
+        other => Err(format!(
+            "invalid --action-space '{other}'; use unrestricted or adjacent"
+        )),
+    }
+}
+
 fn parse_on_off(text: &str, flag: &str) -> Result<bool, String> {
     match text {
         "on" | "true" => Ok(true),
@@ -321,11 +342,11 @@ fn parse_keys(text: &str) -> Result<Vec<f64>, String> {
 fn parse_args() -> Result<Args, String> {
     let raw: Vec<String> = env::args().skip(1).collect();
     let command = raw.first().map(String::as_str);
-    if !matches!(command, Some("solve" | "verify")) {
-        return Err("usage: rko-paper-set solve --family tsp|mdkp|qap --instance PATH [--index N] --mode default|multistart [--profile default|v3] [--adaptation adaptive|fixed] [--total-evaluations N] [--time-limit S] [--pool-size N] [--pool-replacement current|rank|rank_cosine] --seed S [--threads T]; rko-paper-set verify --family F --instance PATH [--index N] --keys K,K,... --cost C".to_owned());
+    if !matches!(command, Some("solve" | "verify" | "graph-stats")) {
+        return Err("usage: rko-paper-set solve --family tsp|mdkp|qap --instance PATH [--index N] --mode default|multistart [--profile default|v3] [--adaptation adaptive|fixed] [--action-space unrestricted|adjacent] [--progress-schedule on|off] [--total-evaluations N] [--time-limit S] [--pool-size N] [--pool-replacement current|rank|rank_cosine] --seed S [--threads T]; rko-paper-set verify --family F --instance PATH [--index N] --keys K,K,... --cost C; rko-paper-set graph-stats".to_owned());
     }
     let mut args = Args {
-        verify: command == Some("verify"),
+        command: command.unwrap_or("solve").to_owned(),
         keys: Vec::new(),
         cost: None,
         family: String::new(),
@@ -334,6 +355,8 @@ fn parse_args() -> Result<Args, String> {
         mode: String::from("default"),
         profile: ParameterProfile::Default,
         adaptive: true,
+        adjacent_actions: None,
+        progress_schedule: false,
         total_evaluations: None,
         time_limit: None,
         pool_size: Config::default().pool_size,
@@ -358,6 +381,12 @@ fn parse_args() -> Result<Args, String> {
         seed: 0,
         threads: 1,
     };
+    if args.command == "graph-stats" {
+        if raw.len() > 1 {
+            return Err("graph-stats takes no flags".to_owned());
+        }
+        return Ok(args);
+    }
     let mut i = 1;
     while i < raw.len() {
         let flag = raw[i].as_str();
@@ -379,17 +408,50 @@ fn parse_args() -> Result<Args, String> {
     Ok(args)
 }
 
+fn axes_from_states(states: &[Vec<f64>]) -> Vec<Vec<f64>> {
+    let Some(first) = states.first() else {
+        return Vec::new();
+    };
+    let mut axes = vec![Vec::new(); first.len()];
+    for state in states {
+        for (col, &value) in state.iter().enumerate() {
+            axes[col].push(value);
+        }
+    }
+    for axis in &mut axes {
+        axis.sort_by(f64::total_cmp);
+        axis.dedup_by(|a, b| a.total_cmp(b).is_eq());
+    }
+    axes
+}
+
+fn apply_action_space(specs: &mut [Spec], adjacent: Option<bool>) {
+    let Some(adjacent) = adjacent else {
+        return;
+    };
+    for spec in specs {
+        if spec.adaptive && !spec.states.is_empty() {
+            spec.action_space = if adjacent {
+                ActionSpace::Adjacent {
+                    axes: axes_from_states(&spec.states),
+                }
+            } else {
+                ActionSpace::Unrestricted
+            };
+        }
+    }
+}
+
 fn build_specs(args: &Args) -> Result<Vec<Spec>, String> {
-    if let Some(name) = args.mode.strip_prefix("single:") {
+    let mut specs = if let Some(name) = args.mode.strip_prefix("single:") {
         let algo = Algorithm::parse(name)
             .ok_or_else(|| format!("unknown algorithm '{name}' in --mode {}", args.mode))?;
-        return Ok(vec![presets::spec_for_profile(
+        vec![presets::spec_for_profile(
             algo,
             args.adaptive,
             args.profile,
-        )?]);
-    }
-    if let Some(name) = args.mode.strip_prefix("drop:") {
+        )?]
+    } else if let Some(name) = args.mode.strip_prefix("drop:") {
         let algo = Algorithm::parse(name)
             .ok_or_else(|| format!("unknown algorithm '{name}' in --mode {}", args.mode))?;
         let base = presets::portfolio_for_profile(args.profile, args.adaptive);
@@ -397,26 +459,31 @@ fn build_specs(args: &Args) -> Result<Vec<Spec>, String> {
         if kept.is_empty() {
             return Err(format!("dropping '{name}' leaves an empty portfolio"));
         }
-        return Ok(kept);
-    }
-    match args.mode.as_str() {
-        "default" | "independent" => {
-            Ok(presets::portfolio_for_profile(args.profile, args.adaptive))
+        kept
+    } else {
+        match args.mode.as_str() {
+            "default" | "independent" => {
+                presets::portfolio_for_profile(args.profile, args.adaptive)
+            }
+            "multistart" => vec![presets::spec_for_profile(
+                Algorithm::MultiStart,
+                false,
+                args.profile,
+            )?],
+            "pso" => vec![presets::spec_for_profile(
+                Algorithm::Pso,
+                args.adaptive,
+                args.profile,
+            )?],
+            other => {
+                return Err(format!(
+                    "unknown --mode '{other}'; expected 'default', 'independent', 'multistart', 'pso', 'single:<algo>', or 'drop:<algo>'"
+                ));
+            }
         }
-        "multistart" => Ok(vec![presets::spec_for_profile(
-            Algorithm::MultiStart,
-            false,
-            args.profile,
-        )?]),
-        "pso" => Ok(vec![presets::spec_for_profile(
-            Algorithm::Pso,
-            args.adaptive,
-            args.profile,
-        )?]),
-        other => Err(format!(
-            "unknown --mode '{other}'; expected 'default', 'independent', 'multistart', 'pso', 'single:<algo>', or 'drop:<algo>'"
-        )),
-    }
+    };
+    apply_action_space(&mut specs, args.adjacent_actions);
+    Ok(specs)
 }
 
 fn build_config(args: &Args, spec_count: usize, dimension: usize) -> Result<Config, String> {
@@ -456,6 +523,7 @@ fn build_config(args: &Args, spec_count: usize, dimension: usize) -> Result<Conf
         history_limit: args.history_limit,
         restart_fraction: args.restart_fraction,
         restart_archive: args.restart_archive,
+        progress_schedule: args.progress_schedule,
         blend: args.blend,
         boundary: args.boundary,
         pool_credit: args.pool_credit,
@@ -627,13 +695,63 @@ fn run(args: &Args) -> Result<(), String> {
     Ok(())
 }
 
-fn main() -> ExitCode {
-    let outcome = parse_args().and_then(|args| {
-        if args.verify {
-            verify(&args)
-        } else {
-            run(&args)
+fn measure_graph_builds(
+    specs: [&Spec; 2],
+    iters: usize,
+) -> Result<[(rko_core::qlearning::GraphStats, f64); 2], String> {
+    let mut samples = [Vec::with_capacity(iters), Vec::with_capacity(iters)];
+    let mut stats = [rko_core::qlearning::GraphStats::default(); 2];
+    for iter in 0..iters {
+        for arm in [iter % 2, 1 - iter % 2] {
+            let mut rng = Rng::new(24_000 + iter as u64);
+            let start = Instant::now();
+            let ql = QLearning::from_spec(specs[arm], 1.0, &mut rng)?;
+            samples[arm].push(start.elapsed().as_secs_f64() * 1_000_000.0);
+            stats[arm] = ql.stats();
         }
+    }
+    Ok([0, 1].map(|arm| {
+        samples[arm].sort_by(f64::total_cmp);
+        (stats[arm], samples[arm][iters / 2])
+    }))
+}
+
+fn graph_stats() -> Result<(), String> {
+    let mut rows = Vec::new();
+    for algorithm in presets::DEFAULT_PORTFOLIO {
+        let spec = presets::spec(algorithm, true);
+        if !spec.adaptive || spec.states.is_empty() {
+            continue;
+        }
+        let mut adj_spec = spec.clone();
+        adj_spec.action_space = ActionSpace::Adjacent {
+            axes: axes_from_states(&spec.states),
+        };
+        let [(unr, unr_us), (adj, adj_us)] = measure_graph_builds([&spec, &adj_spec], 50)?;
+        rows.push(format!(
+            "{{\"algorithm\":\"{algorithm:?}\",\"states\":{},\"unrestricted\":{{\"actions\":{},\"max_actions\":{},\"isolated\":{},\"components\":{},\"bytes\":{},\"median_us\":{unr_us:.3}}},\"adjacent\":{{\"actions\":{},\"max_actions\":{},\"isolated\":{},\"components\":{},\"bytes\":{},\"median_us\":{adj_us:.3}}}}}",
+            unr.states,
+            unr.actions,
+            unr.max_actions,
+            unr.isolated,
+            unr.components,
+            unr.bytes,
+            adj.actions,
+            adj.max_actions,
+            adj.isolated,
+            adj.components,
+            adj.bytes
+        ));
+    }
+    println!("[{}]", rows.join(","));
+    Ok(())
+}
+
+fn main() -> ExitCode {
+    let outcome = parse_args().and_then(|args| match args.command.as_str() {
+        "verify" => verify(&args),
+        "graph-stats" => graph_stats(),
+        _ => run(&args),
     });
     match outcome {
         Ok(()) => ExitCode::SUCCESS,
