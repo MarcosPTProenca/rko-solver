@@ -1,0 +1,7 @@
+regime,family,selected_algo,mean_gap,runner_up_algo,runner_up_gap
+fixed_eval,tsp,brkga_cs,0.23217475097202148,grasp,0.23840950769587027
+fixed_eval,mdkp,brkga,0.0,brkga_cs,0.0
+fixed_eval,qap,ils,0.01634885260185829,vns,0.01921923305713113
+equal_wall,tsp,grasp,0.08446371680093821,brkga_cs,0.10124859472400567
+equal_wall,mdkp,brkga,0.0,brkga_cs,0.0
+equal_wall,qap,ils,0.0,vns,0.005362902887974731

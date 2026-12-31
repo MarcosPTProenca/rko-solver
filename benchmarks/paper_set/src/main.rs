@@ -38,6 +38,8 @@ use rko_core::mh::{Algorithm, Spec};
 use rko_core::operators::NmPairSelector;
 use rko_core::pool::ReplacementPolicy;
 use rko_core::presets::{self, ParameterProfile};
+use rko_core::problem::Problem;
+use rko_core::report::PortfolioResult;
 use rko_core::seeding::PrefillCollision;
 use std::env;
 use std::fs;
@@ -63,6 +65,7 @@ struct Args {
     prefill_collision_retries: usize,
     ipr_options: IprOptions,
     nm_pair_selector: NmPairSelector,
+    history_limit: usize,
     restart_fraction: f64,
     restart_archive: RestartArchiveOptions,
     seed: u64,
@@ -136,6 +139,11 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
         }
         "--nm-pair-selector" => {
             args.nm_pair_selector = NmPairSelector::from_str(val)?;
+        }
+        "--history-limit" => {
+            args.history_limit = val
+                .parse()
+                .map_err(|_| format!("invalid --history-limit '{val}'"))?;
         }
         "--restart-fraction" => {
             args.restart_fraction = val
@@ -214,6 +222,7 @@ fn parse_args() -> Result<Args, String> {
         prefill_collision_retries: Config::default().prefill_collision_retries,
         ipr_options: IprOptions::default(),
         nm_pair_selector: NmPairSelector::Default,
+        history_limit: 0,
         restart_fraction: 1.0,
         restart_archive: RestartArchiveOptions::default(),
         seed: 0,
@@ -241,15 +250,36 @@ fn parse_args() -> Result<Args, String> {
 }
 
 fn build_specs(args: &Args) -> Result<Vec<Spec>, String> {
+    if let Some(name) = args.mode.strip_prefix("single:") {
+        let algo = Algorithm::parse(name)
+            .ok_or_else(|| format!("unknown algorithm '{name}' in --mode {}", args.mode))?;
+        return Ok(vec![presets::spec_for_profile(
+            algo,
+            args.adaptive,
+            args.profile,
+        )?]);
+    }
+    if let Some(name) = args.mode.strip_prefix("drop:") {
+        let algo = Algorithm::parse(name)
+            .ok_or_else(|| format!("unknown algorithm '{name}' in --mode {}", args.mode))?;
+        let base = presets::portfolio_for_profile(args.profile, args.adaptive);
+        let kept: Vec<Spec> = base.into_iter().filter(|s| s.algorithm != algo).collect();
+        if kept.is_empty() {
+            return Err(format!("dropping '{name}' leaves an empty portfolio"));
+        }
+        return Ok(kept);
+    }
     match args.mode.as_str() {
-        "default" => Ok(presets::portfolio_for_profile(args.profile, args.adaptive)),
+        "default" | "independent" => {
+            Ok(presets::portfolio_for_profile(args.profile, args.adaptive))
+        }
         "multistart" => Ok(vec![presets::spec_for_profile(
             Algorithm::MultiStart,
             false,
             args.profile,
         )?]),
         other => Err(format!(
-            "unknown --mode '{other}'; expected 'default' or 'multistart'"
+            "unknown --mode '{other}'; expected 'default', 'independent', 'multistart', 'single:<algo>', or 'drop:<algo>'"
         )),
     }
 }
@@ -277,12 +307,82 @@ fn build_config(args: &Args, spec_count: usize) -> Result<Config, String> {
         prefill_collision_retries: args.prefill_collision_retries,
         ipr_options: args.ipr_options,
         nm_pair_selector: args.nm_pair_selector,
+        history_limit: args.history_limit,
         restart_fraction: args.restart_fraction,
         restart_archive: args.restart_archive,
         threads: Some(args.threads),
         max_evaluations,
         ..Config::default()
     })
+}
+
+fn execute_mode(
+    problem: &dyn Problem,
+    args: &Args,
+    specs: &[Spec],
+    config: &Config,
+) -> Result<PortfolioResult, String> {
+    if args.mode != "independent" {
+        return run_portfolio(problem, specs, config)
+            .map_err(|err| format!("solver failed: {err}"));
+    }
+    let mut best_cost = f64::INFINITY;
+    let mut best_keys = Vec::new();
+    let mut reports = Vec::with_capacity(specs.len());
+    let mut total_elapsed = 0.0;
+    let per_time = if args.time_limit.is_some() {
+        config.time_limit / specs.len() as f64
+    } else {
+        config.time_limit
+    };
+    for (idx, spec) in specs.iter().enumerate() {
+        let mut per_cfg = config.clone();
+        per_cfg.seed = config.seed.wrapping_add(idx as u64);
+        per_cfg.time_limit = per_time;
+        per_cfg.threads = Some(1);
+        let sub = run_portfolio(problem, std::slice::from_ref(spec), &per_cfg)
+            .map_err(|err| format!("independent solver failed: {err}"))?;
+        if sub.best_cost < best_cost {
+            best_cost = sub.best_cost;
+            best_keys = sub.best_keys;
+        }
+        total_elapsed += sub.elapsed;
+        reports.extend(sub.reports);
+    }
+    Ok(PortfolioResult {
+        best_keys,
+        best_cost,
+        reports,
+        elapsed: total_elapsed,
+        workers: 1,
+        initialization: None,
+        pool_credit: None,
+        restart_archive: None,
+        cycles: 1,
+    })
+}
+
+fn anytime_json(result: &PortfolioResult) -> String {
+    let mut points = Vec::new();
+    let mut cum_evals = 0u64;
+    let mut cum_elapsed = 0.0f64;
+    let mut best = f64::INFINITY;
+    for report in &result.reports {
+        for pt in &report.history {
+            if pt.cost < best {
+                best = pt.cost;
+                points.push(format!(
+                    "[{},{:.6},{}]",
+                    cum_evals + pt.evaluations,
+                    cum_elapsed + pt.elapsed,
+                    pt.cost
+                ));
+            }
+        }
+        cum_evals += report.evaluations;
+        cum_elapsed += report.elapsed;
+    }
+    points.join(",")
 }
 
 fn print_solve(
@@ -318,8 +418,9 @@ fn print_solve(
         })
         .collect();
     let keys: Vec<String> = result.best_keys.iter().map(f64::to_string).collect();
+    let anytime = anytime_json(result);
     println!(
-        "{{\"schema_version\":2,\"family\":\"{}\",\"instance\":\"{}\",\"mode\":\"{mode}\",\"best_objective\":{},\"best_cost\":{},\"header_reference\":{ref_json},\"feasible\":{},\"verified\":{},\"fingerprint\":\"{:016x}\",\"evaluations\":{{\"total\":{total_evals},\"search\":{search_evals},\"initialization\":{init_evals}}},\"initialization\":{{\"evaluations\":{init_evals},\"collisions\":{init_collisions},\"collision_evaluations\":{init_collision_evals},\"pool_len\":{init_pool_len}}},\"elapsed_s\":{:.6},\"searches\":[{}],\"keys\":[{}]}}",
+        "{{\"schema_version\":2,\"family\":\"{}\",\"instance\":\"{}\",\"mode\":\"{mode}\",\"best_objective\":{},\"best_cost\":{},\"header_reference\":{ref_json},\"feasible\":{},\"verified\":{},\"fingerprint\":\"{:016x}\",\"evaluations\":{{\"total\":{total_evals},\"search\":{search_evals},\"initialization\":{init_evals}}},\"initialization\":{{\"evaluations\":{init_evals},\"collisions\":{init_collisions},\"collision_evaluations\":{init_collision_evals},\"pool_len\":{init_pool_len}}},\"elapsed_s\":{:.6},\"searches\":[{}],\"keys\":[{}],\"anytime\":[{anytime}]}}",
         instance.family(),
         instance.name(),
         judgement.objective,
@@ -364,8 +465,7 @@ fn run(args: &Args) -> Result<(), String> {
     let instance = load(args)?;
     let specs = build_specs(args)?;
     let config = build_config(args, specs.len())?;
-    let result = run_portfolio(instance.problem(), &specs, &config)
-        .map_err(|err| format!("solver failed: {err}"))?;
+    let result = execute_mode(instance.problem(), args, &specs, &config)?;
     let judgement = instance.judge(&result.best_keys, result.best_cost);
     print_solve(&instance, &args.mode, &judgement, &result);
     if !judgement.verified {
