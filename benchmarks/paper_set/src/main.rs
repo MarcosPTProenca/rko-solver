@@ -33,6 +33,7 @@ mod tsp;
 use instance::{Instance, Judgement};
 use rko_core::config::Config;
 use rko_core::engine::{ArchiveRetention, ArchiveRetrieval, RestartArchiveOptions, run_portfolio};
+use rko_core::local_search::SwapNeighborhood;
 use rko_core::mh::ipr::{IprEndpointSelector, IprOptions, IprStrategy};
 use rko_core::mh::{Algorithm, Spec};
 use rko_core::operators::NmPairSelector;
@@ -97,6 +98,8 @@ struct Args {
     prefill_collision_retries: usize,
     nelder_mead_budget: NmBudgetArg,
     shake_moves: ShakeMovesArg,
+    ls_strategy: u8,
+    swap_neighborhood: SwapNeighborhood,
     ipr_options: IprOptions,
     nm_pair_selector: NmPairSelector,
     history_limit: usize,
@@ -170,6 +173,14 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
         }
         "--shake-moves" => {
             args.shake_moves = ShakeMovesArg::parse(val)?;
+        }
+        "--ls-strategy" => {
+            args.ls_strategy = val
+                .parse()
+                .map_err(|_| format!("invalid --ls-strategy '{val}'"))?;
+        }
+        "--swap-neighborhood" => {
+            args.swap_neighborhood = SwapNeighborhood::from_str(val)?;
         }
         "--ipr-strategy" => {
             args.ipr_options.strategy = IprStrategy::from_str(val)?;
@@ -280,6 +291,8 @@ fn parse_args() -> Result<Args, String> {
         prefill_collision_retries: Config::default().prefill_collision_retries,
         nelder_mead_budget: NmBudgetArg::Legacy,
         shake_moves: ShakeMovesArg::Exact(ShakeMoves::Classic),
+        ls_strategy: Config::default().ls_strategy,
+        swap_neighborhood: SwapNeighborhood::Exhaustive,
         ipr_options: IprOptions::default(),
         nm_pair_selector: NmPairSelector::Default,
         history_limit: 0,
@@ -372,6 +385,8 @@ fn build_config(args: &Args, spec_count: usize, dimension: usize) -> Result<Conf
         prefill_collision_retries: args.prefill_collision_retries,
         nelder_mead_budget,
         shake_moves: args.shake_moves.resolve(dimension),
+        ls_strategy: args.ls_strategy,
+        swap_neighborhood: args.swap_neighborhood,
         ipr_options: args.ipr_options,
         nm_pair_selector: args.nm_pair_selector,
         history_limit: args.history_limit,
