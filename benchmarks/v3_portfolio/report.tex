@@ -63,7 +63,7 @@ equal\_wall\_4t & integrated\_vs\_default & QAP & 5/16/9 & -0.30\% & [-1.05\%, +
 \end{tabular}
 \end{center}
 \section{Pinned RKO C++ 3.0 Reference (\#230)}
-The owner-supplied RKO C++ 3.0 archive is not locally present; the pinned \#230 reference (\texttt{benchmarks/references/upstream-v3-230/summary.json}) provides fixed-work comparisons (20,000 evaluations, 4 workers) on TSP and KP. Upstream C++ 3.0 ships no MDKP or QAP decoder and uses cheapest-insertion TSP versus the repository's sorted-keys TSP decoder.
+The owner-supplied RKO C++ 3.0 archive is not locally present; the pinned \#230 reference (\texttt{benchmarks/references/upstream-v3-230/summary.json}) provides fixed-work comparisons (20,000 evaluations, 4 workers) on TSP and KP. Upstream C++ 3.0 ships no MDKP or QAP decoder and uses cheapest-insertion TSP versus the repository's sorted-keys TSP decoder. The \texttt{rko\_main} arm there is the repository engine at commit 15bc1f9 running BRKGA, SA, ILS and VNS, not the integrated portfolio of this study, so these rows are context only.
 \begin{center}
 \scriptsize
 \begin{tabular}{lrrrrl}

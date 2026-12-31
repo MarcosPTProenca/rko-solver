@@ -271,7 +271,9 @@ def render_latex(
                 "\\#230 reference (\\texttt{benchmarks/references/upstream-v3-230/summary.json}) "
                 "provides fixed-work comparisons (20,000 evaluations, 4 workers) on TSP and KP. "
                 "Upstream C++ 3.0 ships no MDKP or QAP decoder and uses cheapest-insertion TSP "
-                "versus the repository's sorted-keys TSP decoder."
+                "versus the repository's sorted-keys TSP decoder. The \\texttt{rko\\_main} arm "
+                "there is the repository engine at commit 15bc1f9 running BRKGA, SA, ILS and VNS, "
+                "not the integrated portfolio of this study, so these rows are context only."
             ),
             r"\begin{center}",
             r"\scriptsize",
