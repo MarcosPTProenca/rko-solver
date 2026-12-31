@@ -1,0 +1,217 @@
+\documentclass{article}
+\usepackage[margin=2cm]{geometry}
+\usepackage{longtable}
+\begin{document}
+\section*{Lower-precision random keys, stage 1 (\#414)}
+Thresholds were committed in protocol.md before any run. These are read-only views and isolated kernels: no claim is made about solution quality or solver speed.
+\subsection*{Decisions}
+\begin{longtable}{lllllll}
+\hline
+arm & R1 & R2 & R3 & G1 & G2 & decision \\ \hline
+f32 & False & True & True & False & False & no-go \\
+u32 & True & True & True & True & False & go \\
+\hline
+\end{longtable}
+\subsection*{Cells with a changed phenotype}
+\begin{longtable}{llllll}
+\hline
+instance & source & arm & chromosomes & collided & phenotype\_changes \\ \hline
+eil51 & uniform & u16 & 2000 & 44 & 21 \\
+eil51 & trajectory & u16 & 10000 & 815 & 35 \\
+st70 & uniform & u16 & 2000 & 69 & 35 \\
+st70 & trajectory & u16 & 10000 & 98 & 49 \\
+kroA100 & uniform & u16 & 2000 & 157 & 76 \\
+kroA100 & trajectory & u16 & 10000 & 836 & 575 \\
+a280 & uniform & f32 & 2000 & 4 & 1 \\
+a280 & uniform & u24 & 2000 & 4 & 2 \\
+a280 & uniform & u16 & 2000 & 913 & 528 \\
+a280 & trajectory & u24 & 10000 & 3 & 1 \\
+a280 & trajectory & u16 & 10000 & 5657 & 4245 \\
+rat783 & uniform & f32 & 2000 & 29 & 18 \\
+rat783 & uniform & u24 & 2000 & 34 & 14 \\
+rat783 & uniform & u16 & 2000 & 1988 & 1807 \\
+rat783 & trajectory & f32 & 10000 & 1390 & 52 \\
+rat783 & trajectory & u24 & 10000 & 829 & 203 \\
+rat783 & trajectory & u16 & 10000 & 9949 & 8836 \\
+nug20 & uniform & u16 & 2000 & 4 & 2 \\
+nug20 & trajectory & u16 & 10000 & 5 & 2 \\
+chr12a & uniform & u16 & 2000 & 2 & 2 \\
+chr12a & trajectory & u16 & 10000 & 3 & 2 \\
+tai12a & uniform & u16 & 2000 & 2 & 2 \\
+tai12a & trajectory & u16 & 10000 & 4 & 1 \\
+rastrigin50 & uniform & u16 & 2000 & 36 & 1952 \\
+rastrigin50 & trajectory & f32 & 10000 & 0 & 46 \\
+rastrigin50 & trajectory & u24 & 10000 & 0 & 952 \\
+rastrigin50 & trajectory & u16 & 10000 & 425 & 9915 \\
+\hline
+\end{longtable}
+\subsection*{Candidate pipelines}
+\begin{longtable}{lllllll}
+\hline
+kernel & dimension & population & arm & ratio & ci\_low & ci\_high \\ \hline
+pipeline\_sort & 100 & 100 & f32 & 1.0070 & 0.9908 & 1.0237 \\
+pipeline\_sort & 100 & 100 & u16 & 1.0040 & 0.9908 & 1.0166 \\
+pipeline\_sort & 100 & 100 & u32 & 0.9186 & 0.8994 & 0.9388 \\
+pipeline\_sort & 100 & 1000 & f32 & 1.0202 & 1.0056 & 1.0345 \\
+pipeline\_sort & 100 & 1000 & u16 & 1.0437 & 1.0167 & 1.0758 \\
+pipeline\_sort & 100 & 1000 & u32 & 0.9166 & 0.9047 & 0.9276 \\
+pipeline\_sort & 783 & 100 & f32 & 1.0025 & 0.9821 & 1.0250 \\
+pipeline\_sort & 783 & 100 & u16 & 1.0168 & 0.9927 & 1.0477 \\
+pipeline\_sort & 783 & 100 & u32 & 0.9245 & 0.9076 & 0.9418 \\
+pipeline\_sort & 783 & 1000 & f32 & 1.0312 & 1.0142 & 1.0482 \\
+pipeline\_sort & 783 & 1000 & u16 & 1.0211 & 1.0050 & 1.0409 \\
+pipeline\_sort & 783 & 1000 & u32 & 0.9486 & 0.9331 & 0.9636 \\
+pipeline\_sort & 5000 & 100 & f32 & 0.9918 & 0.9645 & 1.0119 \\
+pipeline\_sort & 5000 & 100 & u16 & 0.9908 & 0.9612 & 1.0143 \\
+pipeline\_sort & 5000 & 100 & u32 & 0.9255 & 0.9016 & 0.9476 \\
+pipeline\_sort & 5000 & 1000 & f32 & 1.0055 & 0.9653 & 1.0596 \\
+pipeline\_sort & 5000 & 1000 & u16 & 1.0456 & 0.9913 & 1.1081 \\
+pipeline\_sort & 5000 & 1000 & u32 & 0.9439 & 0.9168 & 0.9757 \\
+pipeline\_threshold & 100 & 100 & f32 & 0.9950 & 0.9620 & 1.0257 \\
+pipeline\_threshold & 100 & 100 & u16 & 0.9926 & 0.9574 & 1.0244 \\
+pipeline\_threshold & 100 & 100 & u32 & 0.7609 & 0.7316 & 0.7884 \\
+pipeline\_threshold & 100 & 1000 & f32 & 1.0367 & 0.9944 & 1.0780 \\
+pipeline\_threshold & 100 & 1000 & u16 & 1.0096 & 0.9713 & 1.0383 \\
+pipeline\_threshold & 100 & 1000 & u32 & 0.7637 & 0.7375 & 0.7832 \\
+pipeline\_threshold & 783 & 100 & f32 & 0.9799 & 0.9492 & 1.0092 \\
+pipeline\_threshold & 783 & 100 & u16 & 0.9852 & 0.9574 & 1.0106 \\
+pipeline\_threshold & 783 & 100 & u32 & 0.7454 & 0.7248 & 0.7642 \\
+pipeline\_threshold & 783 & 1000 & f32 & 0.9974 & 0.9625 & 1.0240 \\
+pipeline\_threshold & 783 & 1000 & u16 & 1.0193 & 0.9615 & 1.0952 \\
+pipeline\_threshold & 783 & 1000 & u32 & 0.7656 & 0.7298 & 0.8145 \\
+pipeline\_threshold & 5000 & 100 & f32 & 1.0674 & 0.9988 & 1.1950 \\
+pipeline\_threshold & 5000 & 100 & u16 & 1.0291 & 1.0064 & 1.0613 \\
+pipeline\_threshold & 5000 & 100 & u32 & 0.7945 & 0.7726 & 0.8215 \\
+pipeline\_threshold & 5000 & 1000 & f32 & 0.9766 & 0.9433 & 1.0092 \\
+pipeline\_threshold & 5000 & 1000 & u16 & 0.9913 & 0.9514 & 1.0330 \\
+pipeline\_threshold & 5000 & 1000 & u32 & 0.7841 & 0.7626 & 0.8047 \\
+\hline
+\end{longtable}
+\subsection*{Post-hoc control (not preregistered)}
+Every arm selects parents through an unpredictable-branch hint, a bit mask and a two-element index; only the index control is read for attribution. Pipeline cells still meeting the G1 numbers: f32 unpredictable: 0, f32 masked: 0, f32 indexed: 0, u32 unpredictable: 7, u32 masked: 6, u32 indexed: 6.
+\begin{longtable}{lllllll}
+\hline
+kernel & dimension & population & arm & ratio & ci\_low & ci\_high \\ \hline
+pipeline\_sort\_indexed & 100 & 100 & f32 & 1.0238 & 0.9972 & 1.0510 \\
+pipeline\_sort\_indexed & 100 & 100 & u16 & 0.9772 & 0.9594 & 0.9953 \\
+pipeline\_sort\_indexed & 100 & 100 & u32 & 0.9078 & 0.8906 & 0.9257 \\
+pipeline\_sort\_indexed & 100 & 1000 & f32 & 1.0020 & 0.9715 & 1.0302 \\
+pipeline\_sort\_indexed & 100 & 1000 & u16 & 0.9989 & 0.9782 & 1.0172 \\
+pipeline\_sort\_indexed & 100 & 1000 & u32 & 0.9066 & 0.8831 & 0.9307 \\
+pipeline\_sort\_indexed & 783 & 100 & f32 & 1.0044 & 0.9900 & 1.0188 \\
+pipeline\_sort\_indexed & 783 & 100 & u16 & 1.0012 & 0.9875 & 1.0169 \\
+pipeline\_sort\_indexed & 783 & 100 & u32 & 0.9249 & 0.9063 & 0.9424 \\
+pipeline\_sort\_indexed & 783 & 1000 & f32 & 1.0071 & 0.9762 & 1.0456 \\
+pipeline\_sort\_indexed & 783 & 1000 & u16 & 1.0160 & 0.9726 & 1.0919 \\
+pipeline\_sort\_indexed & 783 & 1000 & u32 & 0.9182 & 0.8973 & 0.9352 \\
+pipeline\_sort\_indexed & 5000 & 100 & f32 & 0.9831 & 0.9664 & 0.9994 \\
+pipeline\_sort\_indexed & 5000 & 100 & u16 & 0.9714 & 0.9551 & 0.9867 \\
+pipeline\_sort\_indexed & 5000 & 100 & u32 & 0.9093 & 0.8923 & 0.9264 \\
+pipeline\_sort\_indexed & 5000 & 1000 & f32 & 1.0310 & 1.0116 & 1.0516 \\
+pipeline\_sort\_indexed & 5000 & 1000 & u16 & 1.0472 & 1.0124 & 1.0806 \\
+pipeline\_sort\_indexed & 5000 & 1000 & u32 & 0.9371 & 0.9189 & 0.9559 \\
+pipeline\_sort\_masked & 100 & 100 & f32 & 1.0124 & 0.9920 & 1.0322 \\
+pipeline\_sort\_masked & 100 & 100 & u16 & 1.0146 & 0.9965 & 1.0320 \\
+pipeline\_sort\_masked & 100 & 100 & u32 & 0.9103 & 0.8943 & 0.9235 \\
+pipeline\_sort\_masked & 100 & 1000 & f32 & 1.0072 & 0.9947 & 1.0181 \\
+pipeline\_sort\_masked & 100 & 1000 & u16 & 1.0080 & 0.9875 & 1.0227 \\
+pipeline\_sort\_masked & 100 & 1000 & u32 & 0.9139 & 0.8948 & 0.9319 \\
+pipeline\_sort\_masked & 783 & 100 & f32 & 1.0010 & 0.9850 & 1.0176 \\
+pipeline\_sort\_masked & 783 & 100 & u16 & 1.0101 & 0.9931 & 1.0335 \\
+pipeline\_sort\_masked & 783 & 100 & u32 & 0.9265 & 0.9129 & 0.9401 \\
+pipeline\_sort\_masked & 783 & 1000 & f32 & 0.9995 & 0.9666 & 1.0215 \\
+pipeline\_sort\_masked & 783 & 1000 & u16 & 0.9997 & 0.9625 & 1.0293 \\
+pipeline\_sort\_masked & 783 & 1000 & u32 & 0.9462 & 0.9127 & 0.9779 \\
+pipeline\_sort\_masked & 5000 & 100 & f32 & 1.0417 & 1.0102 & 1.0786 \\
+pipeline\_sort\_masked & 5000 & 100 & u16 & 0.9976 & 0.9850 & 1.0101 \\
+pipeline\_sort\_masked & 5000 & 100 & u32 & 0.9543 & 0.9298 & 0.9844 \\
+pipeline\_sort\_masked & 5000 & 1000 & f32 & 0.9743 & 0.9332 & 1.0146 \\
+pipeline\_sort\_masked & 5000 & 1000 & u16 & 0.9801 & 0.9359 & 1.0200 \\
+pipeline\_sort\_masked & 5000 & 1000 & u32 & 0.9748 & 0.9144 & 1.0473 \\
+pipeline\_sort\_unpredictable & 100 & 100 & f32 & 1.0127 & 0.9926 & 1.0286 \\
+pipeline\_sort\_unpredictable & 100 & 100 & u16 & 1.0223 & 0.9941 & 1.0440 \\
+pipeline\_sort\_unpredictable & 100 & 100 & u32 & 0.9057 & 0.8795 & 0.9255 \\
+pipeline\_sort\_unpredictable & 100 & 1000 & f32 & 1.0236 & 1.0074 & 1.0406 \\
+pipeline\_sort\_unpredictable & 100 & 1000 & u16 & 1.0089 & 0.9863 & 1.0371 \\
+pipeline\_sort\_unpredictable & 100 & 1000 & u32 & 0.9016 & 0.8868 & 0.9150 \\
+pipeline\_sort\_unpredictable & 783 & 100 & f32 & 1.0107 & 0.9942 & 1.0338 \\
+pipeline\_sort\_unpredictable & 783 & 100 & u16 & 1.0085 & 0.9966 & 1.0212 \\
+pipeline\_sort\_unpredictable & 783 & 100 & u32 & 0.9336 & 0.9214 & 0.9460 \\
+pipeline\_sort\_unpredictable & 783 & 1000 & f32 & 1.0061 & 0.9847 & 1.0278 \\
+pipeline\_sort\_unpredictable & 783 & 1000 & u16 & 0.9913 & 0.9707 & 1.0115 \\
+pipeline\_sort\_unpredictable & 783 & 1000 & u32 & 0.9376 & 0.9152 & 0.9623 \\
+pipeline\_sort\_unpredictable & 5000 & 100 & f32 & 0.9732 & 0.9545 & 0.9893 \\
+pipeline\_sort\_unpredictable & 5000 & 100 & u16 & 0.9844 & 0.9616 & 1.0052 \\
+pipeline\_sort\_unpredictable & 5000 & 100 & u32 & 0.9309 & 0.9108 & 0.9523 \\
+pipeline\_sort\_unpredictable & 5000 & 1000 & f32 & 1.0017 & 0.9476 & 1.0569 \\
+pipeline\_sort\_unpredictable & 5000 & 1000 & u16 & 0.9689 & 0.9270 & 1.0103 \\
+pipeline\_sort\_unpredictable & 5000 & 1000 & u32 & 0.8980 & 0.8749 & 0.9232 \\
+pipeline\_threshold\_indexed & 100 & 100 & f32 & 1.0299 & 1.0033 & 1.0539 \\
+pipeline\_threshold\_indexed & 100 & 100 & u16 & 1.0315 & 0.9962 & 1.0695 \\
+pipeline\_threshold\_indexed & 100 & 100 & u32 & 0.7824 & 0.7615 & 0.8031 \\
+pipeline\_threshold\_indexed & 100 & 1000 & f32 & 1.0092 & 0.9899 & 1.0301 \\
+pipeline\_threshold\_indexed & 100 & 1000 & u16 & 1.0257 & 1.0053 & 1.0505 \\
+pipeline\_threshold\_indexed & 100 & 1000 & u32 & 0.7762 & 0.7559 & 0.7998 \\
+pipeline\_threshold\_indexed & 783 & 100 & f32 & 1.0082 & 0.9927 & 1.0279 \\
+pipeline\_threshold\_indexed & 783 & 100 & u16 & 1.0454 & 1.0175 & 1.0751 \\
+pipeline\_threshold\_indexed & 783 & 100 & u32 & 0.7646 & 0.7493 & 0.7815 \\
+pipeline\_threshold\_indexed & 783 & 1000 & f32 & 0.9979 & 0.9599 & 1.0337 \\
+pipeline\_threshold\_indexed & 783 & 1000 & u16 & 0.9852 & 0.9474 & 1.0269 \\
+pipeline\_threshold\_indexed & 783 & 1000 & u32 & 0.7495 & 0.7236 & 0.7744 \\
+pipeline\_threshold\_indexed & 5000 & 100 & f32 & 0.9938 & 0.9749 & 1.0117 \\
+pipeline\_threshold\_indexed & 5000 & 100 & u16 & 0.9950 & 0.9749 & 1.0183 \\
+pipeline\_threshold\_indexed & 5000 & 100 & u32 & 0.7875 & 0.7752 & 0.7995 \\
+pipeline\_threshold\_indexed & 5000 & 1000 & f32 & 1.0033 & 0.9754 & 1.0360 \\
+pipeline\_threshold\_indexed & 5000 & 1000 & u16 & 0.9958 & 0.9632 & 1.0267 \\
+pipeline\_threshold\_indexed & 5000 & 1000 & u32 & 0.7953 & 0.7595 & 0.8241 \\
+pipeline\_threshold\_masked & 100 & 100 & f32 & 1.0263 & 1.0105 & 1.0433 \\
+pipeline\_threshold\_masked & 100 & 100 & u16 & 1.0121 & 0.9987 & 1.0253 \\
+pipeline\_threshold\_masked & 100 & 100 & u32 & 0.7867 & 0.7592 & 0.8185 \\
+pipeline\_threshold\_masked & 100 & 1000 & f32 & 0.9861 & 0.9380 & 1.0187 \\
+pipeline\_threshold\_masked & 100 & 1000 & u16 & 0.9932 & 0.9272 & 1.0464 \\
+pipeline\_threshold\_masked & 100 & 1000 & u32 & 0.7483 & 0.7045 & 0.7853 \\
+pipeline\_threshold\_masked & 783 & 100 & f32 & 1.0274 & 1.0108 & 1.0477 \\
+pipeline\_threshold\_masked & 783 & 100 & u16 & 1.0188 & 1.0062 & 1.0336 \\
+pipeline\_threshold\_masked & 783 & 100 & u32 & 0.7602 & 0.7473 & 0.7765 \\
+pipeline\_threshold\_masked & 783 & 1000 & f32 & 1.0101 & 0.9791 & 1.0515 \\
+pipeline\_threshold\_masked & 783 & 1000 & u16 & 1.0385 & 0.9956 & 1.0926 \\
+pipeline\_threshold\_masked & 783 & 1000 & u32 & 0.7700 & 0.7423 & 0.8000 \\
+pipeline\_threshold\_masked & 5000 & 100 & f32 & 1.0020 & 0.9847 & 1.0202 \\
+pipeline\_threshold\_masked & 5000 & 100 & u16 & 1.0086 & 0.9881 & 1.0374 \\
+pipeline\_threshold\_masked & 5000 & 100 & u32 & 0.8011 & 0.7828 & 0.8190 \\
+pipeline\_threshold\_masked & 5000 & 1000 & f32 & 1.0318 & 1.0017 & 1.0698 \\
+pipeline\_threshold\_masked & 5000 & 1000 & u16 & 1.0293 & 0.9941 & 1.0719 \\
+pipeline\_threshold\_masked & 5000 & 1000 & u32 & 0.8222 & 0.8034 & 0.8436 \\
+pipeline\_threshold\_unpredictable & 100 & 100 & f32 & 0.9886 & 0.9578 & 1.0146 \\
+pipeline\_threshold\_unpredictable & 100 & 100 & u16 & 0.9929 & 0.9554 & 1.0245 \\
+pipeline\_threshold\_unpredictable & 100 & 100 & u32 & 0.7542 & 0.7271 & 0.7770 \\
+pipeline\_threshold\_unpredictable & 100 & 1000 & f32 & 0.9981 & 0.9818 & 1.0125 \\
+pipeline\_threshold\_unpredictable & 100 & 1000 & u16 & 1.0104 & 0.9911 & 1.0291 \\
+pipeline\_threshold\_unpredictable & 100 & 1000 & u32 & 0.7732 & 0.7539 & 0.7966 \\
+pipeline\_threshold\_unpredictable & 783 & 100 & f32 & 1.0067 & 0.9929 & 1.0197 \\
+pipeline\_threshold\_unpredictable & 783 & 100 & u16 & 1.0209 & 1.0113 & 1.0293 \\
+pipeline\_threshold\_unpredictable & 783 & 100 & u32 & 0.7578 & 0.7468 & 0.7702 \\
+pipeline\_threshold\_unpredictable & 783 & 1000 & f32 & 1.0022 & 0.9874 & 1.0171 \\
+pipeline\_threshold\_unpredictable & 783 & 1000 & u16 & 1.0489 & 1.0084 & 1.1049 \\
+pipeline\_threshold\_unpredictable & 783 & 1000 & u32 & 0.7541 & 0.7455 & 0.7625 \\
+pipeline\_threshold\_unpredictable & 5000 & 100 & f32 & 1.0094 & 0.9753 & 1.0445 \\
+pipeline\_threshold\_unpredictable & 5000 & 100 & u16 & 0.9939 & 0.9703 & 1.0149 \\
+pipeline\_threshold\_unpredictable & 5000 & 100 & u32 & 0.7886 & 0.7630 & 0.8154 \\
+pipeline\_threshold\_unpredictable & 5000 & 1000 & f32 & 1.0059 & 0.9792 & 1.0285 \\
+pipeline\_threshold\_unpredictable & 5000 & 1000 & u16 & 0.9998 & 0.9685 & 1.0249 \\
+pipeline\_threshold\_unpredictable & 5000 & 1000 & u32 & 0.8036 & 0.7757 & 0.8287 \\
+\hline
+\end{longtable}
+\subsection*{Host}
+\begin{verbatim}
+{
+ "kernel": "6.18.33.2-microsoft-standard-WSL2",
+ "machine": "x86_64",
+ "cpu_count": 6,
+ "cpu_affinity": 6,
+ "memory_total_kib": 11217008,
+ "git_commit": "dc167499796620cfef64e17da4d811f19a7dd467",
+ "git_dirty": false
+}
+\end{verbatim}
+\end{document}

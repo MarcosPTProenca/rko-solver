@@ -1,0 +1,9 @@
+{
+  "kernel": "6.18.33.2-microsoft-standard-WSL2",
+  "machine": "x86_64",
+  "cpu_count": 6,
+  "cpu_affinity": 6,
+  "memory_total_kib": 11217008,
+  "git_commit": "0927a2f96a65ff27464b5bb22fca10fc66731601",
+  "git_dirty": false
+}
