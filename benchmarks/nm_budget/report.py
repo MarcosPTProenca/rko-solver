@@ -36,6 +36,25 @@ CONTRAST_COLORS: dict[str, str] = {
     "cap20_vs_legacy": "#1d4ed8",
     "dim_vs_cap20": "#9333ea",
 }
+LIMITATIONS: tuple[str, ...] = (
+    (
+        "MDKP uses the small \\texttt{mknap1} instances ($n = 6, 10, 15$), not the "
+        "\\texttt{mknapcb} set named by the project protocol, and all its pairs tie, so this study"
+        " says nothing about MDKP. All fixed-evaluation QAP pairs tie as well."
+    ),
+    (
+        "Most pairs ran above the $0.85$ busy-fraction flag, so the equal-wall results come from "
+        "a loaded host."
+    ),
+    (
+        "The second preregistered Not-supported clause (no family superior while showing net "
+        "degradation) defines no net-degradation statistic and the report script does not apply "
+        "it. Read as any negative family mean, every contrast here would be Not supported instead"
+        " of Inconclusive; the default stays unchanged under either reading."
+    ),
+    "Sign-test $p$-values are per cell and are not corrected for multiple comparisons.",
+    ("The committed artifacts record neither the host nor the source commit of the solver binary."),
+)
 
 
 def escape_tex(text: str) -> str:
@@ -48,6 +67,31 @@ def escape_tex(text: str) -> str:
         str: Escaped string safe for LaTeX body and table cells.
     """
     return text.replace("\\", r"\textbackslash{}").replace("_", r"\_").replace("#", r"\#")
+
+
+def host_text(host: dict[str, Any]) -> str:
+    """Describe the measuring host from `host_provenance` fields.
+
+    Args:
+        host (dict[str, Any]): Host provenance dictionary.
+
+    Returns:
+        str: LaTeX-safe description, or `not recorded` when the fields are absent.
+    """
+    if "kernel" not in host:
+        return "not recorded"
+    text = f"{host['machine']}, {host['cpu_count']} CPUs, kernel {host['kernel']}"
+    return escape_tex(text)
+
+
+def limitations_tex() -> str:
+    """Render the study limitations as a LaTeX section.
+
+    Returns:
+        str: LaTeX section ending with a newline.
+    """
+    items = "".join(f"  \\item {text}\n" for text in LIMITATIONS)
+    return f"\\section{{Limitations}}\n\\begin{{itemize}}\n{items}\\end{{itemize}}\n"
 
 
 def contrast_decision(summaries: list[dict[str, Any]], contrast: str) -> tuple[str, str]:
@@ -224,8 +268,6 @@ def render_latex(
     flagged = sum(1 for r in raw_rows if r["load_flagged"])
     busy_vals = [float(r["busy_a"]) for r in raw_rows] + [float(r["busy_b"]) for r in raw_rows]
     med_busy = statistics.median(busy_vals) if busy_vals else 0.0
-    cpu_text = escape_tex(str(host.get("cpu", "unknown")))
-    plat_text = escape_tex(str(host.get("platform", "unknown")))
     proto_text = escape_tex(protocol_commit)
     return (
         "\\documentclass[11pt]{article}\n"
@@ -251,7 +293,7 @@ def render_latex(
         "interleaved paired seeds (AB/BA randomized order) in two strictly separated regimes: "
         "equal evaluation budget (exact 10,000 total evaluations for all arms) and equal wall "
         "time (0.08\\,s per run).\n\n"
-        f"Host: \\texttt{{{cpu_text}}} ({plat_text}). Total paired runs: {n_pairs}; "
+        f"Host: {host_text(host)}. Total paired runs: {n_pairs}; "
         f"independently verified pairs: {verified}/{n_pairs}; median host busy fraction: "
         f"{med_busy:.2f}; high-load flagged pairs ($>0.85$): {flagged}.\n\n"
         "\\section{Equal Evaluation Budget (10,000 Evaluations)}\n"
@@ -290,7 +332,8 @@ def render_latex(
         f"{escape_tex(d_dc[0])} --- {escape_tex(d_dc[1])}.\n"
         "\\end{itemize}\n"
         "All options remain opt-in; no default promotion is performed without independent "
-        "confirmation under \\#115.\n"
+        "confirmation under \\#115.\n\n"
+        f"{limitations_tex()}"
         "\\end{document}\n"
     )
 

@@ -12,7 +12,7 @@ Cooperative Evaluation Budget (\#279 / \#233)}
 \section{Experimental Design}
 This report qualifies issue \#233 (\texttt{Config::nelder\_mead\_budget}) under \#279 using the native Rust default 10-algorithm portfolio (\texttt{threads = 1}, \texttt{pool\_size = 10}, \texttt{pool\_replacement = current}, \texttt{prefill = false}). Three arms were compared: \texttt{legacy} (\texttt{nelder\_mead\_budget = None}), \texttt{dim} (\texttt{Some(dimension)}, RKO 3.0 candidate), and \texttt{cap20} (\texttt{Some(20)}). Nine digest-verified \#178 instances (TSP: \texttt{eil51}, \texttt{berlin52}, \texttt{st70}; MDKP: \texttt{mknap1:0--2}; QAP: \texttt{nug12}, \texttt{had12}, \texttt{chr12a}) were evaluated across 10 interleaved paired seeds (AB/BA randomized order) in two strictly separated regimes: equal evaluation budget (exact 10,000 total evaluations for all arms) and equal wall time (0.08\,s per run).
 
-Host: \texttt{unknown} (unknown). Total paired runs: 540; independently verified pairs: 540/540; median host busy fraction: 0.89; high-load flagged pairs ($>0.85$): 512.
+Host: not recorded. Total paired runs: 540; independently verified pairs: 540/540; median host busy fraction: 0.89; high-load flagged pairs ($>0.85$): 512.
 
 \section{Equal Evaluation Budget (10,000 Evaluations)}
 \begin{center}
@@ -62,4 +62,13 @@ Using the preregistered $\pm 0.5\%$ practical margin and two-sided sign test ($p
   \item \textbf{\texttt{dim} vs \texttt{cap20}:} Inconclusive --- Keep opt-in only; preserve nelder\_mead\_budget=None as default.
 \end{itemize}
 All options remain opt-in; no default promotion is performed without independent confirmation under \#115.
+
+\section{Limitations}
+\begin{itemize}
+  \item MDKP uses the small \texttt{mknap1} instances ($n = 6, 10, 15$), not the \texttt{mknapcb} set named by the project protocol, and all its pairs tie, so this study says nothing about MDKP. All fixed-evaluation QAP pairs tie as well.
+  \item Most pairs ran above the $0.85$ busy-fraction flag, so the equal-wall results come from a loaded host.
+  \item The second preregistered Not-supported clause (no family superior while showing net degradation) defines no net-degradation statistic and the report script does not apply it. Read as any negative family mean, every contrast here would be Not supported instead of Inconclusive; the default stays unchanged under either reading.
+  \item Sign-test $p$-values are per cell and are not corrected for multiple comparisons.
+  \item The committed artifacts record neither the host nor the source commit of the solver binary.
+\end{itemize}
 \end{document}
