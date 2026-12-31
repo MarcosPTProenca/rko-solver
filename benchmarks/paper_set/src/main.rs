@@ -29,9 +29,12 @@ mod instance;
 mod mdkp;
 mod pool_credit_json;
 mod qap;
+mod qtable_io;
+mod qtable_metrics;
 mod tsp;
 
 use instance::{Instance, Judgement};
+use qtable_io::{QTableIoStats, export_qtable, load_qtable};
 use rko_core::boundary::Boundary;
 use rko_core::config::Config;
 use rko_core::engine::{ArchiveRetention, ArchiveRetrieval, RestartArchiveOptions, run_portfolio};
@@ -45,12 +48,16 @@ use rko_core::operators::{BlendKernel, BlendSettings};
 use rko_core::pool::ReplacementPolicy;
 use rko_core::presets::{self, ParameterProfile};
 use rko_core::problem::Problem;
+use rko_core::qlearning::{ActionSpace, QLearning};
 use rko_core::report::PortfolioResult;
+use rko_core::rng::Rng;
 use rko_core::seeding::PrefillCollision;
 use std::env;
 use std::fs;
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::str::FromStr;
+use std::time::Instant;
 
 #[derive(Clone, Copy)]
 enum NmBudgetArg {
@@ -84,7 +91,7 @@ impl ShakeMovesArg {
 }
 
 struct Args {
-    verify: bool,
+    command: String,
     keys: Vec<f64>,
     cost: Option<f64>,
     family: String,
@@ -93,6 +100,8 @@ struct Args {
     mode: String,
     profile: ParameterProfile,
     adaptive: bool,
+    adjacent_actions: Option<bool>,
+    progress_schedule: bool,
     total_evaluations: Option<u64>,
     time_limit: Option<f64>,
     pool_size: usize,
@@ -114,6 +123,11 @@ struct Args {
     blend: BlendSettings,
     boundary: Boundary,
     pool_credit: bool,
+    binary_epoch_reward: bool,
+    qtable_summary: bool,
+    improvement_schedule: bool,
+    qtable_import: Option<PathBuf>,
+    qtable_export_path: Option<PathBuf>,
     seed: u64,
     threads: usize,
 }
@@ -143,6 +157,12 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
                     ));
                 }
             };
+        }
+        "--action-space" => {
+            args.adjacent_actions = Some(parse_action_space(val)?);
+        }
+        "--progress-schedule" => {
+            args.progress_schedule = parse_on_off(val, "--progress-schedule")?;
         }
         "--total-evaluations" => {
             let parsed = val
@@ -251,6 +271,21 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
         "--pool-credit" => {
             args.pool_credit = parse_on_off(val, "--pool-credit")?;
         }
+        "--binary-epoch-reward" => {
+            args.binary_epoch_reward = parse_on_off(val, "--binary-epoch-reward")?;
+        }
+        "--qtable-summary" => {
+            args.qtable_summary = parse_on_off(val, "--qtable-summary")?;
+        }
+        "--improvement-schedule" => {
+            args.improvement_schedule = parse_on_off(val, "--improvement-schedule")?;
+        }
+        "--qtable-import" => {
+            args.qtable_import = Some(PathBuf::from(val));
+        }
+        "--qtable-export-path" => {
+            args.qtable_export_path = Some(PathBuf::from(val));
+        }
         "--seed" => {
             args.seed = val.parse().map_err(|_| format!("invalid --seed '{val}'"))?;
         }
@@ -262,6 +297,16 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
         other => return Err(format!("unknown flag '{other}'")),
     }
     Ok(())
+}
+
+fn parse_action_space(text: &str) -> Result<bool, String> {
+    match text {
+        "unrestricted" => Ok(false),
+        "adjacent" => Ok(true),
+        other => Err(format!(
+            "invalid --action-space '{other}'; use unrestricted or adjacent"
+        )),
+    }
 }
 
 fn parse_on_off(text: &str, flag: &str) -> Result<bool, String> {
@@ -321,11 +366,11 @@ fn parse_keys(text: &str) -> Result<Vec<f64>, String> {
 fn parse_args() -> Result<Args, String> {
     let raw: Vec<String> = env::args().skip(1).collect();
     let command = raw.first().map(String::as_str);
-    if !matches!(command, Some("solve" | "verify")) {
-        return Err("usage: rko-paper-set solve --family tsp|mdkp|qap --instance PATH [--index N] --mode default|multistart [--profile default|v3] [--adaptation adaptive|fixed] [--total-evaluations N] [--time-limit S] [--pool-size N] [--pool-replacement current|rank|rank_cosine] --seed S [--threads T]; rko-paper-set verify --family F --instance PATH [--index N] --keys K,K,... --cost C".to_owned());
+    if !matches!(command, Some("solve" | "verify" | "graph-stats")) {
+        return Err("usage: rko-paper-set solve --family tsp|mdkp|qap --instance PATH [--index N] --mode default|multistart [--profile default|v3] [--adaptation adaptive|fixed] [--action-space unrestricted|adjacent] [--progress-schedule on|off] [--total-evaluations N] [--time-limit S] [--pool-size N] [--pool-replacement current|rank|rank_cosine] --seed S [--threads T]; rko-paper-set verify --family F --instance PATH [--index N] --keys K,K,... --cost C; rko-paper-set graph-stats".to_owned());
     }
     let mut args = Args {
-        verify: command == Some("verify"),
+        command: command.unwrap_or("solve").to_owned(),
         keys: Vec::new(),
         cost: None,
         family: String::new(),
@@ -334,6 +379,8 @@ fn parse_args() -> Result<Args, String> {
         mode: String::from("default"),
         profile: ParameterProfile::Default,
         adaptive: true,
+        adjacent_actions: None,
+        progress_schedule: false,
         total_evaluations: None,
         time_limit: None,
         pool_size: Config::default().pool_size,
@@ -355,9 +402,20 @@ fn parse_args() -> Result<Args, String> {
         blend: BlendSettings::default(),
         boundary: Boundary::Reject,
         pool_credit: false,
+        binary_epoch_reward: false,
+        qtable_summary: false,
+        improvement_schedule: false,
+        qtable_import: None,
+        qtable_export_path: None,
         seed: 0,
         threads: 1,
     };
+    if args.command == "graph-stats" {
+        if raw.len() > 1 {
+            return Err("graph-stats takes no flags".to_owned());
+        }
+        return Ok(args);
+    }
     let mut i = 1;
     while i < raw.len() {
         let flag = raw[i].as_str();
@@ -379,17 +437,96 @@ fn parse_args() -> Result<Args, String> {
     Ok(args)
 }
 
+fn axes_from_states(states: &[Vec<f64>]) -> Vec<Vec<f64>> {
+    let Some(first) = states.first() else {
+        return Vec::new();
+    };
+    let mut axes = vec![Vec::new(); first.len()];
+    for state in states {
+        for (col, &value) in state.iter().enumerate() {
+            axes[col].push(value);
+        }
+    }
+    for axis in &mut axes {
+        axis.sort_by(f64::total_cmp);
+        axis.dedup_by(|a, b| a.total_cmp(b).is_eq());
+    }
+    axes
+}
+
+fn apply_action_space(specs: &mut [Spec], adjacent: Option<bool>) {
+    let Some(adjacent) = adjacent else {
+        return;
+    };
+    for spec in specs {
+        if spec.adaptive && !spec.states.is_empty() {
+            spec.action_space = if adjacent {
+                ActionSpace::Adjacent {
+                    axes: axes_from_states(&spec.states),
+                }
+            } else {
+                ActionSpace::Unrestricted
+            };
+        }
+    }
+}
+
+/// Largest worker count accepted by `repeat:<algo>:<count>`.
+const MAX_REPEAT_COUNT: usize = 1024;
+
+fn parse_repeat_specs(tail: &str, args: &Args) -> Result<Vec<Spec>, String> {
+    let (name, count_text) = tail.rsplit_once(':').ok_or_else(|| {
+        format!(
+            "invalid --mode '{}'; expected 'repeat:<algo>:<count>'",
+            args.mode
+        )
+    })?;
+    let count: usize = count_text.parse().map_err(|_| {
+        format!(
+            "invalid repeat count '{count_text}' in --mode {}",
+            args.mode
+        )
+    })?;
+    if !(1..=MAX_REPEAT_COUNT).contains(&count) {
+        return Err(format!(
+            "repeat count must be between 1 and {MAX_REPEAT_COUNT} in --mode {}",
+            args.mode
+        ));
+    }
+    let algo = Algorithm::parse(name)
+        .ok_or_else(|| format!("unknown algorithm '{name}' in --mode {}", args.mode))?;
+    let spec = presets::spec_for_profile(algo, args.adaptive, args.profile)?;
+    Ok(vec![spec; count])
+}
+
+fn parse_subset_specs(tail: &str, args: &Args) -> Result<Vec<Spec>, String> {
+    if tail.trim().is_empty() {
+        return Err(format!("empty algorithm subset in --mode {}", args.mode));
+    }
+    tail.split(',')
+        .map(|name| {
+            let trimmed = name.trim();
+            let algo = Algorithm::parse(trimmed)
+                .ok_or_else(|| format!("unknown algorithm '{trimmed}' in --mode {}", args.mode))?;
+            presets::spec_for_profile(algo, args.adaptive, args.profile)
+        })
+        .collect()
+}
+
 fn build_specs(args: &Args) -> Result<Vec<Spec>, String> {
-    if let Some(name) = args.mode.strip_prefix("single:") {
+    let mut specs = if let Some(name) = args.mode.strip_prefix("single:") {
         let algo = Algorithm::parse(name)
             .ok_or_else(|| format!("unknown algorithm '{name}' in --mode {}", args.mode))?;
-        return Ok(vec![presets::spec_for_profile(
+        vec![presets::spec_for_profile(
             algo,
             args.adaptive,
             args.profile,
-        )?]);
-    }
-    if let Some(name) = args.mode.strip_prefix("drop:") {
+        )?]
+    } else if let Some(tail) = args.mode.strip_prefix("repeat:") {
+        parse_repeat_specs(tail, args)?
+    } else if let Some(tail) = args.mode.strip_prefix("subset:") {
+        parse_subset_specs(tail, args)?
+    } else if let Some(name) = args.mode.strip_prefix("drop:") {
         let algo = Algorithm::parse(name)
             .ok_or_else(|| format!("unknown algorithm '{name}' in --mode {}", args.mode))?;
         let base = presets::portfolio_for_profile(args.profile, args.adaptive);
@@ -397,29 +534,38 @@ fn build_specs(args: &Args) -> Result<Vec<Spec>, String> {
         if kept.is_empty() {
             return Err(format!("dropping '{name}' leaves an empty portfolio"));
         }
-        return Ok(kept);
-    }
-    match args.mode.as_str() {
-        "default" | "independent" => {
-            Ok(presets::portfolio_for_profile(args.profile, args.adaptive))
+        kept
+    } else {
+        match args.mode.as_str() {
+            "default" | "independent" => {
+                presets::portfolio_for_profile(args.profile, args.adaptive)
+            }
+            "multistart" => vec![presets::spec_for_profile(
+                Algorithm::MultiStart,
+                false,
+                args.profile,
+            )?],
+            "pso" => vec![presets::spec_for_profile(
+                Algorithm::Pso,
+                args.adaptive,
+                args.profile,
+            )?],
+            other => {
+                return Err(format!(
+                    "unknown --mode '{other}'; expected 'default', 'independent', 'multistart', 'pso', 'single:<algo>', 'repeat:<algo>:<count>', 'subset:<a,b,...>', or 'drop:<algo>'"
+                ));
+            }
         }
-        "multistart" => Ok(vec![presets::spec_for_profile(
-            Algorithm::MultiStart,
-            false,
-            args.profile,
-        )?]),
-        "pso" => Ok(vec![presets::spec_for_profile(
-            Algorithm::Pso,
-            args.adaptive,
-            args.profile,
-        )?]),
-        other => Err(format!(
-            "unknown --mode '{other}'; expected 'default', 'independent', 'multistart', 'pso', 'single:<algo>', or 'drop:<algo>'"
-        )),
-    }
+    };
+    apply_action_space(&mut specs, args.adjacent_actions);
+    Ok(specs)
 }
 
-fn build_config(args: &Args, spec_count: usize, dimension: usize) -> Result<Config, String> {
+fn build_config(
+    args: &Args,
+    spec_count: usize,
+    dimension: usize,
+) -> Result<(Config, QTableIoStats), String> {
     let count = spec_count as u64;
     let max_evaluations = match args.total_evaluations {
         Some(total) => {
@@ -437,7 +583,14 @@ fn build_config(args: &Args, spec_count: usize, dimension: usize) -> Result<Conf
         NmBudgetArg::Dimension => Some(u64::try_from(dimension).unwrap_or(u64::MAX)),
         NmBudgetArg::Fixed(limit) => Some(limit),
     };
-    Ok(Config {
+    let (qtable_import, io_stats) = match &args.qtable_import {
+        Some(path) => {
+            let (snapshot, stats) = load_qtable(path)?;
+            (Some(snapshot), stats)
+        }
+        None => (None, QTableIoStats::default()),
+    };
+    let config = Config {
         time_limit: args.time_limit.unwrap_or(3600.0),
         seed: args.seed,
         pool_size: args.pool_size,
@@ -456,13 +609,19 @@ fn build_config(args: &Args, spec_count: usize, dimension: usize) -> Result<Conf
         history_limit: args.history_limit,
         restart_fraction: args.restart_fraction,
         restart_archive: args.restart_archive,
+        progress_schedule: args.progress_schedule,
         blend: args.blend,
         boundary: args.boundary,
         pool_credit: args.pool_credit,
+        binary_epoch_reward: args.binary_epoch_reward,
+        qtable_export: args.qtable_summary || args.qtable_export_path.is_some(),
+        improvement_schedule: args.improvement_schedule,
+        qtable_import,
         threads: Some(args.threads),
         max_evaluations,
         ..Config::default()
-    })
+    };
+    Ok((config, io_stats))
 }
 
 fn execute_mode(
@@ -539,6 +698,8 @@ fn print_solve(
     mode: &str,
     judgement: &Judgement,
     result: &rko_core::report::PortfolioResult,
+    io_stats: QTableIoStats,
+    summarize: bool,
 ) {
     let search_evals: u64 = result.reports.iter().map(|r| r.evaluations).sum();
     let (init_evals, init_collisions, init_collision_evals, init_pool_len) =
@@ -569,8 +730,14 @@ fn print_solve(
     let keys: Vec<String> = result.best_keys.iter().map(f64::to_string).collect();
     let anytime = anytime_json(result);
     let credit = pool_credit_json::pool_credit_field(result.pool_credit.as_ref(), result.best_cost);
+    let qtable_summary = if summarize {
+        qtable_metrics::summary_field(&result.reports)
+    } else {
+        String::new()
+    };
+    let qtable_io = io_stats.json_field();
     println!(
-        "{{\"schema_version\":2,\"family\":\"{}\",\"instance\":\"{}\",\"mode\":\"{mode}\",\"best_objective\":{},\"best_cost\":{},\"header_reference\":{ref_json},\"feasible\":{},\"verified\":{},\"fingerprint\":\"{:016x}\",\"evaluations\":{{\"total\":{total_evals},\"search\":{search_evals},\"initialization\":{init_evals}}},\"initialization\":{{\"evaluations\":{init_evals},\"collisions\":{init_collisions},\"collision_evaluations\":{init_collision_evals},\"pool_len\":{init_pool_len}}},\"elapsed_s\":{:.6},\"searches\":[{}],\"keys\":[{}],\"anytime\":[{anytime}]{credit}}}",
+        "{{\"schema_version\":2,\"family\":\"{}\",\"instance\":\"{}\",\"mode\":\"{mode}\",\"best_objective\":{},\"best_cost\":{},\"header_reference\":{ref_json},\"feasible\":{},\"verified\":{},\"fingerprint\":\"{:016x}\",\"evaluations\":{{\"total\":{total_evals},\"search\":{search_evals},\"initialization\":{init_evals}}},\"initialization\":{{\"evaluations\":{init_evals},\"collisions\":{init_collisions},\"collision_evaluations\":{init_collision_evals},\"pool_len\":{init_pool_len}}},\"elapsed_s\":{:.6},{qtable_io}\"searches\":[{}],\"keys\":[{}],\"anytime\":[{anytime}]{credit}{qtable_summary}}}",
         instance.family(),
         instance.name(),
         judgement.objective,
@@ -614,10 +781,24 @@ fn verify(args: &Args) -> Result<(), String> {
 fn run(args: &Args) -> Result<(), String> {
     let instance = load(args)?;
     let specs = build_specs(args)?;
-    let config = build_config(args, specs.len(), instance.problem().dimension())?;
+    let (config, mut io_stats) = build_config(args, specs.len(), instance.problem().dimension())?;
     let result = execute_mode(instance.problem(), args, &specs, &config)?;
+    if let Some(export_path) = &args.qtable_export_path {
+        let (export_s, bytes) = export_qtable(&result, export_path)?;
+        io_stats.export_s = export_s;
+        if io_stats.bytes == 0 {
+            io_stats.bytes = bytes;
+        }
+    }
     let judgement = instance.judge(&result.best_keys, result.best_cost);
-    print_solve(&instance, &args.mode, &judgement, &result);
+    print_solve(
+        &instance,
+        &args.mode,
+        &judgement,
+        &result,
+        io_stats,
+        args.qtable_summary,
+    );
     if !judgement.verified {
         return Err(format!(
             "{} independent verification failed",
@@ -627,13 +808,63 @@ fn run(args: &Args) -> Result<(), String> {
     Ok(())
 }
 
-fn main() -> ExitCode {
-    let outcome = parse_args().and_then(|args| {
-        if args.verify {
-            verify(&args)
-        } else {
-            run(&args)
+fn measure_graph_builds(
+    specs: [&Spec; 2],
+    iters: usize,
+) -> Result<[(rko_core::qlearning::GraphStats, f64); 2], String> {
+    let mut samples = [Vec::with_capacity(iters), Vec::with_capacity(iters)];
+    let mut stats = [rko_core::qlearning::GraphStats::default(); 2];
+    for iter in 0..iters {
+        for arm in [iter % 2, 1 - iter % 2] {
+            let mut rng = Rng::new(24_000 + iter as u64);
+            let start = Instant::now();
+            let ql = QLearning::from_spec(specs[arm], 1.0, &mut rng)?;
+            samples[arm].push(start.elapsed().as_secs_f64() * 1_000_000.0);
+            stats[arm] = ql.stats();
         }
+    }
+    Ok([0, 1].map(|arm| {
+        samples[arm].sort_by(f64::total_cmp);
+        (stats[arm], samples[arm][iters / 2])
+    }))
+}
+
+fn graph_stats() -> Result<(), String> {
+    let mut rows = Vec::new();
+    for algorithm in presets::DEFAULT_PORTFOLIO {
+        let spec = presets::spec(algorithm, true);
+        if !spec.adaptive || spec.states.is_empty() {
+            continue;
+        }
+        let mut adj_spec = spec.clone();
+        adj_spec.action_space = ActionSpace::Adjacent {
+            axes: axes_from_states(&spec.states),
+        };
+        let [(unr, unr_us), (adj, adj_us)] = measure_graph_builds([&spec, &adj_spec], 50)?;
+        rows.push(format!(
+            "{{\"algorithm\":\"{algorithm:?}\",\"states\":{},\"unrestricted\":{{\"actions\":{},\"max_actions\":{},\"isolated\":{},\"components\":{},\"bytes\":{},\"median_us\":{unr_us:.3}}},\"adjacent\":{{\"actions\":{},\"max_actions\":{},\"isolated\":{},\"components\":{},\"bytes\":{},\"median_us\":{adj_us:.3}}}}}",
+            unr.states,
+            unr.actions,
+            unr.max_actions,
+            unr.isolated,
+            unr.components,
+            unr.bytes,
+            adj.actions,
+            adj.max_actions,
+            adj.isolated,
+            adj.components,
+            adj.bytes
+        ));
+    }
+    println!("[{}]", rows.join(","));
+    Ok(())
+}
+
+fn main() -> ExitCode {
+    let outcome = parse_args().and_then(|args| match args.command.as_str() {
+        "verify" => verify(&args),
+        "graph-stats" => graph_stats(),
+        _ => run(&args),
     });
     match outcome {
         Ok(()) => ExitCode::SUCCESS,
@@ -641,5 +872,74 @@ fn main() -> ExitCode {
             eprintln!("error: {message}");
             ExitCode::from(2)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_args(mode: &str) -> Args {
+        Args {
+            command: String::from("solve"),
+            keys: Vec::new(),
+            cost: None,
+            family: String::from("tsp"),
+            instance: String::from("dummy.tsp"),
+            index: 0,
+            mode: mode.to_owned(),
+            profile: ParameterProfile::Default,
+            adaptive: true,
+            adjacent_actions: None,
+            progress_schedule: false,
+            total_evaluations: Some(1000),
+            time_limit: None,
+            pool_size: Config::default().pool_size,
+            pool_replacement: ReplacementPolicy::Current,
+            prefill: false,
+            prefill_collision: PrefillCollision::Keep,
+            prefill_collision_retries: Config::default().prefill_collision_retries,
+            nelder_mead_budget: NmBudgetArg::Legacy,
+            shake_moves: ShakeMovesArg::Exact(ShakeMoves::Classic),
+            ls_strategy: Config::default().ls_strategy,
+            swap_neighborhood: SwapNeighborhood::Exhaustive,
+            chaos_local_search: false,
+            rvnd_options: RvndOptions::default(),
+            ipr_options: IprOptions::default(),
+            nm_pair_selector: NmPairSelector::Default,
+            history_limit: 0,
+            restart_fraction: 1.0,
+            restart_archive: RestartArchiveOptions::default(),
+            blend: BlendSettings::default(),
+            boundary: Boundary::Reject,
+            pool_credit: false,
+            binary_epoch_reward: false,
+            qtable_summary: false,
+            improvement_schedule: false,
+            qtable_import: None,
+            qtable_export_path: None,
+            seed: 0,
+            threads: 1,
+        }
+    }
+
+    #[test]
+    fn builds_repeat_and_subset_specs_and_rejects_invalid() {
+        let repeated = build_specs(&sample_args("repeat:brkga:4")).expect("valid repeat");
+        assert_eq!(repeated.len(), 4);
+        assert!(repeated.iter().all(|s| s.algorithm == Algorithm::Brkga));
+
+        let subset = build_specs(&sample_args("subset:brkga,sa,ils,vns")).expect("valid subset");
+        assert_eq!(subset.len(), 4);
+        assert_eq!(subset[0].algorithm, Algorithm::Brkga);
+        assert_eq!(subset[1].algorithm, Algorithm::Sa);
+        assert_eq!(subset[2].algorithm, Algorithm::Ils);
+        assert_eq!(subset[3].algorithm, Algorithm::Vns);
+
+        assert!(build_specs(&sample_args("repeat:brkga:0")).is_err());
+        assert!(build_specs(&sample_args("repeat:brkga:1025")).is_err());
+        assert!(build_specs(&sample_args("repeat:brkga:18446744073709551615")).is_err());
+        assert!(build_specs(&sample_args("repeat:brkga")).is_err());
+        assert!(build_specs(&sample_args("subset:")).is_err());
     }
 }
