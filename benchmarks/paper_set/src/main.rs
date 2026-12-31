@@ -60,6 +60,7 @@ struct Args {
     prefill: bool,
     prefill_collision: PrefillCollision,
     prefill_collision_retries: usize,
+    chaos_local_search: bool,
     ipr_options: IprOptions,
     restart_fraction: f64,
     restart_archive: RestartArchiveOptions,
@@ -126,6 +127,9 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
                 .parse()
                 .map_err(|_| format!("invalid --prefill-retries '{val}'"))?;
         }
+        "--chaos-local-search" => {
+            args.chaos_local_search = parse_on_off(val, "--chaos-local-search")?;
+        }
         "--ipr-strategy" => {
             args.ipr_options.strategy = IprStrategy::from_str(val)?;
         }
@@ -162,6 +166,14 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
         other => return Err(format!("unknown flag '{other}'")),
     }
     Ok(())
+}
+
+fn parse_on_off(text: &str, flag: &str) -> Result<bool, String> {
+    match text {
+        "on" | "true" => Ok(true),
+        "off" | "false" => Ok(false),
+        other => Err(format!("invalid {flag} '{other}'; use on or off")),
+    }
 }
 
 fn parse_prefill_mode(text: &str) -> Result<(bool, PrefillCollision), String> {
@@ -207,6 +219,7 @@ fn parse_args() -> Result<Args, String> {
         prefill: false,
         prefill_collision: PrefillCollision::Keep,
         prefill_collision_retries: Config::default().prefill_collision_retries,
+        chaos_local_search: false,
         ipr_options: IprOptions::default(),
         restart_fraction: 1.0,
         restart_archive: RestartArchiveOptions::default(),
@@ -269,6 +282,7 @@ fn build_config(args: &Args, spec_count: usize) -> Result<Config, String> {
         prefill: args.prefill,
         prefill_collision: args.prefill_collision,
         prefill_collision_retries: args.prefill_collision_retries,
+        chaos_local_search: args.chaos_local_search,
         ipr_options: args.ipr_options,
         restart_fraction: args.restart_fraction,
         restart_archive: args.restart_archive,
