@@ -471,6 +471,48 @@ fn apply_action_space(specs: &mut [Spec], adjacent: Option<bool>) {
     }
 }
 
+/// Largest worker count accepted by `repeat:<algo>:<count>`.
+const MAX_REPEAT_COUNT: usize = 1024;
+
+fn parse_repeat_specs(tail: &str, args: &Args) -> Result<Vec<Spec>, String> {
+    let (name, count_text) = tail.rsplit_once(':').ok_or_else(|| {
+        format!(
+            "invalid --mode '{}'; expected 'repeat:<algo>:<count>'",
+            args.mode
+        )
+    })?;
+    let count: usize = count_text.parse().map_err(|_| {
+        format!(
+            "invalid repeat count '{count_text}' in --mode {}",
+            args.mode
+        )
+    })?;
+    if !(1..=MAX_REPEAT_COUNT).contains(&count) {
+        return Err(format!(
+            "repeat count must be between 1 and {MAX_REPEAT_COUNT} in --mode {}",
+            args.mode
+        ));
+    }
+    let algo = Algorithm::parse(name)
+        .ok_or_else(|| format!("unknown algorithm '{name}' in --mode {}", args.mode))?;
+    let spec = presets::spec_for_profile(algo, args.adaptive, args.profile)?;
+    Ok(vec![spec; count])
+}
+
+fn parse_subset_specs(tail: &str, args: &Args) -> Result<Vec<Spec>, String> {
+    if tail.trim().is_empty() {
+        return Err(format!("empty algorithm subset in --mode {}", args.mode));
+    }
+    tail.split(',')
+        .map(|name| {
+            let trimmed = name.trim();
+            let algo = Algorithm::parse(trimmed)
+                .ok_or_else(|| format!("unknown algorithm '{trimmed}' in --mode {}", args.mode))?;
+            presets::spec_for_profile(algo, args.adaptive, args.profile)
+        })
+        .collect()
+}
+
 fn build_specs(args: &Args) -> Result<Vec<Spec>, String> {
     let mut specs = if let Some(name) = args.mode.strip_prefix("single:") {
         let algo = Algorithm::parse(name)
@@ -480,6 +522,10 @@ fn build_specs(args: &Args) -> Result<Vec<Spec>, String> {
             args.adaptive,
             args.profile,
         )?]
+    } else if let Some(tail) = args.mode.strip_prefix("repeat:") {
+        parse_repeat_specs(tail, args)?
+    } else if let Some(tail) = args.mode.strip_prefix("subset:") {
+        parse_subset_specs(tail, args)?
     } else if let Some(name) = args.mode.strip_prefix("drop:") {
         let algo = Algorithm::parse(name)
             .ok_or_else(|| format!("unknown algorithm '{name}' in --mode {}", args.mode))?;
@@ -506,7 +552,7 @@ fn build_specs(args: &Args) -> Result<Vec<Spec>, String> {
             )?],
             other => {
                 return Err(format!(
-                    "unknown --mode '{other}'; expected 'default', 'independent', 'multistart', 'pso', 'single:<algo>', or 'drop:<algo>'"
+                    "unknown --mode '{other}'; expected 'default', 'independent', 'multistart', 'pso', 'single:<algo>', 'repeat:<algo>:<count>', 'subset:<a,b,...>', or 'drop:<algo>'"
                 ));
             }
         }
@@ -826,5 +872,74 @@ fn main() -> ExitCode {
             eprintln!("error: {message}");
             ExitCode::from(2)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_args(mode: &str) -> Args {
+        Args {
+            command: String::from("solve"),
+            keys: Vec::new(),
+            cost: None,
+            family: String::from("tsp"),
+            instance: String::from("dummy.tsp"),
+            index: 0,
+            mode: mode.to_owned(),
+            profile: ParameterProfile::Default,
+            adaptive: true,
+            adjacent_actions: None,
+            progress_schedule: false,
+            total_evaluations: Some(1000),
+            time_limit: None,
+            pool_size: Config::default().pool_size,
+            pool_replacement: ReplacementPolicy::Current,
+            prefill: false,
+            prefill_collision: PrefillCollision::Keep,
+            prefill_collision_retries: Config::default().prefill_collision_retries,
+            nelder_mead_budget: NmBudgetArg::Legacy,
+            shake_moves: ShakeMovesArg::Exact(ShakeMoves::Classic),
+            ls_strategy: Config::default().ls_strategy,
+            swap_neighborhood: SwapNeighborhood::Exhaustive,
+            chaos_local_search: false,
+            rvnd_options: RvndOptions::default(),
+            ipr_options: IprOptions::default(),
+            nm_pair_selector: NmPairSelector::Default,
+            history_limit: 0,
+            restart_fraction: 1.0,
+            restart_archive: RestartArchiveOptions::default(),
+            blend: BlendSettings::default(),
+            boundary: Boundary::Reject,
+            pool_credit: false,
+            binary_epoch_reward: false,
+            qtable_summary: false,
+            improvement_schedule: false,
+            qtable_import: None,
+            qtable_export_path: None,
+            seed: 0,
+            threads: 1,
+        }
+    }
+
+    #[test]
+    fn builds_repeat_and_subset_specs_and_rejects_invalid() {
+        let repeated = build_specs(&sample_args("repeat:brkga:4")).expect("valid repeat");
+        assert_eq!(repeated.len(), 4);
+        assert!(repeated.iter().all(|s| s.algorithm == Algorithm::Brkga));
+
+        let subset = build_specs(&sample_args("subset:brkga,sa,ils,vns")).expect("valid subset");
+        assert_eq!(subset.len(), 4);
+        assert_eq!(subset[0].algorithm, Algorithm::Brkga);
+        assert_eq!(subset[1].algorithm, Algorithm::Sa);
+        assert_eq!(subset[2].algorithm, Algorithm::Ils);
+        assert_eq!(subset[3].algorithm, Algorithm::Vns);
+
+        assert!(build_specs(&sample_args("repeat:brkga:0")).is_err());
+        assert!(build_specs(&sample_args("repeat:brkga:1025")).is_err());
+        assert!(build_specs(&sample_args("repeat:brkga:18446744073709551615")).is_err());
+        assert!(build_specs(&sample_args("repeat:brkga")).is_err());
+        assert!(build_specs(&sample_args("subset:")).is_err());
     }
 }

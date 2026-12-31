@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="676" viewBox="0 0 960 676" font-family="monospace">
+<rect width="960" height="676" fill="#ffffff"/>
+<text x="12" y="24" font-size="14" font-weight="bold" fill="#0f172a">RKO #279 / #244 Same-Method Multiplicity: Paired Relative Gain (95% Bootstrap CI)</text>
+<text x="12" y="40" font-size="11" fill="#475569">Positive favors Arm B (same-method multiplicity); shaded band is +-0.5% margin</text>
+<rect x="552.0" y="50" width="6.1" height="588" fill="#e2e8f0" opacity="0.65"/>
+<line x1="555.0" y1="48" x2="555.0" y2="638" stroke="#64748b" stroke-dasharray="4 3" stroke-width="1.2"/>
+<text x="12" y="72" font-size="11" fill="#1e293b">fixed_eval | repeat4_vs_single_1t | tsp</text>
+<line x1="536.8" y1="68" x2="559.2" y2="68" stroke="#0f766e" stroke-width="2.5"/>
+<circle cx="548.2" cy="68" r="4" fill="#0f766e"/>
+<text x="755.0" y="72" font-size="10" fill="#334155">-1.13% (p=0.585)</text>
+<text x="12" y="96" font-size="11" fill="#1e293b">fixed_eval | repeat4_vs_single_1t | mdkp</text>
+<line x1="549.0" y1="92" x2="562.3" y2="92" stroke="#0f766e" stroke-width="2.5"/>
+<circle cx="555.6" cy="92" r="4" fill="#0f766e"/>
+<text x="755.0" y="96" font-size="10" fill="#334155">+0.09% (p=0.585)</text>
+<text x="12" y="120" font-size="11" fill="#1e293b">fixed_eval | repeat4_vs_single_1t | qap</text>
+<line x1="544.9" y1="116" x2="566.8" y2="116" stroke="#0f766e" stroke-width="2.5"/>
+<circle cx="554.4" cy="116" r="4" fill="#0f766e"/>
+<text x="755.0" y="120" font-size="10" fill="#334155">-0.09% (p=1.000)</text>
+<text x="12" y="144" font-size="11" fill="#1e293b">fixed_eval | repeat4_vs_single_4t | tsp</text>
+<line x1="470.4" y1="140" x2="527.3" y2="140" stroke="#0284c7" stroke-width="2.5"/>
+<circle cx="499.6" cy="140" r="4" fill="#0284c7"/>
+<text x="755.0" y="144" font-size="10" fill="#334155">-9.11% (p=0.005)</text>
+<text x="12" y="168" font-size="11" fill="#1e293b">fixed_eval | repeat4_vs_single_4t | mdkp</text>
+<line x1="549.7" y1="164" x2="563.8" y2="164" stroke="#0284c7" stroke-width="2.5"/>
+<circle cx="556.7" cy="164" r="4" fill="#0284c7"/>
+<text x="755.0" y="168" font-size="10" fill="#334155">+0.29% (p=0.585)</text>
+<text x="12" y="192" font-size="11" fill="#1e293b">fixed_eval | repeat4_vs_single_4t | qap</text>
+<line x1="555.7" y1="188" x2="591.1" y2="188" stroke="#0284c7" stroke-width="2.5"/>
+<circle cx="572.1" cy="188" r="4" fill="#0284c7"/>
+<text x="755.0" y="192" font-size="10" fill="#334155">+2.82% (p=0.265)</text>
+<text x="12" y="216" font-size="11" fill="#1e293b">fixed_eval | repeat4_vs_diverse4_4t | tsp</text>
+<line x1="389.8" y1="212" x2="434.6" y2="212" stroke="#9333ea" stroke-width="2.5"/>
+<circle cx="412.7" cy="212" r="4" fill="#9333ea"/>
+<text x="755.0" y="216" font-size="10" fill="#334155">-23.41% (p=0.000)</text>
+<text x="12" y="240" font-size="11" fill="#1e293b">fixed_eval | repeat4_vs_diverse4_4t | mdkp</text>
+<line x1="564.0" y1="236" x2="579.8" y2="236" stroke="#9333ea" stroke-width="2.5"/>
+<circle cx="571.9" cy="236" r="4" fill="#9333ea"/>
+<text x="755.0" y="240" font-size="10" fill="#334155">+2.77% (p=0.005)</text>
+<text x="12" y="264" font-size="11" fill="#1e293b">fixed_eval | repeat4_vs_diverse4_4t | qap</text>
+<line x1="512.0" y1="260" x2="551.7" y2="260" stroke="#9333ea" stroke-width="2.5"/>
+<circle cx="532.9" cy="260" r="4" fill="#9333ea"/>
+<text x="755.0" y="264" font-size="10" fill="#334155">-3.64% (p=0.000)</text>
+<text x="12" y="288" font-size="11" fill="#1e293b">fixed_eval | repeat10_vs_default_4t | tsp</text>
+<line x1="511.8" y1="284" x2="551.3" y2="284" stroke="#1d4ed8" stroke-width="2.5"/>
+<circle cx="532.4" cy="284" r="4" fill="#1d4ed8"/>
+<text x="755.0" y="288" font-size="10" fill="#334155">-3.71% (p=0.458)</text>
+<text x="12" y="312" font-size="11" fill="#1e293b">fixed_eval | repeat10_vs_default_4t | mdkp</text>
+<line x1="553.9" y1="308" x2="567.7" y2="308" stroke="#1d4ed8" stroke-width="2.5"/>
+<circle cx="560.7" cy="308" r="4" fill="#1d4ed8"/>
+<text x="755.0" y="312" font-size="10" fill="#334155">+0.93% (p=1.000)</text>
+<text x="12" y="336" font-size="11" fill="#1e293b">fixed_eval | repeat10_vs_default_4t | qap</text>
+<line x1="516.8" y1="332" x2="552.8" y2="332" stroke="#1d4ed8" stroke-width="2.5"/>
+<circle cx="536.7" cy="332" r="4" fill="#1d4ed8"/>
+<text x="755.0" y="336" font-size="10" fill="#334155">-3.01% (p=0.036)</text>
+<text x="12" y="360" font-size="11" fill="#1e293b">equal_wall | repeat4_vs_single_1t | tsp</text>
+<line x1="539.2" y1="356" x2="560.6" y2="356" stroke="#0f766e" stroke-width="2.5"/>
+<circle cx="550.0" cy="356" r="4" fill="#0f766e"/>
+<text x="755.0" y="360" font-size="10" fill="#334155">-0.82% (p=0.585)</text>
+<text x="12" y="384" font-size="11" fill="#1e293b">equal_wall | repeat4_vs_single_1t | mdkp</text>
+<line x1="551.8" y1="380" x2="557.3" y2="380" stroke="#0f766e" stroke-width="2.5"/>
+<circle cx="554.5" cy="380" r="4" fill="#0f766e"/>
+<text x="755.0" y="384" font-size="10" fill="#334155">-0.09% (p=0.711)</text>
+<text x="12" y="408" font-size="11" fill="#1e293b">equal_wall | repeat4_vs_single_1t | qap</text>
+<line x1="554.3" y1="404" x2="562.7" y2="404" stroke="#0f766e" stroke-width="2.5"/>
+<circle cx="557.4" cy="404" r="4" fill="#0f766e"/>
+<text x="755.0" y="408" font-size="10" fill="#334155">+0.40% (p=0.344)</text>
+<text x="12" y="432" font-size="11" fill="#1e293b">equal_wall | repeat4_vs_single_4t | tsp</text>
+<line x1="603.2" y1="428" x2="635.2" y2="428" stroke="#0284c7" stroke-width="2.5"/>
+<circle cx="619.2" cy="428" r="4" fill="#0284c7"/>
+<text x="755.0" y="432" font-size="10" fill="#334155">+10.57% (p=0.000)</text>
+<text x="12" y="456" font-size="11" fill="#1e293b">equal_wall | repeat4_vs_single_4t | mdkp</text>
+<line x1="559.7" y1="452" x2="567.1" y2="452" stroke="#0284c7" stroke-width="2.5"/>
+<circle cx="563.4" cy="452" r="4" fill="#0284c7"/>
+<text x="755.0" y="456" font-size="10" fill="#334155">+1.39% (p=0.016)</text>
+<text x="12" y="480" font-size="11" fill="#1e293b">equal_wall | repeat4_vs_single_4t | qap</text>
+<line x1="549.9" y1="476" x2="579.6" y2="476" stroke="#0284c7" stroke-width="2.5"/>
+<circle cx="564.6" cy="476" r="4" fill="#0284c7"/>
+<text x="755.0" y="480" font-size="10" fill="#334155">+1.58% (p=0.210)</text>
+<text x="12" y="504" font-size="11" fill="#1e293b">equal_wall | repeat4_vs_diverse4_4t | tsp</text>
+<line x1="479.5" y1="500" x2="504.5" y2="500" stroke="#9333ea" stroke-width="2.5"/>
+<circle cx="491.8" cy="500" r="4" fill="#9333ea"/>
+<text x="755.0" y="504" font-size="10" fill="#334155">-10.40% (p=0.000)</text>
+<text x="12" y="528" font-size="11" fill="#1e293b">equal_wall | repeat4_vs_diverse4_4t | mdkp</text>
+<line x1="547.9" y1="524" x2="555.3" y2="524" stroke="#9333ea" stroke-width="2.5"/>
+<circle cx="551.5" cy="524" r="4" fill="#9333ea"/>
+<text x="755.0" y="528" font-size="10" fill="#334155">-0.57% (p=0.136)</text>
+<text x="12" y="552" font-size="11" fill="#1e293b">equal_wall | repeat4_vs_diverse4_4t | qap</text>
+<line x1="507.4" y1="548" x2="538.4" y2="548" stroke="#9333ea" stroke-width="2.5"/>
+<circle cx="524.1" cy="548" r="4" fill="#9333ea"/>
+<text x="755.0" y="552" font-size="10" fill="#334155">-5.08% (p=0.000)</text>
+<text x="12" y="576" font-size="11" fill="#1e293b">equal_wall | repeat10_vs_default_4t | tsp</text>
+<line x1="473.1" y1="572" x2="509.5" y2="572" stroke="#1d4ed8" stroke-width="2.5"/>
+<circle cx="491.6" cy="572" r="4" fill="#1d4ed8"/>
+<text x="755.0" y="576" font-size="10" fill="#334155">-10.44% (p=0.000)</text>
+<text x="12" y="600" font-size="11" fill="#1e293b">equal_wall | repeat10_vs_default_4t | mdkp</text>
+<line x1="549.8" y1="596" x2="556.1" y2="596" stroke="#1d4ed8" stroke-width="2.5"/>
+<circle cx="552.9" cy="596" r="4" fill="#1d4ed8"/>
+<text x="755.0" y="600" font-size="10" fill="#334155">-0.35% (p=0.585)</text>
+<text x="12" y="624" font-size="11" fill="#1e293b">equal_wall | repeat10_vs_default_4t | qap</text>
+<line x1="506.9" y1="620" x2="539.4" y2="620" stroke="#1d4ed8" stroke-width="2.5"/>
+<circle cx="524.9" cy="620" r="4" fill="#1d4ed8"/>
+<text x="755.0" y="624" font-size="10" fill="#334155">-4.95% (p=0.000)</text>
+<text x="365.0" y="662" text-anchor="middle" font-size="10" fill="#475569">-31.3%</text>
+<text x="552.0" y="662" text-anchor="middle" font-size="10" fill="#475569">-0.5%</text>
+<text x="555.0" y="662" text-anchor="middle" font-size="10" fill="#475569">+0.0%</text>
+<text x="558.0" y="662" text-anchor="middle" font-size="10" fill="#475569">+0.5%</text>
+<text x="745.0" y="662" text-anchor="middle" font-size="10" fill="#475569">+31.3%</text>
+</svg>

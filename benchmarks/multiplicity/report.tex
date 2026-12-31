@@ -1,0 +1,100 @@
+\documentclass[10pt]{article}
+\usepackage[margin=1.3cm,landscape]{geometry}
+\usepackage{booktabs}
+\usepackage{array}
+\title{RKO \#279 / \#244 Scientific Qualification: Same-Method Multiplicity}
+\date{Protocol commit \texttt{aecafde}}
+\begin{document}
+\maketitle
+\section*{Protocol and Provenance}
+Preregistered protocol: \texttt{benchmarks/multiplicity/protocol.md} (commit \texttt{aecafde}).
+Four paired contrasts evaluate multiple independent workers of the same metaheuristic (\texttt{repeat:brkga:4}, \texttt{repeat:brkga:10}) against single-worker \texttt{single:brkga} and diverse cooperative portfolios (\texttt{subset:brkga,sa,ils,vns}, canonical 10-algorithm \texttt{default}) with matched total work in the fixed-evaluation regime only and non-oversubscribed thread counts (\texttt{threads} $\in \{1, 4\} \le 6$ CPUs). The single-worker 4-thread contrast gives arm B four times the cores of arm A.
+Nine digest-verified \#178 instances: TSP \texttt{eil51}, \texttt{berlin52}, \texttt{st70}; MDKP \texttt{mknapcb1:0..2}; QAP \texttt{nug12}, \texttt{had12}, \texttt{chr12a}.
+10 paired seeds in balanced interleaved AB/BA order, two separate budget regimes (fixed work 10,000 evaluations; equal wall 0.08\,s): 720 pairs (720/720 independently verified).
+Measuring host: x86\_64, 6 CPUs, kernel 6.18.33.2-microsoft-standard-WSL2; CPU busy shares are whole-host values that include the solver's own threads (four busy threads alone are about 0.67 of 6 CPUs), so they do not isolate background load; median pair max CPU busy 0.667, max 0.962, load-flagged pairs ($>0.85$): 44/720; equal-wall pairs exceeding the 0.25 calm-host threshold: 346/360.
+\section*{Primary Optimization and Scaling Results}
+Positive gains favor Arm B (same-method multiplicity). Practical margin is $\pm 0.5\%$; per-cell sign-test $p$-values are uncorrected.
+\begin{center}
+\scriptsize
+\begin{tabular}{@{}lllrrrrrrl@{}}
+\toprule
+Regime & Contrast & Family & W/T/L & Mean $\Delta$ & 95\% CI & Sign $p$ & Time B/A & Eval B/A & Verdict \\
+\midrule
+fixed\_eval & repeat4\_vs\_single\_1t & tsp & 13/0/17 & -1.126\% & [-2.997\%, +0.692\%] & 0.5847 & 1.062x & 1.000x & inconclusive \\
+fixed\_eval & repeat4\_vs\_single\_1t & mdkp & 13/0/17 & +0.091\% & [-0.981\%, +1.204\%] & 0.5847 & 1.050x & 1.000x & inconclusive \\
+fixed\_eval & repeat4\_vs\_single\_1t & qap & 12/6/12 & -0.091\% & [-1.654\%, +1.949\%] & 1.0000 & 1.097x & 1.000x & inconclusive \\
+fixed\_eval & repeat4\_vs\_single\_4t & tsp & 7/0/23 & -9.113\% & [-13.919\%, -4.555\%] & 0.0052 & 0.411x & 1.000x & regression \\
+fixed\_eval & repeat4\_vs\_single\_4t & mdkp & 17/0/13 & +0.288\% & [-0.868\%, +1.453\%] & 0.5847 & 0.512x & 1.000x & inconclusive \\
+fixed\_eval & repeat4\_vs\_single\_4t & qap & 18/1/11 & +2.815\% & [+0.114\%, +5.937\%] & 0.2649 & 0.537x & 1.000x & inconclusive \\
+fixed\_eval & repeat4\_vs\_diverse4\_4t & tsp & 0/0/30 & -23.414\% & [-27.191\%, -19.817\%] & 0.0000 & 1.090x & 1.000x & regression \\
+fixed\_eval & repeat4\_vs\_diverse4\_4t & mdkp & 23/0/7 & +2.775\% & [+1.489\%, +4.083\%] & 0.0052 & 1.274x & 1.000x & superior \\
+fixed\_eval & repeat4\_vs\_diverse4\_4t & qap & 5/0/25 & -3.640\% & [-7.069\%, -0.547\%] & 0.0003 & 0.854x & 1.000x & regression \\
+fixed\_eval & repeat10\_vs\_default\_4t & tsp & 12/1/17 & -3.713\% & [-7.109\%, -0.606\%] & 0.4583 & 1.137x & 1.000x & regression \\
+fixed\_eval & repeat10\_vs\_default\_4t & mdkp & 15/0/15 & +0.933\% & [-0.175\%, +2.091\%] & 1.0000 & 1.330x & 1.000x & inconclusive \\
+fixed\_eval & repeat10\_vs\_default\_4t & qap & 8/2/20 & -3.010\% & [-6.280\%, -0.369\%] & 0.0357 & 0.996x & 1.000x & inconclusive \\
+equal\_wall & repeat4\_vs\_single\_1t & tsp & 13/0/17 & -0.821\% & [-2.598\%, +0.917\%] & 0.5847 & 1.000x & 0.978x & inconclusive \\
+equal\_wall & repeat4\_vs\_single\_1t & mdkp & 13/1/16 & -0.085\% & [-0.534\%, +0.374\%] & 0.7111 & 1.000x & 0.996x & inconclusive \\
+equal\_wall & repeat4\_vs\_single\_1t & qap & 7/20/3 & +0.396\% & [-0.113\%, +1.270\%] & 0.3438 & 1.000x & 1.008x & inconclusive \\
+equal\_wall & repeat4\_vs\_single\_4t & tsp & 27/0/3 & +10.574\% & [+7.937\%, +13.192\%] & 0.0000 & 1.001x & 3.315x & superior \\
+equal\_wall & repeat4\_vs\_single\_4t & mdkp & 22/0/8 & +1.385\% & [+0.775\%, +1.999\%] & 0.0161 & 1.001x & 3.136x & superior \\
+equal\_wall & repeat4\_vs\_single\_4t & qap & 15/7/8 & +1.582\% & [-0.843\%, +4.052\%] & 0.2100 & 1.000x & 3.039x & inconclusive \\
+equal\_wall & repeat4\_vs\_diverse4\_4t & tsp & 1/0/29 & -10.395\% & [-12.422\%, -8.312\%] & 0.0000 & 1.000x & 0.783x & regression \\
+equal\_wall & repeat4\_vs\_diverse4\_4t & mdkp & 10/1/19 & -0.573\% & [-1.165\%, +0.044\%] & 0.1360 & 1.000x & 0.522x & inconclusive \\
+equal\_wall & repeat4\_vs\_diverse4\_4t & qap & 0/7/23 & -5.083\% & [-7.827\%, -2.727\%] & 0.0000 & 1.000x & 0.890x & regression \\
+equal\_wall & repeat10\_vs\_default\_4t & tsp & 3/0/27 & -10.441\% & [-13.484\%, -7.494\%] & 0.0000 & 1.000x & 0.775x & regression \\
+equal\_wall & repeat10\_vs\_default\_4t & mdkp & 13/0/17 & -0.349\% & [-0.850\%, +0.183\%] & 0.5847 & 1.000x & 0.512x & inconclusive \\
+equal\_wall & repeat10\_vs\_default\_4t & qap & 0/4/26 & -4.953\% & [-7.921\%, -2.568\%] & 0.0000 & 1.000x & 0.889x & regression \\
+\bottomrule
+\end{tabular}
+\end{center}
+\section*{Preregistered Decisions}
+\begin{itemize}
+  \item \texttt{repeat4\_vs\_single\_1t}: \textbf{Inconclusive} --- Keep same-method multiplicity opt-in; preserve canonical diverse portfolio as default.
+  \item \texttt{repeat4\_vs\_single\_4t}: \textbf{Not supported} --- Material regression detected; retain canonical diverse portfolio as default.
+  \item \texttt{repeat4\_vs\_diverse4\_4t}: \textbf{Not supported} --- Material regression detected; retain canonical diverse portfolio as default.
+  \item \texttt{repeat10\_vs\_default\_4t}: \textbf{Not supported} --- Material regression detected; retain canonical diverse portfolio as default.
+\end{itemize}
+\section*{Per-instance wins/ties/losses}
+\noindent\textbf{fixed eval}\par\noindent
+{\scriptsize\begin{tabular}{lrrrr}
+\hline
+Instance & repeat4\_vs\_single\_1t & repeat4\_vs\_single\_4t & repeat4\_vs\_diverse4\_4t & repeat10\_vs\_default\_4t \\
+\hline
+eil51 & 4/0/6 & 5/0/5 & 0/0/10 & 3/0/7 \\
+berlin52 & 7/0/3 & 2/0/8 & 0/0/10 & 5/0/5 \\
+st70 & 2/0/8 & 0/0/10 & 0/0/10 & 4/1/5 \\
+mknapcb1:0 & 4/0/6 & 6/0/4 & 9/0/1 & 4/0/6 \\
+mknapcb1:1 & 5/0/5 & 7/0/3 & 6/0/4 & 4/0/6 \\
+mknapcb1:2 & 4/0/6 & 4/0/6 & 8/0/2 & 7/0/3 \\
+nug12 & 3/1/6 & 5/1/4 & 0/0/10 & 2/1/7 \\
+had12 & 7/3/0 & 7/0/3 & 1/0/9 & 2/1/7 \\
+chr12a & 2/2/6 & 6/0/4 & 4/0/6 & 4/0/6 \\
+\hline
+\end{tabular}}\par\medskip
+\noindent\textbf{equal wall}\par\noindent
+{\scriptsize\begin{tabular}{lrrrr}
+\hline
+Instance & repeat4\_vs\_single\_1t & repeat4\_vs\_single\_4t & repeat4\_vs\_diverse4\_4t & repeat10\_vs\_default\_4t \\
+\hline
+eil51 & 3/0/7 & 9/0/1 & 1/0/9 & 1/0/9 \\
+berlin52 & 6/0/4 & 10/0/0 & 0/0/10 & 1/0/9 \\
+st70 & 4/0/6 & 8/0/2 & 0/0/10 & 1/0/9 \\
+mknapcb1:0 & 6/1/3 & 8/0/2 & 4/0/6 & 7/0/3 \\
+mknapcb1:1 & 4/0/6 & 7/0/3 & 2/1/7 & 2/0/8 \\
+mknapcb1:2 & 3/0/7 & 7/0/3 & 4/0/6 & 4/0/6 \\
+nug12 & 1/7/2 & 6/2/2 & 0/0/10 & 0/1/9 \\
+had12 & 3/7/0 & 3/2/5 & 0/6/4 & 0/3/7 \\
+chr12a & 3/6/1 & 6/3/1 & 0/1/9 & 0/0/10 \\
+\hline
+\end{tabular}}\par\medskip
+\section*{Limitations}
+\begin{itemize}
+  \item Same-method multiplicity is tested with adaptive \texttt{BRKGA} only. The diverse arms change both the diversity and the algorithms used, so these contrasts do not separate diversity from the strength of \texttt{BRKGA} relative to the other algorithms.
+  \item Multi-threaded runs (\texttt{threads = 4}) are timing-dependent: each row is one sample and cell verdicts near a margin may change on a rerun.
+  \item Wall-time and evaluation-throughput ratios depend on host load. The host was not idle and background load was not measured apart from the solver, so these ratios describe this run only; calm-host equal-wall qualification is not met.
+  \item With \texttt{threads = 1} the copies run one after another on split budgets, not concurrently.
+  \item Each family cell pools 30 pairs from 3 small instances and resamples pairs, not instances; $p$-values are uncorrected across 24 cells.
+  \item The protocol also rejects a contrast with no superior family and net degradation without defining net degradation. The generator does not apply that clause, so \texttt{Inconclusive} must not be read as evidence of no loss.
+  \item The canonical 10-algorithm diverse portfolio remains the default unless an independent \#115 confirmation study supports promotion.
+\end{itemize}
+\end{document}
