@@ -67,7 +67,7 @@ fn subjects(cache: &Path) -> Result<Vec<(&'static str, Subject)>, String> {
 
 fn print_report(label: &str, source: &str, arm: Arm, report: &Report) {
     println!(
-        "{label},{source},{},{},{},{},{},{:e},{},{},{},{},{},{:e},{:e},{:e}",
+        "{label},{source},{},{},{},{},{},{:e},{},{},{},{},{},{},{:e},{:e},{:e}",
         arm.label(),
         report.chromosomes,
         report.collided,
@@ -79,6 +79,7 @@ fn print_report(label: &str, source: &str, arm: Arm, report: &Report) {
         report.neutral[0],
         report.neutral[1],
         report.moves,
+        report.outside_domain,
         report.max_key_error,
         report.max_l2_error,
         report.max_cosine_error,
@@ -89,7 +90,7 @@ fn diagnostics(cache: &Path) -> Result<(), String> {
     println!(
         "instance,source,arm,chromosomes,collided,phenotype_changes,objective_changes,\
          max_objective_difference,exact_swaps,swaps,neutral_large,neutral_small,moves,\
-         max_key_error,max_l2_error,max_cosine_error"
+         outside_domain,max_key_error,max_l2_error,max_cosine_error"
     );
     for (label, subject) in subjects(cache)? {
         let dimension = subject.problem().dimension();

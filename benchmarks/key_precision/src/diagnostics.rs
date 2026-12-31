@@ -86,6 +86,8 @@ pub struct Report {
     pub neutral: [u64; 2],
     /// Single-key moves probed per perturbation.
     pub moves: u64,
+    /// Original keys outside `[0, 1)`, which every lossy view clamps.
+    pub outside_domain: u64,
     /// Largest absolute per-key error.
     pub max_key_error: f64,
     /// Largest relative error of the L2 distance between consecutive chromosomes.
@@ -256,6 +258,7 @@ fn compare_solution(
         .max(relative(original.objective, objective));
     for (&key, &quantized) in original.keys.iter().zip(view) {
         report.max_key_error = report.max_key_error.max((key - quantized).abs());
+        report.outside_domain += u64::from(!(0.0..1.0).contains(&key));
     }
     phenotype
 }
@@ -366,6 +369,7 @@ mod tests {
         assert_eq!((report.collided, report.phenotype_changes), (0, 0));
         assert_eq!(report.objective_changes, 0);
         assert_eq!(report.max_key_error, 0.0);
+        assert_eq!(report.outside_domain, 0);
         assert_eq!(report.chromosomes, 50);
         assert_eq!(report.swaps, 50 * SWAPS as u64);
     }
