@@ -27,6 +27,8 @@ Inputs/Outputs:
 from __future__ import annotations
 
 import statistics
+from benchmarks.measurement.report_sections import host_text
+from benchmarks.measurement.report_sections import instance_tables
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -230,8 +232,7 @@ def render_latex(
     mean_busy, max_busy, flagged = _load_stats(raw_rows)
     verified = sum(1 for r in raw_rows if r["verified_a"] and r["verified_b"])
     feasible = sum(1 for r in raw_rows if r["feasible_a"] and r["feasible_b"])
-    cpu_text = escape_tex(str(host.get("cpu", "unknown")))
-    plat_text = escape_tex(str(host.get("platform", "unknown")))
+    measured_on = host_text(host)
     proto_text = escape_tex(protocol_commit)
     fixed_rows = _latex_rows(summaries, "fixed_eval")
     wall_rows = _latex_rows(summaries, "equal_wall")
@@ -242,7 +243,7 @@ def render_latex(
         r"& Sign $p$ & Time B/A & Eval B/A & Verdict \\"
     )
     return f"""\\documentclass[11pt,a4paper]{{article}}
-\\usepackage[margin=1.8cm]{{geometry}}
+\\usepackage[margin=1.8cm,landscape]{{geometry}}
 \\usepackage{{booktabs}}
 \\usepackage{{array}}
 \\title{{RKO 3.0 Qualification: Lorenz/Logistic Chaotic Local Search (\\#279 / \\#236)}}
@@ -272,7 +273,7 @@ separated regimes: equal evaluation budget (10,000 total evaluations) and equal 
 (0.08\\,s per run).
 
 \\paragraph{{Host and Verification Integrity.}}
-Host: \\texttt{{{cpu_text}}} on \\texttt{{{plat_text}}}.
+Host: {measured_on}.
 Total paired runs: {len(raw_rows)} ({verified}/{len(raw_rows)} independently verified by
 \\texttt{{rko-paper-set}}, {feasible}/{len(raw_rows)} feasible).
 Measured CPU busy fraction across runs: mean {mean_busy:.3f}, max {max_busy:.3f};
@@ -310,7 +311,24 @@ Using the preregistered $\\pm 0.5\\%$ practical margin and two-sided sign test (
 \\end{{itemize}}
 All options remain opt-in; no default promotion is performed without independent confirmation
 under \\#115. Negative and inconclusive outcomes are retained as valid scientific evidence.
-\\end{{document}}
+{LIMITATIONS}{instance_tables(raw_rows)}\\end{{document}}
+"""
+
+
+LIMITATIONS = r"""
+\section{Limitations Found in Review (Post Hoc)}
+\textbf{Operator exposure.} \texttt{ChaosLS} is the last neighborhood of the fixed-order
+RVND. A review diagnostic (temporary sweep counters in a scratch copy of the core, chaos
+enabled, seeds 0--9, both portfolios and both regimes, not part of the campaign) counted zero
+\texttt{ChaosLS} sweeps on \texttt{eil51}, \texttt{berlin52} and \texttt{st70}: the descent
+never got past the Farey sweep. All TSP rows therefore compare identical search behavior and
+neither support nor refute H1 or H2 on TSP. Their equal-wall differences and the
+$0.971$--$0.987$ TSP evaluation ratios are timing noise, not Lorenz integration overhead.
+The operator did execute on the MDKP and QAP instances.
+
+\textbf{Other limits.} Each family cell pools 30 pairs from three instances. Fixed-work runs
+last milliseconds, so their time ratios are noisy. No multiplicity correction was
+preregistered.
 """
 
 
