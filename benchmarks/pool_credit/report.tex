@@ -1,0 +1,119 @@
+\documentclass[10pt]{article}
+\usepackage[margin=1.3cm,landscape]{geometry}
+\usepackage{booktabs}
+\usepackage{array}
+\title{RKO \#279 / \#245 Scientific Qualification: Per-Worker Pool Credit}
+\date{Protocol commit \texttt{1875b39}}
+\begin{document}
+\maketitle
+\section*{Protocol and Provenance}
+Preregistered protocol: \texttt{benchmarks/pool\_credit/protocol.md} (commit \texttt{1875b39}).
+Three paired contrasts evaluate opt-in \texttt{Config::pool\_credit} (\texttt{true} vs \texttt{false}) on the canonical 10-algorithm portfolio (\texttt{threads} $\in \{1, 4\}$ adaptive, plus \texttt{threads = 1} fixed).
+Nine digest-verified \#178 instances: TSP \texttt{eil51}, \texttt{berlin52}, \texttt{st70}; MDKP \texttt{mknapcb1:0..2}; QAP \texttt{nug12}, \texttt{had12}, \texttt{chr12a}.
+10 paired seeds in balanced interleaved AB/BA order, two separate budget regimes (fixed work 10,000 evaluations; equal wall 0.08\,s): 540 pairs (540/540 independently verified).
+Measuring host: x86\_64, 6 CPUs, kernel 6.18.33.2-microsoft-standard-WSL2; median pair max CPU busy 1.000, max 1.000, load-flagged pairs ($>0.85$): 493/540; equal-wall pairs exceeding the 0.25 calm-host threshold: 270/270.
+Single-thread fixed-work trajectory parity: 180/180; global-best trajectory and gain reconstruction audit: 252/540; total dropped trajectory events beyond cap 4096: 0.
+\section*{Primary Overhead, Parity, and Integrity Results}
+Positive gains favor Arm B (\texttt{pool\_credit = true}). Practical quality margin is $\pm 0.5\%$; overhead non-inferiority bounds are Time B/A $\le 1.05$x and Eval B/A $\ge 0.95$x; per-cell sign-test $p$-values are uncorrected.
+\begin{center}
+\scriptsize
+\begin{tabular}{@{}lllrrrrrrrl@{}}
+\toprule
+Regime & Contrast & Family & W/T/L & Mean $\Delta$ & 95\% CI & Sign $p$ & Time B/A & Eval B/A & Audit & Verdict \\
+\midrule
+fixed\_eval & credit\_on\_vs\_off\_1t & tsp & 0/30/0 & +0.000\% & [+0.000\%, +0.000\%] & 1.0000 & 1.052x & 1.000x & 8/30 & inconclusive \\
+fixed\_eval & credit\_on\_vs\_off\_1t & mdkp & 0/30/0 & +0.000\% & [+0.000\%, +0.000\%] & 1.0000 & 0.985x & 1.000x & 25/30 & inconclusive \\
+fixed\_eval & credit\_on\_vs\_off\_1t & qap & 0/30/0 & +0.000\% & [+0.000\%, +0.000\%] & 1.0000 & 0.955x & 1.000x & 16/30 & inconclusive \\
+fixed\_eval & credit\_on\_vs\_off\_4t & tsp & 8/14/8 & -0.445\% & [-2.618\%, +1.600\%] & 1.0000 & 1.057x & 1.000x & 8/30 & inconclusive \\
+fixed\_eval & credit\_on\_vs\_off\_4t & mdkp & 19/0/11 & +0.623\% & [-0.557\%, +1.760\%] & 0.2005 & 1.115x & 1.000x & 24/30 & inconclusive \\
+fixed\_eval & credit\_on\_vs\_off\_4t & qap & 11/14/5 & +0.594\% & [-2.275\%, +3.389\%] & 0.2101 & 0.972x & 1.000x & 13/30 & inconclusive \\
+fixed\_eval & credit\_on\_vs\_off\_fixed\_1t & tsp & 0/30/0 & +0.000\% & [+0.000\%, +0.000\%] & 1.0000 & 1.062x & 1.000x & 10/30 & inconclusive \\
+fixed\_eval & credit\_on\_vs\_off\_fixed\_1t & mdkp & 0/30/0 & +0.000\% & [+0.000\%, +0.000\%] & 1.0000 & 1.044x & 1.000x & 27/30 & inconclusive \\
+fixed\_eval & credit\_on\_vs\_off\_fixed\_1t & qap & 0/30/0 & +0.000\% & [+0.000\%, +0.000\%] & 1.0000 & 0.947x & 1.000x & 13/30 & inconclusive \\
+equal\_wall & credit\_on\_vs\_off\_1t & tsp & 12/4/14 & +0.381\% & [-1.721\%, +2.607\%] & 0.8450 & 1.000x & 0.933x & 2/30 & inconclusive \\
+equal\_wall & credit\_on\_vs\_off\_1t & mdkp & 13/2/15 & +0.068\% & [-1.490\%, +2.013\%] & 0.8506 & 1.000x & 0.962x & 4/30 & inconclusive \\
+equal\_wall & credit\_on\_vs\_off\_1t & qap & 4/18/8 & -0.666\% & [-1.942\%, +0.270\%] & 0.3877 & 1.000x & 1.047x & 30/30 & inconclusive \\
+equal\_wall & credit\_on\_vs\_off\_4t & tsp & 9/4/17 & -0.216\% & [-2.422\%, +2.206\%] & 0.1686 & 0.995x & 0.940x & 2/30 & inconclusive \\
+equal\_wall & credit\_on\_vs\_off\_4t & mdkp & 14/0/16 & -0.038\% & [-0.816\%, +0.821\%] & 0.8555 & 1.008x & 0.970x & 5/30 & inconclusive \\
+equal\_wall & credit\_on\_vs\_off\_4t & qap & 10/10/10 & +0.255\% & [-0.988\%, +1.314\%] & 1.0000 & 0.992x & 0.913x & 28/30 & inconclusive \\
+equal\_wall & credit\_on\_vs\_off\_fixed\_1t & tsp & 11/2/17 & -3.001\% & [-6.186\%, +0.147\%] & 0.3449 & 1.000x & 1.004x & 4/30 & inconclusive \\
+equal\_wall & credit\_on\_vs\_off\_fixed\_1t & mdkp & 12/6/12 & -0.216\% & [-0.756\%, +0.285\%] & 1.0000 & 1.000x & 1.072x & 3/30 & inconclusive \\
+equal\_wall & credit\_on\_vs\_off\_fixed\_1t & qap & 0/23/7 & -0.134\% & [-0.253\%, -0.044\%] & 0.0156 & 1.000x & 0.940x & 30/30 & inconclusive \\
+\bottomrule
+\end{tabular}
+\end{center}
+\section*{Preregistered Decisions}
+\begin{itemize}
+  \item \texttt{credit\_on\_vs\_off\_1t}: \textbf{Not supported} --- Keep opt-in only; overhead, quality, or integrity exceeded preregistered bounds.
+  \item \texttt{credit\_on\_vs\_off\_4t}: \textbf{Not supported} --- Keep opt-in only; overhead, quality, or integrity exceeded preregistered bounds.
+  \item \texttt{credit\_on\_vs\_off\_fixed\_1t}: \textbf{Not supported} --- Keep opt-in only; overhead, quality, or integrity exceeded preregistered bounds.
+\end{itemize}
+\section*{Bookkeeping Share vs \#191 Leave-One-Out Ablation (Non-Causal)}
+Pool credit measures publication bookkeeping, not causal necessity. Positive \#191 Drop $\Delta$ means dropping the algorithm \emph{improved} the portfolio.
+\begin{center}
+\scriptsize
+\begin{tabular}{@{}lllrrl@{}}
+\toprule
+Regime & Family & Algorithm & Mean Credit Share & \#191 Drop $\Delta$ & \#191 Verdict \\
+\midrule
+fixed\_eval & tsp & BRKGA & 3.2\% & +2.74\% & superior \\
+fixed\_eval & tsp & ILS & 0.0\% & +3.30\% & superior \\
+fixed\_eval & tsp & SA & 39.7\% & +2.78\% & inconclusive \\
+fixed\_eval & tsp & IPR & 0.7\% & +2.59\% & superior \\
+fixed\_eval & mdkp & BRKGA & 0.0\% & -0.14\% & inconclusive \\
+fixed\_eval & mdkp & ILS & 0.0\% & +0.05\% & inconclusive \\
+fixed\_eval & mdkp & SA & 100.0\% & -0.21\% & inconclusive \\
+fixed\_eval & mdkp & IPR & 0.0\% & -0.04\% & inconclusive \\
+fixed\_eval & qap & BRKGA & 1.0\% & +0.11\% & inconclusive \\
+fixed\_eval & qap & ILS & 10.3\% & +1.34\% & inconclusive \\
+fixed\_eval & qap & SA & 71.2\% & +2.51\% & inconclusive \\
+fixed\_eval & qap & IPR & 1.1\% & +0.71\% & inconclusive \\
+equal\_wall & tsp & BRKGA & 3.2\% & +1.13\% & inconclusive \\
+equal\_wall & tsp & ILS & 0.0\% & -0.23\% & inconclusive \\
+equal\_wall & tsp & SA & 42.3\% & +2.24\% & inconclusive \\
+equal\_wall & tsp & IPR & 0.0\% & +2.41\% & superior \\
+equal\_wall & mdkp & BRKGA & 0.0\% & +0.00\% & inconclusive \\
+equal\_wall & mdkp & ILS & 0.0\% & -0.04\% & inconclusive \\
+equal\_wall & mdkp & SA & 96.7\% & +0.01\% & inconclusive \\
+equal\_wall & mdkp & IPR & 0.0\% & +0.01\% & inconclusive \\
+equal\_wall & qap & BRKGA & 0.0\% & -0.10\% & inconclusive \\
+equal\_wall & qap & ILS & 22.2\% & -2.62\% & regression \\
+equal\_wall & qap & SA & 77.3\% & -0.36\% & inconclusive \\
+equal\_wall & qap & IPR & 0.0\% & +0.36\% & inconclusive \\
+\bottomrule
+\end{tabular}
+\end{center}
+\section*{Per-instance wins/ties/losses}
+\noindent\textbf{fixed eval}\par\noindent
+{\scriptsize\begin{tabular}{lrrr}
+\hline
+Instance & credit\_on\_vs\_off\_1t & credit\_on\_vs\_off\_4t & credit\_on\_vs\_off\_fixed\_1t \\
+\hline
+eil51 & 0/10/0 & 3/6/1 & 0/10/0 \\
+berlin52 & 0/10/0 & 3/4/3 & 0/10/0 \\
+st70 & 0/10/0 & 2/4/4 & 0/10/0 \\
+mknapcb1:0 & 0/10/0 & 7/0/3 & 0/10/0 \\
+mknapcb1:1 & 0/10/0 & 4/0/6 & 0/10/0 \\
+mknapcb1:2 & 0/10/0 & 8/0/2 & 0/10/0 \\
+nug12 & 0/10/0 & 4/6/0 & 0/10/0 \\
+had12 & 0/10/0 & 2/7/1 & 0/10/0 \\
+chr12a & 0/10/0 & 5/1/4 & 0/10/0 \\
+\hline
+\end{tabular}}\par\medskip
+\noindent\textbf{equal wall}\par\noindent
+{\scriptsize\begin{tabular}{lrrr}
+\hline
+Instance & credit\_on\_vs\_off\_1t & credit\_on\_vs\_off\_4t & credit\_on\_vs\_off\_fixed\_1t \\
+\hline
+eil51 & 5/0/5 & 2/1/7 & 4/1/5 \\
+berlin52 & 4/1/5 & 4/1/5 & 5/1/4 \\
+st70 & 3/3/4 & 3/2/5 & 2/0/8 \\
+mknapcb1:0 & 3/0/7 & 4/0/6 & 4/2/4 \\
+mknapcb1:1 & 5/1/4 & 6/0/4 & 2/2/6 \\
+mknapcb1:2 & 5/1/4 & 4/0/6 & 6/2/2 \\
+nug12 & 1/8/1 & 4/3/3 & 0/9/1 \\
+had12 & 2/5/3 & 1/5/4 & 0/5/5 \\
+chr12a & 1/5/4 & 5/2/3 & 0/9/1 \\
+\hline
+\end{tabular}}\par\medskip
+\end{document}

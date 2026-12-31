@@ -27,6 +27,7 @@
 
 mod instance;
 mod mdkp;
+mod pool_credit_json;
 mod qap;
 mod tsp;
 
@@ -112,6 +113,7 @@ struct Args {
     restart_archive: RestartArchiveOptions,
     blend: BlendSettings,
     boundary: Boundary,
+    pool_credit: bool,
     seed: u64,
     threads: usize,
 }
@@ -246,6 +248,9 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
         "--boundary" => {
             args.boundary = Boundary::from_str(val)?;
         }
+        "--pool-credit" => {
+            args.pool_credit = parse_on_off(val, "--pool-credit")?;
+        }
         "--seed" => {
             args.seed = val.parse().map_err(|_| format!("invalid --seed '{val}'"))?;
         }
@@ -349,6 +354,7 @@ fn parse_args() -> Result<Args, String> {
         restart_archive: RestartArchiveOptions::default(),
         blend: BlendSettings::default(),
         boundary: Boundary::Reject,
+        pool_credit: false,
         seed: 0,
         threads: 1,
     };
@@ -452,6 +458,7 @@ fn build_config(args: &Args, spec_count: usize, dimension: usize) -> Result<Conf
         restart_archive: args.restart_archive,
         blend: args.blend,
         boundary: args.boundary,
+        pool_credit: args.pool_credit,
         threads: Some(args.threads),
         max_evaluations,
         ..Config::default()
@@ -561,8 +568,9 @@ fn print_solve(
         .collect();
     let keys: Vec<String> = result.best_keys.iter().map(f64::to_string).collect();
     let anytime = anytime_json(result);
+    let credit = pool_credit_json::pool_credit_field(result.pool_credit.as_ref(), result.best_cost);
     println!(
-        "{{\"schema_version\":2,\"family\":\"{}\",\"instance\":\"{}\",\"mode\":\"{mode}\",\"best_objective\":{},\"best_cost\":{},\"header_reference\":{ref_json},\"feasible\":{},\"verified\":{},\"fingerprint\":\"{:016x}\",\"evaluations\":{{\"total\":{total_evals},\"search\":{search_evals},\"initialization\":{init_evals}}},\"initialization\":{{\"evaluations\":{init_evals},\"collisions\":{init_collisions},\"collision_evaluations\":{init_collision_evals},\"pool_len\":{init_pool_len}}},\"elapsed_s\":{:.6},\"searches\":[{}],\"keys\":[{}],\"anytime\":[{anytime}]}}",
+        "{{\"schema_version\":2,\"family\":\"{}\",\"instance\":\"{}\",\"mode\":\"{mode}\",\"best_objective\":{},\"best_cost\":{},\"header_reference\":{ref_json},\"feasible\":{},\"verified\":{},\"fingerprint\":\"{:016x}\",\"evaluations\":{{\"total\":{total_evals},\"search\":{search_evals},\"initialization\":{init_evals}}},\"initialization\":{{\"evaluations\":{init_evals},\"collisions\":{init_collisions},\"collision_evaluations\":{init_collision_evals},\"pool_len\":{init_pool_len}}},\"elapsed_s\":{:.6},\"searches\":[{}],\"keys\":[{}],\"anytime\":[{anytime}]{credit}}}",
         instance.family(),
         instance.name(),
         judgement.objective,
