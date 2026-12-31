@@ -99,4 +99,108 @@ rko\_main vs upstream\_v3 (KP) & 1.002 & [0.963, 1.046] & inconclusive \\
 rko\_v2\_cpp vs v3 repo-dec (TSP) & 0.983 & [0.956, 1.012] & inconclusive \\
 \bottomrule
 \end{tabular}
+\section{Instance-Level Means}
+Each family has three confirmation instances; the intervals above resample 30 pairs and do not measure variation between instances.
+{\scriptsize
+\begin{longtable}{lllrl}
+\toprule
+Regime & Contrast & Family & Instance Mean & Per Instance \\
+\midrule
+fixed\_eval & independent\_vs\_coop & tsp & -3.62\% & st70 -1.55\%, kroA100 -5.83\%, kroB100 -3.49\% \\
+fixed\_eval & best\_single\_vs\_coop & tsp & +47.50\% & st70 +41.85\%, kroA100 +51.90\%, kroB100 +48.75\% \\
+fixed\_eval & multistart\_vs\_coop & tsp & -64.85\% & st70 -70.43\%, kroA100 -63.06\%, kroB100 -61.07\% \\
+fixed\_eval & loao\_no\_ils\_vs\_coop & tsp & +3.30\% & st70 +3.52\%, kroA100 +1.89\%, kroB100 +4.49\% \\
+fixed\_eval & loao\_no\_brkga\_vs\_coop & tsp & +2.74\% & st70 +3.69\%, kroA100 +2.96\%, kroB100 +1.58\% \\
+fixed\_eval & loao\_no\_sa\_vs\_coop & tsp & +2.78\% & st70 +2.51\%, kroA100 +0.45\%, kroB100 +5.38\% \\
+fixed\_eval & loao\_no\_ipr\_vs\_coop & tsp & +2.59\% & st70 +2.91\%, kroA100 +1.84\%, kroB100 +3.03\% \\
+fixed\_eval & independent\_vs\_coop & mdkp & -0.30\% & mknap1:2 +0.00\%, mknap1:3 -0.29\%, mknap1:4 -0.60\% \\
+fixed\_eval & best\_single\_vs\_coop & mdkp & +0.01\% & mknap1:2 -0.17\%, mknap1:3 -0.20\%, mknap1:4 +0.39\% \\
+fixed\_eval & multistart\_vs\_coop & mdkp & -2.25\% & mknap1:2 -0.45\%, mknap1:3 -2.22\%, mknap1:4 -4.09\% \\
+fixed\_eval & loao\_no\_ils\_vs\_coop & mdkp & +0.05\% & mknap1:2 +0.00\%, mknap1:3 +0.00\%, mknap1:4 +0.15\% \\
+fixed\_eval & loao\_no\_brkga\_vs\_coop & mdkp & -0.14\% & mknap1:2 -0.02\%, mknap1:3 -0.02\%, mknap1:4 -0.39\% \\
+fixed\_eval & loao\_no\_sa\_vs\_coop & mdkp & -0.21\% & mknap1:2 +0.02\%, mknap1:3 +0.03\%, mknap1:4 -0.68\% \\
+fixed\_eval & loao\_no\_ipr\_vs\_coop & mdkp & -0.04\% & mknap1:2 -0.02\%, mknap1:3 +0.08\%, mknap1:4 -0.19\% \\
+fixed\_eval & independent\_vs\_coop & qap & +0.41\% & chr12a +2.04\%, nug14 -0.90\%, tai12a +0.09\% \\
+fixed\_eval & best\_single\_vs\_coop & qap & +4.92\% & chr12a +11.52\%, nug14 +1.72\%, tai12a +1.52\% \\
+fixed\_eval & multistart\_vs\_coop & qap & -14.80\% & chr12a -32.06\%, nug14 -6.64\%, tai12a -5.70\% \\
+fixed\_eval & loao\_no\_ils\_vs\_coop & qap & +1.34\% & chr12a +4.09\%, nug14 -0.23\%, tai12a +0.16\% \\
+fixed\_eval & loao\_no\_brkga\_vs\_coop & qap & +0.11\% & chr12a +0.24\%, nug14 -0.29\%, tai12a +0.37\% \\
+fixed\_eval & loao\_no\_sa\_vs\_coop & qap & +2.51\% & chr12a +6.49\%, nug14 -0.07\%, tai12a +1.11\% \\
+fixed\_eval & loao\_no\_ipr\_vs\_coop & qap & +0.71\% & chr12a +0.71\%, nug14 +0.26\%, tai12a +1.14\% \\
+equal\_wall & independent\_vs\_coop & tsp & +0.28\% & st70 -0.80\%, kroA100 -1.25\%, kroB100 +2.91\% \\
+equal\_wall & best\_single\_vs\_coop & tsp & +23.75\% & st70 +6.71\%, kroA100 +37.11\%, kroB100 +27.44\% \\
+equal\_wall & multistart\_vs\_coop & tsp & -185.96\% & st70 -197.22\%, kroA100 -168.68\%, kroB100 -191.98\% \\
+equal\_wall & loao\_no\_ils\_vs\_coop & tsp & -0.23\% & st70 -2.12\%, kroA100 -0.35\%, kroB100 +1.76\% \\
+equal\_wall & loao\_no\_brkga\_vs\_coop & tsp & +1.13\% & st70 -0.27\%, kroA100 +1.06\%, kroB100 +2.59\% \\
+equal\_wall & loao\_no\_sa\_vs\_coop & tsp & +2.24\% & st70 +0.21\%, kroA100 +1.80\%, kroB100 +4.72\% \\
+equal\_wall & loao\_no\_ipr\_vs\_coop & tsp & +2.41\% & st70 +1.63\%, kroA100 +3.12\%, kroB100 +2.46\% \\
+equal\_wall & independent\_vs\_coop & mdkp & +0.01\% & mknap1:2 +0.00\%, mknap1:3 -0.02\%, mknap1:4 +0.04\% \\
+equal\_wall & best\_single\_vs\_coop & mdkp & +0.01\% & mknap1:2 +0.00\%, mknap1:3 +0.00\%, mknap1:4 +0.02\% \\
+equal\_wall & multistart\_vs\_coop & mdkp & -0.96\% & mknap1:2 +0.00\%, mknap1:3 -0.42\%, mknap1:4 -2.46\% \\
+equal\_wall & loao\_no\_ils\_vs\_coop & mdkp & -0.04\% & mknap1:2 +0.00\%, mknap1:3 -0.03\%, mknap1:4 -0.10\% \\
+equal\_wall & loao\_no\_brkga\_vs\_coop & mdkp & +0.00\% & mknap1:2 +0.00\%, mknap1:3 +0.00\%, mknap1:4 +0.00\% \\
+equal\_wall & loao\_no\_sa\_vs\_coop & mdkp & +0.01\% & mknap1:2 +0.00\%, mknap1:3 +0.00\%, mknap1:4 +0.03\% \\
+equal\_wall & loao\_no\_ipr\_vs\_coop & mdkp & +0.01\% & mknap1:2 +0.00\%, mknap1:3 +0.00\%, mknap1:4 +0.03\% \\
+equal\_wall & independent\_vs\_coop & qap & -0.62\% & chr12a -0.78\%, nug14 -0.05\%, tai12a -1.04\% \\
+equal\_wall & best\_single\_vs\_coop & qap & +1.13\% & chr12a +2.36\%, nug14 +0.77\%, tai12a +0.26\% \\
+equal\_wall & multistart\_vs\_coop & qap & -14.02\% & chr12a -26.77\%, nug14 -7.62\%, tai12a -7.67\% \\
+equal\_wall & loao\_no\_ils\_vs\_coop & qap & -2.62\% & chr12a -3.02\%, nug14 -1.69\%, tai12a -3.14\% \\
+equal\_wall & loao\_no\_brkga\_vs\_coop & qap & -0.10\% & chr12a -0.84\%, nug14 -0.00\%, tai12a +0.54\% \\
+equal\_wall & loao\_no\_sa\_vs\_coop & qap & -0.36\% & chr12a -0.70\%, nug14 +0.42\%, tai12a -0.79\% \\
+equal\_wall & loao\_no\_ipr\_vs\_coop & qap & +0.36\% & chr12a +0.91\%, nug14 +0.00\%, tai12a +0.17\% \\
+\bottomrule
+\end{longtable}}
+\section{Feasibility and Time to Target (within 5\% of Reference)}
+Pairs with both arms feasible: 1260/1260. A run that never reached the target is censored. Times come from a thinned history of at most 32 samples per search, so they are upper bounds. A is the cooperative portfolio and B the other arm.
+{\scriptsize
+\begin{longtable}{lllrrrr}
+\toprule
+Regime & Contrast & Family & Reached A & Reached B & Median A & Median B \\
+\midrule
+fixed\_eval & independent\_vs\_coop & tsp & 0/30 & 0/30 & -- & -- \\
+fixed\_eval & best\_single\_vs\_coop & tsp & 0/30 & 0/30 & -- & -- \\
+fixed\_eval & multistart\_vs\_coop & tsp & 0/30 & 0/30 & -- & -- \\
+fixed\_eval & loao\_no\_ils\_vs\_coop & tsp & 0/30 & 0/30 & -- & -- \\
+fixed\_eval & loao\_no\_brkga\_vs\_coop & tsp & 0/30 & 0/30 & -- & -- \\
+fixed\_eval & loao\_no\_sa\_vs\_coop & tsp & 0/30 & 0/30 & -- & -- \\
+fixed\_eval & loao\_no\_ipr\_vs\_coop & tsp & 0/30 & 0/30 & -- & -- \\
+fixed\_eval & independent\_vs\_coop & mdkp & 30/30 & 30/30 & 0.0014s & 0.0014s \\
+fixed\_eval & best\_single\_vs\_coop & mdkp & 30/30 & 30/30 & 0.0015s & 0.0003s \\
+fixed\_eval & multistart\_vs\_coop & mdkp & 30/30 & 26/30 & 0.0014s & 0.0006s \\
+fixed\_eval & loao\_no\_ils\_vs\_coop & mdkp & 30/30 & 30/30 & 0.0012s & 0.0012s \\
+fixed\_eval & loao\_no\_brkga\_vs\_coop & mdkp & 30/30 & 30/30 & 0.0012s & 0.0013s \\
+fixed\_eval & loao\_no\_sa\_vs\_coop & mdkp & 30/30 & 30/30 & 0.0011s & 0.0007s \\
+fixed\_eval & loao\_no\_ipr\_vs\_coop & mdkp & 30/30 & 30/30 & 0.0012s & 0.0013s \\
+fixed\_eval & independent\_vs\_coop & qap & 8/30 & 6/30 & 0.0020s & 0.0026s \\
+fixed\_eval & best\_single\_vs\_coop & qap & 8/30 & 15/30 & 0.0019s & 0.0008s \\
+fixed\_eval & multistart\_vs\_coop & qap & 8/30 & 0/30 & 0.0023s & -- \\
+fixed\_eval & loao\_no\_ils\_vs\_coop & qap & 8/30 & 10/30 & 0.0020s & 0.0026s \\
+fixed\_eval & loao\_no\_brkga\_vs\_coop & qap & 8/30 & 9/30 & 0.0020s & 0.0016s \\
+fixed\_eval & loao\_no\_sa\_vs\_coop & qap & 8/30 & 10/30 & 0.0021s & 0.0026s \\
+fixed\_eval & loao\_no\_ipr\_vs\_coop & qap & 8/30 & 11/30 & 0.0028s & 0.0019s \\
+equal\_wall & independent\_vs\_coop & tsp & 0/30 & 0/30 & -- & -- \\
+equal\_wall & best\_single\_vs\_coop & tsp & 0/30 & 0/30 & -- & -- \\
+equal\_wall & multistart\_vs\_coop & tsp & 0/30 & 0/30 & -- & -- \\
+equal\_wall & loao\_no\_ils\_vs\_coop & tsp & 0/30 & 0/30 & -- & -- \\
+equal\_wall & loao\_no\_brkga\_vs\_coop & tsp & 0/30 & 0/30 & -- & -- \\
+equal\_wall & loao\_no\_sa\_vs\_coop & tsp & 0/30 & 0/30 & -- & -- \\
+equal\_wall & loao\_no\_ipr\_vs\_coop & tsp & 0/30 & 0/30 & -- & -- \\
+equal\_wall & independent\_vs\_coop & mdkp & 30/30 & 30/30 & 0.0013s & 0.0013s \\
+equal\_wall & best\_single\_vs\_coop & mdkp & 30/30 & 30/30 & 0.0013s & 0.0003s \\
+equal\_wall & multistart\_vs\_coop & mdkp & 30/30 & 30/30 & 0.0013s & 0.0006s \\
+equal\_wall & loao\_no\_ils\_vs\_coop & mdkp & 30/30 & 30/30 & 0.0013s & 0.0014s \\
+equal\_wall & loao\_no\_brkga\_vs\_coop & mdkp & 30/30 & 30/30 & 0.0016s & 0.0014s \\
+equal\_wall & loao\_no\_sa\_vs\_coop & mdkp & 30/30 & 30/30 & 0.0013s & 0.0004s \\
+equal\_wall & loao\_no\_ipr\_vs\_coop & mdkp & 30/30 & 30/30 & 0.0014s & 0.0016s \\
+equal\_wall & independent\_vs\_coop & qap & 26/30 & 25/30 & 0.0122s & 0.0118s \\
+equal\_wall & best\_single\_vs\_coop & qap & 25/30 & 27/30 & 0.0115s & 0.0016s \\
+equal\_wall & multistart\_vs\_coop & qap & 26/30 & 0/30 & 0.0116s & -- \\
+equal\_wall & loao\_no\_ils\_vs\_coop & qap & 25/30 & 17/30 & 0.0118s & 0.0117s \\
+equal\_wall & loao\_no\_brkga\_vs\_coop & qap & 25/30 & 24/30 & 0.0116s & 0.0125s \\
+equal\_wall & loao\_no\_sa\_vs\_coop & qap & 26/30 & 24/30 & 0.0117s & 0.0011s \\
+equal\_wall & loao\_no\_ipr\_vs\_coop & qap & 24/30 & 25/30 & 0.0115s & 0.0131s \\
+\bottomrule
+\end{longtable}}
+\section{Deviations and Limitations}
+Bootstrap seeds are \texttt{191 + group index} and order seeds \texttt{19100 + block index}, not the single seeds written in the protocol. The sign tests are not corrected for multiple comparisons. Calibration runs, external-baseline runs and anytime traces are stored only as aggregates. The study ran from a dirty worktree at the protocol commit, before later changes on main. MDKP uses HiGHS through scipy 1.18.1, which is not a product dependency. In the \#230 table, \texttt{rko\_main} is an older repository engine running four algorithms, not the portfolio of this study.
 \end{document}

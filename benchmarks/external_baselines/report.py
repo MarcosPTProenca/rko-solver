@@ -285,6 +285,92 @@ def load_upstream_reference(summary_path: Path) -> list[dict[str, Any]]:
     return rows
 
 
+def _median_time(values: list[str]) -> str:
+    """Format the median time-to-target of the runs that reached the target.
+
+    Args:
+        values (list[str]): Time-to-target cells; an empty string marks a censored run.
+
+    Returns:
+        str: Median seconds, or `--` when every run was censored.
+    """
+    reached = [float(v) for v in values if v]
+    return f"{statistics.median(reached):.4f}s" if reached else "--"
+
+
+def _supplement_lines(raw_rows: list[dict[str, Any]]) -> list[str]:
+    """Render instance-level means, time-to-target, censoring, feasibility and deviations.
+
+    Args:
+        raw_rows (list[dict[str, Any]]): Confirmation raw pair rows; rows without grouping
+            keys (synthetic fixtures) are skipped.
+
+    Returns:
+        list[str]: LaTeX lines of the supplementary sections.
+    """
+    groups: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
+    for row in raw_rows:
+        if "instance" in row:
+            key = (str(row["regime"]), str(row["contrast"]), str(row["family"]))
+            groups.setdefault(key, []).append(row)
+    instance_lines: list[str] = []
+    target_lines: list[str] = []
+    for key, rows in groups.items():
+        gains: dict[str, list[float]] = {}
+        for row in rows:
+            gains.setdefault(str(row["instance"]), []).append(float(row["rel_gain"]))
+        means = {name: statistics.fmean(values) for name, values in gains.items()}
+        cells = ", ".join(
+            f"{_tex_escape(name)} {value * 100:+.2f}\\%" for name, value in means.items()
+        )
+        label = " & ".join(_tex_escape(part) for part in key)
+        instance_lines.append(
+            f"{label} & {statistics.fmean(means.values()) * 100:+.2f}\\% & {cells} \\\\"
+        )
+        reached_a = sum(1 for r in rows if r["ttt_a"])
+        reached_b = sum(1 for r in rows if r["ttt_b"])
+        target_lines.append(
+            f"{label} & {reached_a}/{len(rows)} & {reached_b}/{len(rows)} & "
+            f"{_median_time([r['ttt_a'] for r in rows])} & "
+            f"{_median_time([r['ttt_b'] for r in rows])} \\\\"
+        )
+    feasible = sum(1 for r in raw_rows if r.get("feasible_a") and r.get("feasible_b"))
+    return [
+        r"\section{Instance-Level Means}",
+        "Each family has three confirmation instances; the intervals above resample 30 pairs "
+        "and do not measure variation between instances.",
+        r"{\scriptsize",
+        r"\begin{longtable}{lllrl}",
+        r"\toprule",
+        r"Regime & Contrast & Family & Instance Mean & Per Instance \\",
+        r"\midrule",
+        *instance_lines,
+        r"\bottomrule",
+        r"\end{longtable}}",
+        r"\section{Feasibility and Time to Target (within 5\% of Reference)}",
+        f"Pairs with both arms feasible: {feasible}/{len(raw_rows)}. A run that never reached "
+        "the target is censored. Times come from a thinned history of at most 32 samples per "
+        "search, so they are upper bounds. A is the cooperative portfolio and B the other arm.",
+        r"{\scriptsize",
+        r"\begin{longtable}{lllrrrr}",
+        r"\toprule",
+        r"Regime & Contrast & Family & Reached A & Reached B & Median A & Median B \\",
+        r"\midrule",
+        *target_lines,
+        r"\bottomrule",
+        r"\end{longtable}}",
+        r"\section{Deviations and Limitations}",
+        r"Bootstrap seeds are \texttt{191 + group index} and order seeds "
+        r"\texttt{19100 + block index}, not the single seeds written in the protocol. "
+        "The sign tests are not corrected for multiple comparisons. Calibration runs, "
+        "external-baseline runs and anytime traces are stored only as aggregates. "
+        "The study ran from a dirty worktree at the protocol commit, before later changes "
+        "on main. MDKP uses HiGHS through scipy 1.18.1, which is not a product dependency. "
+        r"In the \#230 table, \texttt{rko\_main} is an older repository engine running four "
+        "algorithms, not the portfolio of this study.",
+    ]
+
+
 def render_latex(context: dict[str, Any]) -> str:
     """Render the standalone LaTeX scientific report for issue #191.
 
@@ -386,6 +472,7 @@ def render_latex(context: dict[str, Any]) -> str:
         *up_lines,
         r"\bottomrule",
         r"\end{tabular}",
+        *_supplement_lines(raw_rows),
         r"\end{document}",
     ]
     return "\n".join(lines) + "\n"
