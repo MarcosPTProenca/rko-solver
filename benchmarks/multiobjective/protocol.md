@@ -96,3 +96,47 @@ A separate, owner-approved campaign following #177 and #176:
 - Decision gate: if external decomposition is noninferior, document the recipe and stop.
   Otherwise propose an opt-in Pareto-aware BRKGA experiment to the owner. No automatic
   promotion.
+
+## Smoke observations (added after the preregistration commit)
+
+Raw rows are in `smoke.csv` (45 rows: 3 instances, 3 seeds, 5 fronts). They were produced by
+the code of the preregistration commit `f110a5b`, and a second run gave an identical file. Every
+arm made exactly 100,000 decoder calls, every retained witness passed the verifier, no point
+dominated a published point and no archive was truncated. These are descriptive observations of
+a smoke run, not a performance claim.
+
+Ranges over the nine instance-seed cells:
+
+| Front | Points | Reference points found | Hypervolume ratio | IGD+ |
+|---|---|---|---|---|
+| Weighted sum, incumbents | 7 to 16 | 0 to 1 | 0.845 to 0.920 | 0.039 to 0.084 |
+| Tchebycheff, incumbents | 9 to 19 | 0 | 0.804 to 0.889 | 0.057 to 0.100 |
+| Weighted sum, evaluated | 40 to 127 | 0 to 4 | 0.866 to 0.960 | 0.021 to 0.076 |
+| Tchebycheff, evaluated | 29 to 114 | 0 to 2 | 0.866 to 0.925 | 0.042 to 0.070 |
+| NSGA-II, evaluated | 99 to 300 | 97 to 199 | 0.961 to 0.996 | 0.001 to 0.012 |
+
+The published fronts hold 124 (random), 160 (positive) and 453 (negative) points.
+
+- Reading 1 holds: incumbent archives held far fewer than half of the reference points in every
+  cell. Keeping every evaluated vector raised the point count and, in every cell, the
+  hypervolume ratio, so sampling only incumbents loses useful candidates.
+- Reading 2 holds on the random and positive instances: both decompositions were more than 0.02
+  below NSGA-II on every seed. On the negative instance this holds for Tchebycheff only; the
+  weighted-sum gap was about 0.012 to 0.022.
+
+Limits: the decompositions split the budget into 20 runs of about 5,000 calls that share nothing,
+while NSGA-II keeps one population for 100,000 calls; `K`, BRKGA parameters and NSGA-II
+parameters were not tuned or swept; NSGA-II is unvalidated; there is one decoder, one problem
+family, one size and three seeds; wall time and archive overhead were not measured.
+
+## Decision
+
+**No-go for a native multiobjective core contract on this evidence; the question stays open.**
+
+- One fixed scalarization per run, keeping only incumbents, is not an adequate way to obtain a
+  front here and should not be documented as a recipe.
+- The deficit signal motivates the deferred qualification. It does not show that the core needs
+  a new contract: the reference arm that did better is itself an external search over the same
+  decoder, and whether decomposition closes the gap with another `K` or with cooperation is
+  untested.
+- Whether to fund the qualification, or any Pareto-aware experiment, is the owner's decision.
