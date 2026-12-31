@@ -31,6 +31,7 @@ mod qap;
 mod tsp;
 
 use instance::{Instance, Judgement};
+use rko_core::boundary::Boundary;
 use rko_core::config::Config;
 use rko_core::engine::{ArchiveRetention, ArchiveRetrieval, RestartArchiveOptions, run_portfolio};
 use rko_core::local_search::SwapNeighborhood;
@@ -110,6 +111,7 @@ struct Args {
     restart_fraction: f64,
     restart_archive: RestartArchiveOptions,
     blend: BlendSettings,
+    boundary: Boundary,
     seed: u64,
     threads: usize,
 }
@@ -241,6 +243,9 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
                 .map_err(|_| format!("invalid --blend-mutation-rate '{val}'"))?;
             args.blend = BlendSettings::new(args.blend.kernel, parsed)?;
         }
+        "--boundary" => {
+            args.boundary = Boundary::from_str(val)?;
+        }
         "--seed" => {
             args.seed = val.parse().map_err(|_| format!("invalid --seed '{val}'"))?;
         }
@@ -343,6 +348,7 @@ fn parse_args() -> Result<Args, String> {
         restart_fraction: 1.0,
         restart_archive: RestartArchiveOptions::default(),
         blend: BlendSettings::default(),
+        boundary: Boundary::Reject,
         seed: 0,
         threads: 1,
     };
@@ -396,8 +402,13 @@ fn build_specs(args: &Args) -> Result<Vec<Spec>, String> {
             false,
             args.profile,
         )?]),
+        "pso" => Ok(vec![presets::spec_for_profile(
+            Algorithm::Pso,
+            args.adaptive,
+            args.profile,
+        )?]),
         other => Err(format!(
-            "unknown --mode '{other}'; expected 'default', 'independent', 'multistart', 'single:<algo>', or 'drop:<algo>'"
+            "unknown --mode '{other}'; expected 'default', 'independent', 'multistart', 'pso', 'single:<algo>', or 'drop:<algo>'"
         )),
     }
 }
@@ -440,6 +451,7 @@ fn build_config(args: &Args, spec_count: usize, dimension: usize) -> Result<Conf
         restart_fraction: args.restart_fraction,
         restart_archive: args.restart_archive,
         blend: args.blend,
+        boundary: args.boundary,
         threads: Some(args.threads),
         max_evaluations,
         ..Config::default()
