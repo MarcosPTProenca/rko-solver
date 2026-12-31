@@ -1,5 +1,9 @@
 """Non-inferiority gate comparing a candidate engine configuration with a baseline.
 
+Status:
+- Frozen research code of the retired Python package; it runs only at revision `284653b`. The
+  canonical promotion gate is `benchmarks/gate/run.py`.
+
 Objective:
 - Decide, per problem family and budget, whether a candidate is no worse than a baseline by
   more than a margin fixed beforehand, with the evidence tied to one recorded native binary.

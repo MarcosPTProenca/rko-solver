@@ -44,12 +44,23 @@ const MAX_TEXT: usize = 1000;
 pub struct Provenance {
     /// Why the change may help.
     pub hypothesis: String,
+    /// Inference provider, `unknown` when not declared.
+    #[serde(default = "undeclared")]
+    pub provider: String,
     /// Coding harness and version, `unknown` when not declared.
     pub harness: String,
     /// Model, `unknown` when not declared.
     pub model: String,
-    /// Provider usage, `unknown` when not declared.
+    /// Sampling temperature as reported, `unknown` when not declared.
+    #[serde(default = "undeclared")]
+    pub temperature: String,
+    /// Provider calls and token usage, `unknown` when not declared.
     pub usage: String,
+}
+
+/// Value of a provenance fact that a record does not declare.
+fn undeclared() -> String {
+    "unknown".to_owned()
 }
 
 impl Provenance {
@@ -59,7 +70,14 @@ impl Provenance {
     ///
     /// Returns a message for an empty or oversized text.
     pub fn check(&self) -> Result<(), String> {
-        let fields = [&self.hypothesis, &self.harness, &self.model, &self.usage];
+        let fields = [
+            &self.hypothesis,
+            &self.provider,
+            &self.harness,
+            &self.model,
+            &self.temperature,
+            &self.usage,
+        ];
         let valid = |text: &&String| !text.trim().is_empty() && text.len() <= MAX_TEXT;
         if fields.iter().all(valid) {
             Ok(())

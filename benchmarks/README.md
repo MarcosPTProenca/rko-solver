@@ -62,6 +62,99 @@ native search. Raw runs: [`references/paired-176/`](references/paired-176/).
 - Not measured: a second host, a pinned control, and equal wall time. The idle-host control of
   [issue 99](#idle-host-control-issue-99) remains a separate, earlier observation.
 
+## Paper set reference gap (#178)
+
+`paper_set/reference_gap.py` runs every instance of the pinned set at a total budget of `1000 * n`
+evaluations (`n` = cities, items or facilities) over seeds 0-9 and reports the gap to the pinned reference. It is a descriptive report, **not a
+qualification**: there is no paired design, no statistical test and no performance claim.
+
+```bash
+cargo build --release --manifest-path benchmarks/paper_set/Cargo.toml
+python3 -m benchmarks.paper_set.reference_gap \
+  --binary benchmarks/paper_set/target/release/rko-paper-set \
+  --cache-dir /tmp/rko-paper-set-cache \
+  --output /tmp/rko-paper-set-gaps.json
+```
+
+The set has 53 instances: 10 TSPLIB, 7 `mknap1`, 30 `mknapcb1` and 6 QAPLIB. `1000 * n` is a project choice:
+neither the project nor the RKO framework paper defines a budget. Change it with
+`--evaluations-per-element`; the total must be divisible by 10 in `default` mode. Each row has one status: `gap`, `unknown_reference`,
+`infeasible` (no gap) or `failed`; the command exits non-zero for the last two. Gaps are signed,
+so a negative value means the run beat the reference.
+
+| References | Kind | Source |
+| --- | --- | --- |
+| TSP | optimum | TSPLIB mirror `solutions` file (SHA-256 pinned) |
+| `mknap1` | optimum | instance headers of OR-Library `mknap1.txt` |
+| `mknapcb1` | best known | [OR-Library `mkcbres.txt`](https://people.brunel.ac.uk/~mastjjb/jeb/orlib/files/mkcbres.txt), SHA-256 `b7965362550910ce93220f0522a0f5dbd7e6e3ea30640576ba1359a4ddfe9607` |
+| QAP | best known | QAPLIB GitHub mirror `didoudiaz/QAP-instances` headers |
+
+The `mkcbres.txt` values are the best feasible solutions found by the Chu and Beasley genetic
+algorithm, not proven optima; later literature may report better ones. Only `mknapcb1`
+(100 items, 5 constraints) is in the set; `mknapcb2` to `mknapcb9` are not pinned.
+
+### Measured gaps at `1000 * n` evaluations
+
+Commit `23b10e4`, `default` mode, one thread, seeds 0-9: 530 rows, all feasible and verified. Raw rows:
+[`references/paper-set-gaps-23b10e4.json`](references/paper-set-gaps-23b10e4.json). Gaps are in percent. **Not a
+qualification.** The budget is small for TSP, where a plain random-key decoder ends far from the optimum.
+
+| Family | Instance | n | Evaluations | Median gap | Best gap | Worst gap |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| tsp | eil51 | 51 | 51000 | 23.474 | 15.493 | 27.934 |
+| tsp | berlin52 | 52 | 52000 | 29.680 | 17.237 | 38.093 |
+| tsp | st70 | 70 | 70000 | 46.370 | 37.333 | 52.444 |
+| tsp | kroA100 | 100 | 100000 | 85.687 | 79.452 | 97.387 |
+| tsp | kroB100 | 100 | 100000 | 74.017 | 64.821 | 89.309 |
+| tsp | ch150 | 150 | 150000 | 100.360 | 84.911 | 109.743 |
+| tsp | tsp225 | 225 | 225000 | 103.511 | 85.546 | 123.544 |
+| tsp | a280 | 280 | 280000 | 85.673 | 66.033 | 107.988 |
+| tsp | pcb442 | 442 | 442000 | 183.638 | 166.934 | 202.151 |
+| tsp | rat783 | 783 | 783000 | 183.523 | 167.443 | 201.965 |
+| mdkp | mknap1:0 | 6 | 6000 | 0.000 | 0.000 | 0.000 |
+| mdkp | mknap1:1 | 10 | 10000 | 0.000 | 0.000 | 0.000 |
+| mdkp | mknap1:2 | 15 | 15000 | 0.000 | 0.000 | 0.000 |
+| mdkp | mknap1:3 | 20 | 20000 | 0.082 | 0.000 | 0.980 |
+| mdkp | mknap1:4 | 28 | 28000 | 0.081 | 0.000 | 0.323 |
+| mdkp | mknap1:5 | 39 | 39000 | 0.565 | 0.132 | 1.309 |
+| mdkp | mknap1:6 | 50 | 50000 | 0.877 | 0.079 | 1.651 |
+| mdkp | mknapcb1:0 | 100 | 100000 | 4.645 | 1.915 | 5.611 |
+| mdkp | mknapcb1:1 | 100 | 100000 | 4.546 | 2.785 | 4.935 |
+| mdkp | mknapcb1:2 | 100 | 100000 | 3.624 | 1.987 | 5.494 |
+| mdkp | mknapcb1:3 | 100 | 100000 | 4.162 | 2.320 | 6.799 |
+| mdkp | mknapcb1:4 | 100 | 100000 | 4.404 | 2.826 | 6.127 |
+| mdkp | mknapcb1:5 | 100 | 100000 | 4.563 | 2.836 | 6.411 |
+| mdkp | mknapcb1:6 | 100 | 100000 | 4.253 | 3.114 | 6.666 |
+| mdkp | mknapcb1:7 | 100 | 100000 | 4.218 | 2.939 | 6.002 |
+| mdkp | mknapcb1:8 | 100 | 100000 | 4.592 | 2.800 | 6.756 |
+| mdkp | mknapcb1:9 | 100 | 100000 | 3.685 | 1.540 | 4.338 |
+| mdkp | mknapcb1:10 | 100 | 100000 | 2.814 | 2.159 | 3.546 |
+| mdkp | mknapcb1:11 | 100 | 100000 | 2.028 | 1.721 | 3.439 |
+| mdkp | mknapcb1:12 | 100 | 100000 | 1.699 | 0.584 | 3.105 |
+| mdkp | mknapcb1:13 | 100 | 100000 | 2.083 | 1.069 | 3.014 |
+| mdkp | mknapcb1:14 | 100 | 100000 | 2.439 | 1.803 | 3.252 |
+| mdkp | mknapcb1:15 | 100 | 100000 | 1.883 | 1.437 | 3.513 |
+| mdkp | mknapcb1:16 | 100 | 100000 | 2.165 | 1.419 | 3.713 |
+| mdkp | mknapcb1:17 | 100 | 100000 | 2.173 | 1.060 | 3.210 |
+| mdkp | mknapcb1:18 | 100 | 100000 | 2.285 | 1.296 | 3.731 |
+| mdkp | mknapcb1:19 | 100 | 100000 | 2.045 | 1.279 | 3.156 |
+| mdkp | mknapcb1:20 | 100 | 100000 | 1.514 | 0.694 | 1.919 |
+| mdkp | mknapcb1:21 | 100 | 100000 | 1.280 | 0.962 | 2.062 |
+| mdkp | mknapcb1:22 | 100 | 100000 | 1.349 | 1.087 | 1.716 |
+| mdkp | mknapcb1:23 | 100 | 100000 | 1.276 | 0.648 | 1.799 |
+| mdkp | mknapcb1:24 | 100 | 100000 | 1.033 | 0.805 | 1.824 |
+| mdkp | mknapcb1:25 | 100 | 100000 | 1.510 | 0.953 | 1.771 |
+| mdkp | mknapcb1:26 | 100 | 100000 | 1.263 | 0.850 | 2.025 |
+| mdkp | mknapcb1:27 | 100 | 100000 | 1.118 | 0.811 | 1.578 |
+| mdkp | mknapcb1:28 | 100 | 100000 | 1.584 | 1.181 | 2.182 |
+| mdkp | mknapcb1:29 | 100 | 100000 | 1.438 | 0.886 | 2.053 |
+| qap | nug12 | 12 | 12000 | 3.460 | 0.000 | 5.190 |
+| qap | nug14 | 14 | 14000 | 2.071 | 0.789 | 4.931 |
+| qap | nug20 | 20 | 20000 | 3.696 | 1.401 | 5.759 |
+| qap | had12 | 12 | 12000 | 0.484 | 0.000 | 1.695 |
+| qap | chr12a | 12 | 12000 | 22.016 | 12.961 | 44.996 |
+| qap | tai12a | 12 | 12000 | 7.729 | 0.000 | 9.602 |
+
 ## Public-instance measurement protocol (#156)
 
 `public/study.py` measures the unchanged solver on hash-verified public inputs.
@@ -252,10 +345,14 @@ keeps its wall time, peak resident set and the CPU busy share of the host probed
 it; a row is `contaminated` above 5%. Rerun on a quiet host before reading any time as a
 baseline. No row supports a speed or quality comparison.
 
-The recorded run [`references/native-cost-c5d47d0.jsonl`](references/native-cost-c5d47d0.jsonl)
-(revision `c5d47d0`, default settings) is **contaminated**: other processes kept the host busy
-(median 36% before a row, up to 100%) and 217 of its 219 measured rows carry the label. It shows
-that every phase runs and what each row holds. Do not read its times as a baseline.
+The recorded run [`references/native-cost-f6fd8cd.jsonl`](references/native-cost-f6fd8cd.jsonl)
+(revision `f6fd8cd`, default settings) is **partly contaminated**: 42 of its 219 measured rows carry
+the label, spread over every phase, including 3 of 6 cold builds and 2 of 3 process-tree samples
+(median host busy share before a row 1.7%, up to 48%). Filter on `contaminated` before reading a time,
+and treat cold builds and process trees as not yet established. It is one host and one run.
+
+The earlier run [`references/native-cost-c5d47d0.jsonl`](references/native-cost-c5d47d0.jsonl) (revision
+`c5d47d0`) is kept as recorded; 217 of its 219 measured rows are contaminated.
 
 | Item of #105 | Native workflow |
 | --- | --- |
@@ -308,9 +405,68 @@ identity of new runs: use a fresh study directory when a source-pinned campaign 
 rather than rewriting historical metadata to force compatibility. This reorganization is not a
 new measurement or a performance claim.
 
-## Non-inferiority gate and overhead profile
+## Promotion gate (#115)
 
-`engines/gate.py` compares a candidate engine configuration with a baseline on 500-item KPLIB
+`benchmarks/gate` is the canonical gate. It runs a baseline and a candidate `rko-gate` over paired
+instances at equal evaluations and exits 0 (pass), 1 (non-inferiority not shown) or 2 (untrusted
+run or bad arguments). It needs Python 3.12 and Cargo only.
+
+```bash
+python3 -m benchmarks.gate.run --baseline origin/main --candidate HEAD --cohort confirmation --evaluations 20000 --families all --output /tmp/gate.jsonl
+python3 -m benchmarks.gate.run --baseline /path/rko-gate --candidate /path/rko-gate --instances 3 --smoke --evaluations 200 --output /tmp/smoke.jsonl
+```
+
+Each arm is an executable path or a git revision, which is exported outside the repository and
+built with `cargo build --release --locked`. A revision must already contain the
+`rko-gate verify` command; older ones cannot be a baseline. `--baseline-mode` and
+`--candidate-mode` (`brkga_ils`, the default, `default` or `multistart`) compare configurations.
+
+- **Families.** The default is `knapsack,rastrigin`; `ackley`, `rosenbrock`, `tsp`, `mdkp` and
+  `qap` are opt-in (`all` selects the seven). Generated instances come from disjoint
+  `calibration`, `test` and `confirmation` cohorts.
+- **Sample.** At least 15 instances per family. `--smoke` allows fewer and marks the verdict
+  non-qualifying, as does `--cohort calibration`. `--replicates` adds seeds per instance, which
+  are averaged: the statistical unit is the instance.
+- **Margins.** `max(--margin * |median baseline cost|, floor)` with `--margin 0.02` and
+  `--floor 0.05` (`--floors family=value`), in cost units. The median comes from baseline runs on
+  the calibration cohort, and every margin is written to the output before the first trial.
+- **Checks.** Every run must report exactly the requested evaluations and the requested instance;
+  the baseline binary rebuilds the instance and re-scores the candidate's keys; both arms must
+  report the same fingerprint of the instance data. Any mismatch aborts with status 2. A family
+  with an infeasible incumbent on either side fails.
+- **Decision.** One-sided percentile bootstrap (10,000 resamples) of the mean paired difference
+  against the margin, with a Holm step-down across families; every family must pass. Requiring
+  every family already bounds the false-pass rate, so Holm only makes the gate stricter. With 15
+  instances the percentile bootstrap is somewhat optimistic about its coverage.
+- **Output.** A new JSONL file (never overwritten) with the plan, binary hashes, host, margins,
+  every raw run with its load and time, and the verdict.
+
+`--families paper-tsp,paper-mdkp,paper-qap` runs public instances through `rko-paper-set` (built
+from the revisions, or given by `--baseline-paper-set` and `--candidate-paper-set`), downloading
+digest-verified files into `--paper-cache`. Differences are relative,
+`(candidate - baseline) / |baseline|`, and the margin is `--margin` itself. `--cohort` selects one
+of the fixed cohorts in `gate/public_set.py`:
+
+| Family | `calibration` (non-qualifying) | `test` | `confirmation` |
+| --- | --- | --- | --- |
+| `paper-tsp` | the 10 #178 instances | 15 other TSPLIB `EUC_2D` | 15 other TSPLIB `EUC_2D` |
+| `paper-qap` | the 6 #178 instances | 15 other QAPLIB | 15 other QAPLIB |
+| `paper-mdkp` | 7 `mknap1` | 15 even `mknapcb1` | 15 odd `mknapcb1` |
+
+The baseline's `rko-paper-set verify` re-scores every reported key vector, and both binaries must
+report the same fingerprint of the parsed instance data. A baseline revision must therefore already
+contain that command. Limits: the `mknapcb1` instances were already reported above, so they are not
+unseen data, and only they keep the MDKP cohorts at 15; `brkga_ils` maps to the `rko-paper-set`
+default portfolio.
+
+A pass shows non-inferiority on the families run, not superiority, and a smoke run shows only that
+the command works.
+
+## Frozen Python gate and overhead profile
+
+`engines/gate.py` is the earlier gate of the retired Python package. It is kept unchanged as
+research code, because utility studies import it, and runs only at revision `284653b`. Do not use
+it to promote a change; use the gate above. It compares a candidate engine configuration with a baseline on 500-item KPLIB
 Knapsack (exact optimum) and shifted Rastrigin (100 and 300 dimensions, optimum 0; 30 was dropped because every budget
 saturates it), at 2 s, 10 s and an equal `max_evaluations` budget, with three replicates and calibration and test instances
 drawn from different seeds. Every JSONL row records the SHA-256 of the native extension, the git

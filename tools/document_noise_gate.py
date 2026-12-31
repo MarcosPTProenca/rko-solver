@@ -65,6 +65,7 @@ DOC_ALLOW = frozenset(
         "skills/rko-evolve/SKILL.md",
         "skills/rko-problem/SKILL.md",
         "benchmarks/landscape/protocol.md",
+        "benchmarks/prefill_collision/protocol.md",
         "benchmarks/replacement_policy/protocol.md",
         "benchmarks/v3_portfolio/protocol.md",
         "benchmarks/v3_profile/protocol.md",

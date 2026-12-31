@@ -103,8 +103,10 @@ pub fn source(behavior: &str) -> String {
 pub fn provenance() -> Provenance {
     Provenance {
         hypothesis: "test".to_owned(),
+        provider: "none".to_owned(),
         harness: "mock".to_owned(),
         model: "none".to_owned(),
+        temperature: "none".to_owned(),
         usage: "0".to_owned(),
     }
 }

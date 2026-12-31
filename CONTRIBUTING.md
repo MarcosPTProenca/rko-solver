@@ -24,6 +24,7 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets --release -- -D warnings
 cargo test --release
 cargo deny check
+python3 tools/architecture_gate.py
 uvx pre-commit run --all-files
 uvx pre-commit run --all-files --hook-stage pre-push
 uv run --no-project --with lizard==1.25.1 --with vulture==2.14 --with mypy==1.19.1 \
@@ -35,6 +36,12 @@ The quality gate keeps files under 600 lines and functions under complexity 10, 
 is recorded in `.quality/*.json`: it may stay but never get worse. After improving a recorded
 function, run `tools/quality_gate.py --tighten` and commit the smaller baseline. Never
 regenerate a baseline to make a failure pass.
+
+[`architecture.toml`](architecture.toml) declares the layer and allowed dependencies of every
+package, the module boundaries of problem packages and each reviewed inclusion of another
+package's file. `tools/architecture_gate.py` needs Python 3.12, Cargo and Git, and reports rule,
+source, target and file. A new package, dependency or inclusion changes the contract in the same
+pull request; an entry that nothing uses fails too.
 
 Coverage is a ratchet: `rko-core` must keep at least 93 percent line coverage from its own tests,
 benchmark runners excluded. Run `cargo llvm-cov -p rko-core --release

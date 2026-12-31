@@ -156,9 +156,11 @@ rko-evolve submit "$CAMPAIGN" \
   --request "$REQUEST_SHA256" \
   --source "$NEW_DECODER_PATH" \
   --hypothesis "Short falsifiable description of the decoder change" \
+  --provider "provider-or-unknown" \
   --harness "claude-code|codex|pi (version)" \
   --model "model-id-or-unknown" \
-  --usage "reported-usage-or-unknown"
+  --temperature "reported-temperature-or-unknown" \
+  --usage "reported-calls-and-tokens-or-unknown"
 ```
 
 `submit` screens the source statically without executing it and transitions the attempt to

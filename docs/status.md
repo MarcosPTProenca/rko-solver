@@ -6,7 +6,7 @@ Reviewed on **2026-12-28** for development `main`. This is an alpha project.
 
 | Area | Boundary |
 | --- | --- |
-| Distribution | Nothing is published for the Rust product. The release archive is Linux x86_64 only. |
+| Distribution | `rko` 0.1.0 is an unsigned GitHub [pre-release](https://github.com/MarcosPTProenca/rko-solver/releases/tag/rko-v0.1.0), Linux x86_64 only. Nothing is in a package registry. |
 | Command line | A problem package runs BRKGA and ILS unless `--algorithms` selects others; hyperparameters need the library. |
 | Scaffolding | `rko new` offers Knapsack and TSP. |
 | Instance formats | JSON for Knapsack, a TSPLIB `EUC_2D` subset for TSP. |

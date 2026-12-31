@@ -67,11 +67,12 @@ and the result of earlier attempts. Read all of it. Then write one complete deco
 file that keeps the interface and the bounds of `contract`, and submit it:
 
 ```bash
-rko-evolve submit "$CAMPAIGN" --request "$REQUEST" --source "$SOURCE" --hypothesis "$HYPOTHESIS" --harness "$HARNESS" --model "$MODEL" --usage "$USAGE"
+rko-evolve submit "$CAMPAIGN" --request "$REQUEST" --source "$SOURCE" --hypothesis "$HYPOTHESIS" --provider "$PROVIDER" --harness "$HARNESS" --model "$MODEL" --temperature "$TEMPERATURE" --usage "$USAGE"
 ```
 
-Give the name and version of your harness, your model and the usage it reported. Write
-`unknown` for what you do not know; never estimate. `status` is `pending_review`, or `rejected`
+Give your inference provider, the name and version of your harness, your model, its sampling
+temperature and the calls and tokens it reported. Write `unknown` for what you do not know;
+never estimate. `status` is `pending_review`, or `rejected`
 with the reason when the source was refused.
 
 ## 3. Review
