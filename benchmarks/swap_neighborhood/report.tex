@@ -30,7 +30,7 @@ small-dimension exact-enumeration parity control; large-dimension QAP ($n \ge 42
 outside the measured scope of this slice.
 
 \paragraph{Host, Verification, and Parity Integrity.}
-Host: \texttt{unknown} on \texttt{unknown}.
+Host: not recorded.
 Total paired runs: 360 (360/360 independently verified by
 \texttt{rko-paper-set}, 360/360 feasible).
 QAP fixed-work small-dimension parity: 60/60 pairs bit-for-bit identical.
@@ -82,4 +82,11 @@ Using the preregistered $\pm 0.5\%$ practical margin and two-sided sign test ($p
 \texttt{SwapNeighborhood::Exhaustive} remains the default; \texttt{SwapNeighborhood::Sampled}
 remains opt-in without independent confirmation under \#115. Negative and inconclusive outcomes
 are retained as valid scientific evidence.
+
+\section{Limitations}
+\begin{itemize}
+  \item Every fixed-evaluation pair ties in all families. QAP never samples ($n \le 41$), and the TSP and MDKP ties are consistent with the swap sweep not being reached within $1{,}000$ evaluations per search. The fixed-evaluation regime therefore gives no evidence on the sampled neighborhood.
+  \item Sign-test $p$-values are per cell and are not corrected for multiple comparisons.
+  \item The committed artifacts record neither the host nor the source commit of the solver binary.
+\end{itemize}
 \end{document}

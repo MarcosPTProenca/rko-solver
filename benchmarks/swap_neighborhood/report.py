@@ -38,6 +38,16 @@ CONTRAST_PALETTE: dict[str, str] = {
     "sampled_vs_exhaustive_s1": "#0f766e",
     "sampled_vs_exhaustive_s2": "#1d4ed8",
 }
+LIMITATIONS: tuple[str, ...] = (
+    (
+        "Every fixed-evaluation pair ties in all families. QAP never samples ($n \\le 41$), and "
+        "the TSP and MDKP ties are consistent with the swap sweep not being reached within "
+        "$1{,}000$ evaluations per search. The fixed-evaluation regime therefore gives no "
+        "evidence on the sampled neighborhood."
+    ),
+    "Sign-test $p$-values are per cell and are not corrected for multiple comparisons.",
+    ("The committed artifacts record neither the host nor the source commit of the solver binary."),
+)
 
 
 def tex_escape(text: str) -> str:
@@ -50,6 +60,31 @@ def tex_escape(text: str) -> str:
         str: Escaped string safe for LaTeX body and table cells.
     """
     return text.replace("\\", r"\textbackslash{}").replace("_", r"\_").replace("#", r"\#")
+
+
+def host_text(host: dict[str, Any]) -> str:
+    """Describe the measuring host from `host_provenance` fields.
+
+    Args:
+        host (dict[str, Any]): Host provenance dictionary.
+
+    Returns:
+        str: LaTeX-safe description, or `not recorded` when the fields are absent.
+    """
+    if "kernel" not in host:
+        return "not recorded"
+    text = f"{host['machine']}, {host['cpu_count']} CPUs, kernel {host['kernel']}"
+    return tex_escape(text)
+
+
+def limitations_tex() -> str:
+    """Render the study limitations as a LaTeX section.
+
+    Returns:
+        str: LaTeX section ending with a newline.
+    """
+    items = "".join(f"  \\item {text}\n" for text in LIMITATIONS)
+    return f"\\section{{Limitations}}\n\\begin{{itemize}}\n{items}\\end{{itemize}}\n"
 
 
 def evaluate_contrast(summaries: list[dict[str, Any]], contrast: str) -> tuple[str, str]:
@@ -238,8 +273,6 @@ def build_latex(
         if abs(float(r["cost_a"]) - float(r["cost_b"])) <= 1e-12
         and int(r["evals_a"]) == int(r["evals_b"])
     )
-    cpu_text = tex_escape(str(host.get("cpu", "unknown")))
-    plat_text = tex_escape(str(host.get("platform", "unknown")))
     proto_text = tex_escape(protocol_commit)
     fixed_rows = _table_rows(summaries, "fixed_eval")
     wall_rows = _table_rows(summaries, "equal_wall")
@@ -285,7 +318,7 @@ small-dimension exact-enumeration parity control; large-dimension QAP ($n \\ge 4
 outside the measured scope of this slice.
 
 \\paragraph{{Host, Verification, and Parity Integrity.}}
-Host: \\texttt{{{cpu_text}}} on \\texttt{{{plat_text}}}.
+Host: {host_text(host)}.
 Total paired runs: {len(raw_rows)} ({verified}/{len(raw_rows)} independently verified by
 \\texttt{{rko-paper-set}}, {feasible}/{len(raw_rows)} feasible).
 QAP fixed-work small-dimension parity: {qap_exact}/{len(qap_fixed)} pairs bit-for-bit identical.
@@ -327,7 +360,8 @@ Using the preregistered $\\pm 0.5\\%$ practical margin and two-sided sign test (
 \\texttt{{SwapNeighborhood::Exhaustive}} remains the default; \\texttt{{SwapNeighborhood::Sampled}}
 remains opt-in without independent confirmation under \\#115. Negative and inconclusive outcomes
 are retained as valid scientific evidence.
-\\end{{document}}
+
+{limitations_tex()}\\end{{document}}
 """
 
 

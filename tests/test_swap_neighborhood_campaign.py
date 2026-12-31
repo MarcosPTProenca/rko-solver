@@ -147,7 +147,10 @@ def test_aggregate_and_render_svg_and_latex() -> None:
     svg = build_svg(summaries)
     assert svg.startswith("<svg ")
     assert "Sampled Swap Neighborhood" in svg
-    tex = build_latex(summaries, raw, {"cpu": "test_cpu#1", "platform": "linux_x64"}, "31ae468")
-    assert r"test\_cpu\#1" in tex
+    tex = build_latex(
+        summaries, raw, {"kernel": "1_k", "machine": "x86#64", "cpu_count": 6}, "31ae468"
+    )
+    assert r"x86\#64, 6 CPUs, kernel 1\_k" in tex
     assert "1/1 pairs bit-for-bit identical" in tex
+    assert r"\section{Limitations}" in tex
     assert tex_escape("a_b#c") == r"a\_b\#c"
