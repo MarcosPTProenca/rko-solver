@@ -8,10 +8,10 @@
 \maketitle
 \section*{Protocol and Provenance}
 Preregistered protocol: \texttt{benchmarks/multiplicity/protocol.md} (commit \texttt{aecafde}).
-Four paired contrasts evaluate multiple independent workers of the same metaheuristic (\texttt{repeat:brkga:4}, \texttt{repeat:brkga:10}) against single-worker \texttt{single:brkga} and diverse cooperative portfolios (\texttt{subset:brkga,sa,ils,vns}, canonical 10-algorithm \texttt{default}) at matched total work (10,000 evaluations) and non-oversubscribed core counts (\texttt{threads} $\in \{1, 4\} \le 6$ CPUs).
+Four paired contrasts evaluate multiple independent workers of the same metaheuristic (\texttt{repeat:brkga:4}, \texttt{repeat:brkga:10}) against single-worker \texttt{single:brkga} and diverse cooperative portfolios (\texttt{subset:brkga,sa,ils,vns}, canonical 10-algorithm \texttt{default}) with matched total work in the fixed-evaluation regime only and non-oversubscribed thread counts (\texttt{threads} $\in \{1, 4\} \le 6$ CPUs). The single-worker 4-thread contrast gives arm B four times the cores of arm A.
 Nine digest-verified \#178 instances: TSP \texttt{eil51}, \texttt{berlin52}, \texttt{st70}; MDKP \texttt{mknapcb1:0..2}; QAP \texttt{nug12}, \texttt{had12}, \texttt{chr12a}.
 10 paired seeds in balanced interleaved AB/BA order, two separate budget regimes (fixed work 10,000 evaluations; equal wall 0.08\,s): 720 pairs (720/720 independently verified).
-Measuring host: x86\_64, 6 CPUs, kernel 6.18.33.2-microsoft-standard-WSL2; median pair max CPU busy 0.667, max 0.962, load-flagged pairs ($>0.85$): 44/720; equal-wall pairs exceeding the 0.25 calm-host threshold: 346/360.
+Measuring host: x86\_64, 6 CPUs, kernel 6.18.33.2-microsoft-standard-WSL2; CPU busy shares are whole-host values that include the solver's own threads (four busy threads alone are about 0.67 of 6 CPUs), so they do not isolate background load; median pair max CPU busy 0.667, max 0.962, load-flagged pairs ($>0.85$): 44/720; equal-wall pairs exceeding the 0.25 calm-host threshold: 346/360.
 \section*{Primary Optimization and Scaling Results}
 Positive gains favor Arm B (same-method multiplicity). Practical margin is $\pm 0.5\%$; per-cell sign-test $p$-values are uncorrected.
 \begin{center}
@@ -89,8 +89,12 @@ chr12a & 3/6/1 & 6/3/1 & 0/1/9 & 0/0/10 \\
 \end{tabular}}\par\medskip
 \section*{Limitations}
 \begin{itemize}
-  \item Same-method multiplicity is tested with adaptive \texttt{BRKGA}; other single-method choices may show different diversity-vs-exploitation trade-offs.
-  \item Multi-threaded runs (\texttt{threads = 4}) are timing-dependent due to asynchronous elite-pool exchange, and equal-wall runs recorded above 0.25 CPU busy reflect non-idle host conditions.
+  \item Same-method multiplicity is tested with adaptive \texttt{BRKGA} only. The diverse arms change both the diversity and the algorithms used, so these contrasts do not separate diversity from the strength of \texttt{BRKGA} relative to the other algorithms.
+  \item Multi-threaded runs (\texttt{threads = 4}) are timing-dependent: each row is one sample and cell verdicts near a margin may change on a rerun.
+  \item Wall-time and evaluation-throughput ratios depend on host load. The host was not idle and background load was not measured apart from the solver, so these ratios describe this run only; calm-host equal-wall qualification is not met.
+  \item With \texttt{threads = 1} the copies run one after another on split budgets, not concurrently.
+  \item Each family cell pools 30 pairs from 3 small instances and resamples pairs, not instances; $p$-values are uncorrected across 24 cells.
+  \item The protocol also rejects a contrast with no superior family and net degradation without defining net degradation. The generator does not apply that clause, so \texttt{Inconclusive} must not be read as evidence of no loss.
   \item The canonical 10-algorithm diverse portfolio remains the default unless an independent \#115 confirmation study supports promotion.
 \end{itemize}
 \end{document}

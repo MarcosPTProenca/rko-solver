@@ -373,6 +373,9 @@ fn parse_args() -> Result<Args, String> {
     Ok(args)
 }
 
+/// Largest worker count accepted by `repeat:<algo>:<count>`.
+const MAX_REPEAT_COUNT: usize = 1024;
+
 fn parse_repeat_specs(tail: &str, args: &Args) -> Result<Vec<Spec>, String> {
     let (name, count_text) = tail.rsplit_once(':').ok_or_else(|| {
         format!(
@@ -386,9 +389,9 @@ fn parse_repeat_specs(tail: &str, args: &Args) -> Result<Vec<Spec>, String> {
             args.mode
         )
     })?;
-    if count == 0 {
+    if !(1..=MAX_REPEAT_COUNT).contains(&count) {
         return Err(format!(
-            "repeat count must be positive in --mode {}",
+            "repeat count must be between 1 and {MAX_REPEAT_COUNT} in --mode {}",
             args.mode
         ));
     }
@@ -735,6 +738,8 @@ mod tests {
         assert_eq!(subset[3].algorithm, Algorithm::Vns);
 
         assert!(build_specs(&sample_args("repeat:brkga:0")).is_err());
+        assert!(build_specs(&sample_args("repeat:brkga:1025")).is_err());
+        assert!(build_specs(&sample_args("repeat:brkga:18446744073709551615")).is_err());
         assert!(build_specs(&sample_args("repeat:brkga")).is_err());
         assert!(build_specs(&sample_args("subset:")).is_err());
     }
