@@ -1,0 +1,10 @@
+family,instance,solver,provenance,runs,median_objective,median_gap,coop_wall_gap,dual_bound,median_elapsed_s,status,verified_runs
+tsp,st70,tsp_nn_2opt,reproducible_python_nn_2opt_v1,10,686.0,0.016296296296296295,0.4177777777777778,,0.1000164230063092,restarts=32,10
+tsp,kroA100,tsp_nn_2opt,reproducible_python_nn_2opt_v1,10,21703.0,0.01978197537825392,1.3615026783197068,,0.10003378699184395,restarts=7,10
+tsp,kroB100,tsp_nn_2opt,reproducible_python_nn_2opt_v1,10,22610.5,0.021205004290682443,1.164310555078813,,0.10003647598205134,restarts=7,10
+mdkp,mknap1:2,mdkp_highs,scipy_1.18.1_highs,1,4015.0,0.0,0.0,4015.0,0.03684708397486247,optimal,1
+mdkp,mknap1:3,mdkp_highs,scipy_1.18.1_highs,1,6120.0,0.0,0.0,6119.9999999999945,0.029366934002609923,optimal,1
+mdkp,mknap1:4,mdkp_highs,scipy_1.18.1_highs,1,12400.0,0.0,0.0,12400.0,0.02755347001948394,optimal,1
+qap,chr12a,qap_rots,reproducible_python_taillard_rots_v1,10,10733.0,0.1236390284757119,0.038107202680067,,0.10011586399923544,iters=574,10
+qap,nug14,qap_rots,reproducible_python_taillard_rots_v1,10,1016.0,0.0019723865877712033,0.013806706114398423,,0.10016366699710488,iters=412,10
+qap,tai12a,qap_rots,reproducible_python_taillard_rots_v1,10,224416.0,0.0,0.0,,0.10010211799817625,iters=652,10

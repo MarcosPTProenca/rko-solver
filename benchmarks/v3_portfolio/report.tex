@@ -1,0 +1,82 @@
+\documentclass[10pt]{article}
+\usepackage[margin=0.8in]{geometry}
+\usepackage{booktabs}
+\title{RKO Issue \#268: Integrated v3-Capable Portfolio Qualification}
+\date{}
+\begin{document}
+\maketitle
+\section{Protocol and Verification}
+Protocol commit: \texttt{72e27dd}. Host: \texttt{unknown} (6 logical CPUs). Total paired runs: 1350 (1350/1350 independently verified; 74 high-load pairs above 0.85 busy fraction; median host busy fraction 0.434; median B/A CPU-seconds ratio 1.003).
+\section{Native Rust Integrated Portfolio and LOCO Results}
+\begin{center}
+\scriptsize
+\begin{tabular}{lllrrrrrl}
+\toprule
+Regime & Contrast & Family & W/T/L & Mean Gain & 95\% CI & Sign $p$ & Eval B/A & Verdict \\
+\midrule
+fixed\_eval & integrated\_vs\_default & TSP & 11/1/18 & -3.24\% & [-6.34\%, -0.29\%] & 0.265 & 1.00 & inconclusive \\
+fixed\_eval & integrated\_vs\_default & MDKP & 1/28/1 & +0.00\% & [-0.02\%, +0.02\%] & 1.000 & 1.00 & inconclusive \\
+fixed\_eval & integrated\_vs\_default & QAP & 14/0/16 & +0.37\% & [-2.31\%, +2.86\%] & 0.856 & 1.00 & inconclusive \\
+equal\_wall\_1t & integrated\_vs\_default & TSP & 10/0/20 & -1.71\% & [-3.94\%, +0.54\%] & 0.099 & 0.93 & inconclusive \\
+equal\_wall\_1t & integrated\_vs\_default & MDKP & 0/30/0 & +0.00\% & [+0.00\%, +0.00\%] & 1.000 & 0.97 & inconclusive \\
+equal\_wall\_1t & integrated\_vs\_default & QAP & 15/6/9 & +1.11\% & [+0.20\%, +2.18\%] & 0.307 & 0.98 & inconclusive \\
+fixed\_eval & loco\_no\_v3\_profile & TSP & 18/1/11 & +2.42\% & [-0.49\%, +5.36\%] & 0.265 & 1.00 & inconclusive \\
+fixed\_eval & loco\_no\_v3\_profile & MDKP & 1/28/1 & +0.00\% & [-0.02\%, +0.02\%] & 1.000 & 1.00 & inconclusive \\
+fixed\_eval & loco\_no\_v3\_profile & QAP & 14/0/16 & -1.47\% & [-4.28\%, +1.19\%] & 0.856 & 1.00 & inconclusive \\
+equal\_wall\_1t & loco\_no\_v3\_profile & TSP & 17/0/13 & +1.55\% & [-0.44\%, +3.52\%] & 0.585 & 1.00 & inconclusive \\
+equal\_wall\_1t & loco\_no\_v3\_profile & MDKP & 0/30/0 & +0.00\% & [+0.00\%, +0.00\%] & 1.000 & 0.96 & inconclusive \\
+equal\_wall\_1t & loco\_no\_v3\_profile & QAP & 12/7/11 & -0.35\% & [-1.12\%, +0.31\%] & 1.000 & 0.99 & inconclusive \\
+fixed\_eval & loco\_no\_rank\_cosine & TSP & 1/29/0 & +0.10\% & [+0.00\%, +0.30\%] & 1.000 & 1.00 & inconclusive \\
+fixed\_eval & loco\_no\_rank\_cosine & MDKP & 0/30/0 & +0.00\% & [+0.00\%, +0.00\%] & 1.000 & 1.00 & inconclusive \\
+fixed\_eval & loco\_no\_rank\_cosine & QAP & 0/30/0 & +0.00\% & [+0.00\%, +0.00\%] & 1.000 & 1.00 & inconclusive \\
+equal\_wall\_1t & loco\_no\_rank\_cosine & TSP & 8/3/19 & -2.20\% & [-4.18\%, -0.30\%] & 0.052 & 1.04 & inconclusive \\
+equal\_wall\_1t & loco\_no\_rank\_cosine & MDKP & 0/30/0 & +0.00\% & [+0.00\%, +0.00\%] & 1.000 & 1.00 & inconclusive \\
+equal\_wall\_1t & loco\_no\_rank\_cosine & QAP & 4/21/5 & -0.12\% & [-0.42\%, +0.14\%] & 1.000 & 0.98 & inconclusive \\
+fixed\_eval & loco\_no\_pool20 & TSP & 4/23/3 & -0.15\% & [-0.57\%, +0.16\%] & 1.000 & 1.00 & inconclusive \\
+fixed\_eval & loco\_no\_pool20 & MDKP & 0/29/1 & -0.01\% & [-0.02\%, +0.00\%] & 1.000 & 1.00 & inconclusive \\
+fixed\_eval & loco\_no\_pool20 & QAP & 2/23/5 & -0.95\% & [-2.48\%, -0.03\%] & 0.453 & 1.00 & inconclusive \\
+equal\_wall\_1t & loco\_no\_pool20 & TSP & 8/3/19 & -1.12\% & [-2.49\%, +0.10\%] & 0.052 & 0.97 & inconclusive \\
+equal\_wall\_1t & loco\_no\_pool20 & MDKP & 0/30/0 & +0.00\% & [+0.00\%, +0.00\%] & 1.000 & 1.09 & inconclusive \\
+equal\_wall\_1t & loco\_no\_pool20 & QAP & 13/11/6 & +0.83\% & [+0.21\%, +1.56\%] & 0.167 & 1.02 & inconclusive \\
+fixed\_eval & loco\_no\_online\_ipr & TSP & 2/28/0 & +0.09\% & [+0.00\%, +0.26\%] & 0.500 & 1.00 & inconclusive \\
+fixed\_eval & loco\_no\_online\_ipr & MDKP & 1/29/0 & +0.01\% & [+0.00\%, +0.02\%] & 1.000 & 1.00 & inconclusive \\
+fixed\_eval & loco\_no\_online\_ipr & QAP & 2/28/0 & +0.06\% & [+0.00\%, +0.16\%] & 0.500 & 1.00 & inconclusive \\
+equal\_wall\_1t & loco\_no\_online\_ipr & TSP & 17/5/8 & +0.96\% & [+0.19\%, +1.78\%] & 0.108 & 1.03 & inconclusive \\
+equal\_wall\_1t & loco\_no\_online\_ipr & MDKP & 0/30/0 & +0.00\% & [+0.00\%, +0.00\%] & 1.000 & 1.03 & inconclusive \\
+equal\_wall\_1t & loco\_no\_online\_ipr & QAP & 7/23/0 & +0.64\% & [+0.12\%, +1.34\%] & 0.016 & 0.94 & inconclusive \\
+fixed\_eval & v3\_vs\_fixed\_default & TSP & 8/0/22 & -5.04\% & [-7.72\%, -2.35\%] & 0.016 & 1.00 & regression \\
+fixed\_eval & v3\_vs\_fixed\_default & MDKP & 2/28/0 & +0.02\% & [+0.00\%, +0.04\%] & 0.500 & 1.00 & inconclusive \\
+fixed\_eval & v3\_vs\_fixed\_default & QAP & 16/2/12 & -2.61\% & [-5.95\%, -0.13\%] & 0.572 & 1.00 & inconclusive \\
+equal\_wall\_1t & v3\_vs\_fixed\_default & TSP & 14/1/15 & -1.04\% & [-3.04\%, +1.03\%] & 1.000 & 0.91 & inconclusive \\
+equal\_wall\_1t & v3\_vs\_fixed\_default & MDKP & 0/30/0 & +0.00\% & [+0.00\%, +0.00\%] & 1.000 & 0.90 & inconclusive \\
+equal\_wall\_1t & v3\_vs\_fixed\_default & QAP & 14/10/6 & +0.15\% & [-1.09\%, +1.27\%] & 0.115 & 0.97 & inconclusive \\
+fixed\_eval & v3\_vs\_single\_brkga & TSP & 3/0/27 & -13.60\% & [-17.58\%, -9.82\%] & 0.000 & 1.00 & regression \\
+fixed\_eval & v3\_vs\_single\_brkga & MDKP & 3/26/1 & +0.06\% & [-0.02\%, +0.18\%] & 0.625 & 1.00 & inconclusive \\
+fixed\_eval & v3\_vs\_single\_brkga & QAP & 29/0/1 & +6.79\% & [+4.08\%, +9.96\%] & 0.000 & 1.00 & superior \\
+equal\_wall\_1t & v3\_vs\_single\_brkga & TSP & 29/0/1 & +10.11\% & [+7.88\%, +12.20\%] & 0.000 & 1.24 & superior \\
+equal\_wall\_1t & v3\_vs\_single\_brkga & MDKP & 0/30/0 & +0.00\% & [+0.00\%, +0.00\%] & 1.000 & 1.34 & inconclusive \\
+equal\_wall\_1t & v3\_vs\_single\_brkga & QAP & 24/4/2 & +4.20\% & [+2.16\%, +6.53\%] & 0.000 & 1.11 & superior \\
+equal\_wall\_4t & integrated\_vs\_default & TSP & 16/0/14 & -0.26\% & [-2.56\%, +1.88\%] & 0.856 & 0.96 & inconclusive \\
+equal\_wall\_4t & integrated\_vs\_default & MDKP & 0/30/0 & +0.00\% & [+0.00\%, +0.00\%] & 1.000 & 0.99 & inconclusive \\
+equal\_wall\_4t & integrated\_vs\_default & QAP & 5/16/9 & -0.30\% & [-1.05\%, +0.39\%] & 0.424 & 1.00 & inconclusive \\
+\bottomrule
+\end{tabular}
+\end{center}
+\section{Pinned RKO C++ 3.0 Reference (\#230)}
+The owner-supplied RKO C++ 3.0 archive is not locally present; the pinned \#230 reference (\texttt{benchmarks/references/upstream-v3-230/summary.json}) provides fixed-work comparisons (20,000 evaluations, 4 workers) on TSP and KP. Upstream C++ 3.0 ships no MDKP or QAP decoder and uses cheapest-insertion TSP versus the repository's sorted-keys TSP decoder. The \texttt{rko\_main} arm there is the repository engine at commit 15bc1f9 running BRKGA, SA, ILS and VNS, not the integrated portfolio of this study, so these rows are context only.
+\begin{center}
+\scriptsize
+\begin{tabular}{lrrrrl}
+\toprule
+Pinned \#230 Contrast & W/L & Geomean Ratio & 95\% CI & Sign $p$ & Decision \\
+\midrule
+rko\_main|upstream\_v3\_repo\_decoder|fixed\_work|tsp & 9/11 & 0.981 & [0.945, 1.016] & 0.824 & inconclusive \\
+rko\_main|upstream\_v3\_repo\_decoder|fixed\_work|kp & 10/7 & 1.016 & [0.975, 1.059] & 0.629 & inconclusive \\
+rko\_main|upstream\_v3|fixed\_work|tsp & 0/20 & 0.570 & [0.503, 0.647] & 0.000 & inferior \\
+rko\_main|upstream\_v3|fixed\_work|kp & 11/8 & 1.002 & [0.963, 1.046] & 0.648 & inconclusive \\
+\bottomrule
+\end{tabular}
+\end{center}
+\section{Decision}
+\textbf{Integrated v3 portfolio vs Default:} Inconclusive. Keep all v3 components opt-in; preserve existing Default portfolio unchanged.
+\end{document}

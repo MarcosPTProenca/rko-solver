@@ -40,8 +40,10 @@ use crate::search::{Search, Stop};
 pub use crate::shaking::{ShakeMoves, Shaker, reverse_sorted_block, shake};
 
 mod blend;
+mod nm_pairs;
 
 pub use blend::{BlendKernel, BlendSettings, DEFAULT_BLEND_MUTATION_RATE, blend, blend_with};
+pub use nm_pairs::{NmCallStats, NmPairSelector, NmSelectionTrace};
 
 /// Fills `out` with independent uniform keys.
 #[inline]
@@ -109,6 +111,8 @@ pub struct NelderMead {
     rows: Vec<f64>,
     costs: Vec<f64>,
     ends_at: u64,
+    last_selection: NmSelectionTrace,
+    last_call: Option<NmCallStats>,
 }
 
 impl Default for NelderMead {
@@ -128,7 +132,16 @@ impl NelderMead {
             rows: Vec::new(),
             costs: Vec::new(),
             ends_at: u64::MAX,
+            last_selection: NmSelectionTrace::fallback(),
+            last_call: None,
         }
+    }
+
+    /// Diagnostics from the most recent completed Nelder-Mead call, if any.
+    #[inline]
+    #[must_use]
+    pub fn last_call_stats(&self) -> Option<NmCallStats> {
+        self.last_call
     }
 
     fn sort_simplex(&mut self) {
@@ -361,19 +374,30 @@ impl NelderMead {
     ) -> Result<f64, Stop> {
         let n = keys.len();
         let origin_cost = cost;
+        let evals_before = search.evaluations();
         self.blend = search.blend();
+        self.last_selection = NmSelectionTrace::fallback();
         self.points[X1].copy_from(keys, cost);
         self.points[BEST].copy_from(keys, cost);
         match self.descend(n, origin_cost, search, pool, rng) {
             Ok(()) | Err(Halt::Budget) => {}
             Err(Halt::Stop(stop)) => return Err(stop),
         }
-        if self.points[BEST].cost < origin_cost {
+        let improved = self.points[BEST].cost < origin_cost;
+        let cost_after = if improved {
             keys.copy_from_slice(&self.points[BEST].keys);
-            Ok(self.points[BEST].cost)
+            self.points[BEST].cost
         } else {
-            Ok(origin_cost)
-        }
+            origin_cost
+        };
+        self.last_call = Some(NmCallStats {
+            cost_before: origin_cost,
+            cost_after,
+            evaluations: search.evaluations().saturating_sub(evals_before),
+            improved,
+            selection: self.last_selection,
+        });
+        Ok(cost_after)
     }
 
     /// Samples or draws the two non-best simplex vertices and copies improving elites to BEST.
@@ -385,12 +409,17 @@ impl NelderMead {
         rng: &mut Rng,
     ) -> Result<(), Halt> {
         let (head, tail) = self.points.split_at_mut(X3);
-        let (second, third) = (&mut head[X2], &mut tail[0]);
-        let sampled = if self.policy == PoolPolicy::Elite {
-            pool.best_pair(&mut second.keys, &mut third.keys)
-        } else {
-            pool.sample_pair(rng, &mut second.keys, &mut third.keys)
+        let (first, rest) = head.split_at_mut(X2);
+        let (second, third) = (&mut rest[0], &mut tail[0]);
+        let query = nm_pairs::PairQuery {
+            x_keys: &first[X1].keys,
+            x_cost: first[X1].cost,
+            policy: self.policy,
+            selector: search.nm_pair_selector(),
         };
+        let (sampled, trace) =
+            nm_pairs::select_pair(pool, query, rng, &mut second.keys, &mut third.keys);
+        self.last_selection = trace;
         match sampled {
             Some((second_cost, third_cost)) => {
                 second.cost = second_cost;
@@ -478,109 +507,5 @@ impl NelderMead {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::problem::{Knapsack, Problem};
-    use std::sync::atomic::AtomicBool;
-    use std::time::{Duration, Instant};
-
-    #[test]
-    fn blend_statistics_match_specification() {
-        let mut rng = Rng::new(11);
-        let n = 20_000;
-        let a = vec![0.25; n];
-        let b = vec![0.75; n];
-        let mut out = vec![0.0; n];
-        blend(&a, &b, false, &mut out, &mut rng);
-        let from_a = out.iter().filter(|&&value| value == 0.25).count() as f64;
-        let from_b = out.iter().filter(|&&value| value == 0.75).count() as f64;
-        let mutated = n as f64 - from_a - from_b;
-        assert!(
-            (mutated / n as f64 - 0.02).abs() < 0.006,
-            "mutated {mutated}"
-        );
-        assert!((from_a / (from_a + from_b) - 0.5).abs() < 0.02);
-        assert!(out.iter().all(|value| (0.0..1.0).contains(value)));
-    }
-
-    #[test]
-    fn blend_complement_clamps() {
-        let mut rng = Rng::new(2);
-        let a = vec![0.5; 5_000];
-        let b = vec![0.0; 5_000];
-        let mut out = vec![0.0; 5_000];
-        blend(&a, &b, true, &mut out, &mut rng);
-        assert!(out.iter().all(|&value| value < 1.0));
-        assert!(out.contains(&0.999_999_9));
-    }
-
-    #[test]
-    fn shake_changes_bounded_genes_and_keeps_range() {
-        let mut rng = Rng::new(4);
-        let original: Vec<f64> = (0..200).map(|index| f64::from(index) / 200.0).collect();
-        let mut keys = original.clone();
-        shake(&mut keys, 0.01, 0.05, &mut rng);
-        let changed = keys.iter().zip(&original).filter(|(x, y)| x != y).count();
-        assert!(changed >= 1 && changed <= 2 * (200.0 * 0.05) as usize + 2);
-        assert!(keys.iter().all(|value| (0.0..1.0).contains(value)));
-    }
-
-    #[test]
-    fn nelder_mead_batches_candidates_and_keeps_its_guarantees() {
-        use crate::problem::test_support::BatchKnapsack;
-        use std::sync::atomic::Ordering;
-        let profits: Vec<i64> = (1..=60).collect();
-        let weights: Vec<i64> = (1..=60).map(|value| value * 2).collect();
-        let problem = BatchKnapsack::new(Knapsack::new(&profits, &weights, 900), 8);
-        let mut rng = Rng::new(17);
-        let cancel = AtomicBool::new(false);
-        let pool = Pool::new(5);
-        let now = Instant::now();
-        let mut search = Search::new(&problem, &cancel, now, now + Duration::from_secs(5), 0);
-        let mut keys = vec![0.0; 60];
-        random_keys(&mut keys, &mut rng);
-        search.eval(&keys).unwrap();
-        let mut searcher = NelderMead::default();
-        for _ in 0..30 {
-            let before = problem.inner.evaluate(&keys);
-            let after = searcher
-                .run(&mut keys, before, &mut search, &pool, &mut rng)
-                .unwrap();
-            assert!(after <= before);
-            assert_eq!(after, problem.inner.evaluate(&keys));
-            pool.insert(after, &keys, 0);
-        }
-        let calls = problem.calls.load(Ordering::Relaxed);
-        let rows = problem.rows.load(Ordering::Relaxed);
-        assert!(
-            rows > calls,
-            "candidates should share calls: {rows} rows in {calls} calls"
-        );
-    }
-
-    #[test]
-    fn nelder_mead_never_worsens_and_respects_budget() {
-        let mut rng = Rng::new(9);
-        let profits: Vec<i64> = (1..=60).collect();
-        let weights: Vec<i64> = (1..=60).map(|value| value * 2).collect();
-        let problem = Knapsack::new(&profits, &weights, 900);
-        let cancel = AtomicBool::new(false);
-        let pool = Pool::new(5);
-        let now = Instant::now();
-        let mut search = Search::new(&problem, &cancel, now, now + Duration::from_secs(5), 0);
-        let mut keys = vec![0.0; 60];
-        random_keys(&mut keys, &mut rng);
-        let start = search.eval(&keys).unwrap();
-        let mut searcher = NelderMead::default();
-        for _ in 0..20 {
-            let before = problem.evaluate(&keys);
-            let after = searcher
-                .run(&mut keys, before, &mut search, &pool, &mut rng)
-                .unwrap();
-            assert!(after <= before);
-            assert_eq!(after, problem.evaluate(&keys));
-            pool.insert(after, &keys, 0);
-        }
-        assert!(search.best_cost() <= start);
-    }
-}
+#[path = "operators/tests.rs"]
+mod tests;

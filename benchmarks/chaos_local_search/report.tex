@@ -1,0 +1,127 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=1.8cm,landscape]{geometry}
+\usepackage{booktabs}
+\usepackage{array}
+\title{RKO 3.0 Qualification: Lorenz/Logistic Chaotic Local Search (\#279 / \#236)}
+\author{RKO Qualification Harness}
+\date{Protocol commit \texttt{dcf965e}}
+\begin{document}
+\maketitle
+
+\section{Protocol and Experimental Design}
+This report presents the preregistered scientific qualification of issue \#236
+(RKO 3.0 \texttt{ChaosLS} via \texttt{Config::chaos\_local\_search}) under the
+\#279 deferred component qualification queue. The protocol
+(\texttt{benchmarks/chaos\_local\_search/protocol.md}, commit \texttt{dcf965e})
+was committed before any solver run. Prior issue \#87 investigated a separate
+plateau-triggered chaos approach with negative evidence; this campaign evaluates the
+distinct RKO 3.0 RVND Lorenz/logistic operator (500 warmup steps, 20 steps per trial,
+$18n$ candidate cap, adaptive radius in $[0.01, 0.50]$).
+
+Two contrasts were evaluated on the native Rust default 10-algorithm portfolio
+(\texttt{pool\_size = 10}, \texttt{pool\_replacement = current}, \texttt{threads = 1}):
+\texttt{chaos\_vs\_off\_adaptive} (adaptive Q-learning portfolio) and
+\texttt{chaos\_vs\_off\_fixed} (fixed-parameter portfolio). Nine digest-verified \#178
+instances (TSP: \texttt{eil51}, \texttt{berlin52}, \texttt{st70}; MDKP:
+\texttt{mknap1:0--2}; QAP: \texttt{nug12}, \texttt{had12}, \texttt{chr12a})
+were evaluated across 10 interleaved paired seeds (AB/BA randomized order) in two strictly
+separated regimes: equal evaluation budget (10,000 total evaluations) and equal wall time
+(0.08\,s per run).
+
+\paragraph{Host and Verification Integrity.}
+Host: not recorded in the committed data.
+Total paired runs: 360 (360/360 independently verified by
+\texttt{rko-paper-set}, 360/360 feasible).
+Measured CPU busy fraction across runs: mean 0.593, max 1.000;
+64 pairs exceeded the 0.85 load flag threshold and are retained without silent exclusion.
+
+\section{Equal-Evaluation Regime (Fixed Work: 10,000 Evaluations)}
+\begin{center}
+\small
+\begin{tabular}{llrrrrrrrl}
+\toprule
+Contrast & Fam & W/T/L & Med $\Delta$ & Mean $\Delta$ & 95\% CI & Sign $p$ & Time B/A & Eval B/A & Verdict \\
+\midrule
+chaos\_vs\_off\_adaptive & TSP & 0/30/0 & +0.000\% & +0.000\% & [+0.000\%, +0.000\%] & 1.0000 & 0.969 & 1.000 & inconclusive \\
+chaos\_vs\_off\_adaptive & MDKP & 0/30/0 & +0.000\% & +0.000\% & [+0.000\%, +0.000\%] & 1.0000 & 1.046 & 1.000 & inconclusive \\
+chaos\_vs\_off\_adaptive & QAP & 1/26/3 & +0.000\% & -0.098\% & [-0.251\%, +0.011\%] & 0.6250 & 0.981 & 1.000 & inconclusive \\
+chaos\_vs\_off\_fixed & TSP & 0/30/0 & +0.000\% & +0.000\% & [+0.000\%, +0.000\%] & 1.0000 & 1.005 & 1.000 & inconclusive \\
+chaos\_vs\_off\_fixed & MDKP & 0/30/0 & +0.000\% & +0.000\% & [+0.000\%, +0.000\%] & 1.0000 & 1.170 & 1.000 & inconclusive \\
+chaos\_vs\_off\_fixed & QAP & 2/27/1 & +0.000\% & +0.153\% & [-0.089\%, +0.482\%] & 1.0000 & 1.057 & 1.000 & inconclusive \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Equal-Wall-Time Regime (0.08\,s per Run)}
+\begin{center}
+\small
+\begin{tabular}{llrrrrrrrl}
+\toprule
+Contrast & Fam & W/T/L & Med $\Delta$ & Mean $\Delta$ & 95\% CI & Sign $p$ & Time B/A & Eval B/A & Verdict \\
+\midrule
+chaos\_vs\_off\_adaptive & TSP & 12/4/14 & +0.000\% & -0.136\% & [-1.462\%, +1.210\%] & 0.8450 & 1.000 & 0.971 & inconclusive \\
+chaos\_vs\_off\_adaptive & MDKP & 0/30/0 & +0.000\% & +0.000\% & [+0.000\%, +0.000\%] & 1.0000 & 1.000 & 0.821 & inconclusive \\
+chaos\_vs\_off\_adaptive & QAP & 10/6/14 & +0.000\% & -1.579\% & [-4.084\%, +0.604\%] & 0.5413 & 1.000 & 0.950 & inconclusive \\
+chaos\_vs\_off\_fixed & TSP & 12/5/13 & +0.000\% & -0.677\% & [-2.227\%, +0.552\%] & 1.0000 & 1.000 & 0.987 & inconclusive \\
+chaos\_vs\_off\_fixed & MDKP & 0/30/0 & +0.000\% & +0.000\% & [+0.000\%, +0.000\%] & 1.0000 & 1.000 & 0.846 & inconclusive \\
+chaos\_vs\_off\_fixed & QAP & 11/7/12 & +0.000\% & +0.295\% & [-0.796\%, +1.497\%] & 1.0000 & 1.000 & 0.917 & inconclusive \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Decisions and Governance}
+Using the preregistered $\pm 0.5\%$ practical margin and two-sided sign test ($p < 0.05$):
+\begin{itemize}
+  \item \textbf{\texttt{chaos\_vs\_off\_adaptive}:} Inconclusive --- Keep opt-in only; preserve chaos\_local\_search=false as default.
+  \item \textbf{\texttt{chaos\_vs\_off\_fixed}:} Inconclusive --- Keep opt-in only; preserve chaos\_local\_search=false as default.
+\end{itemize}
+All options remain opt-in; no default promotion is performed without independent confirmation
+under \#115. Negative and inconclusive outcomes are retained as valid scientific evidence.
+
+\section{Limitations Found in Review (Post Hoc)}
+\textbf{Operator exposure.} \texttt{ChaosLS} is the last neighborhood of the fixed-order
+RVND. A review diagnostic (temporary sweep counters in a scratch copy of the core, chaos
+enabled, seeds 0--9, both portfolios and both regimes, not part of the campaign) counted zero
+\texttt{ChaosLS} sweeps on \texttt{eil51}, \texttt{berlin52} and \texttt{st70}: the descent
+never got past the Farey sweep. All TSP rows therefore compare identical search behavior and
+neither support nor refute H1 or H2 on TSP. Their equal-wall differences and the
+$0.971$--$0.987$ TSP evaluation ratios are timing noise, not Lorenz integration overhead.
+The operator did execute on the MDKP and QAP instances.
+
+\textbf{Other limits.} Each family cell pools 30 pairs from three instances. Fixed-work runs
+last milliseconds, so their time ratios are noisy. No multiplicity correction was
+preregistered.
+\section*{Per-instance wins/ties/losses}
+\noindent\textbf{fixed eval}\par\noindent
+{\scriptsize\begin{tabular}{lrr}
+\hline
+Instance & chaos\_vs\_off\_adaptive & chaos\_vs\_off\_fixed \\
+\hline
+eil51 & 0/10/0 & 0/10/0 \\
+berlin52 & 0/10/0 & 0/10/0 \\
+st70 & 0/10/0 & 0/10/0 \\
+mknap1:0 & 0/10/0 & 0/10/0 \\
+mknap1:1 & 0/10/0 & 0/10/0 \\
+mknap1:2 & 0/10/0 & 0/10/0 \\
+nug12 & 1/8/1 & 2/7/1 \\
+had12 & 0/9/1 & 0/10/0 \\
+chr12a & 0/9/1 & 0/10/0 \\
+\hline
+\end{tabular}}\par\medskip
+\noindent\textbf{equal wall}\par\noindent
+{\scriptsize\begin{tabular}{lrr}
+\hline
+Instance & chaos\_vs\_off\_adaptive & chaos\_vs\_off\_fixed \\
+\hline
+eil51 & 3/4/3 & 5/3/2 \\
+berlin52 & 6/0/4 & 5/2/3 \\
+st70 & 3/0/7 & 2/0/8 \\
+mknap1:0 & 0/10/0 & 0/10/0 \\
+mknap1:1 & 0/10/0 & 0/10/0 \\
+mknap1:2 & 0/10/0 & 0/10/0 \\
+nug12 & 4/2/4 & 5/2/3 \\
+had12 & 2/3/5 & 1/3/6 \\
+chr12a & 4/1/5 & 5/2/3 \\
+\hline
+\end{tabular}}\par\medskip
+\end{document}

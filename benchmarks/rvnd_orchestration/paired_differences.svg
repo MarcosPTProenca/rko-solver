@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="696" viewBox="0 0 900 696">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="16" y="28" font-family="monospace" font-size="14.5" font-weight="bold">RKO #279/#237 RVND Orchestration Ablation: Mean Relative Gain (95% CI)</text>
+<text x="16" y="46" font-family="monospace" font-size="11" fill="#555555">Positive favors candidate B over legacy A; shaded band is [-0.5%, +0.5%] margin</text>
+<rect x="565.2" y="52" width="39.6" height="586" fill="#f1f5f9"/>
+<line x1="585.0" y1="52" x2="585.0" y2="638" stroke="#334155" stroke-dasharray="4,3"/>
+<text x="16" y="76" font-family="monospace" font-size="10.5" fill="#111827">fixed_eval | random_vs_legacy | tsp</text>
+<line x1="591.0" y1="72" x2="768.4" y2="72" stroke="#0f766e" stroke-width="2.2"/>
+<circle cx="682.5" cy="72" r="3.6" fill="#0f766e"/>
+<text x="16" y="100" font-family="monospace" font-size="10.5" fill="#111827">fixed_eval | random_vs_legacy | mdkp</text>
+<line x1="585.0" y1="96" x2="586.0" y2="96" stroke="#0f766e" stroke-width="2.2"/>
+<circle cx="585.3" cy="96" r="3.6" fill="#0f766e"/>
+<text x="16" y="124" font-family="monospace" font-size="10.5" fill="#111827">fixed_eval | random_vs_legacy | qap</text>
+<line x1="615.0" y1="120" x2="792.6" y2="120" stroke="#0f766e" stroke-width="2.2"/>
+<circle cx="700.5" cy="120" r="3.6" fill="#0f766e"/>
+<text x="16" y="148" font-family="monospace" font-size="10.5" fill="#111827">fixed_eval | cap20_vs_legacy | tsp</text>
+<line x1="585.0" y1="144" x2="585.0" y2="144" stroke="#1d4ed8" stroke-width="2.2"/>
+<circle cx="585.0" cy="144" r="3.6" fill="#1d4ed8"/>
+<text x="16" y="172" font-family="monospace" font-size="10.5" fill="#111827">fixed_eval | cap20_vs_legacy | mdkp</text>
+<line x1="585.0" y1="168" x2="585.0" y2="168" stroke="#1d4ed8" stroke-width="2.2"/>
+<circle cx="585.0" cy="168" r="3.6" fill="#1d4ed8"/>
+<text x="16" y="196" font-family="monospace" font-size="10.5" fill="#111827">fixed_eval | cap20_vs_legacy | qap</text>
+<line x1="585.0" y1="192" x2="585.0" y2="192" stroke="#1d4ed8" stroke-width="2.2"/>
+<circle cx="585.0" cy="192" r="3.6" fill="#1d4ed8"/>
+<text x="16" y="220" font-family="monospace" font-size="10.5" fill="#111827">fixed_eval | no_nm_vs_legacy | tsp</text>
+<line x1="585.0" y1="216" x2="585.0" y2="216" stroke="#9333ea" stroke-width="2.2"/>
+<circle cx="585.0" cy="216" r="3.6" fill="#9333ea"/>
+<text x="16" y="244" font-family="monospace" font-size="10.5" fill="#111827">fixed_eval | no_nm_vs_legacy | mdkp</text>
+<line x1="585.0" y1="240" x2="585.0" y2="240" stroke="#9333ea" stroke-width="2.2"/>
+<circle cx="585.0" cy="240" r="3.6" fill="#9333ea"/>
+<text x="16" y="268" font-family="monospace" font-size="10.5" fill="#111827">fixed_eval | no_nm_vs_legacy | qap</text>
+<line x1="502.1" y1="264" x2="635.5" y2="264" stroke="#9333ea" stroke-width="2.2"/>
+<circle cx="567.2" cy="264" r="3.6" fill="#9333ea"/>
+<text x="16" y="292" font-family="monospace" font-size="10.5" fill="#111827">fixed_eval | v3_rvnd_vs_legacy | tsp</text>
+<line x1="554.0" y1="288" x2="695.6" y2="288" stroke="#b45309" stroke-width="2.2"/>
+<circle cx="624.5" cy="288" r="3.6" fill="#b45309"/>
+<text x="16" y="316" font-family="monospace" font-size="10.5" fill="#111827">fixed_eval | v3_rvnd_vs_legacy | mdkp</text>
+<line x1="585.0" y1="312" x2="586.0" y2="312" stroke="#b45309" stroke-width="2.2"/>
+<circle cx="585.3" cy="312" r="3.6" fill="#b45309"/>
+<text x="16" y="340" font-family="monospace" font-size="10.5" fill="#111827">fixed_eval | v3_rvnd_vs_legacy | qap</text>
+<line x1="581.6" y1="336" x2="768.5" y2="336" stroke="#b45309" stroke-width="2.2"/>
+<circle cx="669.6" cy="336" r="3.6" fill="#b45309"/>
+<text x="16" y="364" font-family="monospace" font-size="10.5" fill="#111827">equal_wall | random_vs_legacy | tsp</text>
+<line x1="440.5" y1="360" x2="660.3" y2="360" stroke="#0f766e" stroke-width="2.2"/>
+<circle cx="551.7" cy="360" r="3.6" fill="#0f766e"/>
+<text x="16" y="388" font-family="monospace" font-size="10.5" fill="#111827">equal_wall | random_vs_legacy | mdkp</text>
+<line x1="585.0" y1="384" x2="585.0" y2="384" stroke="#0f766e" stroke-width="2.2"/>
+<circle cx="585.0" cy="384" r="3.6" fill="#0f766e"/>
+<text x="16" y="412" font-family="monospace" font-size="10.5" fill="#111827">equal_wall | random_vs_legacy | qap</text>
+<line x1="600.1" y1="408" x2="722.4" y2="408" stroke="#0f766e" stroke-width="2.2"/>
+<circle cx="655.7" cy="408" r="3.6" fill="#0f766e"/>
+<text x="16" y="436" font-family="monospace" font-size="10.5" fill="#111827">equal_wall | cap20_vs_legacy | tsp</text>
+<line x1="542.0" y1="432" x2="666.0" y2="432" stroke="#1d4ed8" stroke-width="2.2"/>
+<circle cx="603.8" cy="432" r="3.6" fill="#1d4ed8"/>
+<text x="16" y="460" font-family="monospace" font-size="10.5" fill="#111827">equal_wall | cap20_vs_legacy | mdkp</text>
+<line x1="585.0" y1="456" x2="585.0" y2="456" stroke="#1d4ed8" stroke-width="2.2"/>
+<circle cx="585.0" cy="456" r="3.6" fill="#1d4ed8"/>
+<text x="16" y="484" font-family="monospace" font-size="10.5" fill="#111827">equal_wall | cap20_vs_legacy | qap</text>
+<line x1="513.5" y1="480" x2="628.5" y2="480" stroke="#1d4ed8" stroke-width="2.2"/>
+<circle cx="574.4" cy="480" r="3.6" fill="#1d4ed8"/>
+<text x="16" y="508" font-family="monospace" font-size="10.5" fill="#111827">equal_wall | no_nm_vs_legacy | tsp</text>
+<line x1="571.8" y1="504" x2="676.7" y2="504" stroke="#9333ea" stroke-width="2.2"/>
+<circle cx="623.1" cy="504" r="3.6" fill="#9333ea"/>
+<text x="16" y="532" font-family="monospace" font-size="10.5" fill="#111827">equal_wall | no_nm_vs_legacy | mdkp</text>
+<line x1="585.0" y1="528" x2="585.0" y2="528" stroke="#9333ea" stroke-width="2.2"/>
+<circle cx="585.0" cy="528" r="3.6" fill="#9333ea"/>
+<text x="16" y="556" font-family="monospace" font-size="10.5" fill="#111827">equal_wall | no_nm_vs_legacy | qap</text>
+<line x1="615.9" y1="552" x2="687.5" y2="552" stroke="#9333ea" stroke-width="2.2"/>
+<circle cx="649.9" cy="552" r="3.6" fill="#9333ea"/>
+<text x="16" y="580" font-family="monospace" font-size="10.5" fill="#111827">equal_wall | v3_rvnd_vs_legacy | tsp</text>
+<line x1="330.0" y1="576" x2="517.0" y2="576" stroke="#b45309" stroke-width="2.2"/>
+<circle cx="418.1" cy="576" r="3.6" fill="#b45309"/>
+<text x="16" y="604" font-family="monospace" font-size="10.5" fill="#111827">equal_wall | v3_rvnd_vs_legacy | mdkp</text>
+<line x1="585.0" y1="600" x2="585.0" y2="600" stroke="#b45309" stroke-width="2.2"/>
+<circle cx="585.0" cy="600" r="3.6" fill="#b45309"/>
+<text x="16" y="628" font-family="monospace" font-size="10.5" fill="#111827">equal_wall | v3_rvnd_vs_legacy | qap</text>
+<line x1="623.8" y1="624" x2="721.2" y2="624" stroke="#b45309" stroke-width="2.2"/>
+<circle cx="670.6" cy="624" r="3.6" fill="#b45309"/>
+<text x="330.0" y="658" text-anchor="middle" font-family="monospace" font-size="10" fill="#475569">-6.4%</text>
+<text x="565.2" y="658" text-anchor="middle" font-family="monospace" font-size="10" fill="#475569">-0.5%</text>
+<text x="585.0" y="658" text-anchor="middle" font-family="monospace" font-size="10" fill="#475569">+0.0%</text>
+<text x="604.8" y="658" text-anchor="middle" font-family="monospace" font-size="10" fill="#475569">+0.5%</text>
+<text x="840.0" y="658" text-anchor="middle" font-family="monospace" font-size="10" fill="#475569">+6.4%</text>
+</svg>
