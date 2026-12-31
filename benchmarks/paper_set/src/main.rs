@@ -38,6 +38,7 @@ use rko_core::local_search::SwapNeighborhood;
 use rko_core::local_search::{RvndOptions, RvndOrder};
 use rko_core::mh::ipr::{IprEndpointSelector, IprOptions, IprStrategy};
 use rko_core::mh::{Algorithm, Spec};
+use rko_core::nm_exchange::NmExchangeOptions;
 use rko_core::operators::NmPairSelector;
 use rko_core::operators::ShakeMoves;
 use rko_core::operators::{BlendKernel, BlendSettings};
@@ -107,6 +108,7 @@ struct Args {
     rvnd_options: RvndOptions,
     ipr_options: IprOptions,
     nm_pair_selector: NmPairSelector,
+    nm_exchange: NmExchangeOptions,
     history_limit: usize,
     restart_fraction: f64,
     restart_archive: RestartArchiveOptions,
@@ -209,6 +211,19 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
         }
         "--nm-pair-selector" => {
             args.nm_pair_selector = NmPairSelector::from_str(val)?;
+        }
+        "--nm-exchange" => {
+            args.nm_exchange.enabled = parse_on_off(val, "--nm-exchange")?;
+        }
+        "--nm-tau-min" => {
+            args.nm_exchange.tau_min = val
+                .parse()
+                .map_err(|_| format!("invalid --nm-tau-min '{val}'"))?;
+        }
+        "--nm-tau-max" => {
+            args.nm_exchange.tau_max = val
+                .parse()
+                .map_err(|_| format!("invalid --nm-tau-max '{val}'"))?;
         }
         "--history-limit" => {
             args.history_limit = val
@@ -344,6 +359,7 @@ fn parse_args() -> Result<Args, String> {
         rvnd_options: RvndOptions::default(),
         ipr_options: IprOptions::default(),
         nm_pair_selector: NmPairSelector::Default,
+        nm_exchange: NmExchangeOptions::default(),
         history_limit: 0,
         restart_fraction: 1.0,
         restart_archive: RestartArchiveOptions::default(),
@@ -447,6 +463,7 @@ fn build_config(args: &Args, spec_count: usize, dimension: usize) -> Result<Conf
         rvnd_options: args.rvnd_options,
         ipr_options: args.ipr_options,
         nm_pair_selector: args.nm_pair_selector,
+        nm_exchange: args.nm_exchange,
         history_limit: args.history_limit,
         restart_fraction: args.restart_fraction,
         restart_archive: args.restart_archive,
@@ -633,5 +650,56 @@ fn main() -> ExitCode {
             eprintln!("error: {message}");
             ExitCode::from(2)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_nm_exchange_flags_and_wires_config() {
+        let mut args = Args {
+            verify: false,
+            keys: Vec::new(),
+            cost: None,
+            family: String::from("tsp"),
+            instance: String::from("dummy.tsp"),
+            index: 0,
+            mode: String::from("default"),
+            profile: ParameterProfile::Default,
+            adaptive: true,
+            total_evaluations: Some(1_000),
+            time_limit: None,
+            pool_size: Config::default().pool_size,
+            pool_replacement: ReplacementPolicy::Current,
+            prefill: false,
+            prefill_collision: PrefillCollision::Keep,
+            prefill_collision_retries: Config::default().prefill_collision_retries,
+            nelder_mead_budget: NmBudgetArg::Legacy,
+            shake_moves: ShakeMovesArg::Exact(ShakeMoves::Classic),
+            ls_strategy: Config::default().ls_strategy,
+            swap_neighborhood: SwapNeighborhood::Exhaustive,
+            chaos_local_search: false,
+            rvnd_options: RvndOptions::default(),
+            ipr_options: IprOptions::default(),
+            nm_pair_selector: NmPairSelector::Default,
+            nm_exchange: NmExchangeOptions::default(),
+            history_limit: 0,
+            restart_fraction: 1.0,
+            restart_archive: RestartArchiveOptions::default(),
+            blend: BlendSettings::default(),
+            boundary: Boundary::Reject,
+            seed: 0,
+            threads: 1,
+        };
+        apply_flag(&mut args, "--nm-exchange", "on").expect("parse on");
+        apply_flag(&mut args, "--nm-tau-min", "0.01").expect("parse tau_min");
+        apply_flag(&mut args, "--nm-tau-max", "0.25").expect("parse tau_max");
+        let cfg = build_config(&args, 10, 50).expect("build config");
+        assert!(cfg.nm_exchange.enabled);
+        assert!((cfg.nm_exchange.tau_min - 0.01).abs() < 1e-12);
+        assert!((cfg.nm_exchange.tau_max - 0.25).abs() < 1e-12);
+        assert!(apply_flag(&mut args, "--nm-exchange", "maybe").is_err());
     }
 }
