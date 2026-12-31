@@ -31,7 +31,7 @@ Inputs outside `[0, 1)` are clamped into the arm domain and counted. Fixed-point
 
 ## Diagnostic metrics per (instance, source, arm)
 
-Chromosomes that lose a distinct key value (new tie), phenotype change rate (canonical TSP edge set, QAP assignment, MDKP selection, exact objective for Rastrigin), objective change rate and largest relative objective difference, exact incremental-swap rate of the core TSP evaluator, neutral single-key move rate at perturbations `0.05` and `0.000001`, largest per-key absolute error, largest relative error of L2 distance and cosine dissimilarity between consecutive chromosomes.
+Chromosomes that lose a distinct key value (new tie), phenotype change rate (canonical TSP edge set, QAP assignment, MDKP selection; for Rastrigin the decoded solution is unchanged when the objective differs by at most a relative `1e-6`), objective change rate and largest relative objective difference, exact incremental-swap rate of the core TSP evaluator, neutral single-key move rate at perturbations `0.05` and `0.000001`, largest per-key absolute error, largest relative error of L2 distance and cosine dissimilarity between consecutive chromosomes.
 
 ## Kernel harness
 
