@@ -96,7 +96,7 @@ fn snapshot_round_trips_exactly() {
 #[test]
 fn decoder_rejects_each_malformed_document() {
     let text = snapshot_of(&grid_spec(Algorithm::Ils, &ils_axes(), true)).encode();
-    let cases: [(String, &str); 9] = [
+    let cases: [(String, &str); 10] = [
         (
             text.replacen(SCHEMA_LINE, "RKO-QTABLE 2", 1),
             "must start with",
@@ -120,6 +120,10 @@ fn decoder_rejects_each_malformed_document() {
             "holds 1 parameters",
         ),
         (format!("{text}extra\n"), "after its last state"),
+        (
+            text.replacen("parameters 2", &format!("parameters {}", usize::MAX), 1),
+            "must start with 'axis'",
+        ),
         (
             text.lines().take(10).collect::<Vec<_>>().join("\n"),
             "ends before",
