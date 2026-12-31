@@ -33,6 +33,7 @@ mod tsp;
 use instance::{Instance, Judgement};
 use rko_core::config::Config;
 use rko_core::engine::{ArchiveRetention, ArchiveRetrieval, RestartArchiveOptions, run_portfolio};
+use rko_core::local_search::{RvndOptions, RvndOrder};
 use rko_core::mh::ipr::{IprEndpointSelector, IprOptions, IprStrategy};
 use rko_core::mh::{Algorithm, Spec};
 use rko_core::pool::ReplacementPolicy;
@@ -60,6 +61,7 @@ struct Args {
     prefill: bool,
     prefill_collision: PrefillCollision,
     prefill_collision_retries: usize,
+    rvnd_options: RvndOptions,
     ipr_options: IprOptions,
     restart_fraction: f64,
     restart_archive: RestartArchiveOptions,
@@ -126,6 +128,15 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
                 .parse()
                 .map_err(|_| format!("invalid --prefill-retries '{val}'"))?;
         }
+        "--rvnd-order" => {
+            args.rvnd_options.order = RvndOrder::from_str(val)?;
+        }
+        "--rvnd-max-sweeps" => {
+            args.rvnd_options.max_sweeps = parse_rvnd_max_sweeps(val)?;
+        }
+        "--rvnd-inline-nm" => {
+            args.rvnd_options.include_nelder_mead = parse_on_off("--rvnd-inline-nm", val)?;
+        }
         "--ipr-strategy" => {
             args.ipr_options.strategy = IprStrategy::from_str(val)?;
         }
@@ -175,6 +186,23 @@ fn parse_prefill_mode(text: &str) -> Result<(bool, PrefillCollision), String> {
     }
 }
 
+fn parse_rvnd_max_sweeps(text: &str) -> Result<Option<usize>, String> {
+    if text == "none" {
+        return Ok(None);
+    }
+    text.parse::<usize>()
+        .map(Some)
+        .map_err(|_| format!("invalid --rvnd-max-sweeps '{text}'; use none or a positive integer"))
+}
+
+fn parse_on_off(flag: &str, text: &str) -> Result<bool, String> {
+    match text {
+        "on" => Ok(true),
+        "off" => Ok(false),
+        other => Err(format!("invalid {flag} '{other}'; use on or off")),
+    }
+}
+
 fn parse_keys(text: &str) -> Result<Vec<f64>, String> {
     text.split(',')
         .map(|part| match part.parse::<f64>() {
@@ -207,6 +235,7 @@ fn parse_args() -> Result<Args, String> {
         prefill: false,
         prefill_collision: PrefillCollision::Keep,
         prefill_collision_retries: Config::default().prefill_collision_retries,
+        rvnd_options: RvndOptions::default(),
         ipr_options: IprOptions::default(),
         restart_fraction: 1.0,
         restart_archive: RestartArchiveOptions::default(),
@@ -269,6 +298,7 @@ fn build_config(args: &Args, spec_count: usize) -> Result<Config, String> {
         prefill: args.prefill,
         prefill_collision: args.prefill_collision,
         prefill_collision_retries: args.prefill_collision_retries,
+        rvnd_options: args.rvnd_options,
         ipr_options: args.ipr_options,
         restart_fraction: args.restart_fraction,
         restart_archive: args.restart_archive,
