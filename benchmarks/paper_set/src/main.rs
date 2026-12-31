@@ -35,6 +35,7 @@ use rko_core::config::Config;
 use rko_core::engine::{ArchiveRetention, ArchiveRetrieval, RestartArchiveOptions, run_portfolio};
 use rko_core::mh::ipr::{IprEndpointSelector, IprOptions, IprStrategy};
 use rko_core::mh::{Algorithm, Spec};
+use rko_core::operators::NmPairSelector;
 use rko_core::pool::ReplacementPolicy;
 use rko_core::presets::{self, ParameterProfile};
 use rko_core::seeding::PrefillCollision;
@@ -61,6 +62,7 @@ struct Args {
     prefill_collision: PrefillCollision,
     prefill_collision_retries: usize,
     ipr_options: IprOptions,
+    nm_pair_selector: NmPairSelector,
     restart_fraction: f64,
     restart_archive: RestartArchiveOptions,
     seed: u64,
@@ -131,6 +133,9 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
         }
         "--ipr-selector" => {
             args.ipr_options.endpoint_selector = IprEndpointSelector::from_str(val)?;
+        }
+        "--nm-pair-selector" => {
+            args.nm_pair_selector = NmPairSelector::from_str(val)?;
         }
         "--restart-fraction" => {
             args.restart_fraction = val
@@ -208,6 +213,7 @@ fn parse_args() -> Result<Args, String> {
         prefill_collision: PrefillCollision::Keep,
         prefill_collision_retries: Config::default().prefill_collision_retries,
         ipr_options: IprOptions::default(),
+        nm_pair_selector: NmPairSelector::Default,
         restart_fraction: 1.0,
         restart_archive: RestartArchiveOptions::default(),
         seed: 0,
@@ -270,6 +276,7 @@ fn build_config(args: &Args, spec_count: usize) -> Result<Config, String> {
         prefill_collision: args.prefill_collision,
         prefill_collision_retries: args.prefill_collision_retries,
         ipr_options: args.ipr_options,
+        nm_pair_selector: args.nm_pair_selector,
         restart_fraction: args.restart_fraction,
         restart_archive: args.restart_archive,
         threads: Some(args.threads),

@@ -30,7 +30,7 @@
 
 use crate::intensification::LocalSearchBudget;
 use crate::local_search::{RvndOptions, SwapNeighborhood};
-use crate::operators::BlendSettings;
+use crate::operators::{BlendSettings, NmPairSelector};
 use crate::problem::{Incremental, Problem};
 use crate::qlearning::QTableExchange;
 pub use crate::search_types::{AnnealingTrace, HistoryPoint, Stop};
@@ -55,6 +55,7 @@ pub struct Search<'a> {
     chaos_local_search: bool,
     rvnd_options: RvndOptions,
     blend: BlendSettings,
+    nm_pair_selector: NmPairSelector,
     best_cost: f64,
     best_keys: Vec<f64>,
     history_limit: usize,
@@ -93,6 +94,7 @@ impl<'a> Search<'a> {
             chaos_local_search: false,
             rvnd_options: RvndOptions::default(),
             blend: BlendSettings::default(),
+            nm_pair_selector: NmPairSelector::Default,
             best_cost: f64::INFINITY,
             best_keys: Vec::new(),
             history_limit,
@@ -126,6 +128,7 @@ impl<'a> Search<'a> {
             .with_chaos_local_search(config.chaos_local_search)
             .with_rvnd_options(config.rvnd_options)
             .with_blend(config.blend)
+            .with_nm_pair_selector(config.nm_pair_selector)
             .with_qtable(QTableExchange::from_config(config))
     }
 
@@ -209,6 +212,20 @@ impl<'a> Search<'a> {
     #[must_use]
     pub fn blend(&self) -> BlendSettings {
         self.blend
+    }
+
+    /// Sets the opt-in elite pair selector used by Nelder-Mead simplex initialization.
+    #[must_use]
+    pub fn with_nm_pair_selector(mut self, selector: NmPairSelector) -> Self {
+        self.nm_pair_selector = selector;
+        self
+    }
+
+    /// Elite pair selector used by Nelder-Mead calls of this search.
+    #[inline]
+    #[must_use]
+    pub fn nm_pair_selector(&self) -> NmPairSelector {
+        self.nm_pair_selector
     }
 
     /// Number of keys in the underlying problem.
