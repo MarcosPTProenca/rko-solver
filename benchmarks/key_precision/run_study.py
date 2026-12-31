@@ -11,7 +11,8 @@ Technical approach:
 Flow (pseudocode):
 1. `diagnostics`: fetch instances and write `diagnostics.csv`.
 2. `timing`: write `kernels.csv`, `memory.csv`, `decode_cost.csv` and `host.json`.
-3. `report`: derive summaries, verdicts, the SVG figure and the LaTeX report.
+3. `control`: write the post-hoc `control.csv` and `control_host.json`.
+4. `report`: derive summaries, verdicts, the SVG figure and the LaTeX report.
 
 Important criteria:
 - Run `timing` only when no other measured study shares the host.
@@ -116,6 +117,17 @@ def run_timing(binary: Path, cache: Path) -> None:
     (HERE / "host.json").write_text(json.dumps(host, indent=2) + "\n", encoding="utf-8")
 
 
+def run_control(binary: Path) -> None:
+    """Write `control.csv` and `control_host.json` for the post-hoc control.
+
+    Args:
+        binary (Path): Built study executable.
+    """
+    host = host_provenance()
+    (HERE / "control.csv").write_text(capture(binary, "control", str(ROUNDS)), encoding="utf-8")
+    (HERE / "control_host.json").write_text(json.dumps(host, indent=2) + "\n", encoding="utf-8")
+
+
 def main() -> int:
     """Run one study command.
 
@@ -123,7 +135,7 @@ def main() -> int:
         int: Zero on success.
     """
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("diagnostics", "timing", "report"))
+    parser.add_argument("command", choices=("diagnostics", "timing", "control", "report"))
     parser.add_argument("--cache", type=Path, default=Path("/tmp/rko-paper-set"))
     parser.add_argument(
         "--binary", type=Path, default=HERE / "target" / "release" / "rko-key-precision"
@@ -133,6 +145,8 @@ def main() -> int:
         run_diagnostics(options.binary, options.cache)
     elif options.command == "timing":
         run_timing(options.binary, options.cache)
+    elif options.command == "control":
+        run_control(options.binary)
     else:
         report.write_outputs(HERE)
     return 0

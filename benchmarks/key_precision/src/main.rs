@@ -8,7 +8,7 @@
 //!
 //! Flow (pseudocode):
 //! 1. `diagnostics <cache>` compares arms on uniform and trajectory samples.
-//! 2. `kernels <rounds>` times every cell.
+//! 2. `kernels <rounds>` times every cell; `control <rounds>` times the post-hoc control.
 //! 3. `memory <arm> <dimension> <population>` reports resident growth in a fresh process.
 //! 4. `decode-cost <cache> <rounds>` times one `f64` evaluation per instance.
 //!
@@ -114,11 +114,11 @@ fn diagnostics(cache: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn kernel_campaign(rounds: usize) {
+fn kernel_campaign(selected: &[&'static str], rounds: usize) {
     println!("round,arm,kernel,dimension,population,genes,nanoseconds,load1");
     for dimension in kernels::DIMENSIONS {
         for population in kernels::POPULATIONS {
-            run_cell(dimension, population, rounds, &mut |s| {
+            run_cell((dimension, population), selected, rounds, &mut |s| {
                 println!(
                     "{},{},{},{},{},{},{},{}",
                     s.round,
@@ -183,14 +183,18 @@ fn dispatch(arguments: &[String]) -> Result<(), String> {
     match words.as_slice() {
         ["diagnostics", cache] => diagnostics(Path::new(cache)),
         ["kernels", rounds] => {
-            kernel_campaign(number(rounds)?);
+            kernel_campaign(&kernels::KERNELS, number(rounds)?);
+            Ok(())
+        }
+        ["control", rounds] => {
+            kernel_campaign(&kernels::CONTROL_KERNELS, number(rounds)?);
             Ok(())
         }
         ["memory", arm, dimension, population] => {
             memory(arm, number(dimension)?, number(population)?)
         }
         ["decode-cost", cache, rounds] => decode_cost(Path::new(cache), number(rounds)?),
-        _ => Err("expected diagnostics, kernels, memory or decode-cost".to_owned()),
+        _ => Err("expected diagnostics, kernels, control, memory or decode-cost".to_owned()),
     }
 }
 

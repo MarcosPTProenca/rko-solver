@@ -36,6 +36,7 @@ POPULATIONS = (100, 1000)
 CANDIDATES = ("f32", "u32")
 TIMED = ("f32", "u32", "u16")
 PIPELINES = ("pipeline_sort", "pipeline_threshold")
+CONTROL_PIPELINES = ("pipeline_sort_unpredictable", "pipeline_threshold_unpredictable")
 TOLERANCE = 0.001
 SPEED_RATIO = 0.90
 SPEED_UPPER = 0.95
@@ -190,12 +191,13 @@ def neutrality_holds(rows: list[Row], arm: str) -> bool:
     )
 
 
-def speed_cells(summary: list[Row], arm: str) -> list[str]:
+def speed_cells(summary: list[Row], arm: str, pipelines: tuple[str, ...] = PIPELINES) -> list[str]:
     """List the pipeline cells that pass G1 for one arm.
 
     Args:
         summary (list[Row]): Kernel summary rows.
         arm (str): Candidate arm.
+        pipelines (tuple[str, ...]): Kernels that count as candidate pipelines.
 
     Returns:
         list[str]: Labels of the passing cells.
@@ -204,7 +206,7 @@ def speed_cells(summary: list[Row], arm: str) -> list[str]:
         f"{row['kernel']} {row['dimension']}x{row['population']}"
         for row in summary
         if row["arm"] == arm
-        and row["kernel"] in PIPELINES
+        and row["kernel"] in pipelines
         and float(row["ratio"]) <= SPEED_RATIO
         and float(row["ci_high"]) < SPEED_UPPER
     ]
@@ -330,8 +332,35 @@ def tex_table(columns: tuple[str, ...], rows: list[Row]) -> str:
     return "\n".join(lines)
 
 
+def render_control(control: list[Row]) -> str:
+    """Render the post-hoc control section, or nothing when the control did not run.
+
+    Args:
+        control (list[Row]): Control summary rows.
+
+    Returns:
+        str: LaTeX fragment.
+    """
+    if not control:
+        return ""
+    passing = ", ".join(
+        f"{arm}: {len(speed_cells(control, arm, CONTROL_PIPELINES))}" for arm in CANDIDATES
+    )
+    rows = [row for row in control if row["kernel"] in CONTROL_PIPELINES]
+    return "\n".join(
+        [
+            r"\subsection*{Post-hoc control (not preregistered)}",
+            "Every arm selects parents through an unpredictable-branch hint. "
+            f"Pipeline cells still meeting the G1 numbers: {passing}.",
+            tex_table(
+                ("kernel", "dimension", "population", "arm", "ratio", "ci_low", "ci_high"), rows
+            ),
+        ]
+    )
+
+
 def render_report(
-    diagnostics: list[Row], summary: list[Row], decisions: list[Row], host: str
+    diagnostics: list[Row], summary: list[Row], decisions: list[Row], appendix: str
 ) -> str:
     """Build the standalone LaTeX report.
 
@@ -339,7 +368,7 @@ def render_report(
         diagnostics (list[Row]): Diagnostic rows.
         summary (list[Row]): Kernel summary rows.
         decisions (list[Row]): Verdict rows.
-        host (str): Host provenance as one line of JSON.
+        appendix (str): Control and host sections.
 
     Returns:
         str: LaTeX document.
@@ -369,10 +398,7 @@ def render_report(
                 ("kernel", "dimension", "population", "arm", "ratio", "ci_low", "ci_high"),
                 pipelines,
             ),
-            r"\subsection*{Host}",
-            r"\begin{verbatim}",
-            host,
-            r"\end{verbatim}",
+            appendix,
             r"\end{document}",
             "",
         ]
@@ -389,9 +415,22 @@ def write_outputs(directory: Path) -> None:
     summary = summarize_kernels(read_rows(directory / "kernels.csv"))
     decisions = verdicts(diagnostics, summary)
     host = json.dumps(json.loads((directory / "host.json").read_text(encoding="utf-8")), indent=1)
+    control: list[Row] = []
+    if (directory / "control.csv").is_file():
+        control = summarize_kernels(read_rows(directory / "control.csv"))
+        write_rows(directory / "control_summary.csv", control)
+    appendix = "\n".join(
+        [
+            render_control(control),
+            r"\subsection*{Host}",
+            r"\begin{verbatim}",
+            host,
+            r"\end{verbatim}",
+        ]
+    )
     write_rows(directory / "kernel_summary.csv", summary)
     write_rows(directory / "verdicts.csv", decisions)
     (directory / "pipeline_ratios.svg").write_text(render_figure(summary), encoding="utf-8")
     (directory / "report.tex").write_text(
-        render_report(diagnostics, summary, decisions, host), encoding="utf-8"
+        render_report(diagnostics, summary, decisions, appendix), encoding="utf-8"
     )

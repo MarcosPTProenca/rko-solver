@@ -22,7 +22,7 @@
 
 use crate::quantize::Key;
 use rko_core::rng::Rng;
-use std::hint::black_box;
+use std::hint::{black_box, select_unpredictable};
 use std::time::Instant;
 
 /// Dimensions of the preregistered cells.
@@ -41,6 +41,13 @@ pub const KERNELS: [&str; 8] = [
     "threshold",
     "pipeline_sort",
     "pipeline_threshold",
+];
+
+/// Post-hoc control kernels, identical except for an unpredictable-branch hint on selection.
+pub const CONTROL_KERNELS: [&str; 3] = [
+    "crossover_unpredictable",
+    "pipeline_sort_unpredictable",
+    "pipeline_threshold_unpredictable",
 ];
 
 const GENES_PER_SAMPLE: usize = 1_000_000;
@@ -81,17 +88,20 @@ impl<K: Key> Cell<K> {
     ///
     /// # Panics
     ///
-    /// Panics on a kernel name outside [`KERNELS`].
+    /// Panics on a kernel name outside [`KERNELS`] and [`CONTROL_KERNELS`].
     pub fn run(&mut self, kernel: &str, rng: &mut Rng) -> u64 {
         match kernel {
             "quantize" => self.quantize(),
             "expand" => self.expand(),
             "copy" => self.copy(),
-            "crossover" => self.crossover(rng),
+            "crossover" => self.crossover::<false>(rng),
             "sort" => self.sort(),
             "threshold" => self.threshold(),
-            "pipeline_sort" => self.pipeline(rng, decode_sort),
-            "pipeline_threshold" => self.pipeline(rng, decode_threshold),
+            "pipeline_sort" => self.pipeline::<false>(rng, decode_sort),
+            "pipeline_threshold" => self.pipeline::<false>(rng, decode_threshold),
+            "crossover_unpredictable" => self.crossover::<true>(rng),
+            "pipeline_sort_unpredictable" => self.pipeline::<true>(rng, decode_sort),
+            "pipeline_threshold_unpredictable" => self.pipeline::<true>(rng, decode_threshold),
             other => panic!("unknown kernel {other}"),
         }
     }
@@ -117,9 +127,9 @@ impl<K: Key> Cell<K> {
         black_box(&self.children).len() as u64
     }
 
-    fn crossover(&mut self, rng: &mut Rng) -> u64 {
+    fn crossover<const HINTED: bool>(&mut self, rng: &mut Rng) -> u64 {
         for child in self.children.chunks_exact_mut(self.dimension) {
-            cross(&self.parents, self.population, child, rng);
+            cross::<K, HINTED>(&self.parents, self.population, child, rng);
         }
         black_box(&self.children).len() as u64
     }
@@ -142,12 +152,12 @@ impl<K: Key> Cell<K> {
         total
     }
 
-    fn pipeline(&mut self, rng: &mut Rng, decode: Decoder) -> u64 {
+    fn pipeline<const HINTED: bool>(&mut self, rng: &mut Rng, decode: Decoder) -> u64 {
         let mutants = self.population / 10;
         let mut total = 0;
         for (index, child) in self.children.chunks_exact_mut(self.dimension).enumerate() {
             if index < self.population - mutants {
-                cross(&self.parents, self.population, child, rng);
+                cross::<K, HINTED>(&self.parents, self.population, child, rng);
             } else {
                 for slot in child.iter_mut() {
                     *slot = K::pack(rng.f64());
@@ -180,14 +190,22 @@ fn expand_into<K: Key>(row: &[K], out: &mut [f64]) {
 }
 
 #[inline]
-fn cross<K: Key>(parents: &[K], population: usize, child: &mut [K], rng: &mut Rng) {
+fn cross<K: Key, const HINTED: bool>(
+    parents: &[K],
+    population: usize,
+    child: &mut [K],
+    rng: &mut Rng,
+) {
     let width = child.len();
     let first = rng.below(population) * width;
     let second = rng.below(population) * width;
     let elite = &parents[first..first + width];
     let other = &parents[second..second + width];
     for ((slot, &from_elite), &from_other) in child.iter_mut().zip(elite).zip(other) {
-        *slot = if rng.f64() < 0.7 {
+        let inherit = rng.f64() < 0.7;
+        *slot = if HINTED {
+            select_unpredictable(inherit, from_elite, from_other)
+        } else if inherit {
             from_elite
         } else {
             from_other
@@ -271,8 +289,13 @@ impl Arms {
     }
 }
 
-/// Times every kernel of one cell for `rounds` paired rounds, handing each sample to `emit`.
-pub fn run_cell(dimension: usize, population: usize, rounds: usize, emit: &mut dyn FnMut(Sample)) {
+/// Times `selected` kernels of one cell for `rounds` paired rounds, handing each sample to `emit`.
+pub fn run_cell(
+    (dimension, population): (usize, usize),
+    selected: &[&'static str],
+    rounds: usize,
+    emit: &mut dyn FnMut(Sample),
+) {
     let mut arms = Arms {
         wide: Cell::new(dimension, population),
         single: Cell::new(dimension, population),
@@ -282,7 +305,7 @@ pub fn run_cell(dimension: usize, population: usize, rounds: usize, emit: &mut d
     let repeats = (GENES_PER_SAMPLE / (dimension * population)).max(1);
     let mut order_rng = Rng::new((dimension * 31 + population) as u64);
     for round in 0..rounds {
-        for kernel in KERNELS {
+        for &kernel in selected {
             let mut order = STORAGE;
             order_rng.shuffle(&mut order);
             for arm in order {
@@ -364,9 +387,18 @@ mod tests {
     }
 
     #[test]
+    fn control_kernels_build_the_same_children() {
+        let mut plain = Cell::<u32>::new(16, 8);
+        let mut hinted = Cell::<u32>::new(16, 8);
+        plain.run("crossover", &mut Rng::new(9));
+        hinted.run("crossover_unpredictable", &mut Rng::new(9));
+        assert_eq!(plain.children, hinted.children);
+    }
+
+    #[test]
     fn a_cell_emits_one_sample_per_round_arm_and_kernel() {
         let mut count = 0;
-        run_cell(8, 4, 2, &mut |sample| {
+        run_cell((8, 4), &KERNELS, 2, &mut |sample| {
             assert!(sample.genes >= 32);
             count += 1;
         });
