@@ -1,0 +1,25 @@
+use crate::instance::Instance;
+
+#[derive(Debug, Default)]
+pub struct Scratch {}
+
+pub fn decode(_instance: &Instance, keys: &[f64], _scratch: &mut Scratch, tour: &mut [usize]) {
+    for (index, city) in tour.iter_mut().enumerate() {
+        *city = index;
+    }
+    tour.sort_unstable_by(|&left, &right| {
+        keys[left]
+            .total_cmp(&keys[right])
+            .then_with(|| left.cmp(&right))
+    });
+
+    if !tour.is_empty() {
+        let start = tour
+            .iter()
+            .enumerate()
+            .min_by(|(_, left), (_, right)| keys[**left].total_cmp(&keys[**right]))
+            .map(|(index, _)| index)
+            .unwrap_or(0);
+        tour.rotate_left(start);
+    }
+}

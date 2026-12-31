@@ -1,0 +1,49 @@
+use crate::instance::Instance;
+
+#[derive(Debug, Default)]
+pub struct Scratch {
+    order: Vec<usize>,
+}
+
+pub fn decode(instance: &Instance, keys: &[f64], scratch: &mut Scratch, selected: &mut [bool]) {
+    let items = instance.items();
+    let n = items.len();
+    let order = &mut scratch.order;
+    order.clear();
+    order.extend(0..n);
+    order.sort_unstable_by(|&left, &right| {
+        keys[right]
+            .total_cmp(&keys[left])
+            .then_with(|| left.cmp(&right))
+    });
+
+    let mut total_weight = 0;
+    for &index in order.iter() {
+        let weight = items[index].weight;
+        if weight <= instance.capacity() - total_weight {
+            selected[index] = true;
+            total_weight += weight;
+        }
+    }
+
+    for out_pos in 0..n {
+        let out = order[out_pos];
+        if !selected[out] {
+            continue;
+        }
+        for in_pos in 0..n {
+            let incoming = order[in_pos];
+            if selected[incoming] {
+                continue;
+            }
+            let new_weight = total_weight - items[out].weight + items[incoming].weight;
+            if new_weight <= instance.capacity()
+                && items[incoming].profit > items[out].profit
+            {
+                selected[out] = false;
+                selected[incoming] = true;
+                total_weight = new_weight;
+            }
+        }
+    }
+}

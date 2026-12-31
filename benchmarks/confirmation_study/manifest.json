@@ -1,0 +1,335 @@
+{
+  "schema_version": 1,
+  "design": {
+    "generator": "rko-cohort-v1",
+    "knapsack_sizes": [
+      200,
+      500
+    ],
+    "tsp_sizes": [
+      100,
+      200
+    ],
+    "instances_per_size": 20,
+    "knapsack_max_value": 1000,
+    "tsp_max_coordinate": 10000,
+    "solver_seeds": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+    ],
+    "evaluations_per_unit": 1000,
+    "cell_seconds": 300,
+    "compile_seconds": 300,
+    "budget_seconds": 108000,
+    "proposals": 10,
+    "model": "gpt-6-luna",
+    "practical_effect": 0.001,
+    "resamples": 10000
+  },
+  "core": {
+    "dirty": false,
+    "git_revision": "4a2695b3cc41c7a0aa88f51dc2e449838c941c32",
+    "name": "rko-core",
+    "version": "0.3.0-dev"
+  },
+  "exposed_sha256": [
+    "073a10609c5324abc5e223a01e99f91f5f54546a3ac5ed8e36d17de58db6566a",
+    "13dbd2f69ef3b59cb89dd66b1c13ea8da3aacc35a689661a998a5d4c7b676424",
+    "384a9d504b57691ab776e221deead97da90ad4344faa5c282220ef1c198910ac",
+    "4bf3776cbe66a71436da148e9e30cb35e0e408fbb4cea7894d55c57cfd166c82",
+    "89be45e4b805369925497f7c831ae35245454c0b9c42fd59e30c3d94107dded9",
+    "90dfec19d81694c094cbf36e2a7b2a8ba0d387f429e118affa1f9f31b3aa1676",
+    "91538029ac9dbebfed6673d8a21859ca5aab957059036e583cec0651891fb599",
+    "a9b4edda449a6219bddabef8858cae57756a4301b8190bfee250ef4471c64ef7",
+    "b4e4b65876efec9d9915943d9ec0cbd0fd8188626091a80698d0fdf7e871f4aa",
+    "c671f5a057ef9dc3c1a7ca1186ebcecfbbb7c4b34f0c4ff1e4b8e2a83516d57a",
+    "d5b1861f13c74b041d08abfe793f15063e6e38e252d43f4340f0506af782b29d",
+    "fdcc9e116ce166f8cb4ba85045dede0d0988d100071bfa51ff27b241a3bb2449"
+  ],
+  "families": [
+    {
+      "family": "knapsack",
+      "image": "9432f70f4950f64b11f5ba8ea2609ec57037b8712f16eec0fcb3cf991b6531a7",
+      "arms": [
+        {
+          "arm": "seed",
+          "sha256": "fccf315c5cbde92f4ff82738971fb952921ec9595c5702203899ab8a82a75c07",
+          "screened_out": false
+        },
+        {
+          "arm": "evolved",
+          "sha256": "fccf315c5cbde92f4ff82738971fb952921ec9595c5702203899ab8a82a75c07",
+          "screened_out": false
+        },
+        {
+          "arm": "random",
+          "sha256": "074399f5d54202b1fb40acb7c33aa4aa4d817901cb37edc1400985b06f90b0c6",
+          "screened_out": false
+        },
+        {
+          "arm": "first",
+          "sha256": "10184163319857511ac2c449997b3481a52f01bf53933115361fc8604dfb81f3",
+          "screened_out": false
+        }
+      ],
+      "evolved": {
+        "spec_sha256": "c43b77d87280a8f7b23498b641dd5ffe1875c8b2f30e66786e9a0ddb0610f056",
+        "attempts": 10,
+        "proposals": [
+          {
+            "hypothesis": "A bounded pass of feasible one-for-one swaps can improve the greedy selection while preserving the key-based initial decode.",
+            "provider": "openai",
+            "harness": "codex-cli 0.167.1",
+            "model": "gpt-6-luna",
+            "temperature": "unknown",
+            "usage": "1 call, 8808 tokens"
+          },
+          {
+            "hypothesis": "A profitable one-for-one exchange can improve the greedy packing when a high-value item was skipped; a final fill pass uses any capacity the exchange leaves open.",
+            "provider": "openai",
+            "harness": "codex-cli 0.167.1",
+            "model": "gpt-6-luna",
+            "temperature": "unknown",
+            "usage": "1 call, 8779 tokens"
+          },
+          {
+            "hypothesis": "Preserve key-based greedy decoding, then use bounded profitable one-item swaps and feasible additions to recover value lost to greedy packing.",
+            "provider": "openai",
+            "harness": "codex-cli 0.167.1",
+            "model": "gpt-6-luna",
+            "temperature": "unknown",
+            "usage": "1 call, 9157 tokens"
+          },
+          {
+            "hypothesis": "A single best profitable one-for-one swap after the key-ordered greedy fill can recover value that the greedy choice order misses, while a final best-fit add uses leftover capacity.",
+            "provider": "openai",
+            "harness": "codex-cli 0.167.1",
+            "model": "gpt-6-luna",
+            "temperature": "unknown",
+            "usage": "1 call, 9273 tokens"
+          },
+          {
+            "hypothesis": "A bounded profit-per-weight greedy seed followed by deterministic one-for-one and one-for-two exchanges can recover profitable combinations the key-order greedy misses.",
+            "provider": "openai",
+            "harness": "codex-cli 0.167.1",
+            "model": "gpt-6-luna",
+            "temperature": "unknown",
+            "usage": "1 call, 8979 tokens"
+          },
+          {
+            "hypothesis": "Greedy key order can leave profitable items blocked by the remaining capacity, so add a bounded best-improving one-for-one exchange pass after construction.",
+            "provider": "openai",
+            "harness": "codex-cli 0.167.1",
+            "model": "gpt-6-luna",
+            "temperature": "unknown",
+            "usage": "1 call, 9576 tokens"
+          },
+          {
+            "hypothesis": "A bounded single-item add and one-for-one swap improvement pass after greedy packing can recover profitable items that the key order misses while preserving feasibility.",
+            "provider": "openai",
+            "harness": "codex-cli 0.167.1",
+            "model": "gpt-6-luna",
+            "temperature": "unknown",
+            "usage": "1 call, 9951 tokens"
+          },
+          {
+            "hypothesis": "Greedy key order can leave profitable one-for-one exchanges; scanning additions against selected items and applying improving swaps should reduce that loss.",
+            "provider": "openai",
+            "harness": "codex-cli 0.167.1",
+            "model": "gpt-6-luna",
+            "temperature": "unknown",
+            "usage": "1 call, 10653 tokens"
+          },
+          {
+            "hypothesis": "A density-ordered greedy fill followed by bounded one-for-one swaps should recover more profit than key order alone while always preserving capacity feasibility.",
+            "provider": "openai",
+            "harness": "codex-cli 0.167.1",
+            "model": "gpt-6-luna",
+            "temperature": "unknown",
+            "usage": "1 call, 10521 tokens"
+          },
+          {
+            "hypothesis": "A bounded best-improving swap and add pass can recover profitable combinations the key-ordered greedy fill misses.",
+            "provider": "openai",
+            "harness": "codex-cli 0.167.1",
+            "model": "gpt-6-luna",
+            "temperature": "unknown",
+            "usage": "1 call, 10983 tokens"
+          }
+        ]
+      },
+      "random": {
+        "spec_sha256": "c43b77d87280a8f7b23498b641dd5ffe1875c8b2f30e66786e9a0ddb0610f056",
+        "attempts": 10,
+        "proposals": [
+          {
+            "hypothesis": "random edit: Comparison",
+            "provider": "none",
+            "harness": "random-edit",
+            "model": "none",
+            "temperature": "none",
+            "usage": "edit seed 1; no tokens"
+          },
+          {
+            "hypothesis": "random edit: SortKey",
+            "provider": "none",
+            "harness": "random-edit",
+            "model": "none",
+            "temperature": "none",
+            "usage": "edit seed 2; no tokens"
+          },
+          {
+            "hypothesis": "random edit: Comparison",
+            "provider": "none",
+            "harness": "random-edit",
+            "model": "none",
+            "temperature": "none",
+            "usage": "edit seed 3; no tokens"
+          },
+          {
+            "hypothesis": "random edit: Comparison",
+            "provider": "none",
+            "harness": "random-edit",
+            "model": "none",
+            "temperature": "none",
+            "usage": "edit seed 5; no tokens"
+          }
+        ]
+      }
+    },
+    {
+      "family": "tsp",
+      "image": "6526b36e717bd891fb28022fef61ae766e8e06ac9c0f2b37267e429680ed18da",
+      "arms": [
+        {
+          "arm": "seed",
+          "sha256": "d29a6b9c0a74a12fc787fd2f043611c6195187d41700d9af130e30fb5ce2dea5",
+          "screened_out": false
+        },
+        {
+          "arm": "evolved",
+          "sha256": "97bbdd23aaa3542c39d17de0f793511a10ab3bc40ae2c92649c3b571eb461b5b",
+          "screened_out": false
+        },
+        {
+          "arm": "random",
+          "sha256": "d29a6b9c0a74a12fc787fd2f043611c6195187d41700d9af130e30fb5ce2dea5",
+          "screened_out": false
+        },
+        {
+          "arm": "first",
+          "sha256": "4e992fdf812d190978cf01c0558c52aebf1ea26472d5719e4aa64267b9e9b569",
+          "screened_out": false
+        }
+      ],
+      "evolved": {
+        "spec_sha256": "6757283dc55fe8b846da0d7a4c91a46dc3906f5eb8c887e6a9ce2499940a188e",
+        "attempts": 10,
+        "proposals": [
+          {
+            "hypothesis": "Use the smallest key to choose the tour's starting city; for a closed TSP tour this preserves the sorted cycle's objective while changing the decoder's key mapping.",
+            "provider": "openai",
+            "harness": "codex-cli 0.167.1",
+            "model": "gpt-6-luna",
+            "temperature": "unknown",
+            "usage": "1 call, 16707 tokens"
+          },
+          {
+            "hypothesis": "A bounded 2-opt pass can shorten the key-sorted tour using the instance's pairwise distances.",
+            "provider": "openai",
+            "harness": "codex-cli 0.167.1",
+            "model": "gpt-6-luna",
+            "temperature": "unknown",
+            "usage": "1 call, 17222 tokens"
+          },
+          {
+            "hypothesis": "Starting from a key-selected nearest-neighbor tour should give 2-opt a more geographically coherent route than sorting cities by keys alone.",
+            "provider": "openai",
+            "harness": "codex-cli 0.167.1",
+            "model": "gpt-6-luna",
+            "temperature": "unknown",
+            "usage": "1 call, 9481 tokens"
+          },
+          {
+            "hypothesis": "Starting from the key-sorted tour, use bounded best-improvement 2-opt passes to avoid accepting moves that make later choices worse.",
+            "provider": "openai",
+            "harness": "codex-cli 0.167.1",
+            "model": "gpt-6-luna",
+            "temperature": "unknown",
+            "usage": "1 call, 8918 tokens"
+          },
+          {
+            "hypothesis": "Build the initial tour with a nearest-neighbor greedy walk seeded by the lowest key, then use the allowed two bounded 2-opt passes to improve it.",
+            "provider": "openai",
+            "harness": "codex-cli 0.167.1",
+            "model": "gpt-6-luna",
+            "temperature": "unknown",
+            "usage": "1 call, 9257 tokens"
+          },
+          {
+            "hypothesis": "Use nearest-insertion construction instead of nearest-neighbor, then retain the same bounded 2-opt cleanup to reduce early greedy path commitments.",
+            "provider": "openai",
+            "harness": "codex-cli 0.167.1",
+            "model": "gpt-6-luna",
+            "temperature": "unknown",
+            "usage": "1 call, 9961 tokens"
+          },
+          {
+            "hypothesis": "Choosing the strongest 2-opt improvement in each pass should avoid committing early to weaker edge swaps.",
+            "provider": "openai",
+            "harness": "codex-cli 0.167.1",
+            "model": "gpt-6-luna",
+            "temperature": "unknown",
+            "usage": "1 call, 10435 tokens"
+          },
+          {
+            "hypothesis": "Applying the bounded 2-opt passes in reverse scan order may escape the current local minima and improve tour length.",
+            "provider": "openai",
+            "harness": "codex-cli 0.167.1",
+            "model": "gpt-6-luna",
+            "temperature": "unknown",
+            "usage": "1 call, 10091 tokens"
+          }
+        ]
+      },
+      "random": {
+        "spec_sha256": "6757283dc55fe8b846da0d7a4c91a46dc3906f5eb8c887e6a9ce2499940a188e",
+        "attempts": 10,
+        "proposals": [
+          {
+            "hypothesis": "random edit: Comparison",
+            "provider": "none",
+            "harness": "random-edit",
+            "model": "none",
+            "temperature": "none",
+            "usage": "edit seed 1; no tokens"
+          },
+          {
+            "hypothesis": "random edit: SortKey",
+            "provider": "none",
+            "harness": "random-edit",
+            "model": "none",
+            "temperature": "none",
+            "usage": "edit seed 2; no tokens"
+          },
+          {
+            "hypothesis": "random edit: Comparison",
+            "provider": "none",
+            "harness": "random-edit",
+            "model": "none",
+            "temperature": "none",
+            "usage": "edit seed 3; no tokens"
+          }
+        ]
+      }
+    }
+  ]
+}

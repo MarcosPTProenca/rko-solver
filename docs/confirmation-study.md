@@ -2,8 +2,10 @@
 
 ## Native status (issue 179, audited 2026-12-29)
 
-No confirmation study has been run. The table records the audit of 2026-12-29, which opened no
-test data and called no model. The [study tooling](#study-tooling) added afterwards covers the
+The sealed study ran once and finished on 2026-12-31: the evolved TSP decoder succeeded against
+both controls and Knapsack did not. See the
+[results, limits and deviations](https://github.com/MarcosPTProenca/rko-solver/tree/main/benchmarks/confirmation_study).
+The table records the earlier audit of 2026-12-29, which opened no test data and called no model. The [study tooling](#study-tooling) added afterwards covers the
 evaluation, freeze, collector, analysis, random-edit and TSP reference rows; the other gaps
 remain.
 
@@ -60,8 +62,8 @@ same format. No result changes a default.
 
 ### Study tooling
 
-`rko-evolve` implements the protocol. It has run only in tests, with fake seeds and tiny sizes;
-no sealed seed was drawn and no sealed instance exists.
+`rko-evolve` implements the protocol. Until the sealed study above, it had run only in tests,
+with fake seeds and tiny sizes.
 
 **1. Campaigns.** For each family, run one evolution and one random-edit campaign from the same
 configuration, hence the same seed decoder, panel, budget, image and limit of 10 proposals.
