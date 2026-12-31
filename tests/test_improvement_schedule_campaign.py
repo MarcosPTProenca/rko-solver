@@ -162,6 +162,7 @@ def test_summary_svg_and_latex_rendering() -> None:
     assert r"\_" in tex
     assert r"\#" in tex
     assert "38e01d4" in tex
+    assert "Limitations and Confounds" in tex
     assert escape_tex("a_b#c%d") == r"a\_b\#c\%d"
     summary_lines = [
         line

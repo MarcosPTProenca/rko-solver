@@ -86,9 +86,24 @@ chr12a & 6/2/2 & 6/1/3 & 6/1/3 \\
 \hline
 \end{tabular}}\par\medskip
 
-\section*{Limitations}
-Each family cell pools 30 pairs across three \#178 instances with uncorrected per-cell
-sign tests. Equal-wall comparisons on a loaded host (busy fraction $>0.25$) reflect
-shared-host timing noise and do not qualify default promotion; independent confirmation
-and \#115 qualification remain required before changing any default.
+\section*{Limitations and Confounds}
+540 of 540 pairs ran with a host busy fraction above 0.25, so equal-wall outcomes and wall-time ratios carry shared-host noise.
+\begin{itemize}
+\item The legacy baseline is uniform random action selection. The legacy schedule restarts on whole
+seconds and these runs last far less than one second, so $\epsilon = 1$ at every decision in both
+regimes. A review diagnostic that logged $\epsilon$ at each decision (seed 0, \texttt{eil51},
+\texttt{st70}, \texttt{nug12}, \texttt{mknap1:0}) confirmed this, and saw the candidate's mean
+$\epsilon$ between 0.80 and 0.94. The candidate is therefore also mostly random, and
+\texttt{improvement\_vs\_legacy} is a weak test of learned behaviour.
+\item \texttt{improvement\_vs\_progress} does not hold the reward fixed.
+\texttt{progress\_schedule = true} also switches to the scale-free reward, so that contrast compares
+two schedule-and-reward modes.
+\item \texttt{improvement\_vs\_fixed\_default} changes both adaptation and schedule.
+Its differences,
+including the negative fixed-evaluation TSP interval (mean $-2.74\%$, 11 wins, 19 losses,
+sign $p = 0.20$) and the higher wall time, cannot be attributed to the improvement schedule alone.
+\item Family cells pool 30 pairs across three instances, with uncorrected per-cell sign tests.
+MDKP ties almost everywhere and gives little information.
+\item Independent confirmation and \#115 qualification are required before changing any default.
+\end{itemize}
 \end{document}

@@ -45,6 +45,27 @@ CONTRAST_ORDER: tuple[str, ...] = (
 )
 
 
+LIMITATIONS = r"""\begin{itemize}
+\item The legacy baseline is uniform random action selection. The legacy schedule restarts on whole
+seconds and these runs last far less than one second, so $\epsilon = 1$ at every decision in both
+regimes. A review diagnostic that logged $\epsilon$ at each decision (seed 0, \texttt{eil51},
+\texttt{st70}, \texttt{nug12}, \texttt{mknap1:0}) confirmed this, and saw the candidate's mean
+$\epsilon$ between 0.80 and 0.94. The candidate is therefore also mostly random, and
+\texttt{improvement\_vs\_legacy} is a weak test of learned behaviour.
+\item \texttt{improvement\_vs\_progress} does not hold the reward fixed.
+\texttt{progress\_schedule = true} also switches to the scale-free reward, so that contrast compares
+two schedule-and-reward modes.
+\item \texttt{improvement\_vs\_fixed\_default} changes both adaptation and schedule.
+Its differences,
+including the negative fixed-evaluation TSP interval (mean $-2.74\%$, 11 wins, 19 losses,
+sign $p = 0.20$) and the higher wall time, cannot be attributed to the improvement schedule alone.
+\item Family cells pool 30 pairs across three instances, with uncorrected per-cell sign tests.
+MDKP ties almost everywhere and gives little information.
+\item Independent confirmation and \#115 qualification are required before changing any default.
+\end{itemize}
+"""
+
+
 def escape_tex(text: str) -> str:
     """Escape LaTeX special characters in plain text cells.
 
@@ -238,6 +259,7 @@ def render_latex(
     flagged_pairs = sum(1 for r in raw_rows if r["load_flagged"])
     med_busy = statistics.median([float(r["host_busy_max"]) for r in raw_rows]) if raw_rows else 0.0
     max_busy = max((float(r["host_busy_max"]) for r in raw_rows), default=0.0)
+    busy_pairs = sum(1 for r in raw_rows if float(r["host_busy_max"]) > 0.25)
     table_body = "\n".join(_table_row(row) for row in summaries)
     decisions = _decision_bullets(summaries)
     per_instance = instance_tables(raw_rows)
@@ -289,11 +311,10 @@ def render_latex(
         f"{decisions}\n"
         "\\end{itemize}\n"
         f"{per_instance}\n"
-        "\\section*{Limitations}\n"
-        "Each family cell pools 30 pairs across three \\#178 instances with uncorrected per-cell\n"
-        "sign tests. Equal-wall comparisons on a loaded host (busy fraction $>0.25$) reflect\n"
-        "shared-host timing noise and do not qualify default promotion; independent confirmation\n"
-        "and \\#115 qualification remain required before changing any default.\n"
+        "\\section*{Limitations and Confounds}\n"
+        f"{busy_pairs} of {total_pairs} pairs ran with a host busy fraction above 0.25, so "
+        "equal-wall outcomes and wall-time ratios carry shared-host noise.\n"
+        f"{LIMITATIONS}"
         "\\end{document}\n"
     )
 
