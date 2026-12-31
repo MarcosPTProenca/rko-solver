@@ -100,6 +100,7 @@ struct Args {
     shake_moves: ShakeMovesArg,
     ls_strategy: u8,
     swap_neighborhood: SwapNeighborhood,
+    chaos_local_search: bool,
     ipr_options: IprOptions,
     nm_pair_selector: NmPairSelector,
     history_limit: usize,
@@ -182,6 +183,9 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
         "--swap-neighborhood" => {
             args.swap_neighborhood = SwapNeighborhood::from_str(val)?;
         }
+        "--chaos-local-search" => {
+            args.chaos_local_search = parse_on_off(val, "--chaos-local-search")?;
+        }
         "--ipr-strategy" => {
             args.ipr_options.strategy = IprStrategy::from_str(val)?;
         }
@@ -226,6 +230,14 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
         other => return Err(format!("unknown flag '{other}'")),
     }
     Ok(())
+}
+
+fn parse_on_off(text: &str, flag: &str) -> Result<bool, String> {
+    match text {
+        "on" | "true" => Ok(true),
+        "off" | "false" => Ok(false),
+        other => Err(format!("invalid {flag} '{other}'; use on or off")),
+    }
 }
 
 fn parse_prefill_mode(text: &str) -> Result<(bool, PrefillCollision), String> {
@@ -293,6 +305,7 @@ fn parse_args() -> Result<Args, String> {
         shake_moves: ShakeMovesArg::Exact(ShakeMoves::Classic),
         ls_strategy: Config::default().ls_strategy,
         swap_neighborhood: SwapNeighborhood::Exhaustive,
+        chaos_local_search: false,
         ipr_options: IprOptions::default(),
         nm_pair_selector: NmPairSelector::Default,
         history_limit: 0,
@@ -387,6 +400,7 @@ fn build_config(args: &Args, spec_count: usize, dimension: usize) -> Result<Conf
         shake_moves: args.shake_moves.resolve(dimension),
         ls_strategy: args.ls_strategy,
         swap_neighborhood: args.swap_neighborhood,
+        chaos_local_search: args.chaos_local_search,
         ipr_options: args.ipr_options,
         nm_pair_selector: args.nm_pair_selector,
         history_limit: args.history_limit,
