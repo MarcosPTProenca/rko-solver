@@ -68,6 +68,7 @@ DOC_ALLOW = frozenset(
         "benchmarks/chaos_local_search/protocol.md",
         "benchmarks/blend_crossover/protocol.md",
         "benchmarks/landscape/protocol.md",
+        "benchmarks/key_precision/protocol.md",
         "benchmarks/nm_budget/protocol.md",
         "benchmarks/prefill_collision/protocol.md",
         "benchmarks/reflected_boundary/protocol.md",
