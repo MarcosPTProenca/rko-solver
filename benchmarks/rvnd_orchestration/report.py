@@ -27,6 +27,8 @@ Inputs/Outputs:
 from __future__ import annotations
 
 import statistics
+from benchmarks.measurement.report_sections import host_text
+from benchmarks.measurement.report_sections import instance_tables
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -252,8 +254,7 @@ def render_latex(
     mean_busy, max_busy, flagged = _load_stats(raw_rows)
     verified = sum(1 for r in raw_rows if r["verified_a"] and r["verified_b"])
     feasible = sum(1 for r in raw_rows if r["feasible_a"] and r["feasible_b"])
-    cpu_text = escape_tex(str(host.get("cpu", "unknown")))
-    plat_text = escape_tex(str(host.get("platform", "unknown")))
+    measured_on = host_text(host)
     proto_text = escape_tex(protocol_commit)
     fixed_rows = _latex_rows(summaries, "fixed_eval")
     wall_rows = _latex_rows(summaries, "equal_wall")
@@ -267,7 +268,7 @@ def render_latex(
         r"& Sign $p$ & Eval B/A & Verdict \\"
     )
     return f"""\\documentclass[11pt,a4paper]{{article}}
-\\usepackage[margin=1.8cm]{{geometry}}
+\\usepackage[margin=1.8cm,landscape]{{geometry}}
 \\usepackage{{booktabs}}
 \\usepackage{{array}}
 \\title{{RKO 3.0 Qualification: RVND Orchestration Options (\\#279 / \\#237)}}
@@ -298,7 +299,7 @@ in two strictly separated regimes: equal evaluation budget (10,000 total evaluat
 equal wall time (0.08\\,s per run).
 
 \\paragraph{{Host and Verification Integrity.}}
-Host: \\texttt{{{cpu_text}}} on \\texttt{{{plat_text}}}.
+Host: {measured_on}.
 Total paired runs: {len(raw_rows)} ({verified}/{len(raw_rows)} independently verified by
 \\texttt{{rko-paper-set}}, {feasible}/{len(raw_rows)} feasible).
 Measured CPU busy fraction across runs: mean {mean_busy:.3f}, max {max_busy:.3f};
@@ -335,7 +336,29 @@ Using the preregistered $\\pm 0.5\\%$ practical margin and two-sided sign test (
 \\end{{itemize}}
 All options remain opt-in; no default promotion is performed without independent confirmation
 under \\#115. Negative and inconclusive outcomes are retained as valid scientific evidence.
-\\end{{document}}
+{LIMITATIONS}{instance_tables(raw_rows)}\\end{{document}}
+"""
+
+
+LIMITATIONS = r"""
+\section{Limitations Found in Review (Post Hoc)}
+\textbf{Operator exposure.} A review diagnostic (temporary sweep counters in a scratch copy of
+the core, legacy order, seeds 0--9, not part of the campaign) showed that two options were
+often inactive. Inline Nelder-Mead was never reached on \texttt{eil51}, \texttt{berlin52} or
+\texttt{st70} in either regime, so the TSP rows of \texttt{no\_nm} compare identical search
+behavior. No RVND call reached a 21st sweep at fixed work on any instance, nor on TSP at equal
+wall time; only a few equal-wall calls on QAP and MDKP did. \texttt{cap20} is therefore
+essentially untested: its inconclusive result is not evidence of no effect. The equal-wall TSP
+rows of \texttt{no\_nm} ($+0.962\%$) and \texttt{cap20} ($+0.475\%$) reflect timing noise.
+
+\textbf{Multiplicity.} No correction was preregistered. A post-hoc Holm adjustment over all 24
+cells keeps \texttt{v3\_rvnd} QAP ($0.00014$) and \texttt{no\_nm} QAP ($0.0093$) at equal wall
+and the \texttt{v3\_rvnd} TSP regression ($0.032$), but not the \texttt{random} QAP fixed-work
+result ($0.019$ raw, $0.40$ adjusted). The \texttt{random} verdict follows the preregistered
+rule and should be read as exploratory.
+
+\textbf{Other limits.} Each family cell pools 30 pairs from three instances, and most pairs ran
+on a loaded host.
 """
 
 

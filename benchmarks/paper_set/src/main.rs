@@ -135,7 +135,7 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
             args.rvnd_options.max_sweeps = parse_rvnd_max_sweeps(val)?;
         }
         "--rvnd-inline-nm" => {
-            args.rvnd_options.include_nelder_mead = parse_on_off("--rvnd-inline-nm", val)?;
+            args.rvnd_options.include_nelder_mead = parse_on_off(val, "--rvnd-inline-nm")?;
         }
         "--ipr-strategy" => {
             args.ipr_options.strategy = IprStrategy::from_str(val)?;
@@ -195,10 +195,10 @@ fn parse_rvnd_max_sweeps(text: &str) -> Result<Option<usize>, String> {
         .map_err(|_| format!("invalid --rvnd-max-sweeps '{text}'; use none or a positive integer"))
 }
 
-fn parse_on_off(flag: &str, text: &str) -> Result<bool, String> {
+fn parse_on_off(text: &str, flag: &str) -> Result<bool, String> {
     match text {
-        "on" => Ok(true),
-        "off" => Ok(false),
+        "on" | "true" => Ok(true),
+        "off" | "false" => Ok(false),
         other => Err(format!("invalid {flag} '{other}'; use on or off")),
     }
 }

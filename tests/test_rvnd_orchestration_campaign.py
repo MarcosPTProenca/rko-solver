@@ -126,7 +126,8 @@ def test_summarize_and_render_artifacts_escape_latex_cleanly() -> None:
     assert svg.startswith("<svg ")
     assert "random_vs_legacy" in svg
 
-    tex = render_latex(summaries, raw_rows, {"cpu": "test_cpu", "platform": "linux"}, "422b196")
+    host = {"machine": "test_cpu", "cpu_count": 6, "kernel": "linux"}
+    tex = render_latex(summaries, raw_rows, host, "422b196")
     assert r"\#279 / \#237" in tex
     assert r"test\_cpu" in tex
     assert escape_tex("a_b#c") == r"a\_b\#c"
