@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="744" viewBox="0 0 900 744">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="16" y="28" font-family="monospace" font-size="14.5" font-weight="bold">RKO #279/#238 Blend Crossover Kernel &amp; Mutation Rate: Mean Gain (95% CI)</text>
+<text x="16" y="46" font-family="monospace" font-size="11" fill="#555555">Positive favors candidate B over baseline A; shaded band is [-0.5%, +0.5%] margin</text>
+<rect x="538.9" y="52" width="92.3" height="634" fill="#f1f5f9"/>
+<line x1="585.0" y1="52" x2="585.0" y2="686" stroke="#334155" stroke-dasharray="4,3"/>
+<text x="16" y="76" font-family="monospace" font-size="10.5" fill="#111827">fixed_eval | sparse_vs_dense_p02 | tsp</text>
+<line x1="464.9" y1="72" x2="705.7" y2="72" stroke="#0f766e" stroke-width="2.2"/>
+<circle cx="580.5" cy="72" r="3.6" fill="#0f766e"/>
+<text x="16" y="102" font-family="monospace" font-size="10.5" fill="#111827">fixed_eval | sparse_vs_dense_p02 | mdkp</text>
+<line x1="573.9" y1="98" x2="653.3" y2="98" stroke="#0f766e" stroke-width="2.2"/>
+<circle cx="607.6" cy="98" r="3.6" fill="#0f766e"/>
+<text x="16" y="128" font-family="monospace" font-size="10.5" fill="#111827">fixed_eval | sparse_vs_dense_p02 | qap</text>
+<line x1="405.2" y1="124" x2="758.6" y2="124" stroke="#0f766e" stroke-width="2.2"/>
+<circle cx="594.7" cy="124" r="3.6" fill="#0f766e"/>
+<text x="16" y="154" font-family="monospace" font-size="10.5" fill="#111827">fixed_eval | sparse_vs_dense_p01 | tsp</text>
+<line x1="435.1" y1="150" x2="629.5" y2="150" stroke="#0284c7" stroke-width="2.2"/>
+<circle cx="534.1" cy="150" r="3.6" fill="#0284c7"/>
+<text x="16" y="180" font-family="monospace" font-size="10.5" fill="#111827">fixed_eval | sparse_vs_dense_p01 | mdkp</text>
+<line x1="531.9" y1="176" x2="597.3" y2="176" stroke="#0284c7" stroke-width="2.2"/>
+<circle cx="566.0" cy="176" r="3.6" fill="#0284c7"/>
+<text x="16" y="206" font-family="monospace" font-size="10.5" fill="#111827">fixed_eval | sparse_vs_dense_p01 | qap</text>
+<line x1="439.7" y1="202" x2="758.0" y2="202" stroke="#0284c7" stroke-width="2.2"/>
+<circle cx="598.8" cy="202" r="3.6" fill="#0284c7"/>
+<text x="16" y="232" font-family="monospace" font-size="10.5" fill="#111827">fixed_eval | p01_vs_p02_dense | tsp</text>
+<line x1="466.2" y1="228" x2="655.4" y2="228" stroke="#9333ea" stroke-width="2.2"/>
+<circle cx="565.2" cy="228" r="3.6" fill="#9333ea"/>
+<text x="16" y="258" font-family="monospace" font-size="10.5" fill="#111827">fixed_eval | p01_vs_p02_dense | mdkp</text>
+<line x1="537.9" y1="254" x2="616.3" y2="254" stroke="#9333ea" stroke-width="2.2"/>
+<circle cx="576.9" cy="254" r="3.6" fill="#9333ea"/>
+<text x="16" y="284" font-family="monospace" font-size="10.5" fill="#111827">fixed_eval | p01_vs_p02_dense | qap</text>
+<line x1="471.5" y1="280" x2="623.4" y2="280" stroke="#9333ea" stroke-width="2.2"/>
+<circle cx="549.8" cy="280" r="3.6" fill="#9333ea"/>
+<text x="16" y="310" font-family="monospace" font-size="10.5" fill="#111827">fixed_eval | v3_blend_vs_legacy | tsp</text>
+<line x1="401.2" y1="306" x2="629.7" y2="306" stroke="#1d4ed8" stroke-width="2.2"/>
+<circle cx="517.2" cy="306" r="3.6" fill="#1d4ed8"/>
+<text x="16" y="336" font-family="monospace" font-size="10.5" fill="#111827">fixed_eval | v3_blend_vs_legacy | mdkp</text>
+<line x1="521.3" y1="332" x2="589.7" y2="332" stroke="#1d4ed8" stroke-width="2.2"/>
+<circle cx="557.2" cy="332" r="3.6" fill="#1d4ed8"/>
+<text x="16" y="362" font-family="monospace" font-size="10.5" fill="#111827">fixed_eval | v3_blend_vs_legacy | qap</text>
+<line x1="372.3" y1="358" x2="733.9" y2="358" stroke="#1d4ed8" stroke-width="2.2"/>
+<circle cx="564.2" cy="358" r="3.6" fill="#1d4ed8"/>
+<text x="16" y="388" font-family="monospace" font-size="10.5" fill="#111827">equal_wall | sparse_vs_dense_p02 | tsp</text>
+<line x1="552.1" y1="384" x2="812.7" y2="384" stroke="#0f766e" stroke-width="2.2"/>
+<circle cx="678.5" cy="384" r="3.6" fill="#0f766e"/>
+<text x="16" y="414" font-family="monospace" font-size="10.5" fill="#111827">equal_wall | sparse_vs_dense_p02 | mdkp</text>
+<line x1="564.9" y1="410" x2="616.8" y2="410" stroke="#0f766e" stroke-width="2.2"/>
+<circle cx="591.1" cy="410" r="3.6" fill="#0f766e"/>
+<text x="16" y="440" font-family="monospace" font-size="10.5" fill="#111827">equal_wall | sparse_vs_dense_p02 | qap</text>
+<line x1="524.3" y1="436" x2="698.4" y2="436" stroke="#0f766e" stroke-width="2.2"/>
+<circle cx="608.9" cy="436" r="3.6" fill="#0f766e"/>
+<text x="16" y="466" font-family="monospace" font-size="10.5" fill="#111827">equal_wall | sparse_vs_dense_p01 | tsp</text>
+<line x1="330.0" y1="462" x2="560.5" y2="462" stroke="#0284c7" stroke-width="2.2"/>
+<circle cx="449.4" cy="462" r="3.6" fill="#0284c7"/>
+<text x="16" y="492" font-family="monospace" font-size="10.5" fill="#111827">equal_wall | sparse_vs_dense_p01 | mdkp</text>
+<line x1="574.5" y1="488" x2="621.3" y2="488" stroke="#0284c7" stroke-width="2.2"/>
+<circle cx="597.9" cy="488" r="3.6" fill="#0284c7"/>
+<text x="16" y="518" font-family="monospace" font-size="10.5" fill="#111827">equal_wall | sparse_vs_dense_p01 | qap</text>
+<line x1="516.9" y1="514" x2="672.5" y2="514" stroke="#0284c7" stroke-width="2.2"/>
+<circle cx="599.0" cy="514" r="3.6" fill="#0284c7"/>
+<text x="16" y="544" font-family="monospace" font-size="10.5" fill="#111827">equal_wall | p01_vs_p02_dense | tsp</text>
+<line x1="527.9" y1="540" x2="829.2" y2="540" stroke="#9333ea" stroke-width="2.2"/>
+<circle cx="675.0" cy="540" r="3.6" fill="#9333ea"/>
+<text x="16" y="570" font-family="monospace" font-size="10.5" fill="#111827">equal_wall | p01_vs_p02_dense | mdkp</text>
+<line x1="546.8" y1="566" x2="594.2" y2="566" stroke="#9333ea" stroke-width="2.2"/>
+<circle cx="572.1" cy="566" r="3.6" fill="#9333ea"/>
+<text x="16" y="596" font-family="monospace" font-size="10.5" fill="#111827">equal_wall | p01_vs_p02_dense | qap</text>
+<line x1="543.0" y1="592" x2="762.7" y2="592" stroke="#9333ea" stroke-width="2.2"/>
+<circle cx="645.3" cy="592" r="3.6" fill="#9333ea"/>
+<text x="16" y="622" font-family="monospace" font-size="10.5" fill="#111827">equal_wall | v3_blend_vs_legacy | tsp</text>
+<line x1="369.2" y1="618" x2="656.0" y2="618" stroke="#1d4ed8" stroke-width="2.2"/>
+<circle cx="514.1" cy="618" r="3.6" fill="#1d4ed8"/>
+<text x="16" y="648" font-family="monospace" font-size="10.5" fill="#111827">equal_wall | v3_blend_vs_legacy | mdkp</text>
+<line x1="563.9" y1="644" x2="603.0" y2="644" stroke="#1d4ed8" stroke-width="2.2"/>
+<circle cx="583.9" cy="644" r="3.6" fill="#1d4ed8"/>
+<text x="16" y="674" font-family="monospace" font-size="10.5" fill="#111827">equal_wall | v3_blend_vs_legacy | qap</text>
+<line x1="597.8" y1="670" x2="780.0" y2="670" stroke="#1d4ed8" stroke-width="2.2"/>
+<circle cx="678.4" cy="670" r="3.6" fill="#1d4ed8"/>
+<text x="330.0" y="706" text-anchor="middle" font-family="monospace" font-size="10" fill="#475569">-2.8%</text>
+<text x="538.9" y="706" text-anchor="middle" font-family="monospace" font-size="10" fill="#475569">-0.5%</text>
+<text x="585.0" y="706" text-anchor="middle" font-family="monospace" font-size="10" fill="#475569">+0.0%</text>
+<text x="631.1" y="706" text-anchor="middle" font-family="monospace" font-size="10" fill="#475569">+0.5%</text>
+<text x="840.0" y="706" text-anchor="middle" font-family="monospace" font-size="10" fill="#475569">+2.8%</text>
+</svg>
