@@ -155,9 +155,10 @@ def test_contrast_decision_and_report_rendering() -> None:
             }
         ],
         graph_rows=graph_rows,
-        provenance={"cpu": "test_cpu", "os": "linux"},
+        provenance={"machine": "test_cpu", "cpu_count": 4, "kernel": "6.0"},
         protocol_commit="fa4f26a",
     )
     assert r"\documentclass" in tex
     assert r"fa4f26a" in tex
-    assert r"test\_cpu" in tex
+    assert r"test\_cpu, 4 CPUs, kernel 6.0" in tex
+    assert "Limitations and Unfavorable Results" in tex

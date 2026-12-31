@@ -39,6 +39,31 @@ CONTRAST_COLORS: dict[str, str] = {
 }
 
 
+LIMITATIONS = r"""\section{Limitations and Unfavorable Results}
+\begin{itemize}
+\item \texttt{legacy\_sched} never exploits the learned Q-values. The legacy schedule restarts on
+whole seconds and these runs last far less than one second, so $\epsilon = 1$ at every decision in
+both regimes. That contrast compares uniform random walks on the two graphs, not two learners. A
+review diagnostic that logged $\epsilon$ at each decision (seed 0, \texttt{eil51}, \texttt{st70},
+\texttt{nug12}, \texttt{mknap1:0}) confirmed this.
+\item Learning is shallow at 10,000 evaluations. In the same diagnostic the 324-state \texttt{Sa}
+graph received 2 decisions per run and the 9-state \texttt{Vns} graph 1, so the progress schedule
+had few observed rewards to exploit.
+\item The two graphs draw different numbers of initial Q-values, so the arms use different random
+streams from the first decision on. Per-seed differences include that noise.
+\item Unfavorable cells: equal-wall \texttt{progress\_sched} TSP has a 95\% interval entirely below
+zero (mean $-2.32\%$, sign $p = 0.58$), and fixed-evaluation \texttt{legacy\_sched} QAP has 8 wins
+and 20 losses (sign $p = 0.036$). Neither meets the preregistered regression rule. The 12 tests are
+not corrected for multiplicity.
+\item Many pairs ran on a loaded host, so wall-time ratios and equal-wall outcomes carry that noise.
+MDKP gives almost no information because nearly all pairs tie.
+\item Part A times were re-measured after review made the two arms alternate, as preregistered.
+State, action and byte counts did not change. The host load average was about 11 on 6 CPUs, so
+absolute microseconds are inflated; the time ratios agreed within 0.05 across three runs.
+\end{itemize}
+"""
+
+
 def escape_tex(text: str) -> str:
     """Escape LaTeX special characters in plain text cells.
 
@@ -257,8 +282,14 @@ def render_latex(
     loads = [float(row["busy_a"]) for row in raw_rows] + [float(row["busy_b"]) for row in raw_rows]
     median_busy = statistics.median(loads) if loads else 0.0
     max_busy = max(loads) if loads else 0.0
-    cpu = escape_tex(str(provenance.get("cpu", "unknown")))
-    os_name = escape_tex(str(provenance.get("os", "unknown")))
+    host = (
+        escape_tex(
+            f"{provenance['machine']}, {provenance['cpu_count']} CPUs, "
+            f"kernel {provenance['kernel']}"
+        )
+        if {"machine", "cpu_count", "kernel"} <= provenance.keys()
+        else "provenance not recorded"
+    )
     return (
         "\\documentclass[11pt,a4paper]{article}\n"
         "\\usepackage[margin=1.5cm]{geometry}\n"
@@ -287,7 +318,7 @@ def render_latex(
         "(fixed work at 10,000 evaluations and equal wall time at 0.08~s), yielding "
         f"{len(raw_rows)} paired runs ({verified_count}/{len(raw_rows)} independently verified "
         "pairs). Host: "
-        f"{cpu} ({os_name}); median CPU busy fraction {median_busy:.3f}, max {max_busy:.3f}, "
+        f"{host}; median CPU busy fraction {median_busy:.3f}, max {max_busy:.3f}, "
         f"load-flagged pairs ($>0.85$): {flagged_count}/{len(raw_rows)}.\n"
         "\\section{Part A: Graph Construction Memory and Time}\n"
         "\\begin{center}\n"
@@ -315,6 +346,7 @@ def render_latex(
         "\\bottomrule\n"
         "\\end{tabular}\n"
         "\\end{center}\n"
+        f"{LIMITATIONS}"
         "\\section{Decisions and Qualification Status}\n"
         "\\begin{itemize}\n" + "\n".join(decision_lines) + "\n\\end{itemize}\n"
         "All results, including inconclusive or negative outcomes and host-load flags, are "

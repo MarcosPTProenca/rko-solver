@@ -7,7 +7,7 @@
 \begin{document}
 \maketitle
 \section{Protocol and Experimental Design}
-This report executes the preregistered protocol in \texttt{benchmarks/adjacent\_qlearning/protocol.md} (commit \texttt{fa4f26a}) for issue \#240 under the \#279 deferred qualification queue. Part~A compares deterministic graph construction memory and wall time for \texttt{ActionSpace::Adjacent} against legacy \texttt{ActionSpace::Unrestricted} across all 9 adaptive algorithms in \texttt{DEFAULT\_PORTFOLIO}. Part~B evaluates two paired optimization contrasts on the native Rust default 10-algorithm adaptive portfolio (\texttt{pool\_size = 10}, \texttt{pool\_replacement = current}, \texttt{prefill = false}, \texttt{threads = 1}) with identical parameter grids, reward, and exploration schedule within each contrast: \texttt{legacy\_sched} (\texttt{progress\_schedule = false}) and \texttt{progress\_sched} (\texttt{progress\_schedule = true}). Each contrast ran 10 paired seeds across 9 digest-verified instances from TSP, MDKP, and QAP in two separate budget regimes (fixed work at 10,000 evaluations and equal wall time at 0.08~s), yielding 360 paired runs (360/360 independently verified pairs). Host: unknown (unknown); median CPU busy fraction 0.792, max 1.000, load-flagged pairs ($>0.85$): 169/360.
+This report executes the preregistered protocol in \texttt{benchmarks/adjacent\_qlearning/protocol.md} (commit \texttt{fa4f26a}) for issue \#240 under the \#279 deferred qualification queue. Part~A compares deterministic graph construction memory and wall time for \texttt{ActionSpace::Adjacent} against legacy \texttt{ActionSpace::Unrestricted} across all 9 adaptive algorithms in \texttt{DEFAULT\_PORTFOLIO}. Part~B evaluates two paired optimization contrasts on the native Rust default 10-algorithm adaptive portfolio (\texttt{pool\_size = 10}, \texttt{pool\_replacement = current}, \texttt{prefill = false}, \texttt{threads = 1}) with identical parameter grids, reward, and exploration schedule within each contrast: \texttt{legacy\_sched} (\texttt{progress\_schedule = false}) and \texttt{progress\_sched} (\texttt{progress\_schedule = true}). Each contrast ran 10 paired seeds across 9 digest-verified instances from TSP, MDKP, and QAP in two separate budget regimes (fixed work at 10,000 evaluations and equal wall time at 0.08~s), yielding 360 paired runs (360/360 independently verified pairs). Host: provenance not recorded; median CPU busy fraction 0.792, max 1.000, load-flagged pairs ($>0.85$): 169/360.
 \section{Part A: Graph Construction Memory and Time}
 \begin{center}
 \scriptsize
@@ -15,15 +15,15 @@ This report executes the preregistered protocol in \texttt{benchmarks/adjacent\_
 \toprule
 Algo & States & Act (Unr) & Act (Adj) & Max (Unr) & Max (Adj) & Iso/Comp & Bytes (Unr) & Bytes (Adj) & Time $\mu$s (Unr / Adj) \\
 \midrule
-Sa & 324 & 3888 & 2538 & 12 & 11 & 0/1 & 103680 & 82080 (0.79x) & 472.3 / 115.5 (0.24x) \\
-Ils & 13 & 77 & 49 & 7 & 5 & 0/1 & 2584 & 2136 (0.83x) & 3.2 / 1.7 (0.53x) \\
-Vns & 9 & 45 & 33 & 5 & 5 & 0/1 & 1656 & 1464 (0.88x) & 1.9 / 1.2 (0.61x) \\
-Lns & 36 & 252 & 204 & 7 & 7 & 0/1 & 8352 & 7584 (0.91x) & 11.8 / 8.1 (0.69x) \\
-Brkga & 81 & 729 & 513 & 9 & 9 & 0/1 & 21384 & 17928 (0.84x) & 46.6 / 19.5 (0.42x) \\
-BrkgaCs & 81 & 729 & 513 & 9 & 9 & 0/1 & 21384 & 17928 (0.84x) & 49.5 / 19.4 (0.39x) \\
-Pso & 81 & 729 & 513 & 9 & 9 & 0/1 & 21384 & 17928 (0.84x) & 48.3 / 24.7 (0.51x) \\
-Ga & 27 & 189 & 135 & 7 & 7 & 0/1 & 6048 & 5184 (0.86x) & 8.2 / 4.8 (0.58x) \\
-Grasp & 36 & 396 & 172 & 11 & 5 & 0/1 & 10368 & 6784 (0.65x) & 15.8 / 7.0 (0.44x) \\
+Sa & 324 & 3888 & 2538 & 12 & 11 & 0/1 & 103680 & 82080 (0.79x) & 1310.0 / 197.8 (0.15x) \\
+Ils & 13 & 77 & 49 & 7 & 5 & 0/1 & 2584 & 2136 (0.83x) & 6.9 / 4.3 (0.62x) \\
+Vns & 9 & 45 & 33 & 5 & 5 & 0/1 & 1656 & 1464 (0.88x) & 3.9 / 2.5 (0.64x) \\
+Lns & 36 & 252 & 204 & 7 & 7 & 0/1 & 8352 & 7584 (0.91x) & 28.2 / 17.8 (0.63x) \\
+Brkga & 81 & 729 & 513 & 9 & 9 & 0/1 & 21384 & 17928 (0.84x) & 62.0 / 26.0 (0.42x) \\
+BrkgaCs & 81 & 729 & 513 & 9 & 9 & 0/1 & 21384 & 17928 (0.84x) & 62.7 / 25.6 (0.41x) \\
+Pso & 81 & 729 & 513 & 9 & 9 & 0/1 & 21384 & 17928 (0.84x) & 62.3 / 25.5 (0.41x) \\
+Ga & 27 & 189 & 135 & 7 & 7 & 0/1 & 6048 & 5184 (0.86x) & 14.2 / 8.6 (0.61x) \\
+Grasp & 36 & 396 & 172 & 11 & 5 & 0/1 & 10368 & 6784 (0.65x) & 34.7 / 16.1 (0.46x) \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -50,6 +50,28 @@ Equal wall & progress\_sched & QAP & 10/5/15 & -0.121\% & +0.048\% & [-0.939, +1
 \bottomrule
 \end{tabular}
 \end{center}
+\section{Limitations and Unfavorable Results}
+\begin{itemize}
+\item \texttt{legacy\_sched} never exploits the learned Q-values. The legacy schedule restarts on
+whole seconds and these runs last far less than one second, so $\epsilon = 1$ at every decision in
+both regimes. That contrast compares uniform random walks on the two graphs, not two learners. A
+review diagnostic that logged $\epsilon$ at each decision (seed 0, \texttt{eil51}, \texttt{st70},
+\texttt{nug12}, \texttt{mknap1:0}) confirmed this.
+\item Learning is shallow at 10,000 evaluations. In the same diagnostic the 324-state \texttt{Sa}
+graph received 2 decisions per run and the 9-state \texttt{Vns} graph 1, so the progress schedule
+had few observed rewards to exploit.
+\item The two graphs draw different numbers of initial Q-values, so the arms use different random
+streams from the first decision on. Per-seed differences include that noise.
+\item Unfavorable cells: equal-wall \texttt{progress\_sched} TSP has a 95\% interval entirely below
+zero (mean $-2.32\%$, sign $p = 0.58$), and fixed-evaluation \texttt{legacy\_sched} QAP has 8 wins
+and 20 losses (sign $p = 0.036$). Neither meets the preregistered regression rule. The 12 tests are
+not corrected for multiplicity.
+\item Many pairs ran on a loaded host, so wall-time ratios and equal-wall outcomes carry that noise.
+MDKP gives almost no information because nearly all pairs tie.
+\item Part A times were re-measured after review made the two arms alternate, as preregistered.
+State, action and byte counts did not change. The host load average was about 11 on 6 CPUs, so
+absolute microseconds are inflated; the time ratios agreed within 0.05 across three runs.
+\end{itemize}
 \section{Decisions and Qualification Status}
 \begin{itemize}
 \item \texttt{adjacent\_vs\_unrestricted\_legacy\_sched}: \textbf{Inconclusive} --- Keep opt-in only; preserve ActionSpace::Unrestricted as default.

@@ -95,7 +95,7 @@ struct Args {
     mode: String,
     profile: ParameterProfile,
     adaptive: bool,
-    adjacent_actions: bool,
+    adjacent_actions: Option<bool>,
     progress_schedule: bool,
     total_evaluations: Option<u64>,
     time_limit: Option<f64>,
@@ -148,7 +148,7 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
             };
         }
         "--action-space" => {
-            args.adjacent_actions = parse_action_space(val)?;
+            args.adjacent_actions = Some(parse_action_space(val)?);
         }
         "--progress-schedule" => {
             args.progress_schedule = parse_on_off(val, "--progress-schedule")?;
@@ -350,7 +350,7 @@ fn parse_args() -> Result<Args, String> {
         mode: String::from("default"),
         profile: ParameterProfile::Default,
         adaptive: true,
-        adjacent_actions: false,
+        adjacent_actions: None,
         progress_schedule: false,
         total_evaluations: None,
         time_limit: None,
@@ -376,6 +376,9 @@ fn parse_args() -> Result<Args, String> {
         threads: 1,
     };
     if args.command == "graph-stats" {
+        if raw.len() > 1 {
+            return Err("graph-stats takes no flags".to_owned());
+        }
         return Ok(args);
     }
     let mut i = 1;
@@ -416,14 +419,18 @@ fn axes_from_states(states: &[Vec<f64>]) -> Vec<Vec<f64>> {
     axes
 }
 
-fn apply_adjacent_actions(specs: &mut [Spec], adjacent: bool) {
-    if !adjacent {
+fn apply_action_space(specs: &mut [Spec], adjacent: Option<bool>) {
+    let Some(adjacent) = adjacent else {
         return;
-    }
+    };
     for spec in specs {
         if spec.adaptive && !spec.states.is_empty() {
-            spec.action_space = ActionSpace::Adjacent {
-                axes: axes_from_states(&spec.states),
+            spec.action_space = if adjacent {
+                ActionSpace::Adjacent {
+                    axes: axes_from_states(&spec.states),
+                }
+            } else {
+                ActionSpace::Unrestricted
             };
         }
     }
@@ -469,7 +476,7 @@ fn build_specs(args: &Args) -> Result<Vec<Spec>, String> {
             }
         }
     };
-    apply_adjacent_actions(&mut specs, args.adjacent_actions);
+    apply_action_space(&mut specs, args.adjacent_actions);
     Ok(specs)
 }
 
@@ -680,22 +687,25 @@ fn run(args: &Args) -> Result<(), String> {
     Ok(())
 }
 
-fn measure_graph_build(
-    spec: &Spec,
+fn measure_graph_builds(
+    specs: [&Spec; 2],
     iters: usize,
-) -> Result<(rko_core::qlearning::GraphStats, f64), String> {
-    let mut samples = Vec::with_capacity(iters);
-    let mut last_stats = rko_core::qlearning::GraphStats::default();
+) -> Result<[(rko_core::qlearning::GraphStats, f64); 2], String> {
+    let mut samples = [Vec::with_capacity(iters), Vec::with_capacity(iters)];
+    let mut stats = [rko_core::qlearning::GraphStats::default(); 2];
     for iter in 0..iters {
-        let mut rng = Rng::new(24_000 + iter as u64);
-        let start = Instant::now();
-        let ql = QLearning::from_spec(spec, 1.0, &mut rng)?;
-        samples.push(start.elapsed().as_secs_f64() * 1_000_000.0);
-        last_stats = ql.stats();
+        for arm in [iter % 2, 1 - iter % 2] {
+            let mut rng = Rng::new(24_000 + iter as u64);
+            let start = Instant::now();
+            let ql = QLearning::from_spec(specs[arm], 1.0, &mut rng)?;
+            samples[arm].push(start.elapsed().as_secs_f64() * 1_000_000.0);
+            stats[arm] = ql.stats();
+        }
     }
-    samples.sort_by(f64::total_cmp);
-    let median_us = samples[samples.len() / 2];
-    Ok((last_stats, median_us))
+    Ok([0, 1].map(|arm| {
+        samples[arm].sort_by(f64::total_cmp);
+        (stats[arm], samples[arm][iters / 2])
+    }))
 }
 
 fn graph_stats() -> Result<(), String> {
@@ -709,8 +719,7 @@ fn graph_stats() -> Result<(), String> {
         adj_spec.action_space = ActionSpace::Adjacent {
             axes: axes_from_states(&spec.states),
         };
-        let (unr, unr_us) = measure_graph_build(&spec, 50)?;
-        let (adj, adj_us) = measure_graph_build(&adj_spec, 50)?;
+        let [(unr, unr_us), (adj, adj_us)] = measure_graph_builds([&spec, &adj_spec], 50)?;
         rows.push(format!(
             "{{\"algorithm\":\"{algorithm:?}\",\"states\":{},\"unrestricted\":{{\"actions\":{},\"max_actions\":{},\"isolated\":{},\"components\":{},\"bytes\":{},\"median_us\":{unr_us:.3}}},\"adjacent\":{{\"actions\":{},\"max_actions\":{},\"isolated\":{},\"components\":{},\"bytes\":{},\"median_us\":{adj_us:.3}}}}}",
             unr.states,
