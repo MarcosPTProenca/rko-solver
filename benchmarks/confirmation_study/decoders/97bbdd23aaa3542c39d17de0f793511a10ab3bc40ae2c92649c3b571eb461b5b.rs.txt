@@ -1,0 +1,69 @@
+use crate::instance::Instance;
+
+#[derive(Debug, Default)]
+pub struct Scratch {}
+
+pub fn decode(instance: &Instance, keys: &[f64], _scratch: &mut Scratch, tour: &mut [usize]) {
+    let n = tour.len();
+    if n == 0 {
+        return;
+    }
+
+    let mut used = vec![false; n];
+    let mut start = 0;
+    for city in 1..n {
+        if keys[city]
+            .total_cmp(&keys[start])
+            .then_with(|| city.cmp(&start))
+            .is_lt()
+        {
+            start = city;
+        }
+    }
+
+    tour[0] = start;
+    used[start] = true;
+    for pos in 1..n {
+        let previous = tour[pos - 1];
+        let mut best = usize::MAX;
+        for city in 0..n {
+            if !used[city]
+                && (best == usize::MAX
+                    || instance.distance(previous, city) < instance.distance(previous, best)
+                    || (instance.distance(previous, city) == instance.distance(previous, best)
+                        && keys[city]
+                            .total_cmp(&keys[best])
+                            .then_with(|| city.cmp(&best))
+                            .is_lt()))
+            {
+                best = city;
+            }
+        }
+        tour[pos] = best;
+        used[best] = true;
+    }
+
+    for _ in 0..2 {
+        let mut changed = false;
+        for i in (0..n.saturating_sub(1)).rev() {
+            for j in (i + 2..n).rev() {
+                if i == 0 && j + 1 == n {
+                    continue;
+                }
+                let a = tour[i];
+                let b = tour[i + 1];
+                let c = tour[j];
+                let d = tour[(j + 1) % n];
+                if instance.distance(a, b) + instance.distance(c, d)
+                    > instance.distance(a, c) + instance.distance(b, d)
+                {
+                    tour[i + 1..=j].reverse();
+                    changed = true;
+                }
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+}
