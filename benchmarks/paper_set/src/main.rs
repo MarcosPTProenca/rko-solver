@@ -175,6 +175,14 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn parse_on_off(text: &str, flag: &str) -> Result<bool, String> {
+    match text {
+        "on" | "true" => Ok(true),
+        "off" | "false" => Ok(false),
+        other => Err(format!("invalid {flag} '{other}'; use on or off")),
+    }
+}
+
 fn parse_prefill_mode(text: &str) -> Result<(bool, PrefillCollision), String> {
     match text {
         "none" => Ok((false, PrefillCollision::Keep)),
@@ -193,14 +201,6 @@ fn parse_rvnd_max_sweeps(text: &str) -> Result<Option<usize>, String> {
     text.parse::<usize>()
         .map(Some)
         .map_err(|_| format!("invalid --rvnd-max-sweeps '{text}'; use none or a positive integer"))
-}
-
-fn parse_on_off(text: &str, flag: &str) -> Result<bool, String> {
-    match text {
-        "on" | "true" => Ok(true),
-        "off" | "false" => Ok(false),
-        other => Err(format!("invalid {flag} '{other}'; use on or off")),
-    }
 }
 
 fn parse_keys(text: &str) -> Result<Vec<f64>, String> {
