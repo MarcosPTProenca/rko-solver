@@ -339,6 +339,47 @@ def tex_table(columns: tuple[str, ...], rows: list[Row]) -> str:
     return "\n".join(lines)
 
 
+def copy_saving(summary: list[Row], arm: str) -> float:
+    """Return the largest per-key time a narrower copy saved in any cell.
+
+    Args:
+        summary (list[Row]): Kernel summary rows.
+        arm (str): Candidate arm.
+
+    Returns:
+        float: Nanoseconds per key.
+    """
+    return max(
+        float(row["f64_ns_per_key"]) - float(row["arm_ns_per_key"])
+        for row in summary
+        if row["arm"] == arm and row["kernel"] == "copy"
+    )
+
+
+def render_interpretation(summary: list[Row]) -> str:
+    """State the post-hoc reading of the speed result beside the preregistered verdict.
+
+    Args:
+        summary (list[Row]): Kernel summary rows.
+
+    Returns:
+        str: LaTeX fragment.
+    """
+    cheapest = min(float(row["f64_ns_per_key"]) for row in summary if row["kernel"] in PIPELINES)
+    return "\n".join(
+        [
+            r"\subsection*{Interpretation (post hoc)}",
+            "Disassembly of the built kernels shows a conditional move selecting the parent gene "
+            "for u32 and a conditional branch for f64 and u16, also in the indexed control, whose "
+            "f64 code did not change. No control therefore separated code generation from stored "
+            "width, and the preregistered u32 speed pass is not evidence of a storage benefit. "
+            f"A narrower u32 copy saved at most {copy_saving(summary, 'u32'):.2f} ns per key, "
+            f"against {cheapest:.1f} ns per key for the cheapest f64 pipeline. "
+            "Recommendation: do not start stage 2; retain f64.",
+        ]
+    )
+
+
 def _kernels(kind: str) -> tuple[str, ...]:
     """Return the control pipelines of one selection kind.
 

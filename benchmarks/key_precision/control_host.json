@@ -4,6 +4,6 @@
   "cpu_count": 6,
   "cpu_affinity": 6,
   "memory_total_kib": 11217008,
-  "git_commit": "e7fd3db7b313c5c1483f9281557ddd21e602950c",
+  "git_commit": "0927a2f96a65ff27464b5bb22fca10fc66731601",
   "git_dirty": false
 }
