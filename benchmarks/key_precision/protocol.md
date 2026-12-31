@@ -69,3 +69,7 @@ The preregistered run passed G1 for `u32` only through crossover, where `u32` to
 ## Second post-hoc control (added after the first one)
 
 The first control left the `f64` crossover time where it was, so the hint most likely did not change the emitted selection and the control could not separate code generation from storage width. A second control, committed before it ran, makes every arm select with the same integer bit mask over its stored bits (`*_masked` kernels). Its reading rule replaces the first one: the speed benefit is attributed to storage only if a `u32` pipeline meets the G1 numbers with masked selection. `control.csv` is rerun with both sets.
+
+## Third post-hoc control (added after the second one)
+
+With masked selection `u32` was still about three times faster than `f64` in crossover, while `u16` and `f32` were not. Disassembly of the preregistered kernels shows the cause: the compiler selects the parent with a conditional move for `u32` and with a conditional branch, which mispredicts, for `f64` and `u16`. The second control did not remove that difference, so its reading rule cannot attribute anything. The third control, committed before it ran, selects each gene by indexing a two-element array (`*_indexed` kernels), which needs no branch for any stored type. Its reading rule replaces the second one: the speed benefit is attributed to storage only if a `u32` pipeline meets the G1 numbers with indexed selection.

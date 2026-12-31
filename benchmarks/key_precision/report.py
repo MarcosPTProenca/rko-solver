@@ -41,6 +41,8 @@ CONTROL_PIPELINES = (
     "pipeline_threshold_unpredictable",
     "pipeline_sort_masked",
     "pipeline_threshold_masked",
+    "pipeline_sort_indexed",
+    "pipeline_threshold_indexed",
 )
 TOLERANCE = 0.001
 SPEED_RATIO = 0.90
@@ -341,7 +343,7 @@ def _kernels(kind: str) -> tuple[str, ...]:
     """Return the control pipelines of one selection kind.
 
     Args:
-        kind (str): `unpredictable` or `masked`.
+        kind (str): `unpredictable`, `masked` or `indexed`.
 
     Returns:
         tuple[str, ...]: Kernel names ending in that kind.
@@ -363,14 +365,14 @@ def render_control(control: list[Row]) -> str:
     passing = ", ".join(
         f"{arm} {kind}: {len(speed_cells(control, arm, _kernels(kind)))}"
         for arm in CANDIDATES
-        for kind in ("unpredictable", "masked")
+        for kind in ("unpredictable", "masked", "indexed")
     )
     rows = [row for row in control if row["kernel"] in CONTROL_PIPELINES]
     return "\n".join(
         [
             r"\subsection*{Post-hoc control (not preregistered)}",
-            "Every arm selects parents through an unpredictable-branch hint, then through a bit "
-            "mask; only the mask control is read for attribution. "
+            "Every arm selects parents through an unpredictable-branch hint, a bit mask and a "
+            "two-element index; only the index control is read for attribution. "
             f"Pipeline cells still meeting the G1 numbers: {passing}.",
             tex_table(
                 ("kernel", "dimension", "population", "arm", "ratio", "ci_low", "ci_high"), rows

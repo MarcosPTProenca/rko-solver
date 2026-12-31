@@ -44,19 +44,23 @@ pub const KERNELS: [&str; 8] = [
 ];
 
 /// Post-hoc control kernels, identical except for how a parent gene is selected: with an
-/// unpredictable-branch hint or with a bit mask.
-pub const CONTROL_KERNELS: [&str; 6] = [
+/// unpredictable-branch hint, with a bit mask or by indexing the two candidates.
+pub const CONTROL_KERNELS: [&str; 9] = [
     "crossover_unpredictable",
     "pipeline_sort_unpredictable",
     "pipeline_threshold_unpredictable",
     "crossover_masked",
     "pipeline_sort_masked",
     "pipeline_threshold_masked",
+    "crossover_indexed",
+    "pipeline_sort_indexed",
+    "pipeline_threshold_indexed",
 ];
 
 const BRANCH: u8 = 0;
 const HINTED: u8 = 1;
 const MASKED: u8 = 2;
+const INDEXED: u8 = 3;
 
 const GENES_PER_SAMPLE: usize = 1_000_000;
 const CONSTRAINTS: usize = 5;
@@ -113,6 +117,9 @@ impl<K: Key> Cell<K> {
             "crossover_masked" => self.crossover::<MASKED>(rng),
             "pipeline_sort_masked" => self.pipeline::<MASKED>(rng, decode_sort),
             "pipeline_threshold_masked" => self.pipeline::<MASKED>(rng, decode_threshold),
+            "crossover_indexed" => self.crossover::<INDEXED>(rng),
+            "pipeline_sort_indexed" => self.pipeline::<INDEXED>(rng, decode_sort),
+            "pipeline_threshold_indexed" => self.pipeline::<INDEXED>(rng, decode_threshold),
             other => panic!("unknown kernel {other}"),
         }
     }
@@ -212,6 +219,7 @@ fn cross<K: Key, const MODE: u8>(parents: &[K], population: usize, child: &mut [
         *slot = match MODE {
             HINTED => select_unpredictable(inherit, from_elite, from_other),
             MASKED => K::masked(inherit, from_elite, from_other),
+            INDEXED => [from_other, from_elite][usize::from(inherit)],
             _ if inherit => from_elite,
             _ => from_other,
         };
@@ -396,7 +404,11 @@ mod tests {
         let mut plain = Cell::<u32>::new(16, 8);
         let mut hinted = Cell::<u32>::new(16, 8);
         plain.run("crossover", &mut Rng::new(9));
-        for kernel in ["crossover_unpredictable", "crossover_masked"] {
+        for kernel in [
+            "crossover_unpredictable",
+            "crossover_masked",
+            "crossover_indexed",
+        ] {
             hinted.run(kernel, &mut Rng::new(9));
             assert_eq!(plain.children, hinted.children);
         }
