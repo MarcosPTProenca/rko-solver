@@ -28,6 +28,8 @@ Inputs/Outputs:
 from __future__ import annotations
 
 import statistics
+from benchmarks.measurement.report_sections import host_text
+from benchmarks.measurement.report_sections import instance_tables
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -262,8 +264,7 @@ def render_latex(
     n_pairs, n_verified, median_busy, n_flagged = _load_summary(raw_pairs)
     table_rows = _latex_summary_rows(summaries)
     decisions = _decision_bullets(summaries)
-    cpu = escape_tex(str(provenance.get("cpu", "unknown")))
-    os_name = escape_tex(str(provenance.get("os", "unknown")))
+    measured_on = host_text(provenance)
     proto = escape_tex(protocol_commit)
     return (
         "\\documentclass[10pt]{article}\n"
@@ -274,13 +275,13 @@ def render_latex(
         "\\title{Scientific Qualification Report: RKO 3.0 Sparse Blending Crossover "
         "Kernel and 1\\% Mutation Rate (\\#279 / \\#238)}\n"
         "\\author{RKO Qualification Harness}\n"
-        "\\date{\\today}\n"
+        "\\date{}\n"
         "\\begin{document}\n"
         "\\maketitle\n"
         "\\section{Protocol and Experimental Setup}\n"
         f"Preregistered protocol commit: \\texttt{{{proto}}} "
         "(\\texttt{benchmarks/blend\\_crossover/protocol.md}).\n"
-        f"Host provenance: {cpu}, {os_name}. Total paired runs: {n_pairs} "
+        f"Host provenance: {measured_on}. Total paired runs: {n_pairs} "
         f"({n_verified}/{n_pairs} independently verified); median pair max CPU busy "
         f"fraction: {median_busy:.3f}; load-flagged pairs ($>0.85$): {n_flagged}.\n\n"
         "Four paired contrasts were evaluated on the native Rust default 10-algorithm "
@@ -319,7 +320,12 @@ def render_latex(
         "All runs were executed single-threaded on the paper benchmark set; multi-threaded "
         "scaling, larger problem suites (\\#115), and extreme high-dimensional continuous "
         "benchmarks remain separate confirmation work. Default settings "
-        "(\\texttt{BlendKernel::Dense}, \\texttt{mutation\\_rate = 0.02}) remain unchanged.\n"
+        "(\\texttt{BlendKernel::Dense}, \\texttt{mutation\\_rate = 0.02}) remain unchanged.\n\n"
+        "Found in review (post hoc): each family cell pools 40 pairs from four instances, and "
+        "no multiplicity correction was preregistered; the single raw sign-test $p<0.05$ "
+        "(\\texttt{sparse\\_vs\\_dense\\_p01}, QAP, equal wall) has a Holm-adjusted value of "
+        "0.71 over 24 cells.\n"
+        f"{instance_tables(raw_pairs)}"
         "\\end{document}\n"
     )
 

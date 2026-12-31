@@ -134,12 +134,12 @@ def test_contrast_decision_and_artifact_generation(tmp_path: Path) -> None:
         tmp_path,
         summaries,
         raw_pairs,
-        {"cpu": "Test_CPU #1", "os": "Linux 100%"},
+        {"machine": "Test_CPU", "cpu_count": 2, "kernel": "6.1_test"},
         "edb8703",
     )
     svg_text = svg_path.read_text(encoding="utf-8")
     tex_text = tex_path.read_text(encoding="utf-8")
     assert "<svg" in svg_text and "sparse_vs_dense_p02" in svg_text
-    assert r"Test\_CPU \#1" in tex_text
-    assert r"Linux 100\%" in tex_text
+    assert r"Test\_CPU" in tex_text
+    assert r"6.1\_test" in tex_text
     assert "edb8703" in tex_text
