@@ -29,6 +29,7 @@ mod instance;
 mod mdkp;
 mod pool_credit_json;
 mod qap;
+mod qtable_metrics;
 mod tsp;
 
 use instance::{Instance, Judgement};
@@ -119,6 +120,8 @@ struct Args {
     blend: BlendSettings,
     boundary: Boundary,
     pool_credit: bool,
+    binary_epoch_reward: bool,
+    qtable_summary: bool,
     seed: u64,
     threads: usize,
 }
@@ -262,6 +265,12 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
         "--pool-credit" => {
             args.pool_credit = parse_on_off(val, "--pool-credit")?;
         }
+        "--binary-epoch-reward" => {
+            args.binary_epoch_reward = parse_on_off(val, "--binary-epoch-reward")?;
+        }
+        "--qtable-summary" => {
+            args.qtable_summary = parse_on_off(val, "--qtable-summary")?;
+        }
         "--seed" => {
             args.seed = val.parse().map_err(|_| format!("invalid --seed '{val}'"))?;
         }
@@ -378,6 +387,8 @@ fn parse_args() -> Result<Args, String> {
         blend: BlendSettings::default(),
         boundary: Boundary::Reject,
         pool_credit: false,
+        binary_epoch_reward: false,
+        qtable_summary: false,
         seed: 0,
         threads: 1,
     };
@@ -527,6 +538,8 @@ fn build_config(args: &Args, spec_count: usize, dimension: usize) -> Result<Conf
         blend: args.blend,
         boundary: args.boundary,
         pool_credit: args.pool_credit,
+        binary_epoch_reward: args.binary_epoch_reward,
+        qtable_export: args.qtable_summary,
         threads: Some(args.threads),
         max_evaluations,
         ..Config::default()
@@ -637,8 +650,9 @@ fn print_solve(
     let keys: Vec<String> = result.best_keys.iter().map(f64::to_string).collect();
     let anytime = anytime_json(result);
     let credit = pool_credit_json::pool_credit_field(result.pool_credit.as_ref(), result.best_cost);
+    let qtable_summary = qtable_metrics::summary_field(&result.reports);
     println!(
-        "{{\"schema_version\":2,\"family\":\"{}\",\"instance\":\"{}\",\"mode\":\"{mode}\",\"best_objective\":{},\"best_cost\":{},\"header_reference\":{ref_json},\"feasible\":{},\"verified\":{},\"fingerprint\":\"{:016x}\",\"evaluations\":{{\"total\":{total_evals},\"search\":{search_evals},\"initialization\":{init_evals}}},\"initialization\":{{\"evaluations\":{init_evals},\"collisions\":{init_collisions},\"collision_evaluations\":{init_collision_evals},\"pool_len\":{init_pool_len}}},\"elapsed_s\":{:.6},\"searches\":[{}],\"keys\":[{}],\"anytime\":[{anytime}]{credit}}}",
+        "{{\"schema_version\":2,\"family\":\"{}\",\"instance\":\"{}\",\"mode\":\"{mode}\",\"best_objective\":{},\"best_cost\":{},\"header_reference\":{ref_json},\"feasible\":{},\"verified\":{},\"fingerprint\":\"{:016x}\",\"evaluations\":{{\"total\":{total_evals},\"search\":{search_evals},\"initialization\":{init_evals}}},\"initialization\":{{\"evaluations\":{init_evals},\"collisions\":{init_collisions},\"collision_evaluations\":{init_collision_evals},\"pool_len\":{init_pool_len}}},\"elapsed_s\":{:.6},\"searches\":[{}],\"keys\":[{}],\"anytime\":[{anytime}]{credit}{qtable_summary}}}",
         instance.family(),
         instance.name(),
         judgement.objective,

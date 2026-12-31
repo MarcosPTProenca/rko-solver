@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="566" viewBox="0 0 920 566">
+<rect width="920" height="566" fill="#ffffff"/>
+<text x="16" y="24" font-family="monospace" font-size="14" font-weight="bold" fill="#0f172a">RKO #279/#241 Binary Epoch Reward: Paired Mean Gain (95% CI)</text>
+<text x="16" y="42" font-family="monospace" font-size="10" fill="#475569">Positive favors binary_epoch_reward = true (shaded band = +-0.5% margin)</text>
+<rect x="604.4" y="46" width="31.1" height="480" fill="#e2e8f0" opacity="0.6"/>
+<line x1="620.0" y1="46" x2="620.0" y2="526" stroke="#64748b" stroke-dasharray="4,3"/>
+<text x="16" y="70" font-family="monospace" font-size="11" fill="#1e293b">FE | bin vs mag (leg) | TSP</text>
+<line x1="620.0" y1="66" x2="620.0" y2="66" stroke="#334155" stroke-width="2"/>
+<circle cx="620.0" cy="66" r="3.5" fill="#334155"/>
+<text x="16" y="96" font-family="monospace" font-size="11" fill="#1e293b">FE | bin vs mag (leg) | MDKP</text>
+<line x1="620.0" y1="92" x2="620.0" y2="92" stroke="#334155" stroke-width="2"/>
+<circle cx="620.0" cy="92" r="3.5" fill="#334155"/>
+<text x="16" y="122" font-family="monospace" font-size="11" fill="#1e293b">FE | bin vs mag (leg) | QAP</text>
+<line x1="620.0" y1="118" x2="620.0" y2="118" stroke="#334155" stroke-width="2"/>
+<circle cx="620.0" cy="118" r="3.5" fill="#334155"/>
+<text x="16" y="148" font-family="monospace" font-size="11" fill="#1e293b">FE | bin vs mag (prog) | TSP</text>
+<line x1="620.0" y1="144" x2="629.5" y2="144" stroke="#334155" stroke-width="2"/>
+<circle cx="623.2" cy="144" r="3.5" fill="#334155"/>
+<text x="16" y="174" font-family="monospace" font-size="11" fill="#1e293b">FE | bin vs mag (prog) | MDKP</text>
+<line x1="620.0" y1="170" x2="620.0" y2="170" stroke="#334155" stroke-width="2"/>
+<circle cx="620.0" cy="170" r="3.5" fill="#334155"/>
+<text x="16" y="200" font-family="monospace" font-size="11" fill="#1e293b">FE | bin vs mag (prog) | QAP</text>
+<line x1="620.0" y1="196" x2="620.0" y2="196" stroke="#334155" stroke-width="2"/>
+<circle cx="620.0" cy="196" r="3.5" fill="#334155"/>
+<text x="16" y="226" font-family="monospace" font-size="11" fill="#1e293b">FE | bin vs fixed | TSP</text>
+<line x1="491.4" y1="222" x2="620.4" y2="222" stroke="#334155" stroke-width="2"/>
+<circle cx="558.1" cy="222" r="3.5" fill="#334155"/>
+<text x="16" y="252" font-family="monospace" font-size="11" fill="#1e293b">FE | bin vs fixed | MDKP</text>
+<line x1="619.5" y1="248" x2="621.6" y2="248" stroke="#334155" stroke-width="2"/>
+<circle cx="620.5" cy="248" r="3.5" fill="#334155"/>
+<text x="16" y="278" font-family="monospace" font-size="11" fill="#1e293b">FE | bin vs fixed | QAP</text>
+<line x1="393.9" y1="274" x2="610.2" y2="274" stroke="#334155" stroke-width="2"/>
+<circle cx="515.6" cy="274" r="3.5" fill="#334155"/>
+<text x="16" y="304" font-family="monospace" font-size="11" fill="#1e293b">EW | bin vs mag (leg) | TSP</text>
+<line x1="445.5" y1="300" x2="617.5" y2="300" stroke="#334155" stroke-width="2"/>
+<circle cx="537.2" cy="300" r="3.5" fill="#334155"/>
+<text x="16" y="330" font-family="monospace" font-size="11" fill="#1e293b">EW | bin vs mag (leg) | MDKP</text>
+<line x1="620.0" y1="326" x2="620.0" y2="326" stroke="#334155" stroke-width="2"/>
+<circle cx="620.0" cy="326" r="3.5" fill="#334155"/>
+<text x="16" y="356" font-family="monospace" font-size="11" fill="#1e293b">EW | bin vs mag (leg) | QAP</text>
+<line x1="548.7" y1="352" x2="716.6" y2="352" stroke="#334155" stroke-width="2"/>
+<circle cx="633.8" cy="352" r="3.5" fill="#334155"/>
+<text x="16" y="382" font-family="monospace" font-size="11" fill="#1e293b">EW | bin vs mag (prog) | TSP</text>
+<line x1="519.3" y1="378" x2="650.7" y2="378" stroke="#334155" stroke-width="2"/>
+<circle cx="591.0" cy="378" r="3.5" fill="#334155"/>
+<text x="16" y="408" font-family="monospace" font-size="11" fill="#1e293b">EW | bin vs mag (prog) | MDKP</text>
+<line x1="620.0" y1="404" x2="620.0" y2="404" stroke="#334155" stroke-width="2"/>
+<circle cx="620.0" cy="404" r="3.5" fill="#334155"/>
+<text x="16" y="434" font-family="monospace" font-size="11" fill="#1e293b">EW | bin vs mag (prog) | QAP</text>
+<line x1="466.4" y1="430" x2="629.4" y2="430" stroke="#334155" stroke-width="2"/>
+<circle cx="556.5" cy="430" r="3.5" fill="#334155"/>
+<text x="16" y="460" font-family="monospace" font-size="11" fill="#1e293b">EW | bin vs fixed | TSP</text>
+<line x1="548.4" y1="456" x2="668.7" y2="456" stroke="#334155" stroke-width="2"/>
+<circle cx="611.0" cy="456" r="3.5" fill="#334155"/>
+<text x="16" y="486" font-family="monospace" font-size="11" fill="#1e293b">EW | bin vs fixed | MDKP</text>
+<line x1="620.0" y1="482" x2="620.0" y2="482" stroke="#334155" stroke-width="2"/>
+<circle cx="620.0" cy="482" r="3.5" fill="#334155"/>
+<text x="16" y="512" font-family="monospace" font-size="11" fill="#1e293b">EW | bin vs fixed | QAP</text>
+<line x1="547.9" y1="508" x2="643.1" y2="508" stroke="#334155" stroke-width="2"/>
+<circle cx="598.9" cy="508" r="3.5" fill="#334155"/>
+<text x="360.0" y="550" text-anchor="middle" font-family="monospace" font-size="10" fill="#475569">-8.4%</text>
+<text x="490.0" y="550" text-anchor="middle" font-family="monospace" font-size="10" fill="#475569">-4.2%</text>
+<text x="620.0" y="550" text-anchor="middle" font-family="monospace" font-size="10" fill="#475569">+0.0%</text>
+<text x="750.0" y="550" text-anchor="middle" font-family="monospace" font-size="10" fill="#475569">+4.2%</text>
+<text x="880.0" y="550" text-anchor="middle" font-family="monospace" font-size="10" fill="#475569">+8.4%</text>
+</svg>
