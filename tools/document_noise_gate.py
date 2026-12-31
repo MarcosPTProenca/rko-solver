@@ -70,6 +70,7 @@ DOC_ALLOW = frozenset(
         "benchmarks/confirmation_study/table.md",
         "benchmarks/binary_epoch_reward/protocol.md",
         "benchmarks/blend_crossover/protocol.md",
+        "benchmarks/improvement_schedule/protocol.md",
         "benchmarks/landscape/protocol.md",
         "benchmarks/multiobjective/protocol.md",
         "benchmarks/key_precision/protocol.md",

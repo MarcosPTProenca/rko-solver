@@ -122,6 +122,7 @@ struct Args {
     pool_credit: bool,
     binary_epoch_reward: bool,
     qtable_summary: bool,
+    improvement_schedule: bool,
     seed: u64,
     threads: usize,
 }
@@ -271,6 +272,9 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
         "--qtable-summary" => {
             args.qtable_summary = parse_on_off(val, "--qtable-summary")?;
         }
+        "--improvement-schedule" => {
+            args.improvement_schedule = parse_on_off(val, "--improvement-schedule")?;
+        }
         "--seed" => {
             args.seed = val.parse().map_err(|_| format!("invalid --seed '{val}'"))?;
         }
@@ -389,6 +393,7 @@ fn parse_args() -> Result<Args, String> {
         pool_credit: false,
         binary_epoch_reward: false,
         qtable_summary: false,
+        improvement_schedule: false,
         seed: 0,
         threads: 1,
     };
@@ -540,6 +545,7 @@ fn build_config(args: &Args, spec_count: usize, dimension: usize) -> Result<Conf
         pool_credit: args.pool_credit,
         binary_epoch_reward: args.binary_epoch_reward,
         qtable_export: args.qtable_summary,
+        improvement_schedule: args.improvement_schedule,
         threads: Some(args.threads),
         max_evaluations,
         ..Config::default()
