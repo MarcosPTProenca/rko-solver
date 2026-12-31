@@ -36,6 +36,7 @@ use rko_core::engine::{ArchiveRetention, ArchiveRetrieval, RestartArchiveOptions
 use rko_core::mh::ipr::{IprEndpointSelector, IprOptions, IprStrategy};
 use rko_core::mh::{Algorithm, Spec};
 use rko_core::operators::NmPairSelector;
+use rko_core::operators::ShakeMoves;
 use rko_core::pool::ReplacementPolicy;
 use rko_core::presets::{self, ParameterProfile};
 use rko_core::problem::Problem;
@@ -51,6 +52,30 @@ enum NmBudgetArg {
     Legacy,
     Dimension,
     Fixed(u64),
+}
+
+#[derive(Clone, Copy)]
+enum ShakeMovesArg {
+    Exact(ShakeMoves),
+    RankBlockHalf,
+}
+
+impl ShakeMovesArg {
+    fn parse(text: &str) -> Result<Self, String> {
+        if text == "rank_block:half" {
+            return Ok(Self::RankBlockHalf);
+        }
+        ShakeMoves::from_str(text).map(Self::Exact)
+    }
+
+    fn resolve(self, dimension: usize) -> ShakeMoves {
+        match self {
+            Self::Exact(moves) => moves,
+            Self::RankBlockHalf => ShakeMoves::RankBlockReversal {
+                changed_keys: (dimension / 2).max(2),
+            },
+        }
+    }
 }
 
 struct Args {
@@ -71,6 +96,7 @@ struct Args {
     prefill_collision: PrefillCollision,
     prefill_collision_retries: usize,
     nelder_mead_budget: NmBudgetArg,
+    shake_moves: ShakeMovesArg,
     ipr_options: IprOptions,
     nm_pair_selector: NmPairSelector,
     history_limit: usize,
@@ -141,6 +167,9 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
         }
         "--nelder-mead-budget" => {
             args.nelder_mead_budget = parse_nm_budget(val)?;
+        }
+        "--shake-moves" => {
+            args.shake_moves = ShakeMovesArg::parse(val)?;
         }
         "--ipr-strategy" => {
             args.ipr_options.strategy = IprStrategy::from_str(val)?;
@@ -250,6 +279,7 @@ fn parse_args() -> Result<Args, String> {
         prefill_collision: PrefillCollision::Keep,
         prefill_collision_retries: Config::default().prefill_collision_retries,
         nelder_mead_budget: NmBudgetArg::Legacy,
+        shake_moves: ShakeMovesArg::Exact(ShakeMoves::Classic),
         ipr_options: IprOptions::default(),
         nm_pair_selector: NmPairSelector::Default,
         history_limit: 0,
@@ -341,6 +371,7 @@ fn build_config(args: &Args, spec_count: usize, dimension: usize) -> Result<Conf
         prefill_collision: args.prefill_collision,
         prefill_collision_retries: args.prefill_collision_retries,
         nelder_mead_budget,
+        shake_moves: args.shake_moves.resolve(dimension),
         ipr_options: args.ipr_options,
         nm_pair_selector: args.nm_pair_selector,
         history_limit: args.history_limit,

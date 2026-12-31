@@ -1,0 +1,95 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=1.8cm]{geometry}
+\usepackage{booktabs}
+\usepackage{array}
+\title{RKO 3.0 Qualification: Sorted-Rank Block Reversal in Shaking (\#279 / \#234)}
+\author{RKO Qualification Harness}
+\date{Protocol commit \texttt{5c081dd}}
+\begin{document}
+\maketitle
+
+\section{Protocol and Experimental Design}
+This report presents the preregistered scientific qualification of issue \#234
+(sorted-rank block reversal in shaking, \texttt{Config::shake\_moves}) under the \#279
+deferred component qualification queue. The protocol
+(\texttt{benchmarks/shake\_moves/protocol.md}, commit \texttt{5c081dd}) was
+committed before any solver run.
+
+Three arms were compared on the native Rust default 10-algorithm portfolio
+(\texttt{pool\_size = 10}, \texttt{pool\_replacement = current}, \texttt{threads = 1}):
+\texttt{classic} (legacy four-move shaking), \texttt{block4}
+(\texttt{RankBlockReversal} with \texttt{changed\_keys = 4}), and \texttt{half}
+(\texttt{RankBlockReversal} with \texttt{changed\_keys = max(2, dimension / 2)}).
+Nine digest-verified \#178 instances spanning sort-based permutation decoders
+(TSP: \texttt{eil51}, \texttt{berlin52}, \texttt{st70};
+QAP: \texttt{nug12}, \texttt{had12}, \texttt{chr12a}) and a non-sort decoder
+(MDKP: \texttt{mknap1:0--2}) were evaluated across 10 interleaved paired seeds (AB/BA order)
+in two strictly separated regimes: equal evaluation budget (10,000 exact total evaluations)
+and equal wall time (0.08\,s per run).
+
+\paragraph{Host and Verification Integrity.}
+Host: not recorded.
+Total paired runs: 540 (540/540 independently verified by
+\texttt{rko-paper-set}, 540/540 feasible).
+Measured CPU busy fraction across runs: mean 0.431, max 1.000;
+17 pairs exceeded the 0.85 load flag threshold and are retained without silent exclusion.
+
+\section{Equal-Evaluation Regime (Fixed Work, 10,000 Evaluations)}
+\begin{center}
+\small
+\begin{tabular}{llrrrrrrl}
+\toprule
+Contrast & Fam & W/T/L & Med $\Delta$ & Mean $\Delta$ & 95\% CI & Sign $p$ & Time B/A & Verdict \\
+\midrule
+block4\_vs\_classic & TSP & 10/8/12 & +0.000\% & -0.442\% & [-2.418\%, +1.479\%] & 0.8318 & 1.076 & inconclusive \\
+block4\_vs\_classic & MDKP & 0/29/1 & +0.000\% & -0.008\% & [-0.025\%, +0.000\%] & 1.0000 & 1.012 & inconclusive \\
+block4\_vs\_classic & QAP & 6/14/10 & +0.000\% & +0.421\% & [-1.051\%, +2.172\%] & 0.4545 & 1.022 & inconclusive \\
+half\_vs\_classic & TSP & 11/6/13 & +0.000\% & +0.076\% & [-2.267\%, +2.531\%] & 0.8388 & 1.097 & inconclusive \\
+half\_vs\_classic & MDKP & 1/26/3 & +0.000\% & -0.017\% & [-0.050\%, +0.017\%] & 0.6250 & 1.238 & inconclusive \\
+half\_vs\_classic & QAP & 4/18/8 & +0.000\% & -1.779\% & [-4.580\%, +0.594\%] & 0.3877 & 1.018 & inconclusive \\
+half\_vs\_block4 & TSP & 12/9/9 & +0.000\% & +0.414\% & [-1.777\%, +2.526\%] & 0.6636 & 1.028 & inconclusive \\
+half\_vs\_block4 & MDKP & 1/27/2 & +0.000\% & -0.008\% & [-0.041\%, +0.017\%] & 1.0000 & 1.003 & inconclusive \\
+half\_vs\_block4 & QAP & 4/18/8 & +0.000\% & -2.292\% & [-4.996\%, -0.038\%] & 0.3877 & 0.980 & inconclusive \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Equal-Wall-Time Regime (0.08\,s per Run)}
+\begin{center}
+\small
+\begin{tabular}{llrrrrrrl}
+\toprule
+Contrast & Fam & W/T/L & Med $\Delta$ & Mean $\Delta$ & 95\% CI & Sign $p$ & Eval B/A & Verdict \\
+\midrule
+block4\_vs\_classic & TSP & 9/6/15 & -0.016\% & -0.367\% & [-1.334\%, +0.599\%] & 0.3075 & 0.965 & inconclusive \\
+block4\_vs\_classic & MDKP & 0/30/0 & +0.000\% & +0.000\% & [+0.000\%, +0.000\%] & 1.0000 & 0.992 & inconclusive \\
+block4\_vs\_classic & QAP & 9/11/10 & +0.000\% & -0.220\% & [-1.077\%, +0.599\%] & 1.0000 & 0.996 & inconclusive \\
+half\_vs\_classic & TSP & 14/6/10 & +0.000\% & +0.525\% & [-0.733\%, +1.923\%] & 0.5413 & 0.964 & inconclusive \\
+half\_vs\_classic & MDKP & 0/30/0 & +0.000\% & +0.000\% & [+0.000\%, +0.000\%] & 1.0000 & 0.987 & inconclusive \\
+half\_vs\_classic & QAP & 10/12/8 & +0.000\% & +0.197\% & [-1.148\%, +1.510\%] & 0.8145 & 0.972 & inconclusive \\
+half\_vs\_block4 & TSP & 15/2/13 & +0.011\% & +0.319\% & [-0.897\%, +1.670\%] & 0.8506 & 0.998 & inconclusive \\
+half\_vs\_block4 & MDKP & 0/30/0 & +0.000\% & +0.000\% & [+0.000\%, +0.000\%] & 1.0000 & 0.984 & inconclusive \\
+half\_vs\_block4 & QAP & 9/13/8 & +0.000\% & -0.863\% & [-2.501\%, +0.379\%] & 1.0000 & 0.949 & inconclusive \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Decisions and Governance}
+Using the preregistered $\pm 0.5\%$ practical margin and two-sided sign test ($p < 0.05$):
+\begin{itemize}
+  \item \textbf{\texttt{block4} vs \texttt{classic}:} Inconclusive --- Keep opt-in only; preserve ShakeMoves::Classic as default.
+  \item \textbf{\texttt{half} vs \texttt{classic}:} Inconclusive --- Keep opt-in only; preserve ShakeMoves::Classic as default.
+  \item \textbf{\texttt{half} vs \texttt{block4}:} Inconclusive --- Keep opt-in only; preserve ShakeMoves::Classic as default.
+\end{itemize}
+All options remain opt-in; no default promotion is performed without independent confirmation
+under \#115. Negative and inconclusive outcomes are retained as valid scientific evidence.
+
+\section{Limitations}
+\begin{itemize}
+  \item MDKP uses the small \texttt{mknap1} instances ($n = 6, 10, 15$), not the \texttt{mknapcb} set named by the project protocol, and almost all its pairs tie, so this study says little about MDKP.
+  \item Time ratios come from single short process runs without an interval and do not isolate the cost of rank sorting.
+  \item The second preregistered Not-supported clause (no family superior while showing net degradation) defines no net-degradation statistic and the report script does not apply it. Read as any negative family mean, every contrast here would be Not supported instead of Inconclusive; the default stays unchanged under either reading.
+  \item Sign-test $p$-values are per cell and are not corrected for multiple comparisons.
+  \item The committed artifacts record neither the host nor the source commit of the solver binary.
+\end{itemize}
+\end{document}

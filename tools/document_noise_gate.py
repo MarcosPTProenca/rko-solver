@@ -70,6 +70,7 @@ DOC_ALLOW = frozenset(
         "benchmarks/prefill_collision/protocol.md",
         "benchmarks/replacement_policy/protocol.md",
         "benchmarks/v3_portfolio/protocol.md",
+        "benchmarks/shake_moves/protocol.md",
         "benchmarks/v3_profile/protocol.md",
     }
 )
