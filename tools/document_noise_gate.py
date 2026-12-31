@@ -77,6 +77,7 @@ DOC_ALLOW = frozenset(
         "benchmarks/nm_budget/protocol.md",
         "benchmarks/pool_credit/protocol.md",
         "benchmarks/prefill_collision/protocol.md",
+        "benchmarks/qtable_warmstart/protocol.md",
         "benchmarks/reflected_boundary/protocol.md",
         "benchmarks/replacement_policy/protocol.md",
         "benchmarks/v3_portfolio/protocol.md",

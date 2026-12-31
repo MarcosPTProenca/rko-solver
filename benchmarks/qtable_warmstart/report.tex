@@ -1,0 +1,92 @@
+\documentclass[10pt]{article}
+\usepackage[margin=1.3cm,landscape]{geometry}
+\usepackage{booktabs}
+\usepackage{array}
+\title{RKO \#279 / \#243 Scientific Qualification: Versioned Q-Table Warm Start}
+\date{Protocol commit \texttt{a30151b}}
+\begin{document}
+\maketitle
+\section*{Protocol and Provenance}
+Preregistered protocol: \texttt{benchmarks/qtable\_warmstart/protocol.md} (commit \texttt{a30151b}).
+Three paired contrasts evaluate opt-in \texttt{Config::qtable\_import} / \texttt{qtable\_export} (\texttt{RKO-QTABLE 1}) on native Rust \texttt{single:brkga} (\texttt{pool\_size = 10}, \texttt{threads = 1}, \texttt{progress\_schedule = true} for adaptive arms) across strictly disjoint training and confirmation cohorts.
+Training snapshots (20,000 evaluations, seed 243): TSP \texttt{eil51}, MDKP \texttt{mknapcb1:0}, QAP \texttt{nug12}.
+Confirmation instances (9 digest-verified \#178 instances): TSP \texttt{berlin52}, \texttt{st70}, \texttt{kroA100}; MDKP \texttt{mknapcb1:1..3}; QAP \texttt{had12}, \texttt{chr12a}, \texttt{tai12a}.
+10 paired seeds in balanced interleaved AB/BA order, two separate budget regimes (fixed work 10,000 evaluations; equal wall 0.08\,s): 540 pairs (540/540 independently verified).
+Measuring host: x86\_64, 6 CPUs, kernel 6.18.33.2-microsoft-standard-WSL2; median pair max CPU busy 0.509, max 1.000, load-flagged pairs ($>0.85$): 32/540.
+\subsection*{Training Snapshot Exports}
+\begin{itemize}
+  \item \texttt{tsp} (\texttt{eil51}): 19637\,bytes, export I/O 0.492\,ms, verified=true.
+  \item \texttt{mdkp} (\texttt{mknapcb1:0}): 19730\,bytes, export I/O 0.346\,ms, verified=true.
+  \item \texttt{qap} (\texttt{nug12}): 19741\,bytes, export I/O 0.458\,ms, verified=true.
+\end{itemize}
+\section*{Primary Optimization and I/O Results}
+Positive gains favor candidate B (warm-started adaptive \texttt{BRKGA}). Practical margin is $\pm 0.5\%$; per-cell sign-test $p$-values are uncorrected.
+\begin{center}
+\scriptsize
+\begin{tabular}{@{}lllrrrrrrrl@{}}
+\toprule
+Regime & Contrast & Family & W/T/L & Mean $\Delta$ & 95\% CI & Sign $p$ & Time B/A & Eval B/A & Import I/O & Verdict \\
+\midrule
+fixed\_eval & warm\_in\_family\_vs\_cold & tsp & 18/0/12 & -0.118\% & [-2.339\%, +1.838\%] & 0.3616 & 1.004x & 1.000x & 0.174\,ms & inconclusive \\
+fixed\_eval & warm\_in\_family\_vs\_cold & mdkp & 17/0/13 & +0.722\% & [-0.471\%, +1.901\%] & 0.5847 & 0.964x & 1.000x & 0.152\,ms & inconclusive \\
+fixed\_eval & warm\_in\_family\_vs\_cold & qap & 18/2/10 & +1.389\% & [-1.884\%, +4.443\%] & 0.1849 & 0.983x & 1.000x & 0.194\,ms & inconclusive \\
+fixed\_eval & warm\_cross\_family\_vs\_cold & tsp & 18/0/12 & +0.248\% & [-2.204\%, +2.513\%] & 0.3616 & 1.027x & 1.000x & 0.163\,ms & inconclusive \\
+fixed\_eval & warm\_cross\_family\_vs\_cold & mdkp & 18/0/12 & +0.849\% & [-0.327\%, +1.992\%] & 0.3616 & 0.973x & 1.000x & 0.145\,ms & inconclusive \\
+fixed\_eval & warm\_cross\_family\_vs\_cold & qap & 14/4/12 & -0.194\% & [-4.110\%, +3.793\%] & 0.8450 & 1.031x & 1.000x & 0.262\,ms & inconclusive \\
+fixed\_eval & warm\_in\_family\_vs\_fixed & tsp & 13/0/17 & -2.803\% & [-5.847\%, +0.138\%] & 0.5847 & 1.029x & 1.000x & 0.168\,ms & inconclusive \\
+fixed\_eval & warm\_in\_family\_vs\_fixed & mdkp & 14/0/16 & -0.206\% & [-1.266\%, +0.898\%] & 0.8555 & 1.075x & 1.000x & 0.153\,ms & inconclusive \\
+fixed\_eval & warm\_in\_family\_vs\_fixed & qap & 13/1/16 & +1.374\% & [-0.996\%, +4.238\%] & 0.7111 & 1.068x & 1.000x & 0.152\,ms & inconclusive \\
+equal\_wall & warm\_in\_family\_vs\_cold & tsp & 16/0/14 & +0.001\% & [-2.465\%, +2.524\%] & 0.8555 & 1.000x & 1.000x & 0.161\,ms & inconclusive \\
+equal\_wall & warm\_in\_family\_vs\_cold & mdkp & 18/0/12 & +0.004\% & [-1.060\%, +1.005\%] & 0.3616 & 1.000x & 1.021x & 0.149\,ms & inconclusive \\
+equal\_wall & warm\_in\_family\_vs\_cold & qap & 15/4/11 & +2.014\% & [-0.321\%, +4.455\%] & 0.5572 & 1.000x & 0.977x & 0.170\,ms & inconclusive \\
+equal\_wall & warm\_cross\_family\_vs\_cold & tsp & 18/0/12 & +0.817\% & [-1.882\%, +3.579\%] & 0.3616 & 1.000x & 1.039x & 0.210\,ms & inconclusive \\
+equal\_wall & warm\_cross\_family\_vs\_cold & mdkp & 13/0/17 & -0.566\% & [-1.368\%, +0.284\%] & 0.5847 & 1.000x & 1.027x & 0.166\,ms & inconclusive \\
+equal\_wall & warm\_cross\_family\_vs\_cold & qap & 13/3/14 & -0.029\% & [-3.484\%, +3.095\%] & 1.0000 & 1.000x & 1.037x & 0.308\,ms & inconclusive \\
+equal\_wall & warm\_in\_family\_vs\_fixed & tsp & 10/0/20 & -2.174\% & [-5.088\%, +0.771\%] & 0.0987 & 1.001x & 1.016x & 0.401\,ms & inconclusive \\
+equal\_wall & warm\_in\_family\_vs\_fixed & mdkp & 13/0/17 & -0.205\% & [-1.172\%, +0.725\%] & 0.5847 & 1.000x & 0.962x & 0.179\,ms & inconclusive \\
+equal\_wall & warm\_in\_family\_vs\_fixed & qap & 17/1/12 & +0.401\% & [-1.963\%, +2.800\%] & 0.4583 & 1.000x & 0.977x & 0.197\,ms & inconclusive \\
+\bottomrule
+\end{tabular}
+\end{center}
+\section*{Preregistered Verdicts}
+\begin{itemize}
+  \item \texttt{warm\_in\_family\_vs\_cold}: \textbf{Inconclusive} --- Keep opt-in only; preserve qtable\_import = None and qtable\_export = false as defaults.
+  \item \texttt{warm\_cross\_family\_vs\_cold}: \textbf{Inconclusive} --- Keep opt-in only; preserve qtable\_import = None and qtable\_export = false as defaults.
+  \item \texttt{warm\_in\_family\_vs\_fixed}: \textbf{Inconclusive} --- Keep opt-in only; preserve qtable\_import = None and qtable\_export = false as defaults.
+\end{itemize}
+\section*{Per-instance wins/ties/losses}
+\noindent\textbf{fixed eval}\par\noindent
+{\scriptsize\begin{tabular}{lrrr}
+\hline
+Instance & warm\_in\_family\_vs\_cold & warm\_cross\_family\_vs\_cold & warm\_in\_family\_vs\_fixed \\
+\hline
+berlin52 & 6/0/4 & 3/0/7 & 5/0/5 \\
+st70 & 8/0/2 & 7/0/3 & 3/0/7 \\
+kroA100 & 4/0/6 & 8/0/2 & 5/0/5 \\
+mknapcb1:1 & 5/0/5 & 4/0/6 & 3/0/7 \\
+mknapcb1:2 & 7/0/3 & 9/0/1 & 4/0/6 \\
+mknapcb1:3 & 5/0/5 & 5/0/5 & 7/0/3 \\
+had12 & 7/0/3 & 6/2/2 & 5/1/4 \\
+chr12a & 6/0/4 & 4/0/6 & 5/0/5 \\
+tai12a & 5/2/3 & 4/2/4 & 3/0/7 \\
+\hline
+\end{tabular}}\par\medskip
+\noindent\textbf{equal wall}\par\noindent
+{\scriptsize\begin{tabular}{lrrr}
+\hline
+Instance & warm\_in\_family\_vs\_cold & warm\_cross\_family\_vs\_cold & warm\_in\_family\_vs\_fixed \\
+\hline
+berlin52 & 5/0/5 & 4/0/6 & 5/0/5 \\
+st70 & 5/0/5 & 6/0/4 & 3/0/7 \\
+kroA100 & 6/0/4 & 8/0/2 & 2/0/8 \\
+mknapcb1:1 & 5/0/5 & 3/0/7 & 2/0/8 \\
+mknapcb1:2 & 6/0/4 & 6/0/4 & 6/0/4 \\
+mknapcb1:3 & 7/0/3 & 4/0/6 & 5/0/5 \\
+had12 & 5/2/3 & 3/3/4 & 5/1/4 \\
+chr12a & 5/0/5 & 5/0/5 & 6/0/4 \\
+tai12a & 5/2/3 & 5/0/5 & 6/0/4 \\
+\hline
+\end{tabular}}\par\medskip
+\section*{Limitations}
+Each family cell pools 30 pairs from three confirmation instances; per-cell sign-test $p$-values are uncorrected. Equal-wall time ratios and throughput are sensitive to shared-host background load; all load-flagged pairs are retained and reported above. Training used one instance per family (20,000 evaluations) and isolated \texttt{single:brkga}; multi-algorithm portfolio transfer is not evaluated here. The intervals span several percent, far wider than the margin, so these data rule out neither a material gain nor a material regression in any cell. Snapshot import runs before the time limit starts and is not charged to the equal-wall budget. The equal-wall regime performs far more evaluations (cell medians of roughly 15,000 to 216,000) than the fixed-work regime. Post-hoc review of regenerated snapshots: training changed only 63 (TSP), 27 (MDKP) and 21 (QAP) of 729 Q-values from their random initial range, so the imported treatment is weak and these results say little about warm start with longer training. The campaign seeded its AB/BA block order with Python's per-process string hash, contrary to the protocol's deterministic seed 243; the order column of \texttt{raw\_pairs.csv} is the authoritative record (5 AB and 5 BA pairs in every block), and the committed runner now uses a deterministic hash. \texttt{qtable\_import = None} and \texttt{qtable\_export = false} remain the defaults.
+\end{document}
