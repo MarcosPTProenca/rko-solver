@@ -35,6 +35,7 @@ use rko_core::config::Config;
 use rko_core::engine::{ArchiveRetention, ArchiveRetrieval, RestartArchiveOptions, run_portfolio};
 use rko_core::mh::ipr::{IprEndpointSelector, IprOptions, IprStrategy};
 use rko_core::mh::{Algorithm, Spec};
+use rko_core::operators::{BlendKernel, BlendSettings};
 use rko_core::pool::ReplacementPolicy;
 use rko_core::presets::{self, ParameterProfile};
 use rko_core::seeding::PrefillCollision;
@@ -63,6 +64,7 @@ struct Args {
     ipr_options: IprOptions,
     restart_fraction: f64,
     restart_archive: RestartArchiveOptions,
+    blend: BlendSettings,
     seed: u64,
     threads: usize,
 }
@@ -151,6 +153,15 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
                 .parse()
                 .map_err(|_| format!("invalid --restart-archive-capacity '{val}'"))?;
         }
+        "--blend-kernel" => {
+            args.blend.kernel = BlendKernel::from_str(val)?;
+        }
+        "--blend-mutation-rate" => {
+            let parsed: f64 = val
+                .parse()
+                .map_err(|_| format!("invalid --blend-mutation-rate '{val}'"))?;
+            args.blend = BlendSettings::new(args.blend.kernel, parsed)?;
+        }
         "--seed" => {
             args.seed = val.parse().map_err(|_| format!("invalid --seed '{val}'"))?;
         }
@@ -210,6 +221,7 @@ fn parse_args() -> Result<Args, String> {
         ipr_options: IprOptions::default(),
         restart_fraction: 1.0,
         restart_archive: RestartArchiveOptions::default(),
+        blend: BlendSettings::default(),
         seed: 0,
         threads: 1,
     };
@@ -272,6 +284,7 @@ fn build_config(args: &Args, spec_count: usize) -> Result<Config, String> {
         ipr_options: args.ipr_options,
         restart_fraction: args.restart_fraction,
         restart_archive: args.restart_archive,
+        blend: args.blend,
         threads: Some(args.threads),
         max_evaluations,
         ..Config::default()
