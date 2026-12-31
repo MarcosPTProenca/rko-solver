@@ -21,6 +21,7 @@ Inputs/Outputs:
 from __future__ import annotations
 
 from benchmarks.key_precision import report
+from pathlib import Path
 
 
 def diagnostic(arm: str, changes: int, exact: int = 8000, neutral: int = 500) -> dict[str, str]:
@@ -97,3 +98,20 @@ def test_memory_saving_at_paper_scale_is_below_the_threshold() -> None:
     """Key buffers of paper-set scale are far smaller than the materiality threshold."""
     assert report.memory_saving(4) == 2 * 783 * 200 * 4
     assert report.memory_saving(4) < report.MEMORY_BYTES
+
+
+def test_outputs_are_derived_from_the_raw_files(tmp_path: Path) -> None:
+    """The report step writes the summary, verdicts, figure and LaTeX report.
+
+    Args:
+        tmp_path (Path): Empty study directory.
+    """
+    rows = [diagnostic("f64", 0), diagnostic("f32", 2), diagnostic("u32", 0)]
+    report.write_rows(tmp_path / "diagnostics.csv", rows)
+    report.write_rows(tmp_path / "kernels.csv", kernel_rows(50))
+    (tmp_path / "host.json").write_text("{}", encoding="utf-8")
+    report.write_outputs(tmp_path)
+    decisions = report.read_rows(tmp_path / "verdicts.csv")
+    assert [row["decision"] for row in decisions] == ["no-go", "no-go"]
+    assert "<svg" in (tmp_path / "pipeline_ratios.svg").read_text(encoding="utf-8")
+    assert r"\end{document}" in (tmp_path / "report.tex").read_text(encoding="utf-8")
