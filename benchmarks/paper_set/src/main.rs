@@ -28,9 +28,11 @@
 mod instance;
 mod mdkp;
 mod qap;
+mod qtable_io;
 mod tsp;
 
 use instance::{Instance, Judgement};
+use qtable_io::{QTableIoStats, export_qtable, load_qtable};
 use rko_core::boundary::Boundary;
 use rko_core::config::Config;
 use rko_core::engine::{ArchiveRetention, ArchiveRetrieval, RestartArchiveOptions, run_portfolio};
@@ -48,6 +50,7 @@ use rko_core::report::PortfolioResult;
 use rko_core::seeding::PrefillCollision;
 use std::env;
 use std::fs;
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::str::FromStr;
 
@@ -112,6 +115,9 @@ struct Args {
     restart_archive: RestartArchiveOptions,
     blend: BlendSettings,
     boundary: Boundary,
+    progress_schedule: bool,
+    qtable_import: Option<PathBuf>,
+    qtable_export_path: Option<PathBuf>,
     seed: u64,
     threads: usize,
 }
@@ -246,6 +252,15 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
         "--boundary" => {
             args.boundary = Boundary::from_str(val)?;
         }
+        "--progress-schedule" => {
+            args.progress_schedule = parse_on_off(val, "--progress-schedule")?;
+        }
+        "--qtable-import" => {
+            args.qtable_import = Some(PathBuf::from(val));
+        }
+        "--qtable-export-path" => {
+            args.qtable_export_path = Some(PathBuf::from(val));
+        }
         "--seed" => {
             args.seed = val.parse().map_err(|_| format!("invalid --seed '{val}'"))?;
         }
@@ -349,6 +364,9 @@ fn parse_args() -> Result<Args, String> {
         restart_archive: RestartArchiveOptions::default(),
         blend: BlendSettings::default(),
         boundary: Boundary::Reject,
+        progress_schedule: false,
+        qtable_import: None,
+        qtable_export_path: None,
         seed: 0,
         threads: 1,
     };
@@ -413,7 +431,11 @@ fn build_specs(args: &Args) -> Result<Vec<Spec>, String> {
     }
 }
 
-fn build_config(args: &Args, spec_count: usize, dimension: usize) -> Result<Config, String> {
+fn build_config(
+    args: &Args,
+    spec_count: usize,
+    dimension: usize,
+) -> Result<(Config, QTableIoStats), String> {
     let count = spec_count as u64;
     let max_evaluations = match args.total_evaluations {
         Some(total) => {
@@ -431,7 +453,14 @@ fn build_config(args: &Args, spec_count: usize, dimension: usize) -> Result<Conf
         NmBudgetArg::Dimension => Some(u64::try_from(dimension).unwrap_or(u64::MAX)),
         NmBudgetArg::Fixed(limit) => Some(limit),
     };
-    Ok(Config {
+    let (qtable_import, io_stats) = match &args.qtable_import {
+        Some(path) => {
+            let (snapshot, stats) = load_qtable(path)?;
+            (Some(snapshot), stats)
+        }
+        None => (None, QTableIoStats::default()),
+    };
+    let config = Config {
         time_limit: args.time_limit.unwrap_or(3600.0),
         seed: args.seed,
         pool_size: args.pool_size,
@@ -452,10 +481,14 @@ fn build_config(args: &Args, spec_count: usize, dimension: usize) -> Result<Conf
         restart_archive: args.restart_archive,
         blend: args.blend,
         boundary: args.boundary,
+        progress_schedule: args.progress_schedule,
+        qtable_import,
+        qtable_export: args.qtable_export_path.is_some(),
         threads: Some(args.threads),
         max_evaluations,
         ..Config::default()
-    })
+    };
+    Ok((config, io_stats))
 }
 
 fn execute_mode(
@@ -532,6 +565,7 @@ fn print_solve(
     mode: &str,
     judgement: &Judgement,
     result: &rko_core::report::PortfolioResult,
+    io_stats: QTableIoStats,
 ) {
     let search_evals: u64 = result.reports.iter().map(|r| r.evaluations).sum();
     let (init_evals, init_collisions, init_collision_evals, init_pool_len) =
@@ -561,8 +595,9 @@ fn print_solve(
         .collect();
     let keys: Vec<String> = result.best_keys.iter().map(f64::to_string).collect();
     let anytime = anytime_json(result);
+    let qtable_io = io_stats.to_json();
     println!(
-        "{{\"schema_version\":2,\"family\":\"{}\",\"instance\":\"{}\",\"mode\":\"{mode}\",\"best_objective\":{},\"best_cost\":{},\"header_reference\":{ref_json},\"feasible\":{},\"verified\":{},\"fingerprint\":\"{:016x}\",\"evaluations\":{{\"total\":{total_evals},\"search\":{search_evals},\"initialization\":{init_evals}}},\"initialization\":{{\"evaluations\":{init_evals},\"collisions\":{init_collisions},\"collision_evaluations\":{init_collision_evals},\"pool_len\":{init_pool_len}}},\"elapsed_s\":{:.6},\"searches\":[{}],\"keys\":[{}],\"anytime\":[{anytime}]}}",
+        "{{\"schema_version\":2,\"family\":\"{}\",\"instance\":\"{}\",\"mode\":\"{mode}\",\"best_objective\":{},\"best_cost\":{},\"header_reference\":{ref_json},\"feasible\":{},\"verified\":{},\"fingerprint\":\"{:016x}\",\"evaluations\":{{\"total\":{total_evals},\"search\":{search_evals},\"initialization\":{init_evals}}},\"initialization\":{{\"evaluations\":{init_evals},\"collisions\":{init_collisions},\"collision_evaluations\":{init_collision_evals},\"pool_len\":{init_pool_len}}},\"elapsed_s\":{:.6},\"qtable_io\":{qtable_io},\"searches\":[{}],\"keys\":[{}],\"anytime\":[{anytime}]}}",
         instance.family(),
         instance.name(),
         judgement.objective,
@@ -606,10 +641,17 @@ fn verify(args: &Args) -> Result<(), String> {
 fn run(args: &Args) -> Result<(), String> {
     let instance = load(args)?;
     let specs = build_specs(args)?;
-    let config = build_config(args, specs.len(), instance.problem().dimension())?;
+    let (config, mut io_stats) = build_config(args, specs.len(), instance.problem().dimension())?;
     let result = execute_mode(instance.problem(), args, &specs, &config)?;
+    if let Some(export_path) = &args.qtable_export_path {
+        let (export_s, bytes) = export_qtable(&result, export_path)?;
+        io_stats.export_s = export_s;
+        if io_stats.bytes == 0 {
+            io_stats.bytes = bytes;
+        }
+    }
     let judgement = instance.judge(&result.best_keys, result.best_cost);
-    print_solve(&instance, &args.mode, &judgement, &result);
+    print_solve(&instance, &args.mode, &judgement, &result, io_stats);
     if !judgement.verified {
         return Err(format!(
             "{} independent verification failed",
