@@ -15,6 +15,7 @@ Reviewed on **2026-12-28** for development `main`. This is an alpha project.
 | Feasibility | A verifier rejects a wrong witness; no decoder is guaranteed to reach a feasible or optimal one. |
 | Typed IR | Library types only: no parser, builder or command-line use. |
 | Decoder evolution | Native problem packages, rootless Podman on Linux, not a service for hostile code. Real containers are [tested in CI](self-evolve.md#tested-boundary) for the Knapsack and TSP examples only. |
+| Evolved decoders | One [sealed study](https://github.com/MarcosPTProenca/rko-solver/tree/main/benchmarks/confirmation_study), at equal evaluations: an evolved TSP decoder (a 2-opt heuristic) beat the seed decoder; Knapsack showed no gain. It does not show that evolution generally improves decoders. |
 | Coding agents | The skills are tested with a shell, not with a live agent. |
 | Research code | `benchmarks/` runs against `284653b`; nothing keeps `research/` in step with the core. |
 | Science | No quality or speed claim follows from the move to Rust. |

@@ -146,7 +146,9 @@ What it does **not** stop:
   search in ways the contract forbids. Its solution is still feasible and its profit is correct,
   but its work is not proven. The review has to find this.
 - A candidate can memorize or fit the development instances. Held-out instances are needed for
-  any wider claim; see [locked studies](confirmation-study.md).
+  any wider claim; see [locked studies](confirmation-study.md). The one
+  [sealed study](https://github.com/MarcosPTProenca/rko-solver/tree/main/benchmarks/confirmation_study)
+  succeeded for TSP and not for Knapsack.
 - A flaw in the kernel, Podman or its helpers can break the isolation. This is not a service for
   hostile code.
 - The command cannot know who runs `approve`. A harness that can run commands in your account can

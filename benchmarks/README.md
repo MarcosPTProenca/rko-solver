@@ -383,6 +383,7 @@ The benchmark package is repository-only; it is not installed with the solver.
 | `problems/` | Shared numerical problem definitions and exact Knapsack reference helpers. |
 | `tuning/` | Existing tuner comparisons, preset selection and held-out confirmation. |
 | `self_evolve/` | Existing bounded decoder-evolution studies and worker-image configuration. |
+| `confirmation_study/` | Results, raw cells and frozen decoders of the sealed decoder confirmation (#179). |
 | `references/` | Identified historical measurements, retained without rewriting their contents. |
 | `figures/` | Maintained visual summaries derived from the identified evidence. |
 | `modeling-data/` | Provenance and licenses for the model fixtures. |
