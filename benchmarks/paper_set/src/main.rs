@@ -112,6 +112,8 @@ struct Args {
     restart_archive: RestartArchiveOptions,
     blend: BlendSettings,
     boundary: Boundary,
+    progress_schedule: bool,
+    improvement_schedule: bool,
     seed: u64,
     threads: usize,
 }
@@ -246,6 +248,12 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
         "--boundary" => {
             args.boundary = Boundary::from_str(val)?;
         }
+        "--progress-schedule" => {
+            args.progress_schedule = parse_on_off(val, "--progress-schedule")?;
+        }
+        "--improvement-schedule" => {
+            args.improvement_schedule = parse_on_off(val, "--improvement-schedule")?;
+        }
         "--seed" => {
             args.seed = val.parse().map_err(|_| format!("invalid --seed '{val}'"))?;
         }
@@ -349,6 +357,8 @@ fn parse_args() -> Result<Args, String> {
         restart_archive: RestartArchiveOptions::default(),
         blend: BlendSettings::default(),
         boundary: Boundary::Reject,
+        progress_schedule: false,
+        improvement_schedule: false,
         seed: 0,
         threads: 1,
     };
@@ -452,6 +462,8 @@ fn build_config(args: &Args, spec_count: usize, dimension: usize) -> Result<Conf
         restart_archive: args.restart_archive,
         blend: args.blend,
         boundary: args.boundary,
+        progress_schedule: args.progress_schedule,
+        improvement_schedule: args.improvement_schedule,
         threads: Some(args.threads),
         max_evaluations,
         ..Config::default()
