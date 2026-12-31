@@ -27,6 +27,7 @@ Inputs/Outputs:
 from __future__ import annotations
 
 import statistics
+from benchmarks.measurement.report_sections import host_text
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -237,8 +238,7 @@ def render_latex(
     med_busy = statistics.median([float(r["host_busy_max"]) for r in raw_rows]) if raw_rows else 0.0
     table_body = "\n".join(_table_row(row) for row in summaries)
     decisions = _decision_bullets(summaries)
-    cpu_text = escape_tex(str(host.get("cpu", "unknown")))
-    plat_text = escape_tex(str(host.get("platform", "unknown")))
+    measured_on = host_text(host)
     return (
         "\\documentclass[10pt]{article}\n"
         "\\usepackage[margin=1.4cm,landscape]{geometry}\n"
@@ -263,7 +263,7 @@ def render_latex(
         "order under two separate regimes: fixed work (10,000 total evaluations) and equal\n"
         "wall time (0.08\\,s).\n"
         f"Total pairs: {total_pairs} ({verified_pairs}/{total_pairs} independently verified).\n"
-        f"Host: {cpu_text} ({plat_text}); median max host busy fraction {med_busy:.3f};\n"
+        f"Host: {measured_on}; median max host busy fraction {med_busy:.3f};\n"
         f"load-flagged pairs ($>0.85$): {flagged_pairs}.\n"
         "\\section*{Summary Table}\n"
         "\\small\n"
@@ -282,8 +282,24 @@ def render_latex(
         "\\begin{itemize}\n"
         f"{decisions}\n"
         "\\end{itemize}\n"
+        f"{LIMITATIONS}"
         "\\end{document}\n"
     )
+
+
+LIMITATIONS = r"""
+\section*{Limitations Found in Review (Post Hoc)}
+\textbf{Host load.} 500 of 540 pairs exceeded the load flag and the median pair maximum busy
+fraction is 1.000, so time ratios and equal-wall results are strongly confounded by
+background load.
+
+\textbf{Protocol deviation.} The protocol names bootstrap seed 239; the runner used 239 plus
+the summary row index. An independent bootstrap with another seed and 20,000 resamples gives
+the same verdict in all 18 rows.
+
+\textbf{Other limits.} Each family cell pools 30 pairs from three instances. No multiplicity
+correction was preregistered; no cell has a raw sign-test $p$ below 0.05.
+"""
 
 
 def write_artifacts(

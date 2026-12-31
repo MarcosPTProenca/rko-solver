@@ -20,7 +20,7 @@ Nine digest-verified instances from \#178 (TSP: \texttt{eil51}, \texttt{berlin52
 order under two separate regimes: fixed work (10,000 total evaluations) and equal
 wall time (0.08\,s).
 Total pairs: 540 (540/540 independently verified).
-Host: unknown (unknown); median max host busy fraction 1.000;
+Host: not recorded in the committed data; median max host busy fraction 1.000;
 load-flagged pairs ($>0.85$): 500.
 \section*{Summary Table}
 \small
@@ -57,4 +57,16 @@ BMass A/B reports median winning-key boundary mass in $[0, 0.05) \cup [0.95, 1)$
   \item \texttt{reflect\_vs\_reject\_pso\_fixed}: \textbf{Inconclusive} --- Keep opt-in only; preserve Boundary::Reject as default.
   \item \texttt{reflect\_vs\_reject\_portfolio}: \textbf{Inconclusive} --- Keep opt-in only; preserve Boundary::Reject as default.
 \end{itemize}
+
+\section*{Limitations Found in Review (Post Hoc)}
+\textbf{Host load.} 500 of 540 pairs exceeded the load flag and the median pair maximum busy
+fraction is 1.000, so time ratios and equal-wall results are strongly confounded by
+background load.
+
+\textbf{Protocol deviation.} The protocol names bootstrap seed 239; the runner used 239 plus
+the summary row index. An independent bootstrap with another seed and 20,000 resamples gives
+the same verdict in all 18 rows.
+
+\textbf{Other limits.} Each family cell pools 30 pairs from three instances. No multiplicity
+correction was preregistered; no cell has a raw sign-test $p$ below 0.05.
 \end{document}
