@@ -1,0 +1,112 @@
+\documentclass[10pt]{article}
+\usepackage[margin=1.3cm,landscape]{geometry}
+\usepackage{booktabs}
+\usepackage{array}
+\title{RKO \#279 / \#241 Scientific Qualification: Binary Epoch-Improvement Rewards}
+\date{Protocol commit \texttt{358420a}}
+\begin{document}
+\maketitle
+\section*{Protocol and Provenance}
+Preregistered protocol: \texttt{benchmarks/binary\_epoch\_reward/protocol.md} (commit \texttt{358420a}).
+Three paired contrasts evaluate opt-in \texttt{Config::binary\_epoch\_reward = true} (candidate B) on the native Rust default 10-algorithm portfolio (\texttt{pool\_size = 10}, \texttt{pool\_replacement = current}, \texttt{prefill = false}, \texttt{threads = 1}) against legacy magnitude reward (\texttt{legacy} and \texttt{progress} schedules) and against the fixed offline default portfolio (\texttt{--adaptation fixed}).
+Nine digest-verified \#178 instances (TSP: \texttt{eil51}, \texttt{berlin52}, \texttt{st70}; MDKP: \texttt{mknap1:0..2}; QAP: \texttt{nug12}, \texttt{had12}, \texttt{chr12a}), 10 paired seeds in interleaved AB/BA order, two separate budget regimes (fixed work 10,000 evaluations; equal wall 0.08~s): 540 pairs (540/540 independently verified).
+Measuring host: x86\_64, 6 CPUs, kernel 6.18.33.2-microsoft-standard-WSL2; median pair max CPU busy 0.796, max 1.000, load-flagged pairs ($>0.85$): 162/540.
+\section*{Primary Optimization Results}
+Positive gains favor \texttt{binary\_epoch\_reward = true}. Practical margin is $\pm 0.5\%$; per-cell sign-test $p$-values are uncorrected.
+\begin{center}
+\scriptsize
+\begin{tabular}{@{}lllrrrrrrrl@{}}
+\toprule
+Regime & Contrast & Family & W/T/L & Median & Mean & 95\% CI & Sign $p$ & Time B/A & Eval B/A & Verdict \\
+\midrule
+Fixed eval & bin vs mag (leg) & TSP & 0/30/0 & +0.000\% & +0.000\% & [+0.000, +0.000]\% & 1.0000 & 1.008x & 1.000x & inconclusive \\
+Fixed eval & bin vs mag (leg) & MDKP & 0/30/0 & +0.000\% & +0.000\% & [+0.000, +0.000]\% & 1.0000 & 0.986x & 1.000x & inconclusive \\
+Fixed eval & bin vs mag (leg) & QAP & 0/30/0 & +0.000\% & +0.000\% & [+0.000, +0.000]\% & 1.0000 & 0.960x & 1.000x & inconclusive \\
+Fixed eval & bin vs mag (prog) & TSP & 1/29/0 & +0.000\% & +0.101\% & [+0.000, +0.304]\% & 1.0000 & 0.982x & 1.000x & inconclusive \\
+Fixed eval & bin vs mag (prog) & MDKP & 0/30/0 & +0.000\% & +0.000\% & [+0.000, +0.000]\% & 1.0000 & 1.009x & 1.000x & inconclusive \\
+Fixed eval & bin vs mag (prog) & QAP & 0/30/0 & +0.000\% & +0.000\% & [+0.000, +0.000]\% & 1.0000 & 1.011x & 1.000x & inconclusive \\
+Fixed eval & bin vs fixed & TSP & 13/0/17 & -0.694\% & -1.990\% & [-4.133, +0.012]\% & 0.5847 & 1.177x & 1.000x & inconclusive \\
+Fixed eval & bin vs fixed & MDKP & 3/26/1 & +0.000\% & +0.017\% & [-0.017, +0.050]\% & 0.6250 & 1.651x & 1.000x & inconclusive \\
+Fixed eval & bin vs fixed & QAP & 15/1/14 & +0.169\% & -3.356\% & [-7.266, -0.314]\% & 1.0000 & 1.165x & 1.000x & inconclusive \\
+Equal wall & bin vs mag (leg) & TSP & 12/3/15 & -0.162\% & -2.660\% & [-5.609, -0.080]\% & 0.7011 & 1.000x & 0.983x & inconclusive \\
+Equal wall & bin vs mag (leg) & MDKP & 0/30/0 & +0.000\% & +0.000\% & [+0.000, +0.000]\% & 1.0000 & 0.999x & 0.998x & inconclusive \\
+Equal wall & bin vs mag (leg) & QAP & 9/14/7 & +0.000\% & +0.442\% & [-2.292, +3.106]\% & 0.8036 & 0.999x & 0.920x & inconclusive \\
+Equal wall & bin vs mag (prog) & TSP & 16/1/13 & +0.665\% & -0.933\% & [-3.237, +0.985]\% & 0.7111 & 1.000x & 0.961x & inconclusive \\
+Equal wall & bin vs mag (prog) & MDKP & 0/30/0 & +0.000\% & +0.000\% & [+0.000, +0.000]\% & 1.0000 & 1.000x & 1.071x & inconclusive \\
+Equal wall & bin vs mag (prog) & QAP & 9/11/10 & +0.000\% & -2.039\% & [-4.935, +0.302]\% & 1.0000 & 1.000x & 1.012x & inconclusive \\
+Equal wall & bin vs fixed & TSP & 15/1/14 & +0.313\% & -0.289\% & [-2.303, +1.564]\% & 1.0000 & 1.000x & 0.895x & inconclusive \\
+Equal wall & bin vs fixed & MDKP & 0/30/0 & +0.000\% & +0.000\% & [+0.000, +0.000]\% & 1.0000 & 1.000x & 0.923x & inconclusive \\
+Equal wall & bin vs fixed & QAP & 15/5/10 & +0.060\% & -0.679\% & [-2.316, +0.742]\% & 0.4244 & 1.001x & 0.952x & inconclusive \\
+\bottomrule
+\end{tabular}
+\end{center}
+\section*{Action Diversity and Learned-State Stability (A / B)}
+Computed from exported final \texttt{QTableSnapshot}s across the 9 adaptive algorithms in \texttt{DEFAULT\_PORTFOLIO} (\texttt{--} for the non-adaptive fixed baseline): median normalized greedy-target entropy, median distinct-target fraction, median self-action fraction, and mean pairwise seed-to-seed greedy-policy agreement.
+\begin{center}
+\scriptsize
+\begin{tabular}{@{}lllcccc@{}}
+\toprule
+Regime & Contrast & Family & Entropy (A / B) & Unique (A / B) & Self (A / B) & Seed Stability (A / B) \\
+\midrule
+Fixed eval & bin vs mag (leg) & TSP & 0.848 / 0.848 & 0.651 / 0.651 & 0.117 / 0.117 & 0.128 / 0.128 \\
+Fixed eval & bin vs mag (leg) & MDKP & 0.850 / 0.850 & 0.653 / 0.653 & 0.119 / 0.119 & 0.128 / 0.128 \\
+Fixed eval & bin vs mag (leg) & QAP & 0.848 / 0.848 & 0.646 / 0.646 & 0.119 / 0.119 & 0.127 / 0.127 \\
+Fixed eval & bin vs mag (prog) & TSP & 0.848 / 0.847 & 0.649 / 0.649 & 0.120 / 0.120 & 0.128 / 0.128 \\
+Fixed eval & bin vs mag (prog) & MDKP & 0.851 / 0.851 & 0.655 / 0.655 & 0.122 / 0.122 & 0.129 / 0.128 \\
+Fixed eval & bin vs mag (prog) & QAP & 0.847 / 0.847 & 0.645 / 0.645 & 0.120 / 0.120 & 0.128 / 0.128 \\
+Fixed eval & bin vs fixed & TSP & -- / 0.848 & -- / 0.651 & -- / 0.117 & -- / 0.128 \\
+Fixed eval & bin vs fixed & MDKP & -- / 0.850 & -- / 0.653 & -- / 0.119 & -- / 0.128 \\
+Fixed eval & bin vs fixed & QAP & -- / 0.848 & -- / 0.646 & -- / 0.119 & -- / 0.127 \\
+Equal wall & bin vs mag (leg) & TSP & 0.848 / 0.848 & 0.649 / 0.651 & 0.117 / 0.120 & 0.128 / 0.127 \\
+Equal wall & bin vs mag (leg) & MDKP & 0.842 / 0.840 & 0.637 / 0.636 & 0.108 / 0.112 & 0.135 / 0.132 \\
+Equal wall & bin vs mag (leg) & QAP & 0.849 / 0.848 & 0.653 / 0.648 & 0.121 / 0.119 & 0.127 / 0.128 \\
+Equal wall & bin vs mag (prog) & TSP & 0.848 / 0.849 & 0.652 / 0.652 & 0.115 / 0.113 & 0.127 / 0.128 \\
+Equal wall & bin vs mag (prog) & MDKP & 0.846 / 0.845 & 0.644 / 0.637 & 0.114 / 0.117 & 0.134 / 0.131 \\
+Equal wall & bin vs mag (prog) & QAP & 0.844 / 0.844 & 0.641 / 0.642 & 0.126 / 0.118 & 0.131 / 0.130 \\
+Equal wall & bin vs fixed & TSP & -- / 0.848 & -- / 0.651 & -- / 0.122 & -- / 0.129 \\
+Equal wall & bin vs fixed & MDKP & -- / 0.822 & -- / 0.607 & -- / 0.092 & -- / 0.136 \\
+Equal wall & bin vs fixed & QAP & -- / 0.837 & -- / 0.631 & -- / 0.106 & -- / 0.129 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\section*{Per-instance wins/ties/losses}
+\noindent\textbf{fixed eval}\par\noindent
+{\scriptsize\begin{tabular}{lrrr}
+\hline
+Instance & binary\_vs\_magnitude\_legacy & binary\_vs\_magnitude\_progress & binary\_vs\_fixed\_default \\
+\hline
+eil51 & 0/10/0 & 0/10/0 & 5/0/5 \\
+berlin52 & 0/10/0 & 0/10/0 & 4/0/6 \\
+st70 & 0/10/0 & 1/9/0 & 4/0/6 \\
+mknap1:0 & 0/10/0 & 0/10/0 & 0/10/0 \\
+mknap1:1 & 0/10/0 & 0/10/0 & 0/10/0 \\
+mknap1:2 & 0/10/0 & 0/10/0 & 3/6/1 \\
+nug12 & 0/10/0 & 0/10/0 & 6/0/4 \\
+had12 & 0/10/0 & 0/10/0 & 7/1/2 \\
+chr12a & 0/10/0 & 0/10/0 & 2/0/8 \\
+\hline
+\end{tabular}}\par\medskip
+\noindent\textbf{equal wall}\par\noindent
+{\scriptsize\begin{tabular}{lrrr}
+\hline
+Instance & binary\_vs\_magnitude\_legacy & binary\_vs\_magnitude\_progress & binary\_vs\_fixed\_default \\
+\hline
+eil51 & 3/2/5 & 6/0/4 & 7/1/2 \\
+berlin52 & 5/1/4 & 6/0/4 & 3/0/7 \\
+st70 & 4/0/6 & 4/1/5 & 5/0/5 \\
+mknap1:0 & 0/10/0 & 0/10/0 & 0/10/0 \\
+mknap1:1 & 0/10/0 & 0/10/0 & 0/10/0 \\
+mknap1:2 & 0/10/0 & 0/10/0 & 0/10/0 \\
+nug12 & 3/5/2 & 3/3/4 & 4/2/4 \\
+had12 & 2/5/3 & 3/6/1 & 6/3/1 \\
+chr12a & 4/4/2 & 3/2/5 & 5/0/5 \\
+\hline
+\end{tabular}}\par\medskip
+\section*{Decisions and Limitations}
+\begin{itemize}
+  \item \texttt{binary\_vs\_magnitude\_legacy}: \textbf{Inconclusive} --- Keep opt-in only; preserve binary\_epoch\_reward = false as default.
+  \item \texttt{binary\_vs\_magnitude\_progress}: \textbf{Inconclusive} --- Keep opt-in only; preserve binary\_epoch\_reward = false as default.
+  \item \texttt{binary\_vs\_fixed\_default}: \textbf{Inconclusive} --- Keep opt-in only; preserve binary\_epoch\_reward = false as default.
+\end{itemize}
+Limitations: MDKP \texttt{mknap1:0..2} are small instances that frequently tie; equal-wall comparisons on a loaded workstation are sensitive to background load (recorded via \texttt{load\_flagged}); per-cell $p$-values are uncorrected across 18 cells. Post-hoc review found that the treatment was inactive under the legacy schedule: exploration stays at 1.0 during the first elapsed second and every run here ended in under 0.15\,s, so actions were uniformly random and the reward never changed the search. \texttt{binary\_vs\_magnitude\_legacy} is therefore an A/A comparison and tests nothing about hypothesis H1 (with a 0.9\,s horizon and 10,000 evaluations, all 90 instance and seed pairs return identical keys). Its equal-wall differences (43 of 90 pairs; TSP mean -2.66\%, interval excluding zero) come from timing alone and show the noise level of the equal-wall cells. \texttt{binary\_vs\_fixed\_default} also uses the legacy schedule, so it compares random parameter selection with the fixed configuration and says nothing about the binary reward (H3). Only \texttt{binary\_vs\_magnitude\_progress} can exercise the reward; its fixed-work runs returned equal costs in 89 of 90 pairs, and its equal-wall differences are not separable from timing noise. Greedy targets differed between the two rewards in only 136 of 123,840 entries of the fixed-work reruns, so the diversity and stability tables cannot discriminate between them. The reward remains unqualified. All results are retained without omission, and \texttt{binary\_epoch\_reward = false} remains the default.
+\end{document}
