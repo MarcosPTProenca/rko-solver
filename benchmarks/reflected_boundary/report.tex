@@ -1,0 +1,60 @@
+\documentclass[10pt]{article}
+\usepackage[margin=1.4cm,landscape]{geometry}
+\usepackage{booktabs}
+\usepackage{array}
+\title{RKO \#279 / \#239 Scientific Qualification: Reflected-Boundary Operator}
+\date{}
+\begin{document}
+\maketitle
+\section*{Protocol and Provenance}
+Preregistered protocol commit: \texttt{7760b0a} (\texttt{benchmarks/reflected\_boundary/protocol.md}).
+Three paired contrasts compare opt-in \texttt{Boundary::Reflect} (candidate B) against
+legacy \texttt{Boundary::Reject} (baseline A) on the native Rust core
+(\texttt{pool\_size = 10}, \texttt{pool\_replacement = current},
+\texttt{pso\_velocity\_init = unit}, \texttt{pso\_reflect\_velocity = false},
+\texttt{threads = 1}): isolated adaptive PSO, isolated fixed PSO, and the default
+10-algorithm adaptive portfolio.
+Nine digest-verified instances from \#178 (TSP: \texttt{eil51}, \texttt{berlin52},
+\texttt{st70}; MDKP: \texttt{mknap1:0..2}; QAP: \texttt{nug12}, \texttt{had12},
+\texttt{chr12a}) were evaluated across 10 paired seeds in balanced randomized AB/BA
+order under two separate regimes: fixed work (10,000 total evaluations) and equal
+wall time (0.08\,s).
+Total pairs: 540 (540/540 independently verified).
+Host: unknown (unknown); median max host busy fraction 1.000;
+load-flagged pairs ($>0.85$): 500.
+\section*{Summary Table}
+\small
+\begin{tabular}{@{}lllrrrrrrrl@{}}
+\toprule
+Regime & Contrast & Family & Mean $\Delta$ & 95\% CI & Sign $p$ & W/T/L & Time B/A & Evals B/A & BMass A/B & Verdict \\
+\midrule
+fixed\_eval & reflect\_vs\_reject\_pso\_adaptive & tsp & -1.650\% & [-5.130\%, +1.580\%] & 0.5847 & 13/0/17 & 1.101x & 1.000x & 0.100/0.115 & inconclusive \\
+fixed\_eval & reflect\_vs\_reject\_pso\_adaptive & mdkp & -0.025\% & [-0.050\%, +0.000\%] & 0.2500 & 0/27/3 & 1.201x & 1.000x & 0.000/0.033 & inconclusive \\
+fixed\_eval & reflect\_vs\_reject\_pso\_adaptive & qap & +1.735\% & [-1.619\%, +4.973\%] & 0.1360 & 19/1/10 & 1.002x & 1.000x & 0.083/0.083 & inconclusive \\
+fixed\_eval & reflect\_vs\_reject\_pso\_fixed & tsp & -0.598\% & [-3.977\%, +2.659\%] & 1.0000 & 15/0/15 & 1.111x & 1.000x & 0.117/0.098 & inconclusive \\
+fixed\_eval & reflect\_vs\_reject\_pso\_fixed & mdkp & -0.031\% & [-0.380\%, +0.195\%] & 0.1797 & 7/21/2 & 1.120x & 1.000x & 0.033/0.033 & inconclusive \\
+fixed\_eval & reflect\_vs\_reject\_pso\_fixed & qap & +2.917\% & [-0.256\%, +6.616\%] & 0.8555 & 14/0/16 & 1.080x & 1.000x & 0.000/0.083 & inconclusive \\
+fixed\_eval & reflect\_vs\_reject\_portfolio & tsp & +0.001\% & [-1.107\%, +0.981\%] & 0.8036 & 9/14/7 & 1.023x & 1.000x & 0.096/0.086 & inconclusive \\
+fixed\_eval & reflect\_vs\_reject\_portfolio & mdkp & +0.000\% & [+0.000\%, +0.000\%] & 1.0000 & 0/30/0 & 1.048x & 1.000x & 0.067/0.067 & inconclusive \\
+fixed\_eval & reflect\_vs\_reject\_portfolio & qap & -0.712\% & [-2.024\%, +0.000\%] & 0.5000 & 0/28/2 & 1.035x & 1.000x & 0.083/0.083 & inconclusive \\
+equal\_wall & reflect\_vs\_reject\_pso\_adaptive & tsp & -0.897\% & [-6.008\%, +4.114\%] & 1.0000 & 15/0/15 & 1.000x & 1.019x & 0.100/0.115 & inconclusive \\
+equal\_wall & reflect\_vs\_reject\_pso\_adaptive & mdkp & +0.000\% & [+0.000\%, +0.000\%] & 1.0000 & 0/30/0 & 1.000x & 0.872x & 0.000/0.067 & inconclusive \\
+equal\_wall & reflect\_vs\_reject\_pso\_adaptive & qap & -0.367\% & [-3.096\%, +2.133\%] & 1.0000 & 14/2/14 & 1.000x & 0.940x & 0.083/0.083 & inconclusive \\
+equal\_wall & reflect\_vs\_reject\_pso\_fixed & tsp & -5.032\% & [-10.032\%, -0.130\%] & 0.0987 & 10/0/20 & 1.000x & 0.778x & 0.099/0.114 & inconclusive \\
+equal\_wall & reflect\_vs\_reject\_pso\_fixed & mdkp & +0.169\% & [-0.008\%, +0.494\%] & 0.6250 & 3/26/1 & 1.000x & 0.957x & 0.000/0.033 & inconclusive \\
+equal\_wall & reflect\_vs\_reject\_pso\_fixed & qap & +2.696\% & [-0.890\%, +6.325\%] & 0.8555 & 16/0/14 & 1.000x & 0.886x & 0.000/0.000 & inconclusive \\
+equal\_wall & reflect\_vs\_reject\_portfolio & tsp & +0.802\% & [-2.061\%, +3.529\%] & 1.0000 & 14/2/14 & 1.000x & 1.024x & 0.077/0.058 & inconclusive \\
+equal\_wall & reflect\_vs\_reject\_portfolio & mdkp & +0.000\% & [+0.000\%, +0.000\%] & 1.0000 & 0/30/0 & 1.000x & 0.984x & 0.083/0.083 & inconclusive \\
+equal\_wall & reflect\_vs\_reject\_portfolio & qap & +0.088\% & [-1.912\%, +1.817\%] & 1.0000 & 7/15/8 & 1.000x & 0.978x & 0.083/0.083 & inconclusive \\
+\bottomrule
+\end{tabular}
+\section*{Preregistered Verdicts}
+Practical superiority margin: $+0.5\%$ (CI low $>+0.5\%$ and sign $p<0.05$ with no
+material regression in either regime). Material regression: CI high $<-0.5\%$.
+BMass A/B reports median winning-key boundary mass in $[0, 0.05) \cup [0.95, 1)$.
+\begin{itemize}
+  \item \texttt{reflect\_vs\_reject\_pso\_adaptive}: \textbf{Inconclusive} --- Keep opt-in only; preserve Boundary::Reject as default.
+  \item \texttt{reflect\_vs\_reject\_pso\_fixed}: \textbf{Inconclusive} --- Keep opt-in only; preserve Boundary::Reject as default.
+  \item \texttt{reflect\_vs\_reject\_portfolio}: \textbf{Inconclusive} --- Keep opt-in only; preserve Boundary::Reject as default.
+\end{itemize}
+\end{document}

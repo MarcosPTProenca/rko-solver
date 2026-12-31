@@ -31,6 +31,7 @@ mod qap;
 mod tsp;
 
 use instance::{Instance, Judgement};
+use rko_core::boundary::Boundary;
 use rko_core::config::Config;
 use rko_core::engine::{ArchiveRetention, ArchiveRetrieval, RestartArchiveOptions, run_portfolio};
 use rko_core::mh::ipr::{IprEndpointSelector, IprOptions, IprStrategy};
@@ -63,6 +64,7 @@ struct Args {
     ipr_options: IprOptions,
     restart_fraction: f64,
     restart_archive: RestartArchiveOptions,
+    boundary: Boundary,
     seed: u64,
     threads: usize,
 }
@@ -151,6 +153,9 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
                 .parse()
                 .map_err(|_| format!("invalid --restart-archive-capacity '{val}'"))?;
         }
+        "--boundary" => {
+            args.boundary = Boundary::from_str(val)?;
+        }
         "--seed" => {
             args.seed = val.parse().map_err(|_| format!("invalid --seed '{val}'"))?;
         }
@@ -210,6 +215,7 @@ fn parse_args() -> Result<Args, String> {
         ipr_options: IprOptions::default(),
         restart_fraction: 1.0,
         restart_archive: RestartArchiveOptions::default(),
+        boundary: Boundary::Reject,
         seed: 0,
         threads: 1,
     };
@@ -242,8 +248,13 @@ fn build_specs(args: &Args) -> Result<Vec<Spec>, String> {
             false,
             args.profile,
         )?]),
+        "pso" => Ok(vec![presets::spec_for_profile(
+            Algorithm::Pso,
+            args.adaptive,
+            args.profile,
+        )?]),
         other => Err(format!(
-            "unknown --mode '{other}'; expected 'default' or 'multistart'"
+            "unknown --mode '{other}'; expected 'default', 'multistart' or 'pso'"
         )),
     }
 }
@@ -272,6 +283,7 @@ fn build_config(args: &Args, spec_count: usize) -> Result<Config, String> {
         ipr_options: args.ipr_options,
         restart_fraction: args.restart_fraction,
         restart_archive: args.restart_archive,
+        boundary: args.boundary,
         threads: Some(args.threads),
         max_evaluations,
         ..Config::default()
