@@ -75,6 +75,13 @@ dependencies = [
 ]
 
 [[package]]
+path = "benchmarks/multiobjective"
+layer = "benchmark"
+dependencies = [
+    "normal rko-core path:engines/rust/rko-core",
+]
+
+[[package]]
 path = "benchmarks/paper_set"
 layer = "benchmark"
 dependencies = [
