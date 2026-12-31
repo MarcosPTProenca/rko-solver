@@ -75,6 +75,7 @@ DOC_ALLOW = frozenset(
         "benchmarks/multiobjective/protocol.md",
         "benchmarks/key_precision/protocol.md",
         "benchmarks/nm_budget/protocol.md",
+        "benchmarks/nm_exchange/protocol.md",
         "benchmarks/pool_credit/protocol.md",
         "benchmarks/prefill_collision/protocol.md",
         "benchmarks/qtable_warmstart/protocol.md",

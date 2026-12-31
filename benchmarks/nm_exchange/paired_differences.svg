@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="516" viewBox="0 0 860 516">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="16" y="24" font-family="monospace" font-size="13" fill="#111111">RKO #279/#246 NM Exchange: Mean Relative Gain (95% Bootstrap CI, +/-8% Axis)</text>
+<rect x="543.8" y="40" width="32.5" height="452" fill="#eef5ff"/>
+<line x1="560.0" y1="40" x2="560.0" y2="492" stroke="#444444" stroke-dasharray="4,3"/>
+<text x="12" y="64" font-family="monospace" font-size="10" fill="#222222">fixed_eval | gated_vs_current_1t | tsp</text>
+<line x1="495.8" y1="60" x2="575.9" y2="60" stroke="#344054" stroke-width="2"/>
+<circle cx="535.8" cy="60" r="3.5" fill="#344054"/>
+<text x="12" y="88" font-family="monospace" font-size="10" fill="#222222">fixed_eval | gated_vs_current_1t | mdkp</text>
+<line x1="506.6" y1="84" x2="579.4" y2="84" stroke="#344054" stroke-width="2"/>
+<circle cx="543.1" cy="84" r="3.5" fill="#344054"/>
+<text x="12" y="112" font-family="monospace" font-size="10" fill="#222222">fixed_eval | gated_vs_current_1t | qap</text>
+<line x1="480.3" y1="108" x2="560.1" y2="108" stroke="#344054" stroke-width="2"/>
+<circle cx="528.1" cy="108" r="3.5" fill="#344054"/>
+<text x="12" y="136" font-family="monospace" font-size="10" fill="#222222">fixed_eval | gated_vs_current_fixed_1t | tsp</text>
+<line x1="444.3" y1="132" x2="559.2" y2="132" stroke="#344054" stroke-width="2"/>
+<circle cx="502.0" cy="132" r="3.5" fill="#344054"/>
+<text x="12" y="160" font-family="monospace" font-size="10" fill="#222222">fixed_eval | gated_vs_current_fixed_1t | mdkp</text>
+<line x1="544.9" y1="156" x2="606.9" y2="156" stroke="#344054" stroke-width="2"/>
+<circle cx="576.0" cy="156" r="3.5" fill="#344054"/>
+<text x="12" y="184" font-family="monospace" font-size="10" fill="#222222">fixed_eval | gated_vs_current_fixed_1t | qap</text>
+<line x1="471.1" y1="180" x2="563.6" y2="180" stroke="#344054" stroke-width="2"/>
+<circle cx="529.4" cy="180" r="3.5" fill="#344054"/>
+<text x="12" y="208" font-family="monospace" font-size="10" fill="#222222">fixed_eval | gated_vs_independent_1t | tsp</text>
+<line x1="546.6" y1="204" x2="694.1" y2="204" stroke="#344054" stroke-width="2"/>
+<circle cx="622.8" cy="204" r="3.5" fill="#344054"/>
+<text x="12" y="232" font-family="monospace" font-size="10" fill="#222222">fixed_eval | gated_vs_independent_1t | mdkp</text>
+<line x1="668.0" y1="228" x2="734.2" y2="228" stroke="#1b7f3a" stroke-width="2"/>
+<circle cx="701.5" cy="228" r="3.5" fill="#1b7f3a"/>
+<text x="12" y="256" font-family="monospace" font-size="10" fill="#222222">fixed_eval | gated_vs_independent_1t | qap</text>
+<line x1="382.4" y1="252" x2="580.6" y2="252" stroke="#344054" stroke-width="2"/>
+<circle cx="491.4" cy="252" r="3.5" fill="#344054"/>
+<text x="12" y="280" font-family="monospace" font-size="10" fill="#222222">equal_wall | gated_vs_current_1t | tsp</text>
+<line x1="417.6" y1="276" x2="580.2" y2="276" stroke="#344054" stroke-width="2"/>
+<circle cx="506.3" cy="276" r="3.5" fill="#344054"/>
+<text x="12" y="304" font-family="monospace" font-size="10" fill="#222222">equal_wall | gated_vs_current_1t | mdkp</text>
+<line x1="519.5" y1="300" x2="572.3" y2="300" stroke="#344054" stroke-width="2"/>
+<circle cx="546.3" cy="300" r="3.5" fill="#344054"/>
+<text x="12" y="328" font-family="monospace" font-size="10" fill="#222222">equal_wall | gated_vs_current_1t | qap</text>
+<line x1="542.2" y1="324" x2="651.6" y2="324" stroke="#344054" stroke-width="2"/>
+<circle cx="594.9" cy="324" r="3.5" fill="#344054"/>
+<text x="12" y="352" font-family="monospace" font-size="10" fill="#222222">equal_wall | gated_vs_current_fixed_1t | tsp</text>
+<line x1="510.0" y1="348" x2="577.7" y2="348" stroke="#344054" stroke-width="2"/>
+<circle cx="544.7" cy="348" r="3.5" fill="#344054"/>
+<text x="12" y="376" font-family="monospace" font-size="10" fill="#222222">equal_wall | gated_vs_current_fixed_1t | mdkp</text>
+<line x1="521.9" y1="372" x2="551.5" y2="372" stroke="#344054" stroke-width="2"/>
+<circle cx="537.6" cy="372" r="3.5" fill="#344054"/>
+<text x="12" y="400" font-family="monospace" font-size="10" fill="#222222">equal_wall | gated_vs_current_fixed_1t | qap</text>
+<line x1="530.7" y1="396" x2="584.9" y2="396" stroke="#344054" stroke-width="2"/>
+<circle cx="559.5" cy="396" r="3.5" fill="#344054"/>
+<text x="12" y="424" font-family="monospace" font-size="10" fill="#222222">equal_wall | gated_vs_independent_1t | tsp</text>
+<line x1="437.4" y1="420" x2="695.5" y2="420" stroke="#344054" stroke-width="2"/>
+<circle cx="562.1" cy="420" r="3.5" fill="#344054"/>
+<text x="12" y="448" font-family="monospace" font-size="10" fill="#222222">equal_wall | gated_vs_independent_1t | mdkp</text>
+<line x1="569.1" y1="444" x2="655.6" y2="444" stroke="#344054" stroke-width="2"/>
+<circle cx="612.6" cy="444" r="3.5" fill="#344054"/>
+<text x="12" y="472" font-family="monospace" font-size="10" fill="#222222">equal_wall | gated_vs_independent_1t | qap</text>
+<line x1="516.2" y1="468" x2="593.4" y2="468" stroke="#344054" stroke-width="2"/>
+<circle cx="559.4" cy="468" r="3.5" fill="#344054"/>
+</svg>
