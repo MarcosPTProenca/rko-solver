@@ -82,6 +82,13 @@ dependencies = [
 ]
 
 [[package]]
+path = "benchmarks/key_precision"
+layer = "benchmark"
+dependencies = [
+    "normal rko-core path:engines/rust/rko-core",
+]
+
+[[package]]
 path = "research/cpp-reference"
 layer = "research"
 dependencies = [
@@ -174,4 +181,14 @@ files = [
     "examples/native-knapsack/instances/tiny.json",
     "examples/native-knapsack/src/decoder.rs",
     "examples/native-tsp/src/decoder.rs",
+]
+
+[[exception]]
+package = "benchmarks/key_precision"
+reason = "The key-precision study decodes and verifies with the single copy of the paper-set adapters."
+files = [
+    "benchmarks/paper_set/src/instance.rs",
+    "benchmarks/paper_set/src/mdkp.rs",
+    "benchmarks/paper_set/src/qap.rs",
+    "benchmarks/paper_set/src/tsp.rs",
 ]

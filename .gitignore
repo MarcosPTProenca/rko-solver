@@ -38,3 +38,4 @@ results/
 /engines/rust/rko-evolve/target/
 *.so
 *.pyd
+/benchmarks/key_precision/target/
