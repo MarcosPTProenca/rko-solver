@@ -42,6 +42,7 @@ import random
 import statistics
 import subprocess
 import tempfile
+import zlib
 from benchmarks.measurement.arms import host_provenance
 from benchmarks.measurement.load import read_proc_stat
 from benchmarks.measurement.paired import busy_fraction
@@ -547,7 +548,8 @@ def _run_block(
     Returns:
         list[dict[str, Any]]: Raw paired-run rows for this block.
     """
-    block_seed = ORDER_SEED + hash((regime, contrast.name, spec.label)) % 10_000
+    block_key = f"{regime}|{contrast.name}|{spec.label}".encode()
+    block_seed = ORDER_SEED + zlib.crc32(block_key) % 10_000
     order_seq = randomized_order(len(SEEDS), random.Random(block_seed))
     pair_outputs: dict[int, dict[str, dict[str, Any]]] = {idx: {} for idx in range(len(SEEDS))}
     first_arm: dict[int, str] = {}

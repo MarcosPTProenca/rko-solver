@@ -5,15 +5,17 @@
 //!   learned snapshots atomically while measuring serialization and disk I/O overhead.
 //!
 //! Technical approach:
-//! - Import reads the UTF-8 snapshot text from disk and decodes it via `QTableSnapshot::decode`.
+//! - Import reads at most `MAX_SNAPSHOT_BYTES` of UTF-8 snapshot text from disk and decodes it
+//!   via `QTableSnapshot::decode`.
 //! - Export encodes the first captured adaptive snapshot from `PortfolioResult::reports`, writes
 //!   it to a sibling temporary file, and renames it atomically onto the target path.
 //! - Elapsed wall time and serialized byte size are returned in `QTableIoStats` for JSON output.
 //!
 //! Flow (pseudocode):
-//! 1. `load_qtable(path)`: time `fs::read_to_string` + `QTableSnapshot::decode`.
+//! 1. `load_qtable(path)`: time the bounded read + `QTableSnapshot::decode`.
 //! 2. `export_qtable(result, path)`: find first `report.qtable`, encode, write temp file, rename.
-//! 3. `QTableIoStats::to_json()`: emit compact JSON object with `import_s`, `export_s`, `bytes`.
+//! 3. `QTableIoStats::json_field()`: emit the `qtable_io` JSON member, or nothing when no
+//!    snapshot was read or written, so default output is unchanged.
 //!
 //! Important criteria:
 //! - Reject malformed snapshots and missing export tables explicitly; never silently ignore errors.
@@ -25,10 +27,14 @@
 
 use rko_core::qlearning::QTableSnapshot;
 use rko_core::report::PortfolioResult;
-use std::fs;
+use std::fs::{self, File};
+use std::io::Read;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
+
+/// Largest accepted snapshot file in bytes.
+const MAX_SNAPSHOT_BYTES: u64 = 16 * 1024 * 1024;
 
 /// Measured Q-table snapshot import/export I/O overhead.
 #[derive(Clone, Copy, Debug, Default)]
@@ -42,11 +48,16 @@ pub struct QTableIoStats {
 }
 
 impl QTableIoStats {
-    /// Renders the I/O measurements as a compact JSON object.
+    /// Renders the `qtable_io` JSON member with its trailing comma.
+    ///
+    /// Returns an empty string when no snapshot was read or written.
     #[must_use]
-    pub fn to_json(self) -> String {
+    pub fn json_field(self) -> String {
+        if self.bytes == 0 {
+            return String::new();
+        }
         format!(
-            "{{\"import_s\":{:.6},\"export_s\":{:.6},\"bytes\":{}}}",
+            "\"qtable_io\":{{\"import_s\":{:.6},\"export_s\":{:.6},\"bytes\":{}}},",
             self.import_s, self.export_s, self.bytes
         )
     }
@@ -60,12 +71,20 @@ impl QTableIoStats {
 ///
 /// # Errors
 ///
-/// Returns an error if reading the file fails or `QTableSnapshot::decode` rejects the document.
+/// Returns an error if reading the file fails, the file exceeds `MAX_SNAPSHOT_BYTES`, or
+/// `QTableSnapshot::decode` rejects the document.
 pub fn load_qtable(path: &Path) -> Result<(Arc<QTableSnapshot>, QTableIoStats), String> {
     let start = Instant::now();
-    let text = fs::read_to_string(path)
+    let mut text = String::new();
+    let bytes = File::open(path)
+        .and_then(|file| file.take(MAX_SNAPSHOT_BYTES + 1).read_to_string(&mut text))
         .map_err(|err| format!("failed to read Q-table '{}': {err}", path.display()))?;
-    let bytes = text.len();
+    if bytes as u64 > MAX_SNAPSHOT_BYTES {
+        return Err(format!(
+            "Q-table '{}' exceeds {MAX_SNAPSHOT_BYTES} bytes",
+            path.display()
+        ));
+    }
     let snapshot = QTableSnapshot::decode(&text)
         .map_err(|err| format!("invalid Q-table '{}': {err}", path.display()))?;
     let stats = QTableIoStats {
@@ -142,6 +161,15 @@ mod tests {
 
         fs::write(&bad_path, "NOT-A-QTABLE\n").expect("write bad snapshot");
         assert!(load_qtable(&bad_path).is_err());
+        let oversized = usize::try_from(MAX_SNAPSHOT_BYTES + 1).expect("limit fits usize");
+        fs::write(&bad_path, vec![b'x'; oversized]).expect("write oversized snapshot");
+        assert!(
+            load_qtable(&bad_path)
+                .expect_err("oversized snapshot")
+                .contains("exceeds")
+        );
+        assert!(QTableIoStats::default().json_field().is_empty());
+        assert!(stats.json_field().starts_with("\"qtable_io\":{"));
         let _ = fs::remove_file(&good_path);
         let _ = fs::remove_file(&bad_path);
         let _ = fs::remove_dir(&dir);

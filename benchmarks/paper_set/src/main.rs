@@ -595,9 +595,9 @@ fn print_solve(
         .collect();
     let keys: Vec<String> = result.best_keys.iter().map(f64::to_string).collect();
     let anytime = anytime_json(result);
-    let qtable_io = io_stats.to_json();
+    let qtable_io = io_stats.json_field();
     println!(
-        "{{\"schema_version\":2,\"family\":\"{}\",\"instance\":\"{}\",\"mode\":\"{mode}\",\"best_objective\":{},\"best_cost\":{},\"header_reference\":{ref_json},\"feasible\":{},\"verified\":{},\"fingerprint\":\"{:016x}\",\"evaluations\":{{\"total\":{total_evals},\"search\":{search_evals},\"initialization\":{init_evals}}},\"initialization\":{{\"evaluations\":{init_evals},\"collisions\":{init_collisions},\"collision_evaluations\":{init_collision_evals},\"pool_len\":{init_pool_len}}},\"elapsed_s\":{:.6},\"qtable_io\":{qtable_io},\"searches\":[{}],\"keys\":[{}],\"anytime\":[{anytime}]}}",
+        "{{\"schema_version\":2,\"family\":\"{}\",\"instance\":\"{}\",\"mode\":\"{mode}\",\"best_objective\":{},\"best_cost\":{},\"header_reference\":{ref_json},\"feasible\":{},\"verified\":{},\"fingerprint\":\"{:016x}\",\"evaluations\":{{\"total\":{total_evals},\"search\":{search_evals},\"initialization\":{init_evals}}},\"initialization\":{{\"evaluations\":{init_evals},\"collisions\":{init_collisions},\"collision_evaluations\":{init_collision_evals},\"pool_len\":{init_pool_len}}},\"elapsed_s\":{:.6},{qtable_io}\"searches\":[{}],\"keys\":[{}],\"anytime\":[{anytime}]}}",
         instance.family(),
         instance.name(),
         judgement.objective,
