@@ -49,6 +49,7 @@ equal\_wall & gated\_vs\_independent\_1t & qap & 16/5/9 & -0.017\% & [-1.348\%, 
 \end{itemize}
 \section*{Limitations}
 \begin{itemize}
+  \item \texttt{gated\_vs\_independent\_1t} compares a cooperative portfolio with independent searches, so it does not isolate gating. A post-hoc MDKP fixed-evaluation rerun found the ungated cooperative portfolio ahead of the independent one in 30/30 pairs (mean +4.96\%, against +4.36\% for the gated one). The verdict is not evidence for gating.
   \item Zero changes were made to \texttt{rko-core}; per-worker \texttt{ExchangeStats} are not yet exported on \texttt{SearchReport}, so exchange-trigger rates remain a follow-up if promotion is ever warranted.
   \item Equal-wall pairs above 0.25 CPU busy (270/270) are retained transparently and are inadmissible for calm-host wall-time promotion.
   \item \texttt{Config::nm\_exchange.enabled = false} remains the default pending independent \#115 confirmation.
