@@ -10,6 +10,7 @@
 //! - `runner`, `podman` and `process`: isolated compilation and execution.
 //! - `evaluation`: independent verification and scoring of every panel cell.
 //! - `journal` and `campaign`: durable state, budgets and the decision rule.
+//! - `batch` and `timeline`: one authorization for linked campaigns and their history.
 //! - `export` and `cli`: replayable result and command line.
 //! - `edit`, `tour`, `stream` and `study`: the random-edit control and the sealed
 //!   confirmation study of the frozen decoders.
@@ -17,7 +18,8 @@
 //! Flow (pseudocode):
 //! 1. Freeze a specification and measure the seed decoder.
 //! 2. Reserve an attempt, hand out a request and receive one source file.
-//! 3. Wait for the owner to approve the exact source hash.
+//! 3. Wait for the owner to approve the exact source hash, unless a batch authorization
+//!    covers the campaign.
 //! 4. Compile and run it in containers, verify each witness here and compare with the incumbent.
 //! 5. Export the incumbent and replay it without a harness.
 //!
@@ -31,6 +33,7 @@
 //! - Input: a campaign configuration, decoder files and owner decisions.
 //! - Output: a campaign directory, JSON documents and an exported decoder.
 
+pub mod batch;
 pub mod campaign;
 pub mod cli;
 pub mod edit;
@@ -45,4 +48,5 @@ pub mod source;
 pub mod spec;
 pub mod stream;
 pub mod study;
+pub mod timeline;
 pub mod tour;

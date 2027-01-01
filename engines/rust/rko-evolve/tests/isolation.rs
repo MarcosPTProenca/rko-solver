@@ -53,6 +53,54 @@ fn evolve(arguments: &[&str]) -> Value {
 
 #[test]
 #[ignore = "needs rootless Podman and RKO_NATIVE_EVOLVE_IMAGE"]
+fn an_authorized_batch_evaluates_and_exports() {
+    let workspace = Workspace::new("isolation-batch");
+    let package = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../examples/native-knapsack");
+    let seed = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/weak_decoder.rs");
+    let configuration = json!({
+        "image": image(),
+        "seed_decoder": seed,
+        "instances": [package.join("instances/medium.json")],
+        "solver_seeds": [1],
+        "max_evaluations": 2000,
+    });
+    let config = workspace.0.join("config.json");
+    fs::write(&config, configuration.to_string()).unwrap();
+    let batch = workspace.0.join("batch");
+    let batch = batch.to_str().unwrap();
+    let config = config.to_str().unwrap();
+    evolve(&[
+        "batch-authorize",
+        batch,
+        "--config",
+        config,
+        "--attempts",
+        "1",
+        "--run-without-review",
+    ]);
+    let request = evolve(&["batch-next", batch]);
+    let request = request["request_sha256"].as_str().unwrap();
+    let better = package.join("src/decoder.rs");
+    let verdict = evolve(&[
+        "batch-submit",
+        batch,
+        "--request",
+        request,
+        "--source",
+        better.to_str().unwrap(),
+        "--hypothesis",
+        "restore the shipped decoder",
+    ]);
+    assert_eq!(verdict["status"], "advanced", "{verdict}");
+    assert_eq!(evolve(&["batch-next", batch])["status"], "finished");
+    let export = workspace.0.join("history");
+    let history = evolve(&["batch-export", batch, "--output", export.to_str().unwrap()]);
+    assert_eq!(history["entries"][1]["authorization"], "batch");
+    assert!(export.join("incumbent-loss.svg").is_file());
+}
+
+#[test]
+#[ignore = "needs rootless Podman and RKO_NATIVE_EVOLVE_IMAGE"]
 fn a_source_only_improvement_advances_and_replays() {
     let workspace = Workspace::new("isolation-campaign");
     let package = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../examples/native-knapsack");

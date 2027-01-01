@@ -118,6 +118,55 @@ rko-evolve reject "$CAMPAIGN" --reason "$REASON" --confirmed-stopped
 A runtime failure, such as a container that cannot be removed, ends the campaign. `approve` and
 `reject` exit 0 when they reach a verdict, so read `status` in the document.
 
+## Authorized batch
+
+Reviewing each hash before it runs stays the default. The owner can instead authorize a batch
+of 1 to 20 attempts once; its candidates then **run without anyone reading them first**:
+
+```bash
+rko-evolve batch-authorize "$BATCH" --config "$CONFIG" --attempts 20 --run-without-review
+rko-evolve batch-next "$BATCH"
+rko-evolve batch-submit "$BATCH" --request "$REQUEST" --source "$SOURCE" --hypothesis "$HYPOTHESIS"
+rko-evolve batch-status "$BATCH"
+rko-evolve batch-stop "$BATCH"
+rko-evolve batch-export "$BATCH" --output "$EXPORT"
+```
+
+`batch-next` calibrates when needed and returns the open request; calling it again returns the
+same one. `batch-submit` screens the source and evaluates it at once, in the same container,
+verifier and screen as `approve`. The harness alternates the two until the status is no longer
+`requested`.
+
+The attempts are split over linked campaigns under `$BATCH/campaigns/`, each with at most 10.
+A linked campaign starts from the previous incumbent, which it measures again, with the same
+protocol, and inherits the seen sources and the patience count. `--cpu-seconds` and
+`--elapsed-seconds` set one total for the batch, at most the configured limit of a campaign
+times the number of campaigns, which is also the default. Requests of a linked campaign carry no
+feedback from earlier ones; a repeated source is still refused and uses an attempt.
+
+The batch ends when the attempts are used, patience or a budget runs out, the runtime fails or
+`batch-stop` is called. `batch-stop` cannot interrupt a running evaluation. A runtime that does not qualify runs nothing; `batch-next` resumes
+later. If the controller dies during an evaluation, that attempt is never run again: check that
+no container runs, then `rko-evolve reject "$BATCH/campaigns/N" --reason "$REASON"
+--confirmed-stopped` and call `batch-next`.
+
+### Review before adoption
+
+Nothing adopts a result. The campaign exports and the timeline say `review: pending`. Before you
+use a decoder, read it and check that its search spends the evaluations it reports: an unread
+candidate can stay contained and still game the development score, and then steer every later
+attempt of the batch.
+
+### Timeline
+
+`batch-export` writes `timeline.json` (`timeline_version` 1), every retained decoder under
+`decoders/<sha256>.rs` and `incumbent-loss.svg`, the verified incumbent loss against elapsed
+seconds drawn from the timeline alone. Each entry is a calibration or an attempt with its
+campaign, index, times, parent, source and incumbent hashes, provenance with the hypothesis,
+`authorization`, verdict and reason, loss, cells and charged seconds. A fact that was not
+recorded is `null`; an interrupted execution has the verdict `unknown_end`, an unused request
+`open`.
+
 ## Threat model of the native command
 
 Trusted: the owner and their account, the campaign directory, the installed command, the image,
@@ -134,6 +183,7 @@ Podman, the kernel, and the Rust toolchain inside the image. Untrusted: the byte
 | Hang, exhaust memory, fork or flood the output | Time, memory, process and output limits, enforced inside and outside the container. |
 | Leave files or symbolic links for the evaluator | The evaluator reads no file from a container, and every cell has a new one. |
 | Print a forged result or exit early | The command verifies the witness against its own copy of the instance and recomputes the profit. |
+| Run before anyone read it (authorized batch) | The same container limits; the reading happens before adoption, not before execution. |
 | Hide code from the reviewer | Only printable ASCII is accepted, and the approved hash is checked again on the bytes that are compiled. |
 
 `submit` also refuses identifiers such as `include_str`, `fs`, `process`, `extern`, `unsafe`,
