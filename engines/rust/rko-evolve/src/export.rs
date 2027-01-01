@@ -117,6 +117,13 @@ pub fn export(campaign: &Campaign, directory: &Path) -> Result<Value, String> {
         "max_evaluations": spec.max_evaluations,
         "min_improvement": spec.min_improvement,
     });
+    let mut manifest = manifest;
+    if state.grant.is_some() {
+        manifest["review"] = json!(
+            "pending: decoders of this batch campaign ran without an owner review; read the \
+             source before adopting it"
+        );
+    }
     let text = serde_json::to_vec_pretty(&manifest).map_err(|error| error.to_string())?;
     fs::create_dir(directory)
         .and_then(|()| fs::write(directory.join("decoder.rs"), source.text()))

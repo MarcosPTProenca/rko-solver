@@ -103,6 +103,20 @@ pub enum Decision {
     Halted,
 }
 
+/// Owner's one-time permission to run candidates of a campaign without reading them, with what
+/// the campaign inherits from the campaigns linked before it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Grant {
+    /// Hash of the batch authorization file.
+    pub batch_sha256: String,
+    /// Specification hash of the previous campaign of the batch.
+    pub previous_sha256: Option<String>,
+    /// Sources already submitted to earlier campaigns of the batch.
+    pub seen: Vec<String>,
+    /// Consecutive attempts without an advance before this campaign.
+    pub stale: u32,
+}
+
 /// Something that happened to a campaign.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
@@ -112,6 +126,8 @@ pub enum Event {
         /// Hash of the specification file.
         spec_sha256: String,
     },
+    /// The owner authorized a bounded batch that includes this campaign.
+    Authorized(Grant),
     /// The seed is about to be measured.
     CalibrationStarted {
         /// Seconds charged until the result is known.
@@ -140,9 +156,12 @@ pub enum Event {
         /// Declared origin.
         provenance: Provenance,
     },
-    /// The owner approved the exact source, which is about to run.
+    /// The exact source is about to run, approved by the owner or covered by a batch.
     EvaluationStarted {
-        /// Hash that the owner approved.
+        /// Whether the source runs under a batch authorization instead of an owner review.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        unreviewed: bool,
+        /// Hash of the source that runs.
         source_sha256: String,
         /// Seconds charged until the result is known.
         reserved: f64,
@@ -224,6 +243,8 @@ pub struct State {
     pub stale: u32,
     /// Reason the campaign ended for good.
     pub ended: Option<String>,
+    /// Batch authorization that covers the campaign.
+    pub grant: Option<Grant>,
 }
 
 /// Error of a record that is illegal in the current phase.
@@ -248,9 +269,10 @@ impl State {
             } => self.calibrated(source_sha256, evaluation),
             Event::Submitted { source_sha256, .. } => self.submitted(source_sha256),
             Event::Decided { .. } => self.decided(&record.event),
-            Event::Created { .. } | Event::Requested { .. } | Event::Stopped => {
-                self.marked(&record.event)
-            }
+            Event::Created { .. }
+            | Event::Authorized(_)
+            | Event::Requested { .. }
+            | Event::Stopped => self.marked(&record.event),
         }?;
         self.records.push(record);
         Ok(())
@@ -260,6 +282,12 @@ impl State {
     fn marked(&mut self, event: &Event) -> Result<(), String> {
         match event {
             Event::Created { .. } => self.enter(Phase::Empty, Phase::Created),
+            Event::Authorized(grant) if self.grant.is_none() => {
+                self.seen.extend(grant.seen.iter().cloned());
+                self.stale = grant.stale;
+                self.grant = Some(grant.clone());
+                self.enter(Phase::Created, Phase::Created)
+            }
             Event::Requested { request_sha256, .. } => {
                 self.attempts += 1;
                 self.enter(Phase::Ready, Phase::Requested(request_sha256.clone()))

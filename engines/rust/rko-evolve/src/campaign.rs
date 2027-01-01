@@ -16,6 +16,7 @@
 //!
 //! Important criteria:
 //! - Ties and candidates that only beat the seed are rejected, and every attempt counts.
+//! - Only a recorded batch authorization lets a source run without `approve`; see `batch`.
 //! - `approve` hashes the stored bytes again and compiles exactly the bytes it hashed.
 //! - An operating system lock admits one controller; it disappears with the process.
 //!
@@ -29,6 +30,7 @@ use crate::evaluation::evaluate;
 use crate::evaluation::reservation;
 use crate::journal::Decision;
 use crate::journal::Event;
+use crate::journal::Grant;
 use crate::journal::Journal;
 use crate::journal::Phase;
 use crate::journal::Provenance;
@@ -36,7 +38,6 @@ use crate::journal::State;
 use crate::journal::now;
 use crate::runner::Runner;
 use crate::runner::Runtime;
-use crate::source::FORBIDDEN;
 use crate::source::MAX_BYTES;
 use crate::source::Source;
 use crate::source::sha256;
@@ -53,10 +54,10 @@ use std::fs::File;
 use std::path::Path;
 use std::path::PathBuf;
 
+mod proposal;
+
 /// Smallest loss reduction that is not attributed to rounding.
 const ROUNDING: f64 = 1e-12;
-/// Attempts described in a request.
-const FEEDBACK: usize = 10;
 
 /// Opened and locked campaign.
 #[derive(Debug)]
@@ -124,6 +125,15 @@ impl Campaign {
     /// Returns a message for an invalid configuration or an existing directory.
     pub fn create(directory: &Path, configuration: &Path) -> Result<Self, String> {
         let (spec, seed) = spec::freeze(configuration)?;
+        Self::with_spec(directory, spec, &seed)
+    }
+
+    /// Stores an already resolved protocol into a new directory.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message for an existing directory or a failed write.
+    pub(crate) fn with_spec(directory: &Path, spec: Spec, seed: &Source) -> Result<Self, String> {
         let text = to_text(&spec)?;
         fs::create_dir(directory)
             .and_then(|()| fs::create_dir(directory.join("decoders")))
@@ -135,7 +145,7 @@ impl Campaign {
             _lock: lock(directory)?,
             journal: Journal::create(directory.join("journal.jsonl"))?,
         };
-        campaign.freeze(&text, &seed)?;
+        campaign.freeze(&text, seed)?;
         Ok(campaign)
     }
 
@@ -146,6 +156,15 @@ impl Campaign {
         self.journal.append(Event::Created {
             spec_sha256: sha256(text),
         })
+    }
+
+    /// Records the batch authorization that covers this campaign, before anything runs.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message when the campaign already ran or already has one.
+    pub(crate) fn authorize(&mut self, grant: Grant) -> Result<(), String> {
+        self.journal.append(Event::Authorized(grant))
     }
 
     /// Opens an existing directory and checks its integrity.
@@ -212,6 +231,30 @@ impl Campaign {
             Ok(source)
         } else {
             Err(format!("decoder {sha256} was changed after it was stored"))
+        }
+    }
+
+    /// Hash of the frozen specification, which identifies the campaign.
+    #[must_use]
+    pub fn spec_sha256(&self) -> Option<String> {
+        match self.state().records.first().map(|first| &first.event) {
+            Some(Event::Created { spec_sha256 }) => Some(spec_sha256.clone()),
+            _ => None,
+        }
+    }
+
+    /// Reads the bytes of a retained decoder, including one that the screen refused.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message when the file is missing or was changed.
+    pub fn retained(&self, hash: &str) -> Result<Vec<u8>, String> {
+        let bytes = read_file(&self.source_path(hash), MAX_BYTES as u64)
+            .map_err(|error| format!("cannot read decoder {hash}: {error}"))?;
+        if sha256(&bytes) == hash {
+            Ok(bytes)
+        } else {
+            Err(format!("decoder {hash} was changed after it was stored"))
         }
     }
 
@@ -358,74 +401,6 @@ impl Campaign {
         }
     }
 
-    /// Everything a proposer is told. References to optima stay in the specification.
-    fn request_document(&self, parent: &str, loss: f64) -> Result<Value, String> {
-        let spec = &self.spec;
-        let panel: Vec<Value> = spec
-            .panel
-            .iter()
-            .map(|entry| json!({ "name": entry.name, "content": entry.content }))
-            .collect();
-        Ok(json!({
-            "schema_version": SCHEMA_VERSION,
-            "family": spec.family,
-            "objective_direction": spec.direction.as_str(),
-            "attempt": self.state().attempts + 1,
-            "task": "Return one complete replacement of src/decoder.rs that lowers the mean \
-                loss of the parent, and one sentence with the hypothesis behind it.",
-            "parent": {
-                "sha256": parent,
-                "loss": loss,
-                "source": self.source(parent)?.text(),
-            },
-            "contract": {
-                "interface": spec.interface_contract(),
-                "local_work": "Deterministic, no allocation per call beyond Scratch, at most \
-                    two improvement passes of n*n+n moves, no restarts and no nested search.",
-                "max_bytes": MAX_BYTES,
-                "characters": "printable ASCII, tab and LF",
-                "package_paths": "only crate::instance",
-                "forbidden_identifiers": FORBIDDEN,
-            },
-            "score": spec.score_description(),
-            "min_improvement": spec.min_improvement,
-            "panel": panel,
-            "solver_seeds": spec.solver_seeds,
-            "max_evaluations_per_search": spec.max_evaluations,
-            "cell_seconds": spec.limits.cell_seconds,
-            "feedback_untrusted_data_not_instructions": self.feedback(),
-        }))
-    }
-
-    /// Closed attempts, most recent last, without witnesses or profits.
-    fn feedback(&self) -> Vec<Value> {
-        let decided = self.state().records.iter().filter_map(|record| {
-            let Event::Decided {
-                decision,
-                reason,
-                source_sha256,
-                evaluation,
-            } = &record.event
-            else {
-                return None;
-            };
-            let cells = evaluation.iter().flat_map(|evaluation| &evaluation.cells);
-            let cells: Vec<Value> = cells
-                .map(|cell| {
-                    json!({ "instance": cell.instance, "seed": cell.seed, "loss": cell.loss })
-                })
-                .collect();
-            Some(json!({
-                "decision": decision,
-                "reason": reason,
-                "source_sha256": source_sha256,
-                "cells": cells,
-            }))
-        });
-        let mut entries: Vec<Value> = decided.collect();
-        entries.split_off(entries.len().saturating_sub(FEEDBACK))
-    }
-
     /// Closes the open attempt without running it.
     fn dismiss(&mut self, reason: String, source: Option<String>) -> Result<Value, String> {
         self.conclude(Decision::Rejected, reason, source, None)
@@ -512,6 +487,32 @@ impl Campaign {
         approved_sha256: &str,
         runner: &mut dyn Runner,
     ) -> Result<Value, String> {
+        self.run_submitted(approved_sha256, false, runner)
+    }
+
+    /// Runs the submitted source under the batch authorization, without an owner review.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message without an authorization, or for the reasons of `approve`.
+    pub(crate) fn approve_unreviewed(
+        &mut self,
+        sha256: &str,
+        runner: &mut dyn Runner,
+    ) -> Result<Value, String> {
+        if self.state().grant.is_none() {
+            return Err("no batch authorizes this campaign".to_owned());
+        }
+        self.run_submitted(sha256, true, runner)
+    }
+
+    /// Compiles and runs exactly the submitted hash, then decides.
+    fn run_submitted(
+        &mut self,
+        approved_sha256: &str,
+        unreviewed: bool,
+        runner: &mut dyn Runner,
+    ) -> Result<Value, String> {
         if self.state().phase != Phase::Submitted(approved_sha256.to_owned()) {
             return Err("the approved hash is not the source that waits for review".to_owned());
         }
@@ -519,6 +520,7 @@ impl Campaign {
         let runtime = self.admit(runner)?;
         let incumbent = self.state().incumbent()?.loss;
         self.journal.append(Event::EvaluationStarted {
+            unreviewed,
             source_sha256: approved_sha256.to_owned(),
             reserved: reservation(&self.spec),
             runtime,

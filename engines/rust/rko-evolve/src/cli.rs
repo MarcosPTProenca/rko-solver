@@ -16,12 +16,14 @@
 //! Important criteria:
 //! - A rejected candidate is a result, so it exits 0; read `status` in the document.
 //! - `approve` needs both the exact hash and the confirmation of a review.
+//! - Commands of authorized batches live in `batch::cli`.
 //! - No option or environment variable selects another runtime.
 //!
 //! Inputs/Outputs:
 //! - Input: process arguments without the program name and a `Runner`.
 //! - Output: the text for standard output or a `Failure`.
 
+use crate::batch::cli as batch;
 use crate::campaign::Campaign;
 use crate::export;
 use crate::export::Replay;
@@ -54,6 +56,13 @@ pub const USAGE: &str = "usage: rko-evolve COMMAND DIRECTORY [OPTIONS]
   export CAMPAIGN --output DIRECTORY
   replay EXPORT --sha256 HASH --instance FILE [--seed N] [--max-evaluations N]
          [--time-limit SECONDS]
+  batch-authorize BATCH --config FILE --attempts N --run-without-review
+         [--cpu-seconds SECONDS] [--elapsed-seconds SECONDS]
+  batch-next BATCH
+  batch-submit BATCH --request HASH --source FILE --hypothesis TEXT [provenance as submit]
+  batch-status BATCH
+  batch-stop BATCH
+  batch-export BATCH --output DIRECTORY
   random-edit CAMPAIGN --seed N
   study-freeze STUDY --config FILE --reviewed-local-work
   study-cohort STUDY --seed-file FILE
@@ -68,7 +77,7 @@ Experimental. Candidates are compiled and run only in rootless Podman containers
 type Operation = fn(&Path, &Options, &mut dyn Runner) -> Result<Value, Failure>;
 
 /// Every command with the options it accepts.
-const COMMANDS: [(&str, &[&str], Operation); 17] = [
+const COMMANDS: [(&str, &[&str], Operation); 23] = [
     ("qualify", &[], qualify),
     ("create", &["--config"], create),
     ("calibrate", &[], calibrate),
@@ -103,6 +112,35 @@ const COMMANDS: [(&str, &[&str], Operation); 17] = [
         ],
         replay,
     ),
+    (
+        "batch-authorize",
+        &[
+            "--config",
+            "--attempts",
+            "--cpu-seconds",
+            "--elapsed-seconds",
+            "--run-without-review",
+        ],
+        batch::authorize,
+    ),
+    ("batch-next", &[], batch::next),
+    (
+        "batch-submit",
+        &[
+            "--request",
+            "--source",
+            "--hypothesis",
+            "--provider",
+            "--harness",
+            "--model",
+            "--temperature",
+            "--usage",
+        ],
+        batch::submit,
+    ),
+    ("batch-status", &[], batch::status),
+    ("batch-stop", &[], batch::stop),
+    ("batch-export", &["--output"], batch::write_export),
     ("random-edit", &["--seed"], study::random_edit),
     (
         "study-freeze",
@@ -120,7 +158,11 @@ const COMMANDS: [(&str, &[&str], Operation); 17] = [
 ];
 
 /// Options without a value.
-const CONFIRMATIONS: [&str; 2] = ["--reviewed-local-work", "--confirmed-stopped"];
+const CONFIRMATIONS: [&str; 3] = [
+    "--reviewed-local-work",
+    "--confirmed-stopped",
+    "--run-without-review",
+];
 
 /// Failed command.
 #[derive(Debug, PartialEq, Eq)]
@@ -250,7 +292,7 @@ fn request(directory: &Path, _: &Options, _: &mut dyn Runner) -> Result<Value, F
 }
 
 /// Declared origin of a proposal.
-fn provenance(options: &Options) -> Result<Provenance, Failure> {
+pub(crate) fn provenance(options: &Options) -> Result<Provenance, Failure> {
     let unknown = || "unknown".to_owned();
     Ok(Provenance {
         hypothesis: options.text("--hypothesis")?.to_owned(),
