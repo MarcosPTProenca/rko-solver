@@ -40,6 +40,7 @@ use rko_core::config::Config;
 use rko_core::engine::{ArchiveRetention, ArchiveRetrieval, RestartArchiveOptions, run_portfolio};
 use rko_core::local_search::SwapNeighborhood;
 use rko_core::local_search::{RvndOptions, RvndOrder};
+use rko_core::mh::de::DeOptions;
 use rko_core::mh::ipr::{IprEndpointSelector, IprOptions, IprStrategy};
 use rko_core::mh::{Algorithm, Spec};
 use rko_core::nm_exchange::NmExchangeOptions;
@@ -124,6 +125,7 @@ struct Args {
     restart_archive: RestartArchiveOptions,
     blend: BlendSettings,
     boundary: Boundary,
+    de_options: DeOptions,
     pool_credit: bool,
     binary_epoch_reward: bool,
     qtable_summary: bool,
@@ -283,6 +285,12 @@ fn apply_flag(args: &mut Args, flag: &str, val: &str) -> Result<(), String> {
         "--boundary" => {
             args.boundary = Boundary::from_str(val)?;
         }
+        "--de-metropolis" => {
+            args.de_options.metropolis = parse_on_off(val, "--de-metropolis")?;
+        }
+        "--de-refinement" => {
+            args.de_options.best_refinement = parse_on_off(val, "--de-refinement")?;
+        }
         "--pool-credit" => {
             args.pool_credit = parse_on_off(val, "--pool-credit")?;
         }
@@ -417,6 +425,7 @@ fn parse_args() -> Result<Args, String> {
         restart_archive: RestartArchiveOptions::default(),
         blend: BlendSettings::default(),
         boundary: Boundary::Reject,
+        de_options: DeOptions::default(),
         pool_credit: false,
         binary_epoch_reward: false,
         qtable_summary: false,
@@ -629,6 +638,7 @@ fn build_config(
         progress_schedule: args.progress_schedule,
         blend: args.blend,
         boundary: args.boundary,
+        de_options: args.de_options,
         pool_credit: args.pool_credit,
         binary_epoch_reward: args.binary_epoch_reward,
         qtable_export: args.qtable_summary || args.qtable_export_path.is_some(),
@@ -931,6 +941,7 @@ mod tests {
             restart_archive: RestartArchiveOptions::default(),
             blend: BlendSettings::default(),
             boundary: Boundary::Reject,
+            de_options: DeOptions::default(),
             pool_credit: false,
             binary_epoch_reward: false,
             qtable_summary: false,
@@ -973,5 +984,17 @@ mod tests {
         assert!((cfg.nm_exchange.tau_min - 0.01).abs() < 1e-12);
         assert!((cfg.nm_exchange.tau_max - 0.25).abs() < 1e-12);
         assert!(apply_flag(&mut args, "--nm-exchange", "maybe").is_err());
+    }
+
+    #[test]
+    fn parses_de_flags_and_wires_config_for_single_de() {
+        let mut args = sample_args("single:de");
+        let (legacy, _) = build_config(&args, 10, 50).expect("legacy DE config");
+        assert_eq!(legacy.de_options, DeOptions::default());
+        apply_flag(&mut args, "--de-metropolis", "on").expect("parse metropolis");
+        apply_flag(&mut args, "--de-refinement", "on").expect("parse refinement");
+        let (cfg, _) = build_config(&args, 10, 50).expect("DE config");
+        assert!(cfg.de_options.metropolis && cfg.de_options.best_refinement);
+        assert!(apply_flag(&mut args, "--de-metropolis", "maybe").is_err());
     }
 }
