@@ -40,14 +40,15 @@ equal\_wall & quarter\_vs\_single & qap & 4/25/1 & +0.516 & [-0.000, +1.123] & 0
 \section*{Preregistered Decisions}
 \begin{itemize}
   \item Parity (\texttt{fixed\_eval}): \textbf{Holds} --- 180/180 pairs tie exactly with one executed cycle.
-  \item \texttt{half\_vs\_single} in \texttt{capped}: \textbf{Inconclusive} --- no family crossed the +-0.5\% margin; 22/90 pairs admissible.
-  \item \texttt{quarter\_vs\_single} in \texttt{capped}: \textbf{Inconclusive} --- no family crossed the +-0.5\% margin; 7/90 pairs admissible.
-  \item \texttt{half\_vs\_single} in \texttt{equal\_wall}: \textbf{Inconclusive} --- no family crossed the +-0.5\% margin; 39/90 pairs admissible.
+  \item \texttt{half\_vs\_single} in \texttt{capped}: \textbf{Inconclusive} --- no family's whole 95\% interval lies beyond +-0.5\%; 22/90 pairs admissible.
+  \item \texttt{quarter\_vs\_single} in \texttt{capped}: \textbf{Inconclusive} --- no family's whole 95\% interval lies beyond +-0.5\%; 7/90 pairs admissible.
+  \item \texttt{half\_vs\_single} in \texttt{equal\_wall}: \textbf{Inconclusive} --- no family's whole 95\% interval lies beyond +-0.5\%; 39/90 pairs admissible.
   \item \texttt{quarter\_vs\_single} in \texttt{equal\_wall}: \textbf{Not supported} --- at least one family regressed beyond -0.5\%; 50/90 pairs admissible.
 \end{itemize}
 \section*{Limitations}
 \begin{itemize}
   \item One thread only; multi-thread restart behavior is not measured.
+  \item The only time budget is 0.32 s, shared by ten searches; results do not extend to longer runs.
   \item No comparison against the pinned upstream RKO C++ 3.0 reference (\#275).
   \item Sign-test $p$-values are uncorrected across cells.
   \item \texttt{restart\_fraction = 1.0} remains the default pending \#115.

@@ -179,7 +179,7 @@ def contrast_decision(rows: list[dict[str, Any]]) -> tuple[str, str]:
         if 2 * admissible < pairs:
             return ("Supported, not admissible", f"superior family found on a loaded host; {share}")
         return ("Supported", f"superior family and no regression; {share}")
-    return ("Inconclusive", f"no family crossed the +-0.5% margin; {share}")
+    return ("Inconclusive", f"no family's whole 95% interval lies beyond +-0.5%; {share}")
 
 
 def parity_decision(raw_rows: list[dict[str, Any]]) -> tuple[str, str]:
@@ -341,6 +341,8 @@ def render_tex(
         f"{_decision_items(summaries, raw_rows)}\n\\end{{itemize}}\n"
         "\\section*{Limitations}\n\\begin{itemize}\n"
         "  \\item One thread only; multi-thread restart behavior is not measured.\n"
+        "  \\item The only time budget is 0.32 s, shared by ten searches; results do not "
+        "extend to longer runs.\n"
         "  \\item No comparison against the pinned upstream RKO C++ 3.0 reference (\\#275).\n"
         "  \\item Sign-test $p$-values are uncorrected across cells.\n"
         "  \\item \\texttt{restart\\_fraction = 1.0} remains the default pending \\#115.\n"
