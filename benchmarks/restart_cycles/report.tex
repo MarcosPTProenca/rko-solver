@@ -1,0 +1,104 @@
+\documentclass[10pt]{article}
+\usepackage[margin=1.3cm,landscape]{geometry}
+\usepackage{booktabs}
+\usepackage{array}
+\title{RKO \#279 / \#247 Scientific Qualification: Whole-Portfolio Restart Cycles}
+\date{Protocol commit \texttt{900ca6a}}
+\begin{document}
+\maketitle
+\section*{Protocol and Provenance}
+Preregistered protocol: \texttt{benchmarks/restart\_cycles/protocol.md} (commit \texttt{900ca6a}). Arm A uses one cycle (\texttt{restart\_fraction = 1.0}); Arm B uses \texttt{0.5} or \texttt{0.25}. Positive gains favor Arm B.
+Total pairs: 540 (540 with both runs verified). Time-dependent pairs admissible at CPU busy $\le 0.25$: 118/360; median pair max CPU busy 0.333. Host: x86\_64, 6 CPUs, kernel 6.18.33.2-microsoft-standard-WSL2.
+\section*{Results}
+\begin{center}
+\scriptsize
+\begin{tabular}{@{}lllrrrrrrrl@{}}
+\toprule
+Regime & Contrast & Family & W/T/L & Mean $\Delta$ (\%) & 95\% CI (\%) & Sign $p$ & Eval B/A & Cycles B & Admissible & Verdict \\
+\midrule
+fixed\_eval & half\_vs\_single & tsp & 0/30/0 & +0.000 & [+0.000, +0.000] & 1.0000 & 1.000 & 1.0 & 7/30 & inconclusive \\
+fixed\_eval & half\_vs\_single & mdkp & 0/30/0 & +0.000 & [+0.000, +0.000] & 1.0000 & 1.000 & 1.0 & 9/30 & inconclusive \\
+fixed\_eval & half\_vs\_single & qap & 0/30/0 & +0.000 & [+0.000, +0.000] & 1.0000 & 1.000 & 1.0 & 5/30 & inconclusive \\
+fixed\_eval & quarter\_vs\_single & tsp & 0/30/0 & +0.000 & [+0.000, +0.000] & 1.0000 & 1.000 & 1.0 & 7/30 & inconclusive \\
+fixed\_eval & quarter\_vs\_single & mdkp & 0/30/0 & +0.000 & [+0.000, +0.000] & 1.0000 & 1.000 & 1.0 & 5/30 & inconclusive \\
+fixed\_eval & quarter\_vs\_single & qap & 0/30/0 & +0.000 & [+0.000, +0.000] & 1.0000 & 1.000 & 1.0 & 2/30 & inconclusive \\
+capped & half\_vs\_single & tsp & 0/30/0 & +0.000 & [+0.000, +0.000] & 1.0000 & 1.000 & 1.0 & 9/30 & inconclusive \\
+capped & half\_vs\_single & mdkp & 0/30/0 & +0.000 & [+0.000, +0.000] & 1.0000 & 1.000 & 1.0 & 9/30 & inconclusive \\
+capped & half\_vs\_single & qap & 0/30/0 & +0.000 & [+0.000, +0.000] & 1.0000 & 1.000 & 1.0 & 4/30 & inconclusive \\
+capped & quarter\_vs\_single & tsp & 0/30/0 & +0.000 & [+0.000, +0.000] & 1.0000 & 1.000 & 1.0 & 0/30 & inconclusive \\
+capped & quarter\_vs\_single & mdkp & 0/30/0 & +0.000 & [+0.000, +0.000] & 1.0000 & 1.000 & 1.0 & 0/30 & inconclusive \\
+capped & quarter\_vs\_single & qap & 0/30/0 & +0.000 & [+0.000, +0.000] & 1.0000 & 1.000 & 1.0 & 7/30 & inconclusive \\
+equal\_wall & half\_vs\_single & tsp & 7/0/23 & -1.602 & [-2.840, -0.227] & 0.0052 & 1.004 & 2.0 & 9/30 & inconclusive \\
+equal\_wall & half\_vs\_single & mdkp & 18/0/12 & +0.576 & [+0.023, +1.159] & 0.3616 & 0.984 & 2.0 & 12/30 & inconclusive \\
+equal\_wall & half\_vs\_single & qap & 3/26/1 & +0.238 & [-0.047, +0.686] & 0.6250 & 1.005 & 2.0 & 18/30 & inconclusive \\
+equal\_wall & quarter\_vs\_single & tsp & 5/0/25 & -6.085 & [-7.961, -4.181] & 0.0003 & 1.000 & 4.0 & 16/30 & regression \\
+equal\_wall & quarter\_vs\_single & mdkp & 16/1/13 & +0.388 & [-0.140, +0.943] & 0.7111 & 0.990 & 4.0 & 15/30 & inconclusive \\
+equal\_wall & quarter\_vs\_single & qap & 4/25/1 & +0.516 & [-0.000, +1.123] & 0.3750 & 0.990 & 4.0 & 19/30 & inconclusive \\
+\bottomrule
+\end{tabular}
+\end{center}
+\section*{Preregistered Decisions}
+\begin{itemize}
+  \item Parity (\texttt{fixed\_eval}): \textbf{Holds} --- 180/180 pairs tie exactly with one executed cycle.
+  \item \texttt{half\_vs\_single} in \texttt{capped}: \textbf{Inconclusive} --- no family crossed the +-0.5\% margin; 22/90 pairs admissible.
+  \item \texttt{quarter\_vs\_single} in \texttt{capped}: \textbf{Inconclusive} --- no family crossed the +-0.5\% margin; 7/90 pairs admissible.
+  \item \texttt{half\_vs\_single} in \texttt{equal\_wall}: \textbf{Inconclusive} --- no family crossed the +-0.5\% margin; 39/90 pairs admissible.
+  \item \texttt{quarter\_vs\_single} in \texttt{equal\_wall}: \textbf{Not supported} --- at least one family regressed beyond -0.5\%; 50/90 pairs admissible.
+\end{itemize}
+\section*{Limitations}
+\begin{itemize}
+  \item One thread only; multi-thread restart behavior is not measured.
+  \item No comparison against the pinned upstream RKO C++ 3.0 reference (\#275).
+  \item Sign-test $p$-values are uncorrected across cells.
+  \item \texttt{restart\_fraction = 1.0} remains the default pending \#115.
+\end{itemize}
+\section*{Per-instance wins/ties/losses}
+\noindent\textbf{fixed eval}\par\noindent
+{\scriptsize\begin{tabular}{lrr}
+\hline
+Instance & half\_vs\_single & quarter\_vs\_single \\
+\hline
+eil51 & 0/10/0 & 0/10/0 \\
+berlin52 & 0/10/0 & 0/10/0 \\
+st70 & 0/10/0 & 0/10/0 \\
+mknapcb1:0 & 0/10/0 & 0/10/0 \\
+mknapcb1:1 & 0/10/0 & 0/10/0 \\
+mknapcb1:2 & 0/10/0 & 0/10/0 \\
+nug12 & 0/10/0 & 0/10/0 \\
+had12 & 0/10/0 & 0/10/0 \\
+chr12a & 0/10/0 & 0/10/0 \\
+\hline
+\end{tabular}}\par\medskip
+\noindent\textbf{capped}\par\noindent
+{\scriptsize\begin{tabular}{lrr}
+\hline
+Instance & half\_vs\_single & quarter\_vs\_single \\
+\hline
+eil51 & 0/10/0 & 0/10/0 \\
+berlin52 & 0/10/0 & 0/10/0 \\
+st70 & 0/10/0 & 0/10/0 \\
+mknapcb1:0 & 0/10/0 & 0/10/0 \\
+mknapcb1:1 & 0/10/0 & 0/10/0 \\
+mknapcb1:2 & 0/10/0 & 0/10/0 \\
+nug12 & 0/10/0 & 0/10/0 \\
+had12 & 0/10/0 & 0/10/0 \\
+chr12a & 0/10/0 & 0/10/0 \\
+\hline
+\end{tabular}}\par\medskip
+\noindent\textbf{equal wall}\par\noindent
+{\scriptsize\begin{tabular}{lrr}
+\hline
+Instance & half\_vs\_single & quarter\_vs\_single \\
+\hline
+eil51 & 3/0/7 & 1/0/9 \\
+berlin52 & 4/0/6 & 4/0/6 \\
+st70 & 0/0/10 & 0/0/10 \\
+mknapcb1:0 & 6/0/4 & 6/0/4 \\
+mknapcb1:1 & 4/0/6 & 3/1/6 \\
+mknapcb1:2 & 8/0/2 & 7/0/3 \\
+nug12 & 1/8/1 & 1/8/1 \\
+had12 & 0/10/0 & 0/10/0 \\
+chr12a & 2/8/0 & 3/7/0 \\
+\hline
+\end{tabular}}\par\medskip
+\end{document}
