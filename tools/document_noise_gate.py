@@ -80,6 +80,7 @@ DOC_ALLOW = frozenset(
         "benchmarks/prefill_collision/protocol.md",
         "benchmarks/qtable_warmstart/protocol.md",
         "benchmarks/reflected_boundary/protocol.md",
+        "benchmarks/restart_cycles/protocol.md",
         "benchmarks/replacement_policy/protocol.md",
         "benchmarks/v3_portfolio/protocol.md",
         "benchmarks/shake_moves/protocol.md",

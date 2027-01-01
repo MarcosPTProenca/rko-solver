@@ -754,7 +754,7 @@ fn print_solve(
     };
     let qtable_io = io_stats.json_field();
     println!(
-        "{{\"schema_version\":2,\"family\":\"{}\",\"instance\":\"{}\",\"mode\":\"{mode}\",\"best_objective\":{},\"best_cost\":{},\"header_reference\":{ref_json},\"feasible\":{},\"verified\":{},\"fingerprint\":\"{:016x}\",\"evaluations\":{{\"total\":{total_evals},\"search\":{search_evals},\"initialization\":{init_evals}}},\"initialization\":{{\"evaluations\":{init_evals},\"collisions\":{init_collisions},\"collision_evaluations\":{init_collision_evals},\"pool_len\":{init_pool_len}}},\"elapsed_s\":{:.6},{qtable_io}\"searches\":[{}],\"keys\":[{}],\"anytime\":[{anytime}]{credit}{qtable_summary}}}",
+        "{{\"schema_version\":2,\"family\":\"{}\",\"instance\":\"{}\",\"mode\":\"{mode}\",\"best_objective\":{},\"best_cost\":{},\"header_reference\":{ref_json},\"feasible\":{},\"verified\":{},\"fingerprint\":\"{:016x}\",\"evaluations\":{{\"total\":{total_evals},\"search\":{search_evals},\"initialization\":{init_evals}}},\"initialization\":{{\"evaluations\":{init_evals},\"collisions\":{init_collisions},\"collision_evaluations\":{init_collision_evals},\"pool_len\":{init_pool_len}}},\"elapsed_s\":{:.6},\"cycles\":{},{qtable_io}\"searches\":[{}],\"keys\":[{}],\"anytime\":[{anytime}]{credit}{qtable_summary}}}",
         instance.family(),
         instance.name(),
         judgement.objective,
@@ -763,6 +763,7 @@ fn print_solve(
         judgement.verified,
         instance.fingerprint(),
         result.elapsed,
+        result.cycles,
         searches.join(","),
         keys.join(",")
     );
