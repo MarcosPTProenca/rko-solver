@@ -43,6 +43,9 @@ use crate::pool::Pool;
 use crate::rng::Rng;
 use crate::search::{Search, Stop};
 pub use crate::swap_pairs::SwapNeighborhood;
+use sweep::{Move, Sweep, Sweeper};
+
+mod sweep;
 
 /// Interval boundaries of the Farey discretization.
 pub const FAREY: [f64; 19] = [
@@ -50,11 +53,20 @@ pub const FAREY: [f64; 19] = [
     0.60, 0.666_667, 0.714_286, 0.75, 0.80, 0.833_333, 0.857_143, 1.0,
 ];
 
-const SWAP: u8 = 0;
-const MIRROR: u8 = 1;
-const NELDER_MEAD: u8 = 2;
-const FAREY_SWEEP: u8 = 3;
-const CHAOS: u8 = 4;
+/// Neighborhoods explored by one RVND call.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Neighborhood {
+    /// Pairwise key exchanges.
+    Swap,
+    /// Single-key mirroring about 0.5.
+    Mirror,
+    /// Single-key resampling in every Farey interval.
+    Farey,
+    /// Cooperative Nelder-Mead.
+    NelderMead,
+    /// Lorenz/logistic chaotic perturbation.
+    Chaos,
+}
 
 /// Largest accepted per-call RVND sweep cap.
 pub const MAX_RVND_MAX_SWEEPS: usize = 10_000;
@@ -107,29 +119,27 @@ impl Default for RvndOptions {
 
 /// Stack-allocated active and remaining neighborhood list for one RVND call.
 struct NeighborhoodList {
-    all: [u8; 5],
+    all: [Neighborhood; 5],
     all_len: usize,
-    remaining: [u8; 5],
+    remaining: [Neighborhood; 5],
     remaining_len: usize,
 }
 
 impl NeighborhoodList {
     fn new(include_nelder_mead: bool, include_chaos: bool) -> Self {
-        let mut all = [0_u8; 5];
+        let mut all = [Neighborhood::Mirror; 5];
         let mut len = 0;
-        all[len] = MIRROR;
-        len += 1;
-        all[len] = FAREY_SWEEP;
-        len += 1;
-        if include_nelder_mead {
-            all[len] = NELDER_MEAD;
-            len += 1;
-        }
-        all[len] = SWAP;
-        len += 1;
-        if include_chaos {
-            all[len] = CHAOS;
-            len += 1;
+        for (kind, included) in [
+            (Neighborhood::Mirror, true),
+            (Neighborhood::Farey, true),
+            (Neighborhood::NelderMead, include_nelder_mead),
+            (Neighborhood::Swap, true),
+            (Neighborhood::Chaos, include_chaos),
+        ] {
+            if included {
+                all[len] = kind;
+                len += 1;
+            }
         }
         Self {
             all,
@@ -144,7 +154,7 @@ impl NeighborhoodList {
         self.remaining_len = self.all_len;
     }
 
-    fn pick(&self, order: RvndOrder, rng: &mut Rng) -> Option<(usize, u8)> {
+    fn pick(&self, order: RvndOrder, rng: &mut Rng) -> Option<(usize, Neighborhood)> {
         if self.remaining_len == 0 {
             return None;
         }
@@ -161,68 +171,13 @@ impl NeighborhoodList {
     }
 }
 
-/// Flips one key about 0.5, guarding values at the lower boundary.
-#[inline]
-fn mirrored(value: f64) -> f64 {
-    if value > 0.000_01 {
-        1.0 - value
-    } else {
-        0.999_99
-    }
-}
-
-/// One neighborhood move, resolved against the current vector when it is scored.
-#[derive(Clone, Copy, Debug)]
-enum Move {
-    /// Exchange the keys at two positions.
-    Swap(usize, usize),
-    /// Mirror the key at a position about 0.5.
-    Mirror(usize),
-    /// Replace the key at a position with a value.
-    Set(usize, f64),
-}
-
-/// Up to two `(index, new value)` changes that realize a move.
-#[derive(Clone, Copy, Debug)]
-struct Changes {
-    items: [(usize, f64); 2],
-    length: usize,
-}
-
-impl Changes {
-    fn as_slice(&self) -> &[(usize, f64)] {
-        &self.items[..self.length]
-    }
-}
-
-impl Move {
-    fn changes(self, keys: &[f64]) -> Changes {
-        match self {
-            Self::Swap(a, b) => Changes {
-                items: [(a, keys[b]), (b, keys[a])],
-                length: 2,
-            },
-            Self::Mirror(index) => Changes {
-                items: [(index, mirrored(keys[index])), (0, 0.0)],
-                length: 1,
-            },
-            Self::Set(index, value) => Changes {
-                items: [(index, value), (0, 0.0)],
-                length: 1,
-            },
-        }
-    }
-}
-
 /// Reusable local-search engine with scratch buffers.
 #[derive(Clone, Debug, Default)]
 pub struct LocalSearch {
     order: Vec<usize>,
     candidate: Vec<f64>,
     snapshot: Vec<f64>,
-    rows: Vec<f64>,
-    costs: Vec<f64>,
-    changes: Vec<Changes>,
+    sweeper: Sweeper,
     nelder_mead: NelderMead,
 }
 
@@ -299,112 +254,6 @@ impl LocalSearch {
         rng.shuffle(&mut self.order);
     }
 
-    /// Scores `moves` against `keys`, accepting per `strategy` and returning the final cost.
-    ///
-    /// Scalar problems follow the exact sequential path. Batch-capable problems score
-    /// blocks of upcoming moves together: strategy 2 uses a fixed base so blocks are
-    /// exact; strategy 1 speculates, and when a move is accepted the remaining
-    /// moves of the block are queued again and scored against the new base, so the
-    /// accepted trajectory equals the sequential one and only stale scores are wasted.
-    fn sweep(
-        &mut self,
-        keys: &mut [f64],
-        cost: f64,
-        strategy: u8,
-        search: &mut Search<'_>,
-        moves: &mut dyn Iterator<Item = Move>,
-    ) -> Result<f64, Stop> {
-        search.sync(keys);
-        let capacity = search.batch_size();
-        let mut best = cost;
-        if capacity <= 1 {
-            let mut chosen = None;
-            for step in moves {
-                let changes = step.changes(keys);
-                let value = search.probe(keys, changes.as_slice())?;
-                if value < best {
-                    best = value;
-                    if strategy == 1 {
-                        search.commit(keys, changes.as_slice());
-                    } else {
-                        chosen = Some(changes);
-                    }
-                }
-            }
-            if let Some(changes) = chosen {
-                search.commit(keys, changes.as_slice());
-            }
-            return Ok(best);
-        }
-
-        let width = keys.len();
-        let mut pending: std::collections::VecDeque<Move> = std::collections::VecDeque::new();
-        let mut exhausted = false;
-        let mut block = if strategy == 1 {
-            capacity.min(8)
-        } else {
-            capacity
-        };
-        let mut chosen: Option<Changes> = None;
-        loop {
-            while pending.len() < block && !exhausted {
-                match moves.next() {
-                    Some(step) => pending.push_back(step),
-                    None => exhausted = true,
-                }
-            }
-            if pending.is_empty() {
-                break;
-            }
-            let count = pending.len().min(block);
-            self.rows.clear();
-            self.changes.clear();
-            for step in pending.iter().take(count) {
-                let changes = step.changes(keys);
-                let start = self.rows.len();
-                self.rows.extend_from_slice(keys);
-                for &(index, value) in changes.as_slice() {
-                    self.rows[start + index] = value;
-                }
-                self.changes.push(changes);
-            }
-            self.costs.resize(count, 0.0);
-            search.eval_batch(&self.rows, &mut self.costs)?;
-            debug_assert_eq!(self.rows.len(), count * width);
-            let mut accepted = None;
-            for (row, &value) in self.costs.iter().enumerate() {
-                if value < best {
-                    best = value;
-                    if strategy == 1 {
-                        accepted = Some(row);
-                        break;
-                    }
-                    chosen = Some(self.changes[row]);
-                }
-            }
-            match accepted {
-                Some(row) => {
-                    let changes = self.changes[row];
-                    search.commit(keys, changes.as_slice());
-                    for _ in 0..=row {
-                        pending.pop_front();
-                    }
-                    block = capacity.min(8);
-                }
-                None => {
-                    for _ in 0..count {
-                        pending.pop_front();
-                    }
-                    block = (block * 2).min(capacity);
-                }
-            }
-        }
-        if let Some(changes) = chosen {
-            search.commit(keys, changes.as_slice());
-        }
-        Ok(best)
-    }
-
     /// Pairwise-swap sweep over all coordinate pairs.
     pub fn swap(
         &mut self,
@@ -422,7 +271,15 @@ impl LocalSearch {
         let order = std::mem::take(&mut self.order);
         let pairs = crate::swap_pairs::pair_source(search.swap_neighborhood(), n, rng);
         let mut moves = pairs.map(|(i, j)| Move::Swap(order[i], order[j]));
-        let result = self.sweep(keys, cost, strategy, search, &mut moves);
+        let result = self.sweeper.sweep(
+            keys,
+            cost,
+            Sweep {
+                strategy,
+                search,
+                moves: &mut moves,
+            },
+        );
         self.order = order;
         result
     }
@@ -436,14 +293,18 @@ impl LocalSearch {
         search: &mut Search<'_>,
         rng: &mut Rng,
     ) -> Result<f64, Stop> {
-        let n = keys.len();
-        if n == 0 {
-            return Ok(cost);
-        }
-        self.shuffled_order(n, rng);
+        self.shuffled_order(keys.len(), rng);
         let order = std::mem::take(&mut self.order);
         let mut moves = order.iter().map(|&index| Move::Mirror(index));
-        let result = self.sweep(keys, cost, strategy, search, &mut moves);
+        let result = self.sweeper.sweep(
+            keys,
+            cost,
+            Sweep {
+                strategy,
+                search,
+                moves: &mut moves,
+            },
+        );
         self.order = order;
         result
     }
@@ -457,21 +318,26 @@ impl LocalSearch {
         search: &mut Search<'_>,
         rng: &mut Rng,
     ) -> Result<f64, Stop> {
-        let n = keys.len();
-        if n == 0 {
-            return Ok(cost);
-        }
-        self.shuffled_order(n, rng);
+        let intervals = FAREY.windows(2);
+        self.shuffled_order(keys.len(), rng);
         let order = std::mem::take(&mut self.order);
         let mut cells = order
             .iter()
-            .flat_map(|&index| (0..FAREY.len() - 1).map(move |interval| (index, interval)));
+            .flat_map(|&index| intervals.clone().map(move |bounds| (index, bounds)));
         let mut moves = std::iter::from_fn(|| {
-            cells.next().map(|(index, interval)| {
-                Move::Set(index, rng.uniform(FAREY[interval], FAREY[interval + 1]))
-            })
+            cells
+                .next()
+                .map(|(index, bounds)| Move::Set(index, rng.uniform(bounds[0], bounds[1])))
         });
-        let result = self.sweep(keys, cost, strategy, search, &mut moves);
+        let result = self.sweeper.sweep(
+            keys,
+            cost,
+            Sweep {
+                strategy,
+                search,
+                moves: &mut moves,
+            },
+        );
         self.order = order;
         result
     }
@@ -489,19 +355,21 @@ impl LocalSearch {
     /// Dispatches one RVND neighborhood sweep onto `candidate`.
     fn run_neighborhood(
         &mut self,
-        kind: u8,
+        kind: Neighborhood,
         candidate: &mut [f64],
         cost: f64,
         env: &mut DescentEnv<'_, '_>,
     ) -> Result<f64, Stop> {
         match kind {
-            SWAP => self.swap(candidate, cost, env.strategy, env.search, env.rng),
-            MIRROR => self.mirror(candidate, cost, env.strategy, env.search, env.rng),
-            NELDER_MEAD => self
+            Neighborhood::Swap => self.swap(candidate, cost, env.strategy, env.search, env.rng),
+            Neighborhood::Mirror => self.mirror(candidate, cost, env.strategy, env.search, env.rng),
+            Neighborhood::NelderMead => self
                 .nelder_mead
                 .run(candidate, cost, env.search, env.pool, env.rng),
-            CHAOS => crate::chaos_ls::chaos_ls(candidate, cost, env.strategy, env.search, env.rng),
-            _ => self.farey(candidate, cost, env.strategy, env.search, env.rng),
+            Neighborhood::Chaos => {
+                crate::chaos_ls::chaos_ls(candidate, cost, env.strategy, env.search, env.rng)
+            }
+            Neighborhood::Farey => self.farey(candidate, cost, env.strategy, env.search, env.rng),
         }
     }
 }

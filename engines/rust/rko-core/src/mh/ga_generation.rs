@@ -68,12 +68,13 @@ impl GaGeneration {
         let (crossover, mutation) = rates;
         let size = selected.costs.len();
         let n = selected.keys.len() / size;
+        let inline = (self == Self::Legacy).then_some(mutation);
+        let separate = (self == Self::V3).then_some(mutation);
         offspring.modified.clear();
         for pair in (0..size).step_by(2) {
             let paired = pair + 1 < size;
             let crossed = paired && rng.f64() < crossover;
             if crossed {
-                let inline = (self == Self::Legacy).then_some(mutation);
                 let span = pair * n..(pair + 2) * n;
                 Self::cross(
                     &selected.keys[span.clone()],
@@ -83,8 +84,8 @@ impl GaGeneration {
                 );
             }
             for slot in pair..size.min(pair + 2) {
-                let mutated = self == Self::V3
-                    && Self::mutate(&mut offspring.keys[slot * n..(slot + 1) * n], mutation, rng);
+                let child = &mut offspring.keys[slot * n..(slot + 1) * n];
+                let mutated = separate.is_some_and(|rate| Self::mutate(child, rate, rng));
                 if crossed || mutated {
                     offspring.modified.push(slot);
                 }

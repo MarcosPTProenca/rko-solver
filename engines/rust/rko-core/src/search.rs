@@ -37,6 +37,18 @@ pub use crate::search_types::{AnnealingTrace, HistoryPoint, Stop};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+/// Index of the first lowest value of a non-empty finite slice.
+#[inline]
+pub(crate) fn first_lowest(costs: &[f64]) -> usize {
+    let mut best = 0;
+    for (index, &cost) in costs.iter().enumerate() {
+        if cost < costs[best] {
+            best = index;
+        }
+    }
+    best
+}
+
 /// Budget-aware evaluator and incumbent holder for one search.
 pub struct Search<'a> {
     problem: &'a dyn Problem,
@@ -281,49 +293,71 @@ impl<'a> Search<'a> {
         &self.best_keys
     }
 
-    /// Checks cancellation and, after a first result, the deadline.
+    /// Checks cancellation, the evaluation limit and, after a first result, the deadline.
     #[inline]
     pub fn check(&mut self) -> Result<(), Stop> {
+        self.check_limits()?;
+        self.check_deadline()
+    }
+
+    /// Checks cancellation and the evaluation limit without reading the clock.
+    #[inline]
+    fn check_limits(&self) -> Result<(), Stop> {
         if self.cancel.load(Ordering::Relaxed) {
             return Err(Stop::Cancelled);
         }
         if self.evaluations >= self.max_evaluations {
             return Err(Stop::MaxEvaluations);
         }
+        Ok(())
+    }
+
+    /// Reads the clock and reports a passed deadline once a first result exists.
+    #[inline]
+    fn check_deadline(&self) -> Result<(), Stop> {
         if self.best_cost.is_finite() && Instant::now() >= self.deadline {
             return Err(Stop::TimeLimit);
         }
         Ok(())
     }
 
-    /// Scores `keys`, enforcing the budget and retaining the incumbent.
+    /// Admits one scalar evaluation, reading the clock once per `check_stride` calls.
     #[inline]
-    pub fn eval(&mut self, keys: &[f64]) -> Result<f64, Stop> {
-        if self.cancel.load(Ordering::Relaxed) {
-            return Err(Stop::Cancelled);
-        }
-        if self.evaluations >= self.max_evaluations {
-            return Err(Stop::MaxEvaluations);
-        }
+    fn admit(&mut self) -> Result<(), Stop> {
+        self.check_limits()?;
         self.tick += 1;
         if self.tick >= self.stride {
             self.tick = 0;
-            if self.best_cost.is_finite() && Instant::now() >= self.deadline {
-                return Err(Stop::TimeLimit);
-            }
+            self.check_deadline()?;
         }
+        Ok(())
+    }
+
+    /// Makes `keys` with `changes` applied the incumbent of cost `cost` and samples the history.
+    #[inline]
+    fn retain(&mut self, cost: f64, keys: &[f64], changes: &[(usize, f64)]) {
+        self.best_cost = cost;
+        self.best_keys.clear();
+        self.best_keys.extend_from_slice(keys);
+        for &(index, value) in changes {
+            self.best_keys[index] = value;
+        }
+        if self.history_limit > 0 {
+            self.record_history();
+        }
+    }
+
+    /// Scores `keys`, enforcing the budget and retaining the incumbent.
+    #[inline]
+    pub fn eval(&mut self, keys: &[f64]) -> Result<f64, Stop> {
+        self.admit()?;
         let value = self.problem.evaluate(keys);
         if !value.is_finite() {
             return Err(Stop::InvalidCost);
         }
         self.evaluations += 1;
         if value < self.best_cost {
-            self.best_cost = value;
-            self.best_keys.clear();
-            self.best_keys.extend_from_slice(keys);
-            if self.history_limit > 0 {
-                self.record_history();
-            }
+            self.retain(value, keys, &[]);
         }
         Ok(value)
     }
@@ -348,42 +382,23 @@ impl<'a> Search<'a> {
         if out.is_empty() {
             return Ok(());
         }
-        if self.cancel.load(Ordering::Relaxed) {
-            return Err(Stop::Cancelled);
-        }
-        let remaining = self.max_evaluations.saturating_sub(self.evaluations);
-        if remaining == 0 {
-            return Err(Stop::MaxEvaluations);
-        }
-        if self.best_cost.is_finite() && Instant::now() >= self.deadline {
-            return Err(Stop::TimeLimit);
-        }
-        let truncated = remaining < out.len() as u64;
-        let rows = if truncated {
-            remaining as usize
-        } else {
-            out.len()
-        };
+        self.check()?;
+        let remaining = self.max_evaluations - self.evaluations;
+        let rows = remaining.min(out.len() as u64) as usize;
+        let truncated = rows < out.len();
         let (keys, out) = (&keys[..rows * width], &mut out[..rows]);
         self.problem.evaluate_batch(keys, out);
         if out.iter().any(|value| !value.is_finite()) {
             return Err(Stop::InvalidCost);
         }
         self.evaluations += out.len() as u64;
-        let mut best_row = 0;
-        for (row, &value) in out.iter().enumerate() {
-            if value < out[best_row] {
-                best_row = row;
-            }
-        }
+        let best_row = first_lowest(out);
         if out[best_row] < self.best_cost {
-            self.best_cost = out[best_row];
-            self.best_keys.clear();
-            self.best_keys
-                .extend_from_slice(&keys[best_row * width..(best_row + 1) * width]);
-            if self.history_limit > 0 {
-                self.record_history();
-            }
+            self.retain(
+                out[best_row],
+                &keys[best_row * width..(best_row + 1) * width],
+                &[],
+            );
         }
         if truncated {
             return Err(Stop::MaxEvaluations);
@@ -435,19 +450,7 @@ impl<'a> Search<'a> {
     /// Counts as one evaluation and updates the incumbent, exactly like `eval`.
     #[inline]
     pub fn probe(&mut self, keys: &mut [f64], changes: &[(usize, f64)]) -> Result<f64, Stop> {
-        if self.cancel.load(Ordering::Relaxed) {
-            return Err(Stop::Cancelled);
-        }
-        if self.evaluations >= self.max_evaluations {
-            return Err(Stop::MaxEvaluations);
-        }
-        self.tick += 1;
-        if self.tick >= self.stride {
-            self.tick = 0;
-            if self.best_cost.is_finite() && Instant::now() >= self.deadline {
-                return Err(Stop::TimeLimit);
-            }
-        }
+        self.admit()?;
         let (value, delta) = self.score_changes(keys, changes);
         if !value.is_finite() {
             return Err(Stop::InvalidCost);
@@ -457,15 +460,7 @@ impl<'a> Search<'a> {
             self.delta_evaluations += 1;
         }
         if value < self.best_cost {
-            self.best_cost = value;
-            self.best_keys.clear();
-            self.best_keys.extend_from_slice(keys);
-            for &(index, new) in changes {
-                self.best_keys[index] = new;
-            }
-            if self.history_limit > 0 {
-                self.record_history();
-            }
+            self.retain(value, keys, changes);
         }
         Ok(value)
     }

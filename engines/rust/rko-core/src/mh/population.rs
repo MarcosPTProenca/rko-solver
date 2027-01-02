@@ -19,6 +19,7 @@
 //! - Output: slot/rank accessors over keys and costs.
 
 use super::Context;
+use crate::local_search::LocalSearch;
 use crate::operators::random_keys;
 use crate::search::Stop;
 
@@ -37,6 +38,17 @@ impl Population {
             costs: vec![0.0; size],
             order: (0..size).collect(),
         }
+    }
+
+    /// Draws, scores and ranks `size` uniform random chromosomes.
+    pub(super) fn random(size: usize, context: &mut Context<'_, '_>) -> Result<Self, Stop> {
+        let mut population = Self::new(context.search.dimension(), size);
+        random_keys(&mut population.keys, context.rng);
+        context
+            .search
+            .eval_rows(&population.keys, &mut population.costs)?;
+        population.rank(size);
+        Ok(population)
     }
 
     pub(super) fn resize(&mut self, size: usize) {
@@ -80,6 +92,40 @@ impl Population {
         self.order = (0..self.costs.len()).collect();
     }
 
+    /// Publishes the leader when it beats `best_cost`, and returns whether it does.
+    pub(super) fn publish_leader(&self, best_cost: &mut f64, context: &Context<'_, '_>) -> bool {
+        let leader = self.order[0];
+        let cost = self.costs[leader];
+        let improved = cost < *best_cost;
+        if improved {
+            *best_cost = cost;
+            context.publish(cost, self.slot(leader));
+        }
+        improved
+    }
+
+    /// Runs the gated pool exchange on the leader, in place.
+    pub(super) fn exchange_leader(
+        &mut self,
+        local: &mut LocalSearch,
+        best_cost: &mut f64,
+        improved: bool,
+        context: &mut Context<'_, '_>,
+    ) -> Result<(), Stop> {
+        let leader = self.order[0];
+        let span = leader * self.n..(leader + 1) * self.n;
+        context
+            .exchange_incumbent(
+                local.nelder_mead_mut(),
+                &mut self.keys[span],
+                (&mut self.costs[leader], best_cost),
+                improved,
+            )
+            .map(drop)
+    }
+
+    /// Changes the population to `size` ranked chromosomes, keeping the best ones when it
+    /// shrinks and scoring random ones when it grows; a population of that size is untouched.
     pub(super) fn resize_and_rank(
         &mut self,
         size: usize,
@@ -87,6 +133,9 @@ impl Population {
         context: &mut Context<'_, '_>,
     ) -> Result<(), Stop> {
         let old = self.costs.len();
+        if size == old {
+            return Ok(());
+        }
         if size < old {
             self.compact(size, scratch);
         } else {

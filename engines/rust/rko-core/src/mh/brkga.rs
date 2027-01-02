@@ -40,10 +40,9 @@
 //! - `docs/references.md, section biased-random-key-genetic-algorithm-brkga`.
 
 use super::population::Population;
-use super::{Context, Spec};
+use super::{Adapter, Context, Spec};
 use crate::local_search::{Intensification, LocalSearch};
 use crate::operators::random_keys;
-use crate::qlearning::ExportedController;
 use crate::rng::Rng;
 use crate::search::Stop;
 use std::str::FromStr;
@@ -123,6 +122,13 @@ impl Parameters {
             rhoe: values[3],
         }
     }
+
+    /// Elite, offspring and mutant counts of a generation of `p` chromosomes.
+    fn split(self) -> (usize, usize, usize) {
+        let elite = ((self.p as f64 * self.pe) as usize).max(1);
+        let mutants = (self.p as f64 * self.pm) as usize;
+        (elite, self.p.saturating_sub(elite + mutants), mutants)
+    }
 }
 
 #[inline]
@@ -200,14 +206,7 @@ fn refine_best_offspring(
     };
     let cost = next.costs[best];
     candidate.copy_from_slice(&next.keys[best * n..(best + 1) * n]);
-    let refined = local.rvnd(
-        candidate,
-        cost,
-        context.strategy,
-        context.search,
-        context.pool,
-        context.rng,
-    )?;
+    let refined = context.rvnd(local, candidate, cost)?;
     if refined < cost {
         next.keys[best * n..(best + 1) * n].copy_from_slice(candidate);
         next.costs[best] = refined;
@@ -282,91 +281,66 @@ fn resize_population(
     Ok(())
 }
 
+/// Fills `next` with the elites of `current`, their offspring and random mutants, and scores
+/// every new chromosome.
+fn breed(
+    current: &Population,
+    next: &mut Population,
+    params: Parameters,
+    context: &mut Context<'_, '_>,
+) -> Result<(), Stop> {
+    let n = current.n;
+    let (elite, crossovers, mutants) = params.split();
+    for rank in 0..elite {
+        next.slot_mut(rank).copy_from_slice(current.ranked(rank));
+        next.costs[rank] = current.costs[current.order[rank]];
+    }
+    for slot in elite..elite + crossovers {
+        let (first, second) = select_parents(
+            elite,
+            params.p,
+            &current.costs,
+            &current.order,
+            context.brkga_options.parent_selection,
+            context.rng,
+        );
+        crossover(
+            current.ranked(first),
+            current.ranked(second),
+            params.rhoe,
+            next.slot_mut(slot),
+            context.rng,
+        );
+    }
+    let fresh = elite + crossovers + mutants;
+    random_keys(
+        &mut next.keys[(elite + crossovers) * n..fresh * n],
+        context.rng,
+    );
+    context.search.eval_rows(
+        &next.keys[elite * n..fresh * n],
+        &mut next.costs[elite..fresh],
+    )
+}
+
 /// Runs BRKGA until the search budget ends.
 pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
     let n = context.search.dimension();
-    let mut controller = if spec.adaptive {
-        Some(ExportedController::for_search(spec, context)?)
-    } else {
-        None
-    };
-    let mut state = 0;
-    let mut params = Parameters::from(&spec.offline);
-    if let Some(controller) = &controller {
-        state = context.rng.below(controller.len());
-        params = Parameters::from(&controller.state(state).parameters);
-    }
-
-    let mut current = Population::new(n, params.p);
-    let mut next = Population::new(n, params.p);
+    let mut adapter = Adapter::new(spec, context)?;
+    let size = adapter.params()[0] as usize;
+    let mut current = Population::random(size, context)?;
+    let mut next = Population::new(n, size);
     let mut scratch: Vec<f64> = Vec::new();
-    random_keys(&mut current.keys[..params.p * n], context.rng);
-    context.search.eval_rows(
-        &current.keys[..params.p * n],
-        &mut current.costs[..params.p],
-    )?;
-    current.rank(params.p);
     let mut best_cost = current.costs[current.order[0]];
     context.publish(best_cost, current.ranked(0));
-
     let mut local = LocalSearch::new();
     let mut candidate = vec![0.0; n];
-    let mut action = 0;
-    let mut schedule = None;
-    let parent_policy = context.brkga_options.parent_selection;
     loop {
-        if let Some(controller) = controller.as_mut() {
-            let timing = controller.schedule(context.search);
-            action = controller.choose_action(state, timing.epsilon, context.rng);
-            let target = controller.state(state).actions[action];
-            params = Parameters::from(&controller.state(target).parameters);
-            schedule = Some(timing);
-            resize_population(&mut current, &mut next, params, &mut scratch, context)?;
-        }
-
-        let p = params.p;
-        let elite = ((p as f64 * params.pe) as usize).max(1);
-        let mutants = (p as f64 * params.pm) as usize;
-        let crossovers = p.saturating_sub(elite + mutants);
-
-        for rank in 0..elite {
-            let source = current.order[rank];
-            let (head, tail) = (
-                &current.keys[source * n..(source + 1) * n],
-                &mut next.keys[rank * n..(rank + 1) * n],
-            );
-            tail.copy_from_slice(head);
-            next.costs[rank] = current.costs[source];
-        }
-
-        for index in 0..crossovers {
-            let (first, second) = select_parents(
-                elite,
-                p,
-                &current.costs,
-                &current.order,
-                parent_policy,
-                context.rng,
-            );
-            let slot = elite + index;
-            let child = &mut next.keys[slot * n..(slot + 1) * n];
-            crossover(
-                current.ranked(first),
-                current.ranked(second),
-                params.rhoe,
-                child,
-                context.rng,
-            );
-        }
-        random_keys(
-            &mut next.keys[(elite + crossovers) * n..(elite + crossovers + mutants) * n],
-            context.rng,
-        );
-        let fresh = elite + crossovers + mutants;
-        context.search.eval_rows(
-            &next.keys[elite * n..fresh * n],
-            &mut next.costs[elite..fresh],
-        )?;
+        adapter.begin(context);
+        let params = Parameters::from(adapter.params());
+        resize_population(&mut current, &mut next, params, &mut scratch, context)?;
+        breed(&current, &mut next, params, context)?;
+        let (elite, crossovers, _) = params.split();
         let best_offspring = intensify_brkga_generation(
             &mut next,
             elite,
@@ -375,32 +349,12 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
             &mut candidate,
             context,
         )?;
-
         std::mem::swap(&mut current, &mut next);
-        current.rank(p);
-        let leader = current.order[0];
-        let leader_cost = current.costs[leader];
+        current.rank(params.p);
         let epoch_best = best_cost;
-        let improved = leader_cost < best_cost;
-        if improved {
-            best_cost = leader_cost;
-            context.publish(best_cost, current.slot(leader));
-        }
-        let target_keys = &mut current.keys[leader * n..(leader + 1) * n];
-        context.exchange_incumbent(
-            local.nelder_mead_mut(),
-            target_keys,
-            (&mut current.costs[leader], &mut best_cost),
-            improved,
-        )?;
-
-        if let (Some(controller), Some(timing)) = (controller.as_mut(), schedule) {
-            controller.observe_epoch(epoch_best, best_cost);
-            let reward = controller.epoch_reward(epoch_best, best_cost, best_offspring);
-            let following = controller.state(state).actions[action];
-            controller.update(state, action, reward, timing);
-            state = following;
-        }
+        let improved = current.publish_leader(&mut best_cost, context);
+        current.exchange_leader(&mut local, &mut best_cost, improved, context)?;
+        adapter.finish_epoch(epoch_best, best_cost, best_offspring);
     }
 }
 
@@ -445,13 +399,7 @@ fn legacy_nm_refine(
     let refined = context.rng.below(elite);
     let refined_cost = next.costs[refined];
     let refined_keys = &mut next.keys[refined * n..(refined + 1) * n];
-    next.costs[refined] = local.nelder_mead(
-        refined_keys,
-        refined_cost,
-        context.search,
-        context.pool,
-        context.rng,
-    )?;
+    next.costs[refined] = context.nelder_mead(local, refined_keys, refined_cost)?;
     Ok(())
 }
 
