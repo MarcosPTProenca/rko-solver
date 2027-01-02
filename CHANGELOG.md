@@ -50,6 +50,7 @@ versions must be verified against their tag, manifest and package-index metadata
 
 ### Fixed
 
+- `rko-evolve create` and `batch-authorize` refuse a panel whose seed evaluation cannot fit the limits. It used to be frozen as `created` and could never calibrate, for example 8 TSP instances with 2 seeds under the default limits. `replay` without `--max-evaluations` now uses the evaluations of the exported campaign instead of always 2000.
 - `QTableSnapshot::decode` returns an error instead of panicking or aborting when a snapshot declares a forged, oversized parameter count.
 
 ## 0.1.0 - 2026-12-29 — native Rust CLI release candidate
