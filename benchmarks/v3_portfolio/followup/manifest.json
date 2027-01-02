@@ -1,0 +1,18 @@
+{
+  "archive_sha256": "878e6d5d968f9deafc541e1a4f6e205960ae17ba1107d071144a8888d3fe3e96",
+  "compiler": "g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+  "cpu_affinity": 6,
+  "cpu_count": 6,
+  "cpu_model": "12th Gen Intel(R) Core(TM) i7-1255U",
+  "git_commit": "76abc3506c7d0d1f3ea057c84e8758a9a90eff2d",
+  "git_dirty": false,
+  "kernel": "6.18.33.2-microsoft-standard-WSL2",
+  "machine": "x86_64",
+  "memory_total_kib": 11217008,
+  "protocol_commit": "4ffb301",
+  "solver_sha256": "d24b6b0d92e14a2ddc3d53e76ed18b1a53ed02a4ca70d3adc5b165b12961f162",
+  "upstream_binaries": {
+    "native": "998c5ae5c8a9c17e9ba2a28f30ac8924829b73f33c708aa88ec6a81dfc60f987",
+    "repository": "50ac194dff5a0ddff6fdf0bafa5b387a1cc926452fdc240c89fa5c4887883c5a"
+  }
+}

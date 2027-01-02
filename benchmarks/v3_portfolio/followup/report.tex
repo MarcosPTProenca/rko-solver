@@ -1,0 +1,223 @@
+\documentclass[10pt]{article}
+\usepackage[margin=0.6in,landscape]{geometry}
+\usepackage{booktabs,longtable}
+\title{RKO Issue \#268 follow-up: sharing, baselines, confirmation and C++ 3.0}
+\date{}
+\begin{document}
+\maketitle
+\section{Protocol and verification}
+Protocol commit \texttt{4ffb301}, solver source commit \texttt{76abc3506c7d}. Host: 12th Gen Intel(R) Core(TM) i7-1255U, 6 logical CPUs, shared with other work. 3240 pairs (6480 runs); every incumbent was verified and every TSP tour was also re-scored by a separate Python verifier.
+Repeated one-thread fixed-evaluation runs matched in 900 of 900 cases. Of 360 runs shared with the original study, 360 returned the same cost.
+Of 1620 equal-wall pairs, 1199 were contended (other processes above 25\% of the host in either run). Median busy share just before an equal-wall contrast: 0.16.
+\section{Host contamination}
+From 01:38:24 to 01:59:50 on 2 January 2027 another worker ran cargo builds, clippy and tests on this host (load 12 to 15). By run-folder timestamps, 1,205 pairs fall in that window, all frozen-cohort: 360 \texttt{fixed\_eval}, 360 \texttt{equal\_wall\_1t}, 180 \texttt{fixed\_eval\_4t}, 180 \texttt{equal\_wall\_4t}, 90 \texttt{upstream\_fixed\_eval} and 35 \texttt{upstream\_equal\_wall}. Every one is kept and counted as contended where the registered rule says so. The protocol runs the campaign once and has no rerun provision, so nothing was rerun; this was decided before any outcome was read. The frozen equal-wall cells are therefore weak evidence. One-thread fixed-evaluation costs are deterministic and unaffected. No decision below changes when every frozen cell whose result can depend on timing is left out. That check was added after the results.
+\section{Decisions}
+\begin{longtable}{lp{5.5cm}lp{13cm}}
+\toprule
+ID & Claim & Decision & Decisive cells \\
+\midrule
+F1 & Default portfolio beats one BRKGA & Not supported & superior: frozen fixed\_eval QAP, frozen equal\_wall\_1t QAP, confirmation equal\_wall\_1t TSP, confirmation equal\_wall\_1t QAP; regression: frozen fixed\_eval TSP, confirmation fixed\_eval TSP, confirmation fixed\_eval MDKP \\
+F2 & Adaptive parameters beat fixed ones & Not supported & regression: confirmation fixed\_eval TSP \\
+F3 & Shared pool helps the default portfolio & Supported & superior: confirmation fixed\_eval MDKP \\
+F4 & Shared pool helps the v3 portfolio & Supported & superior: confirmation fixed\_eval MDKP \\
+F5 & v3 configuration beats the default (confirmation) & Inconclusive & no decisive cell \\
+F6 & v3 portfolio beats one BRKGA (confirmation) & Not supported & superior: confirmation equal\_wall\_1t TSP, confirmation equal\_wall\_1t QAP; regression: confirmation fixed\_eval TSP, confirmation fixed\_eval MDKP \\
+F7 & v3 portfolio beats fixed parameters (confirmation) & Not supported & regression: confirmation fixed\_eval TSP, confirmation fixed\_eval MDKP \\
+F8 & v3 portfolio beats C++ 3.0, same decoder & Not supported & regression: frozen upstream\_fixed\_eval TSP, confirmation upstream\_fixed\_eval TSP \\
+F9 & Default portfolio beats C++ 3.0, same decoder & Not supported & regression: frozen upstream\_fixed\_eval TSP, frozen upstream\_equal\_wall TSP, confirmation upstream\_fixed\_eval TSP \\
+F10 & v3 portfolio beats C++ 3.0, its own decoder & Not supported & regression: frozen upstream\_fixed\_eval TSP, frozen upstream\_equal\_wall TSP, confirmation upstream\_fixed\_eval TSP, confirmation upstream\_equal\_wall TSP \\
+\bottomrule
+\end{longtable}
+\section{Reading}
+At 10,000 evaluations one BRKGA beats both portfolios on TSP and on the larger MDKP instances, and loses on QAP. At equal wall time the portfolios beat it on TSP and QAP. Part of that reversal is throughput: portfolios complete 1.16 to 1.71 times as many evaluations as BRKGA on the confirmation cohort.
+Sharing the elite pool is supported only by the fixed-evaluation MDKP cells of the confirmation cohort. No equal-wall cell shows a superior result for sharing, so this study does not show a benefit per unit of time.
+Against C++ 3.0 with the same decoder, the native portfolios are clearly worse at equal evaluations and not separable from it at equal wall time on the confirmation cohort. The budgets are split differently: C++ 3.0 draws from one global counter, so fast searches take more of it, while each native search gets exactly 1,000 evaluations. The study cannot tell how much of the gap this explains. With its own cheapest-insertion decoder, C++ 3.0 wins in both regimes; that compares decoders as much as searches.
+\section{Paired results}
+Gain is the paired relative improvement of arm B in percent. ``Inst'' counts the three instances whose mean favors B. ``Cont'' counts contended pairs and ``Calm'' is the mean gain without them. Holm covers every cell of this table.
+{\scriptsize
+\begin{longtable}{llllrrrrrrrrrrl}
+\toprule
+Cohort & Regime & Contrast & Family & W/T/L & Inst & Mean & Median & 95\% CI & Sign $p$ & Holm $p$ & Eval B/A & Cont & Calm & Verdict \\
+\midrule
+\endhead
+frozen & fixed\_eval & default\_vs\_single\_brkga & TSP & 6/0/24 & 0 & -10.55 & -11.06 & [-15.07, -6.38] & 0.0014 & 0.12 & 1.00 & 30 & -- & regression \\
+frozen & fixed\_eval & default\_vs\_single\_brkga & MDKP & 3/26/1 & 1 & +0.06 & +0.00 & [-0.02, +0.17] & 0.62 & 1 & 1.00 & 30 & -- & non\_inferior \\
+frozen & fixed\_eval & default\_vs\_single\_brkga & QAP & 29/0/1 & 3 & +6.34 & +3.56 & [+3.99, +8.96] & 5.8e-08 & 5.5e-06 & 1.00 & 30 & -- & superior \\
+frozen & fixed\_eval & default\_vs\_fixed\_default & TSP & 13/0/17 & 1 & -1.99 & -0.69 & [-4.02, -0.03] & 0.58 & 1 & 1.00 & 30 & -- & inconclusive \\
+frozen & fixed\_eval & default\_vs\_fixed\_default & MDKP & 3/26/1 & 1 & +0.02 & +0.00 & [-0.02, +0.05] & 0.62 & 1 & 1.00 & 30 & -- & non\_inferior \\
+frozen & fixed\_eval & default\_vs\_fixed\_default & QAP & 15/1/14 & 2 & -3.36 & +0.17 & [-7.09, -0.35] & 1 & 1 & 1.00 & 30 & -- & inconclusive \\
+frozen & fixed\_eval & default\_sharing & TSP & 19/0/11 & 3 & +2.58 & +4.09 & [+0.32, +4.89] & 0.2 & 1 & 1.00 & 30 & -- & non\_inferior \\
+frozen & fixed\_eval & default\_sharing & MDKP & 1/28/1 & 1 & +0.00 & +0.00 & [-0.02, +0.02] & 1 & 1 & 1.00 & 30 & -- & non\_inferior \\
+frozen & fixed\_eval & default\_sharing & QAP & 17/0/13 & 1 & -1.12 & +0.29 & [-4.10, +1.32] & 0.58 & 1 & 1.00 & 30 & -- & inconclusive \\
+frozen & fixed\_eval & v3\_sharing & TSP & 19/0/11 & 2 & +1.10 & +0.72 & [-1.18, +3.26] & 0.2 & 1 & 1.00 & 30 & -- & inconclusive \\
+frozen & fixed\_eval & v3\_sharing & MDKP & 1/28/1 & 1 & +0.00 & +0.00 & [-0.02, +0.02] & 1 & 1 & 1.00 & 30 & -- & non\_inferior \\
+frozen & fixed\_eval & v3\_sharing & QAP & 13/0/17 & 2 & -1.41 & -0.29 & [-4.12, +0.41] & 0.58 & 1 & 1.00 & 30 & -- & inconclusive \\
+frozen & equal\_wall\_1t & default\_vs\_single\_brkga & TSP & 23/0/7 & 3 & +7.64 & +10.19 & [+3.88, +10.97] & 0.0052 & 0.41 & 1.19 & 30 & -- & non\_inferior \\
+frozen & equal\_wall\_1t & default\_vs\_single\_brkga & MDKP & 0/30/0 & 0 & +0.00 & +0.00 & [+0.00, +0.00] & 1 & 1 & 1.39 & 30 & -- & non\_inferior \\
+frozen & equal\_wall\_1t & default\_vs\_single\_brkga & QAP & 24/3/3 & 3 & +6.07 & +2.02 & [+3.38, +9.04] & 4.9e-05 & 0.0044 & 0.83 & 30 & -- & superior \\
+frozen & equal\_wall\_1t & default\_vs\_fixed\_default & TSP & 15/0/15 & 1 & -0.75 & +0.29 & [-3.95, +2.22] & 1 & 1 & 0.92 & 30 & -- & inconclusive \\
+frozen & equal\_wall\_1t & default\_vs\_fixed\_default & MDKP & 0/30/0 & 0 & +0.00 & +0.00 & [+0.00, +0.00] & 1 & 1 & 0.94 & 30 & -- & non\_inferior \\
+frozen & equal\_wall\_1t & default\_vs\_fixed\_default & QAP & 10/7/13 & 1 & -1.16 & +0.00 & [-2.50, +0.05] & 0.68 & 1 & 0.91 & 30 & -- & inconclusive \\
+frozen & equal\_wall\_1t & default\_sharing & TSP & 18/0/12 & 3 & +0.96 & +1.53 & [-3.32, +5.17] & 0.36 & 1 & 1.16 & 30 & -- & inconclusive \\
+frozen & equal\_wall\_1t & default\_sharing & MDKP & 0/30/0 & 0 & +0.00 & +0.00 & [+0.00, +0.00] & 1 & 1 & 1.13 & 30 & -- & non\_inferior \\
+frozen & equal\_wall\_1t & default\_sharing & QAP & 13/1/16 & 1 & -1.00 & -0.12 & [-2.98, +0.64] & 0.71 & 1 & 1.40 & 30 & -- & inconclusive \\
+frozen & equal\_wall\_1t & v3\_sharing & TSP & 16/0/14 & 2 & +0.94 & +2.78 & [-2.83, +4.60] & 0.86 & 1 & 0.85 & 30 & -- & inconclusive \\
+frozen & equal\_wall\_1t & v3\_sharing & MDKP & 0/30/0 & 0 & +0.00 & +0.00 & [+0.00, +0.00] & 1 & 1 & 0.79 & 30 & -- & non\_inferior \\
+frozen & equal\_wall\_1t & v3\_sharing & QAP & 14/4/12 & 1 & -0.28 & +0.00 & [-2.13, +1.40] & 0.85 & 1 & 0.96 & 30 & -- & inconclusive \\
+frozen & fixed\_eval\_4t & default\_sharing & TSP & 19/0/11 & 3 & +2.71 & +3.25 & [+0.58, +4.81] & 0.2 & 1 & 1.00 & 30 & -- & non\_inferior \\
+frozen & fixed\_eval\_4t & default\_sharing & MDKP & 1/26/3 & 0 & -0.02 & +0.00 & [-0.05, +0.02] & 0.62 & 1 & 1.00 & 30 & -- & non\_inferior \\
+frozen & fixed\_eval\_4t & default\_sharing & QAP & 16/0/14 & 0 & -2.05 & +0.29 & [-5.66, +1.13] & 0.86 & 1 & 1.00 & 30 & -- & inconclusive \\
+frozen & fixed\_eval\_4t & v3\_sharing & TSP & 17/0/13 & 2 & +1.10 & +1.28 & [-1.29, +3.41] & 0.58 & 1 & 1.00 & 30 & -- & inconclusive \\
+frozen & fixed\_eval\_4t & v3\_sharing & MDKP & 1/27/2 & 0 & -0.01 & +0.00 & [-0.04, +0.02] & 1 & 1 & 1.00 & 30 & -- & non\_inferior \\
+frozen & fixed\_eval\_4t & v3\_sharing & QAP & 10/1/19 & 0 & -2.45 & -0.65 & [-5.64, -0.12] & 0.14 & 1 & 1.00 & 30 & -- & inconclusive \\
+frozen & equal\_wall\_4t & default\_sharing & TSP & 13/0/17 & 1 & -0.72 & -1.18 & [-3.22, +1.66] & 0.58 & 1 & 0.77 & 30 & -- & inconclusive \\
+frozen & equal\_wall\_4t & default\_sharing & MDKP & 0/30/0 & 0 & +0.00 & +0.00 & [+0.00, +0.00] & 1 & 1 & 0.83 & 30 & -- & non\_inferior \\
+frozen & equal\_wall\_4t & default\_sharing & QAP & 11/10/9 & 2 & +0.27 & +0.00 & [-1.23, +1.81] & 0.82 & 1 & 0.74 & 30 & -- & inconclusive \\
+frozen & equal\_wall\_4t & v3\_sharing & TSP & 18/0/12 & 1 & -0.06 & +1.13 & [-2.69, +2.55] & 0.36 & 1 & 0.85 & 30 & -- & inconclusive \\
+frozen & equal\_wall\_4t & v3\_sharing & MDKP & 0/30/0 & 0 & +0.00 & +0.00 & [+0.00, +0.00] & 1 & 1 & 0.88 & 30 & -- & non\_inferior \\
+frozen & equal\_wall\_4t & v3\_sharing & QAP & 9/11/10 & 2 & +0.18 & +0.00 & [-0.57, +1.08] & 1 & 1 & 0.88 & 30 & -- & inconclusive \\
+frozen & upstream\_fixed\_eval & v3\_vs\_upstream\_matched & TSP & 1/0/29 & 0 & -22.86 & -23.25 & [-27.28, -18.58] & 5.8e-08 & 5.5e-06 & 1.00 & 30 & -- & regression \\
+frozen & upstream\_fixed\_eval & default\_vs\_upstream\_matched & TSP & 0/0/30 & 0 & -22.10 & -22.17 & [-26.16, -18.33] & 1.9e-09 & 2e-07 & 1.00 & 30 & -- & regression \\
+frozen & upstream\_fixed\_eval & v3\_vs\_upstream\_native & TSP & 0/0/30 & 0 & -105.06 & -82.03 & [-119.83, -90.93] & 1.9e-09 & 2e-07 & 1.00 & 30 & -- & regression \\
+frozen & upstream\_equal\_wall & v3\_vs\_upstream\_matched & TSP & 12/2/16 & 2 & -0.11 & -0.25 & [-1.60, +1.23] & 0.57 & 1 & 0.80 & 30 & -- & inconclusive \\
+frozen & upstream\_equal\_wall & default\_vs\_upstream\_matched & TSP & 8/1/21 & 0 & -2.22 & -1.97 & [-3.51, -0.96] & 0.024 & 1 & 0.84 & 20 & -1.37 & regression \\
+frozen & upstream\_equal\_wall & v3\_vs\_upstream\_native & TSP & 0/1/29 & 0 & -6.54 & -4.78 & [-8.34, -4.85] & 3.7e-09 & 3.7e-07 & 3.27 & 24 & -2.92 & regression \\
+confir & fixed\_eval & default\_vs\_single\_brkga & TSP & 0/0/30 & 0 & -17.77 & -20.46 & [-20.31, -15.00] & 1.9e-09 & 2e-07 & 1.00 & 30 & -- & regression \\
+confir & fixed\_eval & default\_vs\_single\_brkga & MDKP & 3/0/27 & 0 & -2.31 & -2.26 & [-3.03, -1.63] & 8.4e-06 & 0.00078 & 1.00 & 30 & -- & regression \\
+confir & fixed\_eval & default\_vs\_single\_brkga & QAP & 24/0/6 & 3 & +2.92 & +2.70 & [+1.94, +3.89] & 0.0014 & 0.12 & 1.00 & 30 & -- & non\_inferior \\
+confir & fixed\_eval & default\_vs\_fixed\_default & TSP & 2/0/28 & 0 & -15.97 & -14.92 & [-20.24, -11.91] & 8.7e-07 & 8.2e-05 & 1.00 & 30 & -- & regression \\
+confir & fixed\_eval & default\_vs\_fixed\_default & MDKP & 9/0/21 & 0 & -1.01 & -1.47 & [-1.66, -0.31] & 0.043 & 1 & 1.00 & 30 & -- & inconclusive \\
+confir & fixed\_eval & default\_vs\_fixed\_default & QAP & 14/0/16 & 1 & +0.01 & -0.29 & [-0.99, +1.07] & 0.86 & 1 & 1.00 & 30 & -- & inconclusive \\
+confir & fixed\_eval & default\_sharing & TSP & 23/0/7 & 3 & +3.97 & +4.61 & [+2.01, +5.94] & 0.0052 & 0.41 & 1.00 & 26 & +2.90 & non\_inferior \\
+confir & fixed\_eval & default\_sharing & MDKP & 26/0/4 & 3 & +1.97 & +1.16 & [+1.21, +2.82] & 5.9e-05 & 0.0052 & 1.00 & 11 & +1.46 & superior \\
+confir & fixed\_eval & default\_sharing & QAP & 16/0/14 & 2 & +0.41 & +0.79 & [-0.74, +1.53] & 0.86 & 1 & 1.00 & 16 & -0.20 & inconclusive \\
+confir & fixed\_eval & v3\_sharing & TSP & 24/0/6 & 3 & +5.08 & +4.60 & [+2.84, +7.32] & 0.0014 & 0.12 & 1.00 & 8 & +4.71 & non\_inferior \\
+confir & fixed\_eval & v3\_sharing & MDKP & 26/0/4 & 3 & +2.24 & +1.81 & [+1.42, +3.10] & 5.9e-05 & 0.0052 & 1.00 & 21 & +2.87 & superior \\
+confir & fixed\_eval & v3\_sharing & QAP & 17/0/13 & 2 & +0.21 & +0.80 & [-1.02, +1.37] & 0.58 & 1 & 1.00 & 30 & -- & inconclusive \\
+confir & fixed\_eval & integrated\_vs\_default & TSP & 12/0/18 & 1 & -0.65 & -0.90 & [-2.73, +1.47] & 0.36 & 1 & 1.00 & 30 & -- & inconclusive \\
+confir & fixed\_eval & integrated\_vs\_default & MDKP & 15/0/15 & 0 & -0.24 & -0.01 & [-0.80, +0.31] & 1 & 1 & 1.00 & 30 & -- & inconclusive \\
+confir & fixed\_eval & integrated\_vs\_default & QAP & 12/2/16 & 1 & -0.21 & -0.62 & [-1.33, +0.97] & 0.57 & 1 & 1.00 & 30 & -- & inconclusive \\
+confir & fixed\_eval & v3\_vs\_single\_brkga & TSP & 0/0/30 & 0 & -18.34 & -17.89 & [-21.06, -15.64] & 1.9e-09 & 2e-07 & 1.00 & 30 & -- & regression \\
+confir & fixed\_eval & v3\_vs\_single\_brkga & MDKP & 3/0/27 & 0 & -2.54 & -2.43 & [-3.38, -1.77] & 8.4e-06 & 0.00078 & 1.00 & 30 & -- & regression \\
+confir & fixed\_eval & v3\_vs\_single\_brkga & QAP & 24/0/6 & 3 & +2.76 & +2.23 & [+1.71, +3.91] & 0.0014 & 0.12 & 1.00 & 30 & -- & non\_inferior \\
+confir & fixed\_eval & v3\_vs\_fixed\_default & TSP & 3/0/27 & 0 & -16.51 & -15.04 & [-20.73, -12.40] & 8.4e-06 & 0.00078 & 1.00 & 30 & -- & regression \\
+confir & fixed\_eval & v3\_vs\_fixed\_default & MDKP & 7/0/23 & 0 & -1.25 & -1.49 & [-1.95, -0.53] & 0.0052 & 0.41 & 1.00 & 30 & -- & regression \\
+confir & fixed\_eval & v3\_vs\_fixed\_default & QAP & 13/1/16 & 1 & -0.14 & -0.39 & [-1.16, +0.93] & 0.71 & 1 & 1.00 & 30 & -- & inconclusive \\
+confir & equal\_wall\_1t & default\_vs\_single\_brkga & TSP & 30/0/0 & 3 & +23.02 & +21.24 & [+20.37, +25.90] & 1.9e-09 & 2e-07 & 1.33 & 29 & +20.93 & superior \\
+confir & equal\_wall\_1t & default\_vs\_single\_brkga & MDKP & 18/0/12 & 3 & +0.36 & +0.29 & [-0.02, +0.74] & 0.36 & 1 & 1.71 & 26 & +0.75 & non\_inferior \\
+confir & equal\_wall\_1t & default\_vs\_single\_brkga & QAP & 27/1/2 & 3 & +3.72 & +3.58 & [+2.83, +4.64] & 1.6e-06 & 0.00015 & 1.17 & 30 & -- & superior \\
+confir & equal\_wall\_1t & default\_vs\_fixed\_default & TSP & 20/0/10 & 3 & +2.02 & +2.02 & [-0.40, +4.46] & 0.099 & 1 & 0.99 & 23 & +2.20 & non\_inferior \\
+confir & equal\_wall\_1t & default\_vs\_fixed\_default & MDKP & 6/1/23 & 0 & -0.28 & -0.34 & [-0.48, -0.06] & 0.0023 & 0.18 & 0.93 & 12 & -0.47 & non\_inferior \\
+confir & equal\_wall\_1t & default\_vs\_fixed\_default & QAP & 11/7/12 & 2 & +0.09 & +0.00 & [-0.34, +0.56] & 1 & 1 & 0.95 & 26 & -0.02 & non\_inferior \\
+confir & equal\_wall\_1t & default\_sharing & TSP & 18/0/12 & 2 & +3.45 & +4.75 & [-0.48, +7.26] & 0.36 & 1 & 1.13 & 28 & -1.19 & non\_inferior \\
+confir & equal\_wall\_1t & default\_sharing & MDKP & 17/0/13 & 2 & +0.02 & +0.08 & [-0.26, +0.32] & 0.58 & 1 & 1.02 & 28 & +0.40 & non\_inferior \\
+confir & equal\_wall\_1t & default\_sharing & QAP & 13/10/7 & 3 & +0.39 & +0.00 & [+0.01, +0.76] & 0.26 & 1 & 1.02 & 20 & +0.15 & non\_inferior \\
+confir & equal\_wall\_1t & v3\_sharing & TSP & 16/0/14 & 1 & -0.82 & +0.66 & [-3.06, +1.35] & 0.86 & 1 & 1.05 & 7 & -0.41 & inconclusive \\
+confir & equal\_wall\_1t & v3\_sharing & MDKP & 19/0/11 & 3 & +0.50 & +0.35 & [+0.13, +0.88] & 0.2 & 1 & 1.05 & 30 & -- & non\_inferior \\
+confir & equal\_wall\_1t & v3\_sharing & QAP & 13/9/8 & 2 & +0.20 & +0.00 & [-0.36, +0.68] & 0.38 & 1 & 1.10 & 30 & -- & non\_inferior \\
+confir & equal\_wall\_1t & integrated\_vs\_default & TSP & 17/0/13 & 1 & -0.72 & +1.38 & [-3.68, +2.29] & 0.58 & 1 & 0.97 & 20 & +2.99 & inconclusive \\
+confir & equal\_wall\_1t & integrated\_vs\_default & MDKP & 13/0/17 & 1 & +0.00 & -0.03 & [-0.24, +0.27] & 0.58 & 1 & 0.98 & 16 & -0.12 & non\_inferior \\
+confir & equal\_wall\_1t & integrated\_vs\_default & QAP & 10/12/8 & 2 & -0.01 & +0.00 & [-0.41, +0.37] & 0.81 & 1 & 1.00 & 13 & -0.28 & non\_inferior \\
+confir & equal\_wall\_1t & v3\_vs\_single\_brkga & TSP & 30/0/0 & 3 & +22.36 & +22.31 & [+20.08, +24.72] & 1.9e-09 & 2e-07 & 1.26 & 3 & +22.31 & superior \\
+confir & equal\_wall\_1t & v3\_vs\_single\_brkga & MDKP & 20/0/10 & 3 & +0.45 & +0.25 & [+0.19, +0.73] & 0.099 & 1 & 1.67 & 3 & +0.37 & non\_inferior \\
+confir & equal\_wall\_1t & v3\_vs\_single\_brkga & QAP & 29/1/0 & 3 & +3.66 & +3.66 & [+2.86, +4.48] & 3.7e-09 & 3.7e-07 & 1.16 & 7 & +3.27 & superior \\
+confir & equal\_wall\_1t & v3\_vs\_fixed\_default & TSP & 21/0/9 & 2 & +0.26 & +1.48 & [-3.03, +3.22] & 0.043 & 1 & 0.92 & 10 & -0.21 & inconclusive \\
+confir & equal\_wall\_1t & v3\_vs\_fixed\_default & MDKP & 8/0/22 & 0 & -0.20 & -0.29 & [-0.41, +0.01] & 0.016 & 1 & 0.90 & 10 & -0.22 & non\_inferior \\
+confir & equal\_wall\_1t & v3\_vs\_fixed\_default & QAP & 12/8/10 & 1 & +0.09 & +0.00 & [-0.32, +0.53] & 0.83 & 1 & 0.96 & 13 & -0.06 & non\_inferior \\
+confir & fixed\_eval\_4t & default\_sharing & TSP & 19/0/11 & 3 & +2.83 & +2.48 & [+0.55, +5.18] & 0.2 & 1 & 1.00 & 30 & -- & non\_inferior \\
+confir & fixed\_eval\_4t & default\_sharing & MDKP & 24/0/6 & 3 & +2.22 & +2.01 & [+1.30, +3.19] & 0.0014 & 0.12 & 1.00 & 30 & -- & non\_inferior \\
+confir & fixed\_eval\_4t & default\_sharing & QAP & 16/0/14 & 3 & +0.38 & +0.79 & [-0.70, +1.42] & 0.86 & 1 & 1.00 & 30 & -- & inconclusive \\
+confir & fixed\_eval\_4t & v3\_sharing & TSP & 20/0/10 & 3 & +2.74 & +2.34 & [+0.72, +4.86] & 0.099 & 1 & 1.00 & 30 & -- & non\_inferior \\
+confir & fixed\_eval\_4t & v3\_sharing & MDKP & 24/0/6 & 3 & +1.70 & +1.47 & [+1.00, +2.44] & 0.0014 & 0.12 & 1.00 & 30 & -- & non\_inferior \\
+confir & fixed\_eval\_4t & v3\_sharing & QAP & 14/0/16 & 1 & -0.25 & -0.22 & [-1.48, +0.92] & 0.86 & 1 & 1.00 & 29 & -0.56 & inconclusive \\
+confir & fixed\_eval\_4t & integrated\_vs\_default & TSP & 13/0/17 & 0 & -0.52 & -0.89 & [-2.00, +1.01] & 0.58 & 1 & 1.00 & 30 & -- & inconclusive \\
+confir & fixed\_eval\_4t & integrated\_vs\_default & MDKP & 7/0/23 & 0 & -0.88 & -1.00 & [-1.40, -0.33] & 0.0052 & 0.41 & 1.00 & 30 & -- & inconclusive \\
+confir & fixed\_eval\_4t & integrated\_vs\_default & QAP & 13/1/16 & 1 & -0.12 & -0.27 & [-1.18, +1.01] & 0.71 & 1 & 1.00 & 30 & -- & inconclusive \\
+confir & equal\_wall\_4t & default\_sharing & TSP & 17/0/13 & 2 & +1.42 & +0.90 & [-1.41, +4.24] & 0.58 & 1 & 1.00 & 12 & +0.54 & inconclusive \\
+confir & equal\_wall\_4t & default\_sharing & MDKP & 24/0/6 & 3 & +0.39 & +0.37 & [+0.05, +0.73] & 0.0014 & 0.12 & 0.92 & 24 & +0.32 & non\_inferior \\
+confir & equal\_wall\_4t & default\_sharing & QAP & 11/8/11 & 1 & +0.07 & +0.00 & [-0.40, +0.58] & 1 & 1 & 0.89 & 30 & -- & non\_inferior \\
+confir & equal\_wall\_4t & v3\_sharing & TSP & 12/0/18 & 0 & -1.18 & -2.52 & [-3.15, +0.95] & 0.36 & 1 & 0.97 & 23 & -0.54 & inconclusive \\
+confir & equal\_wall\_4t & v3\_sharing & MDKP & 22/0/8 & 3 & +0.38 & +0.28 & [+0.16, +0.63] & 0.016 & 1 & 1.03 & 16 & +0.12 & non\_inferior \\
+confir & equal\_wall\_4t & v3\_sharing & QAP & 9/15/6 & 1 & +0.07 & +0.00 & [-0.12, +0.26] & 0.61 & 1 & 1.02 & 10 & -0.01 & non\_inferior \\
+confir & equal\_wall\_4t & integrated\_vs\_default & TSP & 14/1/15 & 1 & -1.76 & -0.26 & [-3.89, +0.29] & 1 & 1 & 1.00 & 21 & -2.53 & inconclusive \\
+confir & equal\_wall\_4t & integrated\_vs\_default & MDKP & 12/0/18 & 1 & -0.03 & -0.06 & [-0.26, +0.19] & 0.36 & 1 & 0.94 & 25 & +0.01 & non\_inferior \\
+confir & equal\_wall\_4t & integrated\_vs\_default & QAP & 5/15/10 & 1 & -0.03 & +0.00 & [-0.18, +0.14] & 0.3 & 1 & 1.03 & 11 & -0.11 & non\_inferior \\
+confir & upstream\_fixed\_eval & v3\_vs\_upstream\_matched & TSP & 0/0/30 & 0 & -37.27 & -37.92 & [-42.16, -32.12] & 1.9e-09 & 2e-07 & 1.00 & 17 & -28.97 & regression \\
+confir & upstream\_fixed\_eval & default\_vs\_upstream\_matched & TSP & 0/0/30 & 0 & -34.59 & -33.40 & [-41.12, -28.40] & 1.9e-09 & 2e-07 & 1.00 & 10 & -34.57 & regression \\
+confir & upstream\_fixed\_eval & v3\_vs\_upstream\_native & TSP & 0/0/30 & 0 & -341.66 & -318.43 & [-360.49, -323.33] & 1.9e-09 & 2e-07 & 1.00 & 25 & -371.79 & regression \\
+confir & upstream\_equal\_wall & v3\_vs\_upstream\_matched & TSP & 15/0/15 & 2 & +0.84 & +0.08 & [-1.54, +3.20] & 1 & 1 & 0.79 & 7 & +1.62 & inconclusive \\
+confir & upstream\_equal\_wall & default\_vs\_upstream\_matched & TSP & 18/0/12 & 2 & +0.76 & +1.88 & [-1.80, +3.16] & 0.36 & 1 & 0.77 & 11 & +1.57 & inconclusive \\
+confir & upstream\_equal\_wall & v3\_vs\_upstream\_native & TSP & 0/0/30 & 0 & -35.86 & -33.59 & [-39.86, -31.92] & 1.9e-09 & 2e-07 & 5.19 & 11 & -32.50 & regression \\
+\bottomrule
+\end{longtable}}
+\section{Resources}
+Medians per run over all instances of the cohort. ``Outside'' is process time outside the search for native arms and time to the first evaluation for C++ 3.0, so the two are not the same quantity.
+{\scriptsize
+\begin{longtable}{lllrrrr}
+\toprule
+Cohort & Regime & Arm & Wall (ms) & CPU (ms) & Peak RSS (MiB) & Outside (ms) \\
+\midrule
+\endhead
+frozen & fixed\_eval & single\_brkga & 12 & 10 & 3.6 & 4.1 \\
+frozen & fixed\_eval & baseline\_default & 14 & 12 & 3.9 & 4.4 \\
+frozen & fixed\_eval & fixed\_default & 12 & 9 & 3.8 & 4.4 \\
+frozen & fixed\_eval & independent\_default & 25 & 11 & 4.0 & 4.5 \\
+frozen & fixed\_eval & independent\_v3 & 15 & 7 & 4.0 & 3.9 \\
+frozen & fixed\_eval & v3\_integrated & 11 & 9 & 3.9 & 4.1 \\
+frozen & equal\_wall\_1t & single\_brkga & 90 & 65 & 3.7 & 9.2 \\
+frozen & equal\_wall\_1t & baseline\_default & 88 & 76 & 3.9 & 6.3 \\
+frozen & equal\_wall\_1t & fixed\_default & 84 & 81 & 3.8 & 4.1 \\
+frozen & equal\_wall\_1t & independent\_default & 102 & 54 & 4.0 & 8.4 \\
+frozen & equal\_wall\_1t & independent\_v3 & 124 & 47 & 3.9 & 10.6 \\
+frozen & equal\_wall\_1t & v3\_integrated & 93 & 43 & 4.0 & 10.1 \\
+frozen & fixed\_eval\_4t & independent\_default & 29 & 12 & 4.1 & 8.9 \\
+frozen & fixed\_eval\_4t & baseline\_default & 23 & 10 & 4.1 & 9.2 \\
+frozen & fixed\_eval\_4t & independent\_v3 & 26 & 11 & 4.1 & 8.9 \\
+frozen & fixed\_eval\_4t & v3\_integrated & 20 & 9 & 4.0 & 9.6 \\
+frozen & equal\_wall\_4t & independent\_default & 116 & 117 & 4.2 & 9.6 \\
+frozen & equal\_wall\_4t & baseline\_default & 98 & 94 & 4.2 & 10.6 \\
+frozen & equal\_wall\_4t & independent\_v3 & 102 & 194 & 4.2 & 9.4 \\
+frozen & equal\_wall\_4t & v3\_integrated & 92 & 181 & 4.2 & 9.3 \\
+frozen & upstream\_fixed\_eval & upstream\_matched & 36 & 34 & 6.2 & 0.3 \\
+frozen & upstream\_fixed\_eval & v3\_integrated & 32 & 21 & 4.6 & 9.4 \\
+frozen & upstream\_fixed\_eval & baseline\_default & 34 & 20 & 4.5 & 10.0 \\
+frozen & upstream\_fixed\_eval & upstream\_native & 55 & 83 & 6.9 & 0.3 \\
+frozen & upstream\_equal\_wall & upstream\_matched & 1022 & 3788 & 8.2 & 0.2 \\
+frozen & upstream\_equal\_wall & v3\_integrated & 1014 & 3371 & 5.3 & 8.6 \\
+frozen & upstream\_equal\_wall & baseline\_default & 1008 & 4593 & 4.7 & 4.8 \\
+frozen & upstream\_equal\_wall & upstream\_native & 1018 & 3973 & 8.0 & 0.2 \\
+confirmation & fixed\_eval & single\_brkga & 29 & 26 & 3.9 & 4.0 \\
+confirmation & fixed\_eval & baseline\_default & 25 & 21 & 4.2 & 4.3 \\
+confirmation & fixed\_eval & fixed\_default & 20 & 18 & 4.0 & 4.0 \\
+confirmation & fixed\_eval & independent\_default & 21 & 8 & 4.1 & 2.9 \\
+confirmation & fixed\_eval & independent\_v3 & 41 & 16 & 4.3 & 4.5 \\
+confirmation & fixed\_eval & v3\_integrated & 31 & 24 & 4.3 & 4.4 \\
+confirmation & equal\_wall\_1t & single\_brkga & 403 & 399 & 4.0 & 2.8 \\
+confirmation & equal\_wall\_1t & baseline\_default & 404 & 399 & 4.2 & 3.8 \\
+confirmation & equal\_wall\_1t & fixed\_default & 403 & 400 & 3.9 & 2.5 \\
+confirmation & equal\_wall\_1t & independent\_default & 408 & 374 & 4.2 & 4.5 \\
+confirmation & equal\_wall\_1t & independent\_v3 & 408 & 380 & 4.6 & 4.5 \\
+confirmation & equal\_wall\_1t & v3\_integrated & 403 & 400 & 4.5 & 2.5 \\
+confirmation & fixed\_eval\_4t & independent\_default & 30 & 28 & 4.5 & 6.9 \\
+confirmation & fixed\_eval\_4t & baseline\_default & 24 & 24 & 4.5 & 5.7 \\
+confirmation & fixed\_eval\_4t & independent\_v3 & 15 & 21 & 5.0 & 3.4 \\
+confirmation & fixed\_eval\_4t & v3\_integrated & 15 & 22 & 4.9 & 4.2 \\
+confirmation & equal\_wall\_4t & independent\_default & 422 & 895 & 4.8 & 6.3 \\
+confirmation & equal\_wall\_4t & baseline\_default & 405 & 1489 & 4.7 & 4.4 \\
+confirmation & equal\_wall\_4t & independent\_v3 & 407 & 1529 & 5.8 & 3.4 \\
+confirmation & equal\_wall\_4t & v3\_integrated & 404 & 1548 & 5.6 & 3.6 \\
+confirmation & upstream\_fixed\_eval & upstream\_matched & 14 & 49 & 7.0 & 0.2 \\
+confirmation & upstream\_fixed\_eval & v3\_integrated & 20 & 41 & 5.2 & 3.0 \\
+confirmation & upstream\_fixed\_eval & baseline\_default & 15 & 31 & 4.7 & 2.4 \\
+confirmation & upstream\_fixed\_eval & upstream\_native & 58 & 223 & 8.4 & 0.2 \\
+confirmation & upstream\_equal\_wall & upstream\_matched & 1009 & 4958 & 9.3 & 0.3 \\
+confirmation & upstream\_equal\_wall & v3\_integrated & 1006 & 4964 & 6.2 & 4.2 \\
+confirmation & upstream\_equal\_wall & baseline\_default & 1005 & 4754 & 5.2 & 4.3 \\
+confirmation & upstream\_equal\_wall & upstream\_native & 1009 & 4803 & 9.6 & 0.3 \\
+\bottomrule
+\end{longtable}}
+\section{Limits}
+Three instances per family support no claim about a family in general. Small QAP and \texttt{mknap1} instances are often solved by every arm, so ties and non-inferior verdicts there are ceiling effects. C++ 3.0 was compared on TSP only, because it ships no MDKP or QAP decoder, and its Nelder--Mead and temperature schedules follow wall time, which a 60\,s guard stretches in its fixed-evaluation runs. Its ALNS replaces the native LNS. No continuous family was run. The convergence plot is descriptive.
+\section{Consequence}
+No default changes. All v3 components stay opt-in; \#115 decides any promotion.
+\end{document}

@@ -89,6 +89,7 @@ def render_svg(
     summaries: list[dict[str, Any]],
     title: str = "RKO #268 Integrated v3 Portfolio &amp; LOCO Ablations: Mean Gain (95% CI)",
     gains: list[list[float]] | None = None,
+    limit: float | None = None,
 ) -> str:
     """Render an SVG forest plot of mean relative objective gains and 95% CIs.
 
@@ -97,6 +98,7 @@ def render_svg(
         title (str): Plot title, already escaped for XML.
         gains (list[list[float]] | None): Gain of every pair per summary row, drawn as dots; a dot
             beyond the axis is drawn at its edge.
+        limit (float | None): Half-width of the axis; None fits the widest interval.
 
     Returns:
         str: Complete UTF-8 SVG document.
@@ -112,7 +114,10 @@ def render_svg(
         max(max(abs(float(r["ci_low"])), abs(float(r["ci_high"]))) for r in summaries),
     )
 
+    max_abs = limit or max_abs
+
     def x_pos(val: float) -> float:
+        val = min(max_abs, max(-max_abs, val))
         return left + (val + max_abs) / (2.0 * max_abs) * (right - left)
 
     zero_x = x_pos(0.0)
@@ -138,7 +143,7 @@ def render_svg(
         if "cohort" in row:
             label = f"{str(row['cohort'])[:6]} | {label}"
         lines += [
-            f'<circle cx="{x_pos(min(max_abs, max(-max_abs, gain))):.1f}" cy="{y}" r="2" '
+            f'<circle cx="{x_pos(gain):.1f}" cy="{y}" r="2" '
             f'fill="{color}" fill-opacity="0.18"/>'
             for gain in (gains[idx] if gains else [])
         ]
@@ -155,7 +160,8 @@ def render_svg(
         )
         lines.append(f'<circle cx="{xm:.1f}" cy="{y}" r="3.2" fill="{color}"/>')
     axis_y = top + len(summaries) * row_h + 22
-    for tick in (-max_abs, -0.005, 0.0, 0.005, max_abs):
+    ticks = (-max_abs, -max_abs / 2, 0.0, max_abs / 2, max_abs)
+    for tick in ticks if limit else (-max_abs, -0.005, 0.0, 0.005, max_abs):
         tx = x_pos(tick)
         lines.append(
             f'<text x="{tx:.1f}" y="{axis_y}" text-anchor="middle" font-family="monospace" '
@@ -436,8 +442,8 @@ def render_convergence(curves: dict[tuple[str, str, str], list[tuple[int, float]
         '<rect width="100%" height="100%" fill="#ffffff"/>',
         text.format(14, 20, 26, "", "RKO #268 follow-up: convergence at one thread"),
         text.format(
-            11, 20, 44, "", "Mean excess over the best cost reached by any arm, log scale; "
-            "portfolios switch search every 1,000 evaluations"
+            11, 20, 44, "", "Mean excess over the best cost reached by any arm, log scale fitted from 500 evaluations "
+            "on; portfolios switch search every 1,000"
         ),
     ]
     for index, (name, color, dash) in enumerate(ARM_STYLES):
@@ -451,15 +457,24 @@ def render_convergence(curves: dict[tuple[str, str, str], list[tuple[int, float]
         left = 50 + (index % 3) * (wide + gap)
         top = 100 + (index // 3) * (tall + gap)
         drawn = {key[2]: points for key, points in curves.items() if key[:2] == panel}
-        values = [max(EXCESS_FLOOR, value) for points in drawn.values() for _, value in points]
-        low, high = math.floor(math.log10(min(values))), math.ceil(math.log10(max(values)))
-        high = max(high, low + 1)
+        late = [
+            max(EXCESS_FLOOR, value)
+            for points in drawn.values()
+            for limit, value in points
+            if limit >= min(500, points[-1][0])
+        ]
+        steps = [factor * 10.0**power for power in range(-4, 3) for factor in (1, 2, 5)]
+        low = math.log10(max((step for step in steps if step <= min(late)), default=steps[0]))
+        high = math.log10(min((step for step in steps if step > max(late)), default=steps[-1]))
         lines.append(text.format(12, left, top - 8, "", f"{panel[0]} {panel[1].upper()}"))
-        for power in range(low, high + 1):
-            y = top + (high - power) / (high - low) * tall
+        for step in steps:
+            if not low - 1e-9 <= math.log10(step) <= high + 1e-9:
+                continue
+            if high - low > 2 and f"{step:e}"[0] != "1":
+                continue
+            y = top + (high - math.log10(step)) / (high - low) * tall
             lines.append(f'<path d="M{left} {y:.1f}h{wide}" stroke="#e2e8f0"/>')
-            tick = f"{100 * 10.0**power:g}%"
-            lines.append(text.format(10, left - 4, y + 3, ' text-anchor="end"', tick))
+            lines.append(text.format(10, left - 4, y + 3, ' text-anchor="end"', f"{100 * step:g}%"))
         for limit in (0, 2500, 5000, 7500, 10000):
             x = left + limit / 10000 * wide
             lines.append(text.format(10, x, top + tall + 14, ' text-anchor="middle"', limit))
@@ -468,7 +483,7 @@ def render_convergence(curves: dict[tuple[str, str, str], list[tuple[int, float]
         for name, color, dash in ARM_STYLES:
             path = " ".join(
                 f"{left + limit / 10000 * wide:.1f},"
-                f"{top + (high - math.log10(max(EXCESS_FLOOR, value))) / (high - low) * tall:.1f}"
+                f"{top + tall * max(0.0, high - math.log10(max(EXCESS_FLOOR, value))) / (high - low):.1f}"
                 for limit, value in drawn.get(name, [])
             )
             lines.append(
@@ -546,10 +561,10 @@ def render_followup_latex(
             f"{_tex_escape(str(row['verdict']))} \\\\"
         )
     resources = []
-    for regime in dict.fromkeys(str(row["regime"]) for row in raw_rows):
+    for cohort, regime in dict.fromkeys((row["cohort"], row["regime"]) for row in raw_rows):
         arms: dict[str, list[tuple[float, ...]]] = {}
         for row in raw_rows:
-            for side in ("a", "b") if row["regime"] == regime else ():
+            for side in ("a", "b") if (row["cohort"], row["regime"]) == (cohort, regime) else ():
                 sample = (f"wall_{side}", f"cpu_{side}", f"rss_{side}_kib", f"outside_{side}_s")
                 arms.setdefault(str(row[f"arm_{side}"]), []).append(
                     tuple(float(row[name]) for name in sample)
@@ -557,7 +572,7 @@ def render_followup_latex(
         for arm, samples in arms.items():
             wall, cpu, rss, outside = (statistics.median(column) for column in zip(*samples))
             resources.append(
-                f"{_tex_escape(regime)} & {_tex_escape(arm)} & {1000 * wall:.0f} & "
+                f"{cohort} & {_tex_escape(regime)} & {_tex_escape(arm)} & {1000 * wall:.0f} & "
                 f"{1000 * cpu:.0f} & {rss / 1024:.1f} & {1000 * outside:.1f} \\\\"
             )
     start = [
@@ -590,6 +605,20 @@ def render_followup_latex(
                 "25\\% of the host in either run). Median busy share just before an equal-wall "
                 f"contrast: {statistics.median(start):.2f}."
             ),
+            r"\section{Host contamination}",
+            (
+                "From 01:38:24 to 01:59:50 on 2 January 2027 another worker ran cargo builds, clippy and "
+                "tests on this host (load 12 to 15). By run-folder timestamps, 1,205 pairs fall in that "
+                "window, all frozen-cohort: 360 \\texttt{fixed\\_eval}, 360 "
+                "\\texttt{equal\\_wall\\_1t}, 180 \\texttt{fixed\\_eval\\_4t}, 180 "
+                "\\texttt{equal\\_wall\\_4t}, 90 \\texttt{upstream\\_fixed\\_eval} and 35 "
+                "\\texttt{upstream\\_equal\\_wall}. Every one is kept and counted as contended where "
+                "the registered rule says so. The protocol runs the campaign once and has no rerun "
+                "provision, so nothing was rerun; this was decided before any outcome was read. The "
+                "frozen equal-wall cells are therefore weak evidence. One-thread fixed-evaluation costs "
+                "are deterministic and unaffected. No decision below changes when every frozen cell "
+                "whose result can depend on timing is left out. That check was added after the results."
+            ),
             r"\section{Decisions}",
             r"\begin{longtable}{lp{5.5cm}lp{13cm}}",
             r"\toprule",
@@ -598,6 +627,26 @@ def render_followup_latex(
             *decisions,
             r"\bottomrule",
             r"\end{longtable}",
+            r"\section{Reading}",
+            (
+                "At 10,000 evaluations one BRKGA beats both portfolios on TSP and on the larger MDKP "
+                "instances, and loses on QAP. At equal wall time the portfolios beat it on TSP and QAP. "
+                "Part of that reversal is throughput: portfolios complete 1.16 to 1.71 times as many "
+                "evaluations as BRKGA on the confirmation cohort."
+            ),
+            (
+                "Sharing the elite pool is supported only by the fixed-evaluation MDKP cells of the "
+                "confirmation cohort. No equal-wall cell shows a superior result for sharing, so this "
+                "study does not show a benefit per unit of time."
+            ),
+            (
+                "Against C++ 3.0 with the same decoder, the native portfolios are clearly worse at equal "
+                "evaluations and not separable from it at equal wall time on the confirmation cohort. "
+                "The budgets are split differently: C++ 3.0 draws from one global counter, so fast "
+                "searches take more of it, while each native search gets exactly 1,000 evaluations. The "
+                "study cannot tell how much of the gap this explains. With its own cheapest-insertion "
+                "decoder, C++ 3.0 wins in both regimes; that compares decoders as much as searches."
+            ),
             r"\section{Paired results}",
             (
                 "Gain is the paired relative improvement of arm B in percent. ``Inst'' counts the three "
@@ -618,14 +667,14 @@ def render_followup_latex(
             r"\end{longtable}}",
             r"\section{Resources}",
             (
-                "Medians per run over all instances of the regime. ``Outside'' is process time outside "
+                "Medians per run over all instances of the cohort. ``Outside'' is process time outside "
                 "the search for native arms and time to the first evaluation for C++ 3.0, so the two "
                 "are not the same quantity."
             ),
             r"{\scriptsize",
-            r"\begin{longtable}{llrrrr}",
+            r"\begin{longtable}{lllrrrr}",
             r"\toprule",
-            r"Regime & Arm & Wall (ms) & CPU (ms) & Peak RSS (MiB) & Outside (ms) \\",
+            r"Cohort & Regime & Arm & Wall (ms) & CPU (ms) & Peak RSS (MiB) & Outside (ms) \\",
             r"\midrule",
             r"\endhead",
             *resources,
@@ -675,11 +724,11 @@ def write_followup_artifacts(
         [float(r["rel_gain"]) for r in raw_rows if all(r[key] == row[key] for key in keys)]
         for row in summaries
     ]
-    title = "RKO #268 follow-up: every paired gain, mean and 95% CI"
+    title = "RKO #268 follow-up: every paired gain, mean, 95% CI; beyond 40% drawn at edge"
     manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
     checks = repeat_checks(raw_rows, original_rows)
     documents = {
-        "paired_differences.svg": render_svg(summaries, title, gains),
+        "paired_differences.svg": render_svg(summaries, title, gains, 0.4),
         "convergence.svg": render_convergence(convergence_curves(traces, best)),
         "report.tex": render_followup_latex(summaries, raw_rows, checks, manifest),
     }
