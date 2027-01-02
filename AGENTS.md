@@ -40,11 +40,11 @@ algorithmic changes; RKO owns the evidence required to promote changes.
 
 The repository gates are Rust, in the `xtask` workspace package: `cargo xtask` lists them. Each gate has tests in `xtask/tests`. They are not part of the product. Do not add Python to `tools/`; the gate rejects it.
 
-The documentation hook `tools/docs_hooks.py` and the benchmark campaign tests in `tests/` are Python until #431 ports them:
+The benchmark campaign tests in `tests/` are Python until #431 ports them:
 
 - Every module, class and function there has a docstring (module header with objective, approach, flow, criteria and inputs/outputs; functions with `Args`, `Returns` and `Raises` as applicable) and complete type hints. No comments.
 - Imports go at the top, one per line, external before internal, with no blank lines between them.
-- After changing them, run `uvx ruff@0.15.7 check tools tests` and `uvx ruff@0.15.7 format --check tools tests`; CONTRIBUTING.md has the test command.
+- After changing them, run `uvx ruff@0.15.7 check tests` and `uvx ruff@0.15.7 format --check tests`; CONTRIBUTING.md has the test command.
 
 ## Rust
 

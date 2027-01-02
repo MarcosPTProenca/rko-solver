@@ -18,7 +18,7 @@ use xtask::quality::QualityGate;
 use xtask::repository::Repository;
 use xtask::{Report, Result};
 use xtask::{
-    architecture, comments, debt, document_noise, hooks, licenses, mutation, rust_functions,
+    architecture, comments, debt, docs, document_noise, hooks, licenses, mutation, rust_functions,
     scientific_claim,
 };
 
@@ -35,6 +35,7 @@ usage: cargo xtask COMMAND [OPTIONS]
   scientific-claim [--body-file FILE]    declaration of a pull request, or PR_BODY
   mutation --outcomes FILE [--tighten]   mutation score floors
   licenses [--check]                     third-party notices of the native binaries
+  docs [--stage]                         build and check the documentation site
   hook pre-commit|pre-push               run a local hook
   install-hooks                          install both local hooks
 
@@ -72,7 +73,7 @@ struct Context {
 
 type Command = fn(&mut Context) -> Result<Report>;
 
-const COMMANDS: [(&str, Command); 11] = [
+const COMMANDS: [(&str, Command); 12] = [
     ("quality", quality),
     ("rust-functions", |context| {
         let tighten = context.options.contains("--tighten");
@@ -99,6 +100,10 @@ const COMMANDS: [(&str, Command); 11] = [
     ("licenses", |context| {
         let verify = context.options.contains("--check");
         licenses::run(&context.repository, verify)
+    }),
+    ("docs", |context| {
+        let only_stage = context.options.contains("--stage");
+        docs::run(&context.repository, only_stage)
     }),
     ("hook", |context| {
         let name: String = context.options.free_from_str()?;

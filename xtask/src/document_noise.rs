@@ -30,6 +30,7 @@ const ALLOWED: [&str; 53] = [
     "SECURITY.md",
     "LICENSE",
     "LICENSE.md",
+    "docs/SUMMARY.md",
     "docs/installation.md",
     "docs/native-cli.md",
     "docs/native-problems.md",

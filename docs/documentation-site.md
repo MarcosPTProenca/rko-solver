@@ -3,72 +3,56 @@
 [Documentation index](index.md) · [Development status](status.md) ·
 [Contributor guidelines](https://github.com/MarcosPTProenca/rko-solver/blob/main/CONTRIBUTING.md)
 
-The website uses **MkDocs' built-in theme and search**. The maintained `docs/*.md`
-pages are the single source for both GitHub readers and the site. No separate app,
-theme fork, custom JavaScript, backend, account service or API-doc plugin is required.
-This is one **development** site, not versioned stable-release documentation.
+The website uses **mdBook** with its built-in theme and search. The maintained `docs/*.md` pages are
+the single source for both GitHub readers and the site. No theme fork, custom JavaScript, backend or
+account service is required. This is one **development** site, not versioned stable-release
+documentation.
 
-## Preview with one command
+## Build and preview
 
-From the repository root, with uv available:
-
-```bash
-uvx mkdocs@1.6.1 serve
-```
-
-The server reports its local address, normally
-`http://127.0.0.1:8000/rko-solver/`. The project prefix is intentional: preview and
-production use the same `/rko-solver/` path. Stop with Ctrl+C. No publishing token or
-GitHub configuration is needed to preview. The docs-only group does not require
-installing the optimizer, NumPy, Plotly or development test tools.
-
-Build the static site without serving:
+From the repository root:
 
 ```bash
-uvx mkdocs@1.6.1 build --strict
+cargo install mdbook --locked --version 0.5.4
+cargo xtask docs
+mdbook serve
 ```
 
-Output goes to ignored `site/`. Both commands use locked docs dependencies; normal
-runtime installation of RKO does **not** install MkDocs. The current built-in-theme
-line is MkDocs 1.6, bounded below its next major version and pinned by `uv.lock`.
+`cargo xtask docs` stages the public pages in `target/docs-source`, builds `site/` and checks it. Both
+directories are ignored by Git. `mdbook serve` reports its local address, normally
+`http://localhost:3000/`, and rebuilds from the staged pages; run `cargo xtask docs --stage` after
+editing a page. Stop with Ctrl+C. Building or running RKO does **not** need mdBook.
 
 ## What may be published
 
-`mkdocs.yml` navigation is the explicit publication allowlist. A docs-only hook
-removes all unlisted docs-directory inputs before rendering/copying/search indexing,
-while retaining assets from the installed theme. Defensive `exclude_docs` patterns
-also block internal directories. Adding a public page requires updating navigation
-and passing the strict build; it does not automatically publish its whole directory.
-
-Everything else under `docs/` is excluded, including ignored root-level Markdown,
-plans, audits, migrations, superpowers notes, datasets, JSON and local HTML reports.
-Generated output, arbitrary local files and private working material are not site
-inputs. Do not add a report demo or dataset without separately reviewing its content
-and provenance. Theme/search assets come from the locked documentation dependencies.
+`docs/SUMMARY.md` is the navigation and the explicit publication allowlist. Only the pages it lists are
+staged, so nothing else under `docs/` reaches the site or its search index: ignored Markdown, plans,
+audits, datasets, JSON and local reports stay out. A tracked page that it does not list fails the
+build. Do not add a report demo or dataset without separately reviewing its content and provenance.
 
 Links to repository files outside `docs/` deliberately point to the public GitHub
 repository: CONTRIBUTING, NOTICE, benchmark references, source files and workflow
 files are **not copied into the website**. Avoid `../README.md` or similar escaping
 site links. Use maintained documentation links or deliberate repository URLs.
 
-The same docs-only hook adds a development warning to every built page using the
-version from `engines/rust/rko-core/Cargo.toml`. It does not import optimizer code, execute examples
-or read instance data. The warning points to source installation and support/release
-limitations. It must never imply that main equals a published stable PyPI package.
+Staging also adds a development warning to every page, using the version from
+`engines/rust/rko-core/Cargo.toml`. It points to source installation and to support and release
+limitations. It must never imply that main equals a published stable release.
 
 ## Validation
 
 ```bash
-uv run --no-project --with mkdocs==1.6.1 --with pytest==9.2.0 --with pyyaml==6.0.3 pytest tests/test_documentation_site.py -q
-uvx mkdocs@1.6.1 build --strict
+cargo test -p xtask docs
+cargo xtask docs
 ```
 
-The first command uses the existing dev test tools plus the explicit docs group.
-Tests build a temporary project with adversarial ignored/local files and verify
-that they never reach the site or search index. They check the development banner
-and local links/assets under `/rko-solver/`, not merely `/`. MkDocs strict mode also
-checks navigation, missing targets and document anchors. External repository links
-are deliberate references, not a promise of perpetual external URL availability.
+The tests stage a repository with private local files and verify that they never reach the site. The
+build then resolves every local link, asset and anchor of the rendered pages under `/rko-solver/`, not
+merely `/`, and fails on any mdBook warning. External links are deliberate references, not a promise of
+perpetual availability.
+
+`book.toml` redirects the addresses of the earlier site, such as `/rko-solver/status/`, to the current
+ones, such as `/rko-solver/status.html`.
 
 Existing library CI continues to execute the maintained quickstart/README/adapter/
 validation/diagram examples. Building the website itself does **not** execute code
@@ -77,7 +61,7 @@ fences, profiling experiments, solver runs or user callbacks.
 ## Deployment and owner setup
 
 The development site is published at [RKO documentation](https://marcosptproenca.github.io/rko-solver/).
-Repository or Pages-path changes must keep `mkdocs.yml`, README, project metadata
+Repository or Pages-path changes must keep `book.toml`, README, project metadata
 and subpath tests synchronized. A successful deployment does not imply a stable
 package release. Pages settings remain owner-controlled.
 
@@ -109,6 +93,6 @@ branch. If owner approval is enabled, approve the `github-pages` environment aft
 review. Owner-controlled unpublishing remains a Pages setting, not an automated
 operation in this repository.
 
-Custom domains, translated/versioned documentation, Material/mkdocstrings, a web
+Custom domains, translated/versioned documentation, API documentation, a web
 playground and public report demos are intentionally deferred. Package publishing,
 and licensing confirmation remain separate plans.

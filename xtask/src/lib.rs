@@ -16,6 +16,7 @@ pub mod cargo;
 pub mod comments;
 pub mod dead_code;
 pub mod debt;
+pub mod docs;
 pub mod document_noise;
 pub mod duplication;
 pub mod hooks;

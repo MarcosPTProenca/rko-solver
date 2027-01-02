@@ -30,7 +30,7 @@ target/release/my-knapsack solve --instance instances/tiny.json
 ```
 
 For portable builds, pin the core to a public commit with `--core-rev COMMIT`. The
-[native command-line guide](https://marcosptproenca.github.io/rko-solver/native-cli/)
+[native command-line guide](https://marcosptproenca.github.io/rko-solver/native-cli.html)
 documents the verified Knapsack and TSP examples, archive installation, exact flags,
 JSON results, `verify` and platform limits. Compiled native executables require no Python.
 The Linux x86_64 archive is published as an unsigned [pre-release](https://github.com/MarcosPTProenca/rko-solver/releases/tag/rko-v0.1.0); a CI artifact is not a release.
@@ -88,7 +88,7 @@ ACOR, AILS-II or ALNS, fixed or adaptive.
 
 ## Use with coding agents
 
-Follow the [coding-agent and Self-Evolve workflow](https://marcosptproenca.github.io/rko-solver/coding-agents/)
+Follow the [coding-agent and Self-Evolve workflow](https://marcosptproenca.github.io/rko-solver/coding-agents.html)
 or load the portable skills directly into Claude Code, Codex, Pi or another harness:
 
 - [`rko-problem`](skills/rko-problem/SKILL.md): scaffold a problem, confirm its mathematical
@@ -97,17 +97,17 @@ or load the portable skills directly into Claude Code, Codex, Pi or another harn
   (native problem packages, Linux/rootless Podman, exact-source human review; CI runs the
   Knapsack and TSP examples in real containers). The harness proposes
   only the decoder; RKO controls evaluation and incumbents, with no direct LLM API.
-  See [Self-Evolve](https://marcosptproenca.github.io/rko-solver/self-evolve/#native-rust-decoders).
+  See [Self-Evolve](https://marcosptproenca.github.io/rko-solver/self-evolve.html#native-rust-decoders).
 
 ## Architecture and roadmap
 
-- [Native architecture](https://marcosptproenca.github.io/rko-solver/architecture/), [native CLI](https://marcosptproenca.github.io/rko-solver/native-cli/) and [migration](https://marcosptproenca.github.io/rko-solver/migration/).
+- [Native architecture](https://marcosptproenca.github.io/rko-solver/architecture.html), [native CLI](https://marcosptproenca.github.io/rko-solver/native-cli.html) and [migration](https://marcosptproenca.github.io/rko-solver/migration.html).
 - [#192 — Roadmap](https://github.com/MarcosPTProenca/rko-solver/issues/192): RKO v3 adaptation, bounded Vector-Guided RKO and optional Self-Evolve.
-- [Current limitations](https://marcosptproenca.github.io/rko-solver/status/): native template limits, compatibility and outstanding qualification.
+- [Current limitations](https://marcosptproenca.github.io/rko-solver/status.html): native template limits, compatibility and outstanding qualification.
 - [Contributing](CONTRIBUTING.md) · [Release policy](RELEASING.md).
 
 The earlier Python prereleases stay on PyPI and are no longer developed; see the
-[migration guide](https://marcosptproenca.github.io/rko-solver/migration/).
+[migration guide](https://marcosptproenca.github.io/rko-solver/migration.html).
 
 ## Evidence and attribution
 
@@ -117,5 +117,5 @@ fixed-work/equal-time methodology, raw results and limitations; reproduce them a
 `284653b`. No universal speed or solution-quality claim follows from using Rust or passing
 tests. The pinned C++ reference in `research/` is a scientific asset, not a product backend.
 
-See [LICENSE](LICENSE), [NOTICE](NOTICE) and [scientific references](https://marcosptproenca.github.io/rko-solver/references/).
+See [LICENSE](LICENSE), [NOTICE](NOTICE) and [scientific references](https://marcosptproenca.github.io/rko-solver/references.html).
 Report reproducible issues through [GitHub](https://github.com/MarcosPTProenca/rko-solver/issues).

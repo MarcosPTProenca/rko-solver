@@ -49,12 +49,12 @@ pub const STEPS: [Step; 10] = [
     ),
     step(
         "pre-commit",
-        &["uvx", "ruff@0.15.7", "check", "tools", "tests"],
+        &["uvx", "ruff@0.15.7", "check", "tests"],
         PYTHON,
     ),
     step(
         "pre-commit",
-        &["uvx", "ruff@0.15.7", "format", "--check", "tools", "tests"],
+        &["uvx", "ruff@0.15.7", "format", "--check", "tests"],
         PYTHON,
     ),
     step(

@@ -8,9 +8,8 @@ interpreting a passing test suite as release or scientific validation.
 
 Use a [Rust toolchain](https://rustup.rs/) (1.90 or newer) and Git; building and running
 RKO needs nothing else. The repository gates are the `xtask` workspace package. Only the
-benchmark campaigns and the documentation site still use Python 3.12 and
-[uv](https://docs.astral.sh/uv/), until [#431](https://github.com/MarcosPTProenca/rko-solver/issues/431)
-ports them.
+benchmark campaigns still use Python 3.12 and [uv](https://docs.astral.sh/uv/), until
+[#431](https://github.com/MarcosPTProenca/rko-solver/issues/431) ports them.
 
 ```bash
 git clone https://github.com/MarcosPTProenca/rko-solver.git
@@ -33,13 +32,12 @@ cargo xtask licenses --check
 
 `cargo xtask hook pre-commit` runs the faster checks on staged files. `install-hooks` refuses when
 `core.hooksPath` is set: call the two hook commands from the hooks there. After changing a
-benchmark campaign or `tools/docs_hooks.py`, also run:
+benchmark campaign, also run:
 
 ```bash
-uvx ruff@0.15.7 check tools tests
-uvx ruff@0.15.7 format --check tools tests
-uv run --no-project --python 3.12 --with pytest==9.2.0 --with pyyaml==6.0.3 --with mkdocs==1.6.1 \
-  pytest tests -q
+uvx ruff@0.15.7 check tests
+uvx ruff@0.15.7 format --check tests
+uv run --no-project --python 3.12 --with pytest==9.2.0 --with pyyaml==6.0.3 pytest tests -q
 ```
 
 `cargo xtask quality` keeps files under 600 lines and functions under complexity 10, 100 lines and
@@ -67,6 +65,9 @@ The [weekly mutation workflow](.github/workflows/mutation.yml) runs `cargo-mutan
 modules; `cargo xtask mutation` fails when a module drops below its recorded floor.
 
 ## Automation and policy
+
+A documentation page needs an entry in [`docs/SUMMARY.md`](docs/SUMMARY.md);
+[the site guide](docs/documentation-site.md) covers building and publishing.
 
 Pull requests merge only when the required CI checks pass. A new Markdown file outside `docs/`
 navigation and the allowlist in `xtask/src/document_noise.rs` fails that gate.

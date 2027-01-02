@@ -1,0 +1,49 @@
+[book]
+title = "RKO"
+description = "Development documentation for the general-purpose random-key optimization library."
+language = "en"
+src = "target/docs-source"
+
+[build]
+build-dir = "site"
+create-missing = false
+use-default-preprocessors = false
+
+[output.html]
+git-repository-url = "https://github.com/MarcosPTProenca/rko-solver"
+edit-url-template = "https://github.com/MarcosPTProenca/rko-solver/edit/main/docs/{path}"
+site-url = "/rko-solver/"
+
+[output.html.print]
+enable = false
+
+[output.html.redirect]
+"/installation/index.html" = "../installation.html"
+"/native-cli/index.html" = "../native-cli.html"
+"/native-problems/index.html" = "../native-problems.html"
+"/migration/index.html" = "../migration.html"
+"/architecture/index.html" = "../architecture.html"
+"/extending/index.html" = "../extending.html"
+"/coding-agents/index.html" = "../coding-agents.html"
+"/self-evolve/index.html" = "../self-evolve.html"
+"/documentation-site/index.html" = "../documentation-site.html"
+"/scientific-qualification/index.html" = "../scientific-qualification.html"
+"/scientific-qualification-pr-template/index.html" = "../scientific-qualification-pr-template.html"
+"/status/index.html" = "../status.html"
+"/guarantees/index.html" = "../guarantees.html"
+"/references/index.html" = "../references.html"
+"/performance/index.html" = "../performance.html"
+"/performance-baseline/index.html" = "../performance-baseline.html"
+"/invocation-profile/index.html" = "../invocation-profile.html"
+"/grasp-alpha/index.html" = "../grasp-alpha.html"
+"/grasp-line-search/index.html" = "../grasp-line-search.html"
+"/ipr-diagnosis/index.html" = "../ipr-diagnosis.html"
+"/ipr-block-pruning/index.html" = "../ipr-block-pruning.html"
+"/prefill-matched-work/index.html" = "../prefill-matched-work.html"
+"/prefill-expanded-work/index.html" = "../prefill-expanded-work.html"
+"/driver-initialization/index.html" = "../driver-initialization.html"
+"/confirmation-study/index.html" = "../confirmation-study.html"
+"/model-validation/index.html" = "../model-validation.html"
+"/cpp-compatibility/index.html" = "../cpp-compatibility.html"
+"/declarative-decoder-adr/index.html" = "../declarative-decoder-adr.html"
+"/declarative-ir-spec/index.html" = "../declarative-ir-spec.html"

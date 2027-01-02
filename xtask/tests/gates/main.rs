@@ -4,6 +4,7 @@ mod architecture;
 mod changes;
 mod common;
 mod debt;
+mod docs;
 mod hooks;
 mod mutation;
 mod quality;

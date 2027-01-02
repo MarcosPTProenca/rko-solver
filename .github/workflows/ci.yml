@@ -109,12 +109,12 @@ jobs:
         run: cargo xtask rust-functions
       - name: Architecture contract
         run: cargo xtask architecture
-      - name: Lint of the remaining Python (campaign tests and site hook)
+      - name: Lint of the remaining Python (campaign tests)
         run: |
-          uvx ruff@0.15.7 check tools tests
-          uvx ruff@0.15.7 format --check tools tests
+          uvx ruff@0.15.7 check tests
+          uvx ruff@0.15.7 format --check tests
       - name: Benchmark campaign tests
-        run: uv run --no-project --python 3.12 --with pytest==9.2.0 --with pyyaml==6.0.3 pytest tests -q --ignore=tests/test_documentation_site.py
+        run: uv run --no-project --python 3.12 --with pytest==9.2.0 --with pyyaml==6.0.3 pytest tests -q
       - name: Third-party license inventory is current
         run: cargo xtask licenses --check
       - name: Rust dependencies (advisories, licenses, bans, sources) v2.1.1

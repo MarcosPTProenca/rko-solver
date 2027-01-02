@@ -18,12 +18,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Set up uv v10.3.2
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
-      - name: Publication boundaries and project-subpath tests
-        run: uv run --no-project --python 3.12 --with mkdocs==1.6.1 --with pytest==9.2.0 --with pyyaml==6.0.3 pytest tests/test_documentation_site.py -q
-      - name: Strict documentation build
-        run: uvx mkdocs@1.6.1 build --strict
+      - name: Restore Rust build cache v2.9.3
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - name: Install the site generator
+        run: cargo install mdbook --locked --version 0.5.4
+      - name: Strict documentation build with publication and link checks
+        run: cargo xtask docs
       - name: Upload Pages artifact v5.0.0
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf
         with:

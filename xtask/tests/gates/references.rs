@@ -119,7 +119,7 @@ fn cited<'t>(text: &'t str, mark: &str) -> Vec<&'t str> {
 
 #[test]
 fn the_page_is_linked_from_navigation_and_index() {
-    for path in ["mkdocs.yml", "docs/index.md"] {
+    for path in ["docs/SUMMARY.md", "docs/index.md"] {
         assert!(read(path).contains("references.md"), "{path}");
     }
 }
