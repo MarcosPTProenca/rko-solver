@@ -213,9 +213,7 @@ def run_upstream(request: UpstreamRequest, folder: Path) -> UpstreamRun:
         str(folder / "config"),
         str(results),
     ]
-    code, usage = _run_measured(
-        command, folder, _upstream_env(request.budget), folder, _read_host()
-    )
+    code, usage = run_measured(command, folder, _upstream_env(request.budget), folder, read_host())
     stderr = (folder / "stderr.txt").read_text(encoding="utf-8")
     if code != 0:
         raise RunError(f"upstream exited with {code}:\n{stderr}")
@@ -320,7 +318,7 @@ def run_bench(request: BenchRequest, folder: Path) -> BenchRun:
     ]
     if request.evaluations is not None:
         command.extend(["--evaluations", str(request.evaluations)])
-    code, usage = _run_measured(command, folder, dict(os.environ), folder, _read_host())
+    code, usage = run_measured(command, folder, dict(os.environ), folder, read_host())
     stdout = (folder / "stdout.txt").read_text(encoding="utf-8")
     if code != 0:
         stderr = (folder / "stderr.txt").read_text(encoding="utf-8")
@@ -328,7 +326,7 @@ def run_bench(request: BenchRequest, folder: Path) -> BenchRun:
     return _parse_bench_output(stdout, code, usage)
 
 
-def _read_host() -> str:
+def read_host() -> str:
     """Return `/proc/stat` text, or an empty string where it is unavailable.
 
     Returns:
@@ -359,7 +357,7 @@ def _require_linux_with_gnu_time() -> None:
         raise RunError(f"{TIME_BINARY} is not GNU time; peak memory cannot be measured")
 
 
-def _run_measured(
+def run_measured(
     command: list[str],
     cwd: Path,
     env: dict[str, str],
@@ -391,7 +389,7 @@ def _run_measured(
         _, status, usage = os.wait4(process.pid, 0)
         wall = time.perf_counter() - started
     process.returncode = os.waitstatus_to_exitcode(status)
-    host_after = _read_host()
+    host_after = read_host()
     host_busy = paired.busy_fraction(host_before, host_after) if host_before else float("nan")
     cores = os.cpu_count() or 1
     child_cpu = usage.ru_utime + usage.ru_stime

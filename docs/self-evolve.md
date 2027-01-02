@@ -107,6 +107,10 @@ the seed, and any failed, partial or unverifiable cell are rejections.
 | `patience`, consecutive attempts without progress | none | 10 |
 
 Work starts only if its worst case still fits, and that reservation is written before it starts.
+One evaluation reserves `compile_seconds + 40`, plus `cell_seconds + 40` per cell (`cell_seconds +
+95` for external packages, whose verifier has its own container). A cell is one instance with one
+solver seed. `create` and `batch-authorize` refuse limits below one reservation: with the defaults,
+an external package can have at most 12 cells. Fewer cells leave room for more proposals.
 If the controller dies during an evaluation, the reservation stays charged and the campaign
 blocks. Check that nothing runs, then give the attempt up:
 
@@ -117,6 +121,11 @@ rko-evolve reject "$CAMPAIGN" --reason "$REASON" --confirmed-stopped
 
 A runtime failure, such as a container that cannot be removed, ends the campaign. `approve` and
 `reject` exit 0 when they reach a verdict, so read `status` in the document.
+
+`replay` runs one instance with the evaluations of the campaign unless `--max-evaluations` says
+otherwise. To score a reviewed decoder on several instances that the search never saw, with
+references and several seeds, `create` a second campaign with that decoder as `seed_decoder` and
+those instances, and run only `calibrate`. Keep those instances out of every other campaign.
 
 ## Authorized batch
 

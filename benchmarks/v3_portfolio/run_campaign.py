@@ -19,10 +19,15 @@ Flow (pseudocode):
 Important criteria:
 - Every run must pass independent objective verification (`verified == True`).
 - MDKP profits are negated to minimization cost `-profit`.
+- `--study followup` runs `followup/protocol.md`: independent (non-sharing) arms, the missing
+  default baselines, a confirmation cohort, convergence traces and the live C++ 3.0 reference. It
+  writes only to its own folder; the original study and its files are unchanged.
 
 Inputs/Outputs:
-- Input: CLI options for binary, cache directory, output directory, and protocol commit.
-- Output: `raw_pairs.csv`, `summary.csv`, `paired_differences.svg`, and `report.tex`.
+- Input: CLI options for study, binary, cache, output and work directories, and protocol commit;
+  the follow-up also needs the owner-supplied C++ 3.0 archive.
+- Output: `raw_pairs.csv`, `summary.csv`, `paired_differences.svg`, and `report.tex`; the follow-up
+  adds `convergence.csv` and `convergence.svg`.
 """
 
 from __future__ import annotations
@@ -30,21 +35,38 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import math
 import os
 import random
 import resource
 import statistics
 import subprocess
+import sys
 import time
 from benchmarks.measurement.arms import host_provenance
 from benchmarks.measurement.load import LoadSampler
+from benchmarks.measurement.paired import busy_fraction
 from benchmarks.measurement.paired import randomized_order
 from benchmarks.measurement.paired import sign_test_p
 from benchmarks.paper_set.catalog import PaperSource
 from benchmarks.paper_set.catalog import all_sources
 from benchmarks.paper_set.catalog import verify_or_fetch
+from benchmarks.upstream_v3.adapter import UpstreamRequest
+from benchmarks.upstream_v3.adapter import read_host
+from benchmarks.upstream_v3.adapter import run_measured
+from benchmarks.upstream_v3.adapter import run_upstream
+from benchmarks.upstream_v3.archive import extract_program
+from benchmarks.upstream_v3.archive import sha256_file
+from benchmarks.upstream_v3.build import Build
+from benchmarks.upstream_v3.build import build_upstream
+from benchmarks.upstream_v3.verify import distance_matrix
+from benchmarks.upstream_v3.verify import parse_tsplib_coordinates
+from benchmarks.upstream_v3.verify import verify_tsp_cheapest_insertion
+from benchmarks.upstream_v3.verify import verify_tsp_key_order
 from benchmarks.v3_portfolio.report import write_artifacts
+from benchmarks.v3_portfolio.report import write_followup_artifacts
 from dataclasses import dataclass
+from dataclasses import field
 from pathlib import Path
 from typing import Any
 
@@ -53,6 +75,24 @@ FIXED_EVALUATIONS = 10_000
 WALL_TIME_SECONDS = 0.08
 LOAD_FLAG_THRESHOLD = 0.85
 PRACTICAL_MARGIN = 0.005
+CONFIRMATION_WALL_SECONDS = 0.4
+UPSTREAM_WALL_SECONDS = 1
+UPSTREAM_GUARD_SECONDS = 60
+CONTENTION_LIMIT = 0.25
+CALM_WAIT_SECONDS = 120.0
+UPSTREAM_ALGORITHMS = (
+    "SA",
+    "ILS",
+    "VNS",
+    "ALNS",
+    "BRKGA",
+    "BRKGA-CS",
+    "PSO",
+    "GA",
+    "GRASP",
+    "IPR",
+)
+CHECKPOINTS: tuple[int, ...] = (50, 100, *range(250, FIXED_EVALUATIONS + 1, 250))
 
 
 @dataclass(frozen=True, slots=True)
@@ -153,6 +193,100 @@ ARMS: dict[str, ArmSpec] = {
     ),
 }
 
+CONFIRMATION_INSTANCES: tuple[InstanceSpec, ...] = (
+    InstanceSpec("tsp", "kroA100", "kroA100"),
+    InstanceSpec("tsp", "kroB100", "kroB100"),
+    InstanceSpec("tsp", "ch150", "ch150"),
+    InstanceSpec("mdkp", "mknapcb1:3", "mknapcb1.txt", 3),
+    InstanceSpec("mdkp", "mknapcb1:13", "mknapcb1.txt", 13),
+    InstanceSpec("mdkp", "mknapcb1:23", "mknapcb1.txt", 23),
+    InstanceSpec("qap", "nug14", "nug14"),
+    InstanceSpec("qap", "nug20", "nug20"),
+    InstanceSpec("qap", "tai12a", "tai12a"),
+)
+
+COHORTS: dict[str, tuple[InstanceSpec, ...]] = {
+    "frozen": INSTANCES,
+    "confirmation": CONFIRMATION_INSTANCES,
+}
+
+FOLLOWUP_ARMS: dict[str, ArmSpec] = {
+    "independent_default": ArmSpec(
+        "independent_default", "independent", "default", "adaptive", 10, "current", "legacy"
+    ),
+    "independent_v3": ArmSpec(
+        "independent_v3", "independent", "v3", "adaptive", 20, "rank_cosine", "online"
+    ),
+    "upstream_matched": ArmSpec(
+        "upstream_matched", "upstream:repository", "v3", "adaptive", 20, "upstream", "upstream"
+    ),
+    "upstream_native": ArmSpec(
+        "upstream_native", "upstream:native", "v3", "adaptive", 20, "upstream", "upstream"
+    ),
+}
+
+
+@dataclass(slots=True)
+class FollowupContext:
+    """Artifacts shared by every run of the follow-up study.
+
+    Attributes:
+        binary (Path): Compiled `rko-paper-set` executable.
+        paths (dict[str, Path]): Verified instance files by source name.
+        work (Path): Scratch folder for run logs and the C++ 3.0 build.
+        program_config (Path): `config/` folder of the extracted C++ 3.0 archive.
+        builds (dict[str, Build]): Instrumented C++ 3.0 builds by decoder name.
+        matrices (dict[str, list[list[int]]]): TSP distance matrices by source name.
+        runs (int): Runs started so far, which names their scratch folders.
+    """
+
+    binary: Path
+    paths: dict[str, Path]
+    work: Path
+    program_config: Path
+    builds: dict[str, Build]
+    matrices: dict[str, list[list[int]]] = field(default_factory=dict)
+    runs: int = 0
+
+
+def build_followup_blocks() -> tuple[tuple[str, ContrastSpec], ...]:
+    """Return the follow-up `(cohort, contrast)` blocks of `followup/protocol.md` in run order.
+
+    Returns:
+        tuple[tuple[str, ContrastSpec], ...]: Blocks; the upstream ones cover TSP only.
+    """
+    arms = ARMS | FOLLOWUP_ARMS
+    both = (
+        ("default_vs_single_brkga", "single_brkga", "baseline_default"),
+        ("default_vs_fixed_default", "fixed_default", "baseline_default"),
+        ("default_sharing", "independent_default", "baseline_default"),
+        ("v3_sharing", "independent_v3", "v3_integrated"),
+    )
+    confirmation = (
+        ("integrated_vs_default", "baseline_default", "v3_integrated"),
+        ("v3_vs_single_brkga", "single_brkga", "v3_integrated"),
+        ("v3_vs_fixed_default", "fixed_default", "v3_integrated"),
+    )
+    upstream = (
+        ("v3_vs_upstream_matched", "upstream_matched", "v3_integrated"),
+        ("default_vs_upstream_matched", "upstream_matched", "baseline_default"),
+        ("v3_vs_upstream_native", "upstream_native", "v3_integrated"),
+    )
+    four_thread = {"default_sharing", "v3_sharing", "integrated_vs_default"}
+    blocks: list[tuple[str, ContrastSpec]] = []
+    for cohort, rows in (("frozen", both), ("confirmation", both + confirmation)):
+        plans = [("fixed_eval", 1, row) for row in rows]
+        plans += [("equal_wall_1t", 1, row) for row in rows]
+        plans += [("fixed_eval_4t", 4, row) for row in rows if row[0] in four_thread]
+        plans += [("equal_wall_4t", 4, row) for row in rows if row[0] in four_thread]
+        plans += [("upstream_fixed_eval", 10, row) for row in upstream]
+        plans += [("upstream_equal_wall", 10, row) for row in upstream]
+        blocks += [
+            (cohort, ContrastSpec(regime, name, arms[arm_a], arms[arm_b], threads))
+            for regime, threads, (name, arm_a, arm_b) in plans
+        ]
+    return tuple(blocks)
+
 
 def build_contrasts() -> tuple[ContrastSpec, ...]:
     """Return the preregistered #268 contrasts across all three regimes.
@@ -179,18 +313,21 @@ def build_contrasts() -> tuple[ContrastSpec, ...]:
     return tuple(items)
 
 
-def resolve_instances(cache_dir: Path) -> dict[str, Path]:
+def resolve_instances(
+    cache_dir: Path, instances: tuple[InstanceSpec, ...] = INSTANCES
+) -> dict[str, Path]:
     """Download and SHA-256 verify all preregistered instance files.
 
     Args:
         cache_dir (Path): Local directory for downloaded instance files.
+        instances (tuple[InstanceSpec, ...]): Instances to resolve.
 
     Returns:
         dict[str, Path]: Mapping from `source_name` to verified local file path.
     """
     by_name: dict[str, PaperSource] = {item.name: item for item in all_sources()}
     resolved: dict[str, Path] = {}
-    for spec in INSTANCES:
+    for spec in instances:
         if spec.source_name not in resolved:
             resolved[spec.source_name] = verify_or_fetch(by_name[spec.source_name], cache_dir)
     return resolved
@@ -463,6 +600,433 @@ def summarize_rows(raw_rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return summaries
 
 
+def wall_seconds(cohort: str, regime: str) -> float | None:
+    """Return the wall-time limit of a follow-up regime, or None for fixed-work regimes.
+
+    Args:
+        cohort (str): `frozen` or `confirmation`.
+        regime (str): Follow-up regime name.
+
+    Returns:
+        float | None: Time limit in seconds.
+    """
+    if "fixed_eval" in regime:
+        return None
+    if regime.startswith("upstream"):
+        return float(UPSTREAM_WALL_SECONDS)
+    return WALL_TIME_SECONDS if cohort == "frozen" else CONFIRMATION_WALL_SECONDS
+
+
+def followup_command(
+    context: FollowupContext, cohort: str, spec: InstanceSpec, arm: ArmSpec, contrast: ContrastSpec
+) -> list[str]:
+    """Assemble one native follow-up command, without its seed.
+
+    Args:
+        context (FollowupContext): Shared artifacts.
+        cohort (str): Instance cohort, which sets the wall-time limit.
+        spec (InstanceSpec): Instance to solve.
+        arm (ArmSpec): Native arm configuration.
+        contrast (ContrastSpec): Regime and thread count.
+
+    Returns:
+        list[str]: Command line; one-thread fixed-work runs also record their full history.
+    """
+    regime = ContrastSpec("fixed_eval", contrast.name, arm, arm, contrast.threads)
+    command = _build_cmd(context.binary, context.paths[spec.source_name], spec, arm, regime, 0)
+    seconds = wall_seconds(cohort, contrast.regime)
+    if seconds is not None:
+        command[-2:] = ["--time-limit", f"{seconds:.4f}"]
+    elif contrast.regime == "fixed_eval":
+        command += ["--history-limit", str(FIXED_EVALUATIONS)]
+    return command
+
+
+def run_native(
+    context: FollowupContext, command: list[str], spec: InstanceSpec, exact: bool
+) -> dict[str, Any]:
+    """Run one native follow-up command and check its incumbent and budget.
+
+    Args:
+        context (FollowupContext): Shared artifacts.
+        command (list[str]): Complete solver command.
+        spec (InstanceSpec): Instance being solved.
+        exact (bool): Whether the run must spend exactly `FIXED_EVALUATIONS`.
+
+    Returns:
+        dict[str, Any]: Cost, evaluations, resources and the anytime trace.
+
+    Raises:
+        RuntimeError: If the run fails, is infeasible or unverified, or misses its exact budget.
+    """
+    folder = context.work / "runs" / f"{context.runs:05d}"
+    folder.mkdir(parents=True)
+    code, usage = run_measured(command, folder, dict(os.environ), folder, read_host())
+    if code != 0:
+        raise RuntimeError(f"solver failed: {(folder / 'stderr.txt').read_text()}")
+    payload = json.loads((folder / "stdout.txt").read_text(encoding="utf-8"))
+    evaluations = int(payload["evaluations"]["total"])
+    if not (payload["verified"] and payload["feasible"]):
+        raise RuntimeError(f"unverified or infeasible incumbent: {command}")
+    if exact and evaluations != FIXED_EVALUATIONS:
+        raise RuntimeError(f"run spent {evaluations} evaluations: {command}")
+    cost = float(payload["best_cost"])
+    if spec.family == "tsp":
+        check_tsp(context, spec, tuple(payload["keys"]), cost, native_decoder=False)
+    return {
+        "cost": cost,
+        "evaluations": evaluations,
+        "usage": usage,
+        "outside_s": usage.wall_seconds - float(payload["elapsed_s"]),
+        "anytime": payload["anytime"],
+    }
+
+
+def check_tsp(
+    context: FollowupContext,
+    spec: InstanceSpec,
+    keys: tuple[float, ...],
+    cost: float,
+    native_decoder: bool,
+) -> None:
+    """Decode and score a TSP incumbent with the Python verifier of the #230 study.
+
+    Args:
+        context (FollowupContext): Shared artifacts holding the distance matrices.
+        spec (InstanceSpec): TSP instance.
+        keys (tuple[float, ...]): Returned random keys.
+        cost (float): Claimed tour length.
+        native_decoder (bool): Whether the C++ 3.0 cheapest-insertion decoder produced the tour.
+
+    Raises:
+        RuntimeError: If the tour is not a permutation or its length differs from the claim.
+    """
+    if spec.source_name not in context.matrices:
+        lines = context.paths[spec.source_name].read_text(encoding="utf-8").splitlines()
+        text = "\n".join(line.strip() for line in lines if line.strip())
+        context.matrices[spec.source_name] = distance_matrix(parse_tsplib_coordinates(text))
+    verify = verify_tsp_cheapest_insertion if native_decoder else verify_tsp_key_order
+    verdict = verify(keys, cost, context.matrices[spec.source_name])
+    if not (verdict.feasible and verdict.consistent):
+        raise RuntimeError(f"independent TSP verification failed on {spec.label}: {verdict}")
+
+
+def run_reference(
+    context: FollowupContext, spec: InstanceSpec, arm: ArmSpec, seed: int, fixed: bool
+) -> dict[str, Any]:
+    """Run the original C++ 3.0 on one TSP instance and verify its incumbent.
+
+    Args:
+        context (FollowupContext): Shared artifacts holding the builds.
+        spec (InstanceSpec): TSP instance.
+        arm (ArmSpec): Upstream arm; its mode names the decoder.
+        seed (int): Positive seed.
+        fixed (bool): Whether the run is limited by evaluations instead of time.
+
+    Returns:
+        dict[str, Any]: Cost, evaluations and resources, in the shape of `run_native`.
+    """
+    decoder = arm.mode.removeprefix("upstream:")
+    request = UpstreamRequest(
+        build=context.builds[decoder],
+        program_config=context.program_config,
+        instance=context.paths[spec.source_name],
+        seconds=UPSTREAM_GUARD_SECONDS if fixed else UPSTREAM_WALL_SECONDS,
+        seed=seed,
+        algorithms=UPSTREAM_ALGORITHMS,
+        budget=FIXED_EVALUATIONS if fixed else None,
+    )
+    run = run_upstream(request, context.work / "runs" / f"{context.runs:05d}")
+    check_tsp(context, spec, run.keys, run.objective, decoder == "native")
+    return {
+        "cost": run.objective,
+        "evaluations": run.evaluations,
+        "usage": run.usage,
+        "outside_s": run.first_evaluation_seconds,
+        "anytime": [],
+    }
+
+
+def followup_pair(
+    context: FollowupContext,
+    block: tuple[str, ContrastSpec],
+    spec: InstanceSpec,
+    plan: dict[str, Any],
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Run one follow-up pair back to back.
+
+    Args:
+        context (FollowupContext): Shared artifacts.
+        block (tuple[str, ContrastSpec]): Cohort and contrast.
+        spec (InstanceSpec): Instance.
+        plan (dict[str, Any]): `seed`, `order` and `start_external` of the pair.
+
+    Returns:
+        tuple[dict[str, Any], list[dict[str, Any]]]: Raw pair row and its convergence rows.
+    """
+    cohort, contrast = block
+    fixed = wall_seconds(cohort, contrast.regime) is None
+    load_before = os.getloadavg()[0]
+    results: dict[str, dict[str, Any]] = {}
+    for side in plan["order"]:
+        arm = contrast.arm_a if side == "A" else contrast.arm_b
+        context.runs += 1
+        if arm.mode.startswith("upstream:"):
+            results[side] = run_reference(context, spec, arm, plan["seed"], fixed)
+            continue
+        command = followup_command(context, cohort, spec, arm, contrast)
+        command[command.index("--seed") + 1] = str(plan["seed"])
+        results[side] = run_native(context, command, spec, fixed)
+    one, two = results["A"], results["B"]
+    use_a, use_b = one["usage"], two["usage"]
+    row = {
+        "cohort": cohort,
+        "regime": contrast.regime,
+        "contrast": contrast.name,
+        "arm_a": contrast.arm_a.name,
+        "arm_b": contrast.arm_b.name,
+        "threads": contrast.threads,
+        "family": spec.family,
+        "instance": spec.label,
+        "seed": plan["seed"],
+        "order": plan["order"],
+        "cost_a": one["cost"],
+        "cost_b": two["cost"],
+        "rel_gain": relative_gain(one["cost"], two["cost"]),
+        "evals_a": one["evaluations"],
+        "evals_b": two["evaluations"],
+        "eval_ratio": two["evaluations"] / max(one["evaluations"], 1),
+        "wall_a": use_a.wall_seconds,
+        "wall_b": use_b.wall_seconds,
+        "time_ratio": use_b.wall_seconds / use_a.wall_seconds,
+        "cpu_a": use_a.user_seconds + use_a.system_seconds,
+        "cpu_b": use_b.user_seconds + use_b.system_seconds,
+        "rss_a_kib": use_a.max_rss_kib,
+        "rss_b_kib": use_b.max_rss_kib,
+        "outside_a_s": one["outside_s"],
+        "outside_b_s": two["outside_s"],
+        "verified_a": True,
+        "verified_b": True,
+        "busy_mean": 0.5 * (use_a.host_busy + use_b.host_busy),
+        "external_a": use_a.external_load,
+        "external_b": use_b.external_load,
+        "start_external": plan["start_external"],
+        "load1_max": max(load_before, os.getloadavg()[0]),
+    }
+    row["cpu_ratio"] = row["cpu_b"] / max(row["cpu_a"], 1e-9)
+    row["high_load"] = max(use_a.external_load, use_b.external_load) > CONTENTION_LIMIT
+    traces = [
+        {"cohort": cohort, "family": spec.family, "instance": spec.label, "arm": name}
+        | {"seed": plan["seed"]}
+        | checkpoint_costs(result["anytime"])
+        for name, result in ((contrast.arm_a.name, one), (contrast.arm_b.name, two))
+        if contrast.regime == "fixed_eval"
+    ]
+    return row, traces
+
+
+def checkpoint_costs(anytime: list[list[float]]) -> dict[str, float]:
+    """Sample a best-so-far trace at the preregistered evaluation checkpoints.
+
+    Args:
+        anytime (list[list[float]]): `[evaluations, seconds, cost]` improvements in run order.
+
+    Returns:
+        dict[str, float]: Best cost at each checkpoint, keyed `e<evaluations>`.
+    """
+    return {
+        f"e{limit}": min((point[2] for point in anytime if point[0] <= limit), default=math.inf)
+        for limit in CHECKPOINTS
+    }
+
+
+def wait_for_calm() -> float:
+    """Wait up to `CALM_WAIT_SECONDS` for the host to calm down before a wall-time block.
+
+    Returns:
+        float: Share of the host in use by other processes when the wait ended.
+    """
+    deadline = time.monotonic() + CALM_WAIT_SECONDS
+    while True:
+        before = read_host()
+        time.sleep(2.0)
+        share = busy_fraction(before, read_host())
+        if share <= CONTENTION_LIMIT or time.monotonic() >= deadline:
+            return share
+
+
+def holm_adjust(values: list[float]) -> list[float]:
+    """Return Holm step-down adjusted p-values in input order.
+
+    Args:
+        values (list[float]): Raw p-values.
+
+    Returns:
+        list[float]: Adjusted p-values capped at one.
+    """
+    adjusted = [0.0] * len(values)
+    running = 0.0
+    for rank, index in enumerate(sorted(range(len(values)), key=values.__getitem__)):
+        running = max(running, min(1.0, (len(values) - rank) * values[index]))
+        adjusted[index] = running
+    return adjusted
+
+
+def summarize_followup(raw_rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Aggregate follow-up pairs per cohort and apply the follow-up verdict rule.
+
+    Args:
+        raw_rows (list[dict[str, Any]]): All follow-up pair records.
+
+    Returns:
+        list[dict[str, Any]]: Summary rows with Holm-adjusted p-values and verdicts.
+    """
+    summaries: list[dict[str, Any]] = []
+    for cohort in COHORTS:
+        rows = [row for row in raw_rows if row["cohort"] == cohort]
+        for summary in summarize_rows(rows) if rows else []:
+            keys = ("regime", "contrast", "family")
+            members = [row for row in rows if all(row[key] == summary[key] for key in keys)]
+            calm = [float(row["rel_gain"]) for row in members if not row["high_load"]]
+            means = [
+                statistics.mean(float(r["rel_gain"]) for r in members if r["instance"] == name)
+                for name in sorted({row["instance"] for row in members})
+            ]
+            summaries.append(
+                {"cohort": cohort}
+                | summary
+                | {
+                    "calm_mean_gain": statistics.mean(calm) if calm else "",
+                    "instances_favoring_b": sum(1 for mean in means if mean > 0.0),
+                    "rss_a_kib": statistics.median(float(r["rss_a_kib"]) for r in members),
+                    "rss_b_kib": statistics.median(float(r["rss_b_kib"]) for r in members),
+                    "outside_a_s": statistics.median(float(r["outside_a_s"]) for r in members),
+                    "outside_b_s": statistics.median(float(r["outside_b_s"]) for r in members),
+                }
+            )
+    adjusted = holm_adjust([float(row["sign_p"]) for row in summaries])
+    for row, holm in zip(summaries, adjusted, strict=True):
+        row["holm_p"] = holm
+        verdict = classify_group(float(row["ci_low"]), float(row["ci_high"]), holm)
+        if verdict == "inconclusive" and float(row["ci_low"]) > -PRACTICAL_MARGIN:
+            verdict = "non_inferior"
+        row["verdict"] = verdict
+    return summaries
+
+
+def read_rows(path: Path) -> list[dict[str, Any]]:
+    """Read a campaign CSV back, restoring its boolean columns.
+
+    Args:
+        path (Path): CSV written by `write_csv`.
+
+    Returns:
+        list[dict[str, Any]]: Rows with text cells and booleans.
+    """
+    flags = {"True": True, "False": False}
+    with path.open(newline="", encoding="utf-8") as handle:
+        return [
+            {key: flags.get(value, value) for key, value in row.items()}
+            for row in csv.DictReader(handle)
+        ]
+
+
+def prepare_followup(args: argparse.Namespace) -> FollowupContext:
+    """Verify the inputs of the follow-up and build both C++ 3.0 references.
+
+    Args:
+        args (argparse.Namespace): Parsed command line.
+
+    Returns:
+        FollowupContext: Artifacts shared by every run.
+    """
+    instances = INSTANCES + CONFIRMATION_INSTANCES
+    work = args.work_dir.resolve()
+    program = extract_program(args.archive, work / "archive")
+    builds = {
+        decoder: build_upstream(
+            program, work / f"build-{decoder}", "ProblemTSP", True, decoder == "repository"
+        )
+        for decoder in ("repository", "native")
+    }
+    paths = resolve_instances(args.cache_dir, instances)
+    return FollowupContext(args.binary.resolve(), paths, work, program / "config", builds)
+
+
+def run_followup(args: argparse.Namespace) -> None:
+    """Execute the follow-up campaign, saving rows after every contrast block.
+
+    Args:
+        args (argparse.Namespace): Parsed command line.
+    """
+    context = prepare_followup(args)
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    blocks = build_followup_blocks()
+    raw_rows: list[dict[str, Any]] = []
+    traces: dict[tuple[str, ...], dict[str, Any]] = {}
+    for number, (cohort, contrast) in enumerate(blocks):
+        upstream = contrast.regime.startswith("upstream")
+        timed = wall_seconds(cohort, contrast.regime) is not None
+        start_external = wait_for_calm() if timed else math.nan
+        offset = args.seed_base + (1 if upstream else 0)
+        for index, spec in enumerate(COHORTS[cohort]):
+            if upstream and spec.family != "tsp":
+                continue
+            order = randomized_order(args.seeds, random.Random(36800 + number * 100 + index))
+            for seed in range(args.seeds):
+                sides = f"{order[2 * seed][0]}{order[2 * seed + 1][0]}"
+                plan = {"seed": seed + offset, "order": sides, "start_external": start_external}
+                row, lines = followup_pair(context, (cohort, contrast), spec, plan)
+                raw_rows.append(row)
+                for line in lines:
+                    key = (cohort, str(line["arm"]), spec.label, str(line["seed"]))
+                    traces.setdefault(key, line)
+        write_csv(args.out_dir / "raw_pairs.csv", raw_rows)
+        write_csv(args.out_dir / "convergence.csv", list(traces.values()))
+        print(
+            f"[{number + 1}/{len(blocks)}] {cohort} {contrast.regime} {contrast.name} "
+            f"start_external={start_external:.2f} pairs={len(raw_rows)}",
+            file=sys.stderr,
+            flush=True,
+        )
+    provenance = host_provenance() | {
+        "cpu_model": cpu_model(),
+        "solver_sha256": sha256_file(context.binary),
+        "archive_sha256": sha256_file(args.archive),
+        "compiler": context.builds["native"].compiler,
+        "protocol_commit": args.protocol_commit,
+        "upstream_binaries": {name: item.binary_sha256 for name, item in context.builds.items()},
+    }
+    (args.out_dir / "manifest.json").write_text(
+        json.dumps(provenance, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+
+
+def cpu_model() -> str:
+    """Return the CPU model name of the measuring host.
+
+    Returns:
+        str: Model name from `/proc/cpuinfo`, or `unknown`.
+    """
+    for line in Path("/proc/cpuinfo").read_text(encoding="utf-8").splitlines():
+        if line.startswith("model name"):
+            return line.split(":", 1)[1].strip()
+    return "unknown"
+
+
+def render_followup(out_dir: Path, original_raw: Path) -> None:
+    """Rebuild the follow-up summary, plots and LaTeX report from its committed raw rows.
+
+    Args:
+        out_dir (Path): Folder holding `raw_pairs.csv`, `convergence.csv` and `manifest.json`.
+        original_raw (Path): Raw pairs of the original study, read for the repeat check.
+    """
+    raw_rows = read_rows(out_dir / "raw_pairs.csv")
+    summaries = summarize_followup(raw_rows)
+    write_csv(out_dir / "summary.csv", summaries)
+    write_followup_artifacts(out_dir, summaries, raw_rows, read_rows(original_raw))
+
+
 def write_csv(path: Path, rows: list[dict[str, Any]]) -> None:
     """Serialize a non-empty list of dictionaries to CSV.
 
@@ -517,7 +1081,7 @@ def run_campaign(
 
 
 def main() -> int:
-    """Parse CLI arguments and run the #268 integrated v3 portfolio campaign.
+    """Parse CLI arguments and run one #268 study.
 
     Returns:
         int: Zero on success.
@@ -530,13 +1094,29 @@ def main() -> int:
     )
     parser.add_argument("--cache-dir", type=Path, default=Path("/tmp/rko_paper_set_cache"))
     parser.add_argument("--out-dir", type=Path, default=Path("benchmarks/v3_portfolio"))
-    parser.add_argument("--protocol-commit", required=True)
+    parser.add_argument("--protocol-commit", default="")
+    parser.add_argument(
+        "--study", choices=("original", "followup", "followup-report"), default="original"
+    )
+    parser.add_argument("--archive", type=Path, help="owner-supplied RKO C++ 3.0 zip archive")
+    parser.add_argument("--work-dir", type=Path, help="new scratch folder of the follow-up")
+    parser.add_argument("--seeds", type=int, default=len(SEEDS))
+    parser.add_argument("--seed-base", type=int, default=0)
     parser.add_argument(
         "--upstream-summary",
         type=Path,
         default=Path("benchmarks/references/upstream-v3-230/summary.json"),
     )
     args = parser.parse_args()
+    if args.study != "followup-report" and not args.protocol_commit:
+        parser.error("--protocol-commit is required")
+    if args.study == "followup" and not (args.archive and args.work_dir):
+        parser.error("--study followup needs --archive and --work-dir")
+    if args.study == "followup":
+        run_followup(args)
+    if args.study != "original":
+        render_followup(args.out_dir, Path(__file__).with_name("raw_pairs.csv"))
+        return 0
     run_campaign(
         args.binary,
         args.cache_dir,

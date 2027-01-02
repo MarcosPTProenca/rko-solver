@@ -298,9 +298,6 @@ fn limits_are_enforced_before_work_starts() {
     rewrite(&journal, at, &past);
     let error = workspace.reopen().request().unwrap_err();
     assert!(error.contains("elapsed time"), "{error}");
-    let workspace = Workspace::new("small");
-    let mut campaign = workspace.campaign(json!({ "cpu_seconds": 579 }));
-    assert!(campaign.calibrate(&mut Mock::default()).is_err());
 }
 
 #[test]
@@ -361,6 +358,8 @@ fn configurations_cannot_raise_the_ceilings() {
         ("\"limits\":{}", "\"limits\":{\"proposals\":11}"),
         ("\"limits\":{}", "\"limits\":{\"cpu_seconds\":1801}"),
         ("\"limits\":{}", "\"limits\":{\"elapsed_seconds\":5401}"),
+        ("\"limits\":{}", "\"limits\":{\"cpu_seconds\":579}"),
+        ("\"limits\":{}", "\"limits\":{\"elapsed_seconds\":579}"),
         ("\"limits\":{}", "\"limits\":{\"unknown\":1}"),
         ("[1,2]", "[1,1]"),
         ("[1,2]", "[]"),
@@ -394,7 +393,7 @@ fn stop_is_final_and_the_incumbent_can_be_replayed() {
     assert_eq!(hash, sha256(source("p85").as_bytes()));
     let settings = Replay {
         seed: 7,
-        max_evaluations: 100,
+        max_evaluations: None,
         seconds: 1,
         compile_seconds: 1,
     };
@@ -403,6 +402,7 @@ fn stop_is_final_and_the_incumbent_can_be_replayed() {
     let result = again(hash).unwrap();
     assert_eq!(result["status"], "verified");
     assert_eq!(result["profit"], 85);
+    assert_eq!(result["max_evaluations_per_search"], 100);
     assert!(again(&"0".repeat(64)).is_err());
     fs::write(target.join("decoder.rs"), source("p100")).unwrap();
     assert!(again(hash).unwrap_err().contains("expected hash"));

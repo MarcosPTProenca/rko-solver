@@ -26,6 +26,7 @@
 
 use crate::evaluation::Evaluation;
 use crate::evaluation::Outcome;
+use crate::evaluation::check_capacity;
 use crate::evaluation::evaluate;
 use crate::evaluation::reservation;
 use crate::journal::Decision;
@@ -122,9 +123,11 @@ impl Campaign {
     ///
     /// # Errors
     ///
-    /// Returns a message for an invalid configuration or an existing directory.
+    /// Returns a message for an invalid configuration, limits that cannot hold the
+    /// evaluation of the seed, or an existing directory.
     pub fn create(directory: &Path, configuration: &Path) -> Result<Self, String> {
         let (spec, seed) = spec::freeze(configuration)?;
+        check_capacity(&spec)?;
         Self::with_spec(directory, spec, &seed)
     }
 

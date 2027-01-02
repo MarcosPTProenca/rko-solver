@@ -239,7 +239,7 @@ fn tsp_minimize_campaign_climbs_verifies_and_replays() {
     let hash = manifest["source_sha256"].as_str().unwrap();
     let settings = Replay {
         seed: 9,
-        max_evaluations: 100,
+        max_evaluations: Some(100),
         seconds: 1,
         compile_seconds: 1,
     };
@@ -363,4 +363,32 @@ fn external_configuration_rules_are_enforced() {
         );
         assert!(!out_dir.exists());
     }
+}
+
+#[test]
+fn a_panel_that_can_never_calibrate_is_refused_before_it_is_frozen() {
+    let workspace = Workspace::new("ext-capacity");
+    fs::write(workspace.0.join("seed.rs"), source("v130")).unwrap();
+    let names: Vec<String> = (1..=8).map(|index| format!("{index}.tsp")).collect();
+    for name in &names {
+        fs::write(workspace.0.join(name), format!("{TSP_ONE}{name}\n")).unwrap();
+    }
+    let create = |seeds: Value, directory: &str| {
+        let configuration = json!({
+            "family": "tsp",
+            "objective_direction": "minimize",
+            "image": IMAGE,
+            "seed_decoder": "seed.rs",
+            "instances": names,
+            "solver_seeds": seeds,
+            "max_evaluations": 100,
+        });
+        let path = workspace.0.join("config.json");
+        fs::write(&path, configuration.to_string()).unwrap();
+        Campaign::create(&workspace.0.join(directory), &path)
+    };
+    let error = create(json!([1, 2]), "large").unwrap_err();
+    assert!(error.contains("16 cells reserves 2180 s"), "{error}");
+    assert!(!workspace.0.join("large").exists());
+    assert!(create(json!([1]), "small").is_ok());
 }
