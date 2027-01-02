@@ -30,6 +30,7 @@ pub mod cli;
 use crate::campaign::Campaign;
 use crate::campaign::lock;
 use crate::campaign::store;
+use crate::evaluation::check_capacity;
 use crate::journal::Grant;
 use crate::journal::Phase;
 use crate::journal::now;
@@ -93,20 +94,24 @@ fn segment(directory: &Path, number: u32) -> std::path::PathBuf {
     directory.join("campaigns").join(number.to_string())
 }
 
-/// The document that freezes the bounds against the limits of the first campaign.
-fn grantable(bounds: Bounds, spec: &spec::Spec) -> Result<Authorization, String> {
+/// The document that freezes the bounds, after narrowing the first campaign to them.
+fn grantable(bounds: Bounds, spec: &mut spec::Spec) -> Result<Authorization, String> {
     if !(1..=MAX_ATTEMPTS).contains(&bounds.attempts) {
         return Err(format!("attempts must be from 1 to {MAX_ATTEMPTS}"));
     }
     let segments = u64::from(bounds.attempts.div_ceil(SEGMENT));
     let (cpu, elapsed) = (spec.limits.cpu_seconds, spec.limits.elapsed_seconds);
-    Ok(Authorization {
+    let authorization = Authorization {
         schema_version: spec::SCHEMA_VERSION,
         authorized_at: now(),
         attempts: bounds.attempts,
         cpu_seconds: budget("cpu_seconds", bounds.cpu_seconds, cpu, segments)?,
         elapsed_seconds: budget("elapsed_seconds", bounds.elapsed_seconds, elapsed, segments)?,
-    })
+    };
+    spec.limits.proposals = bounds.attempts.min(SEGMENT);
+    spec.limits.cpu_seconds = cpu.min(authorization.cpu_seconds);
+    spec.limits.elapsed_seconds = elapsed.min(authorization.elapsed_seconds);
+    check_capacity(spec).map(|()| authorization)
 }
 
 /// Takes a requested budget, which the linked campaigns must be able to hold.
@@ -128,12 +133,8 @@ impl Batch {
     /// Returns a message for an invalid bound or configuration, or an existing directory.
     pub fn authorize(directory: &Path, configuration: &Path, bounds: Bounds) -> Result<(), String> {
         let (mut spec, seed) = spec::freeze(configuration)?;
-        let authorization = grantable(bounds, &spec)?;
-        let (cpu, elapsed) = (spec.limits.cpu_seconds, spec.limits.elapsed_seconds);
+        let authorization = grantable(bounds, &mut spec)?;
         let text = serde_json::to_vec_pretty(&authorization).map_err(|error| error.to_string())?;
-        spec.limits.proposals = bounds.attempts.min(SEGMENT);
-        spec.limits.cpu_seconds = cpu.min(authorization.cpu_seconds);
-        spec.limits.elapsed_seconds = elapsed.min(authorization.elapsed_seconds);
         fs::create_dir(directory)
             .and_then(|()| fs::create_dir(directory.join("campaigns")))
             .map_err(|error| format!("cannot create '{}': {error}", directory.display()))?;

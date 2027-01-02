@@ -233,14 +233,20 @@ impl Options {
             .ok_or_else(|| Failure::usage(format!("{name} must be UTF-8")))
     }
 
-    /// Parsed value of an optional option.
-    pub(crate) fn optional<T: FromStr>(&self, name: &str, default: T) -> Result<T, Failure> {
+    /// Parsed value of an optional option, when it was given.
+    pub(crate) fn given<T: FromStr>(&self, name: &str) -> Result<Option<T>, Failure> {
         if !self.0.contains_key(name) {
-            return Ok(default);
+            return Ok(None);
         }
         self.text(name)?
             .parse()
+            .map(Some)
             .map_err(|_| Failure::usage(format!("invalid value for {name}")))
+    }
+
+    /// Parsed value of an optional option or its default.
+    pub(crate) fn optional<T: FromStr>(&self, name: &str, default: T) -> Result<T, Failure> {
+        self.given(name).map(|value| value.unwrap_or(default))
     }
 
     /// Parsed value of a mandatory option.
@@ -353,7 +359,7 @@ fn write_export(directory: &Path, options: &Options, _: &mut dyn Runner) -> Resu
 fn replay_settings(options: &Options) -> Result<Replay, Failure> {
     let settings = Replay {
         seed: options.optional("--seed", 0)?,
-        max_evaluations: options.optional("--max-evaluations", 2000)?,
+        max_evaluations: options.given("--max-evaluations")?,
         seconds: options.optional("--time-limit", 60)?,
         compile_seconds: 300,
     };

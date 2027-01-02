@@ -250,9 +250,10 @@ fn patience_budget_and_stop_end_the_whole_batch() {
     };
     let configuration = workspace.0.join("config.json");
     assert!(Batch::authorize(&directory, &configuration, bounds(1801)).is_err());
-    Batch::authorize(&directory, &configuration, bounds(1)).unwrap();
-    let mut poor = Batch::open(&directory).unwrap();
-    assert_eq!(poor.advance(&mut runner).unwrap()["status"], "blocked");
+    let error = Batch::authorize(&directory, &configuration, bounds(579)).unwrap_err();
+    assert!(error.contains("4 cells reserves 580 s"), "{error}");
+    assert!(!directory.exists());
+    Batch::authorize(&directory, &configuration, bounds(580)).unwrap();
 }
 
 #[test]
