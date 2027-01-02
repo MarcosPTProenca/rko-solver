@@ -48,6 +48,7 @@ versions must be verified against their tag, manifest and package-index metadata
 ### Changed
 
 - Repository gates, local hooks and their tests are Rust (`#431`): the `xtask` workspace package replaces the Python scripts in `tools/` and lizard, jscpd, vulture, mypy and pre-commit. Run them with `cargo xtask`; recorded limits are unchanged. The dead-code counter now covers Rust, which vulture never analyzed, and Python is rejected in the measured tree. `cargo xtask install-hooks` replaces `pre-commit install`.
+- The documentation site is built with mdBook through `cargo xtask docs` (`#431`), replacing MkDocs and its Python hook. `docs/SUMMARY.md` is the navigation and publication allowlist. Page addresses end in `.html`; the old addresses redirect.
 - Internal refactor of `rko-core` and `rko-evolve`: every recorded Rust debt and function-size exception is gone except the seven parameters of the public `LocalSearch::rvnd`. Seeded trajectories, public interfaces and defaults are unchanged by that refactor (issue 431).
 - Removed three unused public `rko-core` functions: `SaCycleOptions::any_enabled`, `SaCycleOptions::tracks_best_keys` and `Search::extend_deadline` (issue 431).
 

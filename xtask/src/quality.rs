@@ -42,7 +42,6 @@ const COMMENT_LIMITS: [(&str, u64); 5] = [
     ("max_consecutive_comments", 5),
     ("max_inline_comment_chars", 120),
 ];
-const PENDING_PYTHON: [&str; 1] = ["tools/docs_hooks.py"];
 
 /// Everything the gate measures.
 #[derive(Default)]
@@ -192,7 +191,6 @@ impl<'a> QualityGate<'a> {
         Ok(files
             .iter()
             .filter(|path| path.ends_with(".py") && in_measured_tree(path))
-            .filter(|path| !PENDING_PYTHON.contains(&path.as_str()))
             .map(|path| format!("{path}: developer tooling is Rust; move it to xtask"))
             .collect())
     }
