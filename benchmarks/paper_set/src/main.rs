@@ -705,6 +705,7 @@ fn execute_mode(
 
 /// Runs the searches of one worker without sharing: each has its own pool, and the worker takes
 /// every `workers`-th spec and splits the time limit evenly, as the cooperative engine assigns them.
+/// Path-relinking options reach only the IPR search, because the engine rejects them elsewhere.
 fn run_independent_worker(
     problem: &dyn Problem,
     args: &Args,
@@ -726,6 +727,9 @@ fn run_independent_worker(
             isolated.seed = config.seed.wrapping_add(index as u64);
             isolated.time_limit = share;
             isolated.threads = Some(1);
+            if specs[index].algorithm != Algorithm::Ipr {
+                isolated.ipr_options = IprOptions::default();
+            }
             run_portfolio(problem, std::slice::from_ref(&specs[index]), &isolated)
                 .map(|result| (index, result))
                 .map_err(|err| format!("independent solver failed: {err}"))
@@ -1055,6 +1059,7 @@ mod tests {
             let mut local = sample_args("independent");
             local.total_evaluations = Some(10_000);
             local.threads = threads;
+            apply_flag(&mut local, "--ipr-strategy", "online").expect("online IPR");
             let (config, _) = build_config(&local, specs.len(), 12).expect("config");
             execute_mode(&Ordering, &local, &specs, &config).expect("independent run")
         };
