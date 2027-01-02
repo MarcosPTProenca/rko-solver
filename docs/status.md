@@ -13,7 +13,7 @@ Reviewed on **2026-12-28** for development `main`. This is an alpha project.
 | Time limits | Cooperative: a slow evaluation can overrun. |
 | Reproducibility | Repeatable with one thread, a fixed seed and an evaluation limit reached first. |
 | Feasibility | A verifier rejects a wrong witness; no decoder is guaranteed to reach a feasible or optimal one. |
-| Typed IR | Library types only: no parser, builder or command-line use. |
+| Typed IR | Library types only: no parser, builder or command-line use. No repair of exact equalities: the [#229](https://github.com/MarcosPTProenca/rko-solver/issues/229) lot-sizing model with inventory balances stayed infeasible under search, and substituting the inventory away was the workaround. That study and its test were Python, at `284653b`. |
 | Decoder evolution | Native problem packages, rootless Podman on Linux, not a service for hostile code. Real containers are [tested in CI](self-evolve.md#tested-boundary) for the Knapsack and TSP examples only. |
 | Evolved decoders | One [sealed study](https://github.com/MarcosPTProenca/rko-solver/tree/main/benchmarks/confirmation_study), at equal evaluations: an evolved TSP decoder (a 2-opt heuristic) beat the seed decoder; Knapsack showed no gain. It does not show that evolution generally improves decoders. |
 | Coding agents | The skills are tested with a shell, not with a live agent. |
