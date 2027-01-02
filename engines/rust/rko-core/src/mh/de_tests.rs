@@ -20,6 +20,7 @@
 //! - Output: assertions over keys, costs and trial vectors.
 
 use super::*;
+use crate::operators::random_keys;
 
 fn params(scale: f64, crossover: f64) -> Parameters {
     Parameters {

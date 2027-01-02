@@ -32,11 +32,11 @@
 
 use super::grasp_rcl::{GraspConstruction, RclScratch, construct_v3, within_grid_end};
 use super::sa_temperature::{GRASP_SCALE_MEMORY, RelativeScale};
+use super::trajectory::Trajectory;
 use super::{Adapter, Context, Spec};
 use crate::local_search::LocalSearch;
-use crate::operators::random_keys;
 use crate::rng::Rng;
-use crate::search::{Search, Stop};
+use crate::search::{Search, Stop, first_lowest};
 
 fn bit_length(value: u64) -> u32 {
     u64::BITS - value.leading_zeros()
@@ -49,15 +49,9 @@ struct Scratch {
     costs: Vec<f64>,
 }
 
-fn line_search(
-    position: usize,
-    step: f64,
-    keys: &mut [f64],
-    search: &mut Search<'_>,
-    rng: &mut Rng,
-    scratch: &mut Scratch,
-) -> Result<(f64, f64), Stop> {
-    let origin = keys[position];
+/// Fills `scratch.values` with distinct values of the `step` lattice through `origin`, drawn by a
+/// partial shuffle whose displaced ranks are kept in a short association list.
+fn sample_lattice(origin: f64, step: f64, rng: &mut Rng, scratch: &mut Scratch) {
     let divisions = ((1.0 / step) as u64).max(1);
     let max_shift = divisions / 2 + 1;
     let positive = ((((1.0 - origin) / step).ceil() as i64) - 1)
@@ -66,39 +60,60 @@ fn line_search(
     let negative = ((origin / step).floor() as i64)
         .max(0)
         .min(max_shift as i64) as u64;
-    let paired = positive.min(negative);
     let mut remaining = 1 + positive + negative;
     let samples = remaining.min(u64::from(bit_length(divisions - 1)) + 1);
     let mut swaps: Vec<(u64, u64)> = Vec::with_capacity(samples as usize + 1);
-    let (mut best_value, mut best_cost) = (origin, f64::INFINITY);
-    let ceiling = 1.0_f64.next_down();
+    let held = |swaps: &[(u64, u64)], slot: u64| {
+        swaps
+            .iter()
+            .find(|entry| entry.0 == slot)
+            .map_or(slot, |entry| entry.1)
+    };
     scratch.values.clear();
     for _ in 0..samples {
         let index = rng.below(remaining as usize) as u64;
-        let rank = swaps
-            .iter()
-            .find(|entry| entry.0 == index)
-            .map_or(index, |entry| entry.1);
+        let rank = held(&swaps, index);
         remaining -= 1;
-        let tail = swaps
-            .iter()
-            .find(|entry| entry.0 == remaining)
-            .map_or(remaining, |entry| entry.1);
+        let tail = held(&swaps, remaining);
         match swaps.iter_mut().find(|entry| entry.0 == index) {
             Some(entry) => entry.1 = tail,
             None => swaps.push((index, tail)),
         }
-        let mut value = origin;
-        if rank != 0 {
-            let (tau, direction) = if rank <= 2 * paired {
-                (rank.div_ceil(2), if rank % 2 == 1 { 1.0 } else { -1.0 })
-            } else {
-                (rank - paired, if positive > negative { 1.0 } else { -1.0 })
-            };
-            value = (origin + direction * tau as f64 * step).clamp(0.0, ceiling);
-        }
-        scratch.values.push(value);
+        let shift = lattice_shift(rank, positive, negative);
+        scratch.values.push(if shift == 0.0 {
+            origin
+        } else {
+            (origin + shift * step).clamp(0.0, 1.0_f64.next_down())
+        });
     }
+}
+
+/// Signed number of steps of a lattice rank: rank zero is the origin, then both sides alternate
+/// until the shorter one ends.
+fn lattice_shift(rank: u64, positive: u64, negative: u64) -> f64 {
+    let paired = positive.min(negative);
+    let (distance, forward) = if rank <= 2 * paired {
+        (rank.div_ceil(2), rank % 2 == 1)
+    } else {
+        (rank - paired, positive > negative)
+    };
+    if forward {
+        distance as f64
+    } else {
+        -(distance as f64)
+    }
+}
+
+/// Scores sampled lattice values of one key and returns the best value with its cost.
+fn line_search(
+    position: usize,
+    step: f64,
+    keys: &mut [f64],
+    search: &mut Search<'_>,
+    rng: &mut Rng,
+    scratch: &mut Scratch,
+) -> Result<(f64, f64), Stop> {
+    sample_lattice(keys[position], step, rng, scratch);
     if search.batch_size() > 1 {
         scratch.rows.clear();
         for &value in &scratch.values {
@@ -108,22 +123,16 @@ fn line_search(
         }
         scratch.costs.resize(scratch.values.len(), 0.0);
         search.eval_rows(&scratch.rows, &mut scratch.costs)?;
-        for (&value, &cost) in scratch.values.iter().zip(&scratch.costs) {
-            if cost < best_cost {
-                best_cost = cost;
-                best_value = value;
-            }
-        }
     } else {
+        scratch.costs.clear();
         for &value in &scratch.values {
-            let cost = search.probe(keys, &[(position, value)])?;
-            if cost < best_cost {
-                best_cost = cost;
-                best_value = value;
-            }
+            scratch
+                .costs
+                .push(search.probe(keys, &[(position, value)])?);
         }
     }
-    Ok((best_value, best_cost))
+    let best = first_lowest(&scratch.costs);
+    Ok((scratch.values[best], scratch.costs[best]))
 }
 
 /// Runs the legacy greedy 10%-sample GRASP construction without partial resampling.
@@ -176,96 +185,108 @@ fn construct_legacy(
     context.search.eval(candidate)
 }
 
-/// Runs GRASP until the search budget ends.
-pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
-    let n = context.search.dimension();
-    let mut adapter = Adapter::new(spec, context)?;
-    let mut local = LocalSearch::new();
-    let mut current = vec![0.0; n];
-    random_keys(&mut current, context.rng);
-    let mut current_cost = context.search.eval(&current)?;
-    let mut best_cost = current_cost;
-    context.publish(best_cost, &current);
-    let mut candidate = vec![0.0; n];
-    let mut unfixed: Vec<usize> = Vec::with_capacity(n);
-    let mut scratch = Scratch::default();
-    let mut rcl_scratch = RclScratch::default();
-    let budget = context.search.budget();
-    let construction = context.grasp_construction;
-    let relative = context.relative_temperature;
-    let mut scale = RelativeScale::new(GRASP_SCALE_MEMORY);
+/// Constructs and refines GRASP candidates with reusable buffers.
+struct Constructor {
+    candidate: Vec<f64>,
+    unfixed: Vec<usize>,
+    scratch: Scratch,
+    rcl: RclScratch,
+    local: LocalSearch,
+    scale: RelativeScale,
+}
 
-    loop {
-        let previous_best = best_cost;
-        adapter.begin(context);
-        let (start, end) = if adapter.adaptive() {
-            (adapter.params()[1], adapter.params()[2])
-        } else {
-            (adapter.params()[0], adapter.params()[1])
+impl Constructor {
+    /// Allocates the buffers for `n` keys.
+    fn new(n: usize) -> Self {
+        Self {
+            candidate: vec![0.0; n],
+            unfixed: Vec::with_capacity(n),
+            scratch: Scratch::default(),
+            rcl: RclScratch::default(),
+            local: LocalSearch::new(),
+            scale: RelativeScale::new(GRASP_SCALE_MEMORY),
+        }
+    }
+
+    /// Builds a solution from `source` on the `step` grid, refines it in `candidate` with RVND
+    /// and returns its cost.
+    fn local_optimum(
+        &mut self,
+        source: &[f64],
+        step: f64,
+        adapter: &Adapter,
+        context: &mut Context<'_, '_>,
+    ) -> Result<f64, Stop> {
+        self.candidate.copy_from_slice(source);
+        let (candidate, scratch) = (&mut self.candidate, &mut self.scratch);
+        let constructed = match context.grasp_construction {
+            GraspConstruction::Legacy => {
+                construct_legacy(candidate, step, &mut self.unfixed, scratch, context)?
+            }
+            GraspConstruction::V3Rcl => {
+                let alpha = if adapter.adaptive() {
+                    adapter.params()[0]
+                } else {
+                    context.rng.uniform(0.1, 0.9)
+                };
+                construct_v3(
+                    candidate,
+                    alpha,
+                    &mut self.rcl,
+                    context,
+                    |position, keys, search, rng| {
+                        line_search(position, step, keys, search, rng, scratch)
+                    },
+                )?
+            }
         };
+        context.rvnd(&mut self.local, candidate, constructed)
+    }
+
+    /// Runs one pass over the grid levels, halving the step after every failure to improve.
+    fn pass(
+        &mut self,
+        trajectory: &mut Trajectory,
+        adapter: &Adapter,
+        context: &mut Context<'_, '_>,
+    ) -> Result<(), Stop> {
+        let params = adapter.params();
+        let (start, end) = (params[params.len() - 2], params[params.len() - 1]);
         let mut step = start;
-        while match construction {
-            GraspConstruction::Legacy => step >= end,
-            GraspConstruction::V3Rcl => within_grid_end(step, end),
-        } {
-            let mut improved = false;
-            candidate.copy_from_slice(&current);
-            let constructed = match construction {
-                GraspConstruction::Legacy => {
-                    construct_legacy(&mut candidate, step, &mut unfixed, &mut scratch, context)?
-                }
-                GraspConstruction::V3Rcl => {
-                    let alpha = if adapter.adaptive() {
-                        adapter.params()[0]
-                    } else {
-                        context.rng.uniform(0.1, 0.9)
-                    };
-                    construct_v3(
-                        &mut candidate,
-                        alpha,
-                        &mut rcl_scratch,
-                        context,
-                        |position, keys, search, rng| {
-                            line_search(position, step, keys, search, rng, &mut scratch)
-                        },
-                    )?
-                }
-            };
-            let refined_cost = local.rvnd(
-                &mut candidate,
-                constructed,
-                context.strategy,
-                context.search,
-                context.pool,
-                context.rng,
-            )?;
-            if refined_cost < best_cost {
-                best_cost = refined_cost;
-                improved = true;
-                context.publish(best_cost, &candidate);
-            }
-            if accept_grasp_candidate(
-                refined_cost,
-                current_cost,
-                budget,
-                relative,
-                &mut scale,
-                context,
-            ) {
-                current.copy_from_slice(&candidate);
-                current_cost = refined_cost;
-            }
+        while level_remains(context.grasp_construction, step, end) {
+            let cost = self.local_optimum(&trajectory.keys, step, adapter, context)?;
+            let improved = cost < trajectory.best_cost;
             if !improved {
                 step /= 2.0;
             }
-            context.exchange_incumbent(
-                local.nelder_mead_mut(),
-                &mut current,
-                (&mut current_cost, &mut best_cost),
-                improved,
-            )?;
+            if accept_grasp_candidate(cost, trajectory.cost, &mut self.scale, context) {
+                trajectory.replace(&self.candidate, cost);
+            }
+            trajectory.settle(improved, &mut self.local, context)?;
         }
-        adapter.finish_epoch(previous_best, best_cost, current_cost);
+        Ok(())
+    }
+}
+
+/// Whether the grid level `step` still belongs to the run down to `end`.
+fn level_remains(construction: GraspConstruction, step: f64, end: f64) -> bool {
+    match construction {
+        GraspConstruction::Legacy => step >= end,
+        GraspConstruction::V3Rcl => within_grid_end(step, end),
+    }
+}
+
+/// Runs GRASP until the search budget ends.
+pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
+    let mut adapter = Adapter::new(spec, context)?;
+    let mut trajectory = Trajectory::random(context)?;
+    context.publish(trajectory.cost, &trajectory.keys);
+    let mut constructor = Constructor::new(trajectory.keys.len());
+    loop {
+        let previous_best = trajectory.best_cost;
+        adapter.begin(context);
+        constructor.pass(&mut trajectory, &adapter, context)?;
+        adapter.finish_epoch(previous_best, trajectory.best_cost, trajectory.cost);
     }
 }
 
@@ -273,8 +294,6 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
 fn accept_grasp_candidate(
     refined_cost: f64,
     current_cost: f64,
-    budget: f64,
-    relative: bool,
     scale: &mut RelativeScale,
     context: &mut Context<'_, '_>,
 ) -> bool {
@@ -282,12 +301,13 @@ fn accept_grasp_candidate(
         return true;
     }
     let delta = refined_cost - current_cost;
-    if relative {
+    let used = context.search.elapsed() / context.search.budget();
+    if context.relative_temperature {
         scale.observe(delta);
-        let temperature = (1.0 - context.search.elapsed() / budget).max(0.0);
+        let temperature = (1.0 - used).max(0.0);
         temperature > 0.0 && context.rng.f64() < scale.acceptance_probability(delta, temperature)
     } else {
-        let temperature = (100.0 - 100.0 * (context.search.elapsed() / budget)).max(1e-9);
+        let temperature = (100.0 - 100.0 * used).max(1e-9);
         context.rng.f64() < (-delta / temperature).exp()
     }
 }

@@ -219,14 +219,7 @@ pub(super) fn refine(
     for &rank in representatives.iter().take(REFINEMENT_CAP) {
         let slot = slots[rank];
         refined.copy_from_slice(population.slot(slot));
-        let cost = local.rvnd(
-            &mut refined,
-            population.costs[slot],
-            context.strategy,
-            context.search,
-            context.pool,
-            context.rng,
-        )?;
+        let cost = context.rvnd(local, &mut refined, population.costs[slot])?;
         population.slot_mut(slot).copy_from_slice(&refined);
         population.costs[slot] = cost;
     }

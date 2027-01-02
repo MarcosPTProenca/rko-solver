@@ -373,14 +373,7 @@ impl TsState {
         self.best_cost = self.current_cost;
         self.best.copy_from_slice(&self.current);
         self.refined.copy_from_slice(&self.best);
-        let refined_cost = self.local.rvnd(
-            &mut self.refined,
-            self.best_cost,
-            context.strategy,
-            context.search,
-            context.pool,
-            context.rng,
-        )?;
+        let refined_cost = context.rvnd(&mut self.local, &mut self.refined, self.best_cost)?;
         if refined_cost < self.best_cost {
             self.best_cost = refined_cost;
             self.best.copy_from_slice(&self.refined);
