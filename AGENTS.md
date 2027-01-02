@@ -38,7 +38,9 @@ algorithmic changes; RKO owns the evidence required to promote changes.
 
 ## Developer scripts
 
-The repository gates and documentation hook in `tools/` and `tests/` are small Python scripts; they are not part of the product.
+The repository gates are Rust, in the `xtask` workspace package: `cargo xtask` lists them. Each gate has tests in `xtask/tests`. They are not part of the product. Do not add Python to `tools/`; the gate rejects it.
+
+The documentation hook `tools/docs_hooks.py` and the benchmark campaign tests in `tests/` are Python until #431 ports them:
 
 - Every module, class and function there has a docstring (module header with objective, approach, flow, criteria and inputs/outputs; functions with `Args`, `Returns` and `Raises` as applicable) and complete type hints. No comments.
 - Imports go at the top, one per line, external before internal, with no blank lines between them.
@@ -59,7 +61,7 @@ The repository gates and documentation hook in `tools/` and `tests/` are small P
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --release -- -D warnings
 cargo test --release
-python3 tools/architecture_gate.py
+cargo xtask architecture
 ```
 
 - A speed or quality claim needs paired measurement evidence against the current `main` or the
@@ -73,8 +75,8 @@ python3 tools/architecture_gate.py
 
 ## Code quality rules
 
-- Always meet the project quality rules before calling a change finished: `tools/quality_gate.py`, `tools/rust_function_gate.py`, `tools/debt_counter.py`, Clippy and, for developer scripts, Ruff. A change that fails a gate is not finished.
-- Never raise a recorded baseline in `.quality/*.json` to make a gate pass, and never run `--write-baseline` for that purpose. Refactor until the gate passes.
+- Always meet the project quality rules before calling a change finished: `cargo xtask quality`, `cargo xtask rust-functions`, `cargo xtask debt`, Clippy and, for the remaining Python, Ruff. A change that fails a gate is not finished.
+- Never raise a recorded baseline in `.quality/*.json` to make a gate pass; `--tighten` only lowers debt. Refactor until the gate passes.
 - Do not add a parameter to a function that is already above the 6-parameter limit. Group the related values into one value object and pass that object instead.
 - Do not suppress a check (`#[allow]`, `# type: ignore`, `# noqa`) except for a third-party false positive; name that false positive in the docstring of the function that carries the suppression.
 - If a gate cannot be met without a design decision, stop and ask the owner with the options. Do not choose the baseline increase or the public API change yourself.

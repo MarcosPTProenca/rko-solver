@@ -35,7 +35,7 @@ use crate::problem::{Incremental, Problem};
 use crate::qlearning::QTableExchange;
 pub use crate::search_types::{AnnealingTrace, HistoryPoint, Stop};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 /// Index of the first lowest value of a non-empty finite slice.
 #[inline]
@@ -574,11 +574,6 @@ impl<'a> Search<'a> {
             calibration: self.calibration_sample,
             ..trace
         })
-    }
-
-    /// Extends the deadline by `extra`; used by tests of deadline behavior.
-    pub fn extend_deadline(&mut self, extra: Duration) {
-        self.deadline += extra;
     }
 }
 

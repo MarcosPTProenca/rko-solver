@@ -2,6 +2,7 @@ version = 1
 
 [layers]
 core = { root = "engines/rust/", may_depend_on = [] }
+tooling = { root = "xtask/", may_depend_on = [], isolated = true }
 cli = { root = "engines/rust/", may_depend_on = [] }
 probe = { root = "engines/rust/", may_depend_on = ["core"] }
 problem = { root = "examples/", may_depend_on = ["core"], module_boundaries = true }
@@ -22,6 +23,18 @@ path = "engines/rust/rko-probe"
 layer = "probe"
 dependencies = [
     "normal rko-core path:engines/rust/rko-core",
+]
+
+[[package]]
+path = "xtask"
+layer = "tooling"
+dependencies = [
+    "normal pico-args crates.io",
+    "normal serde crates.io",
+    "normal serde_json crates.io",
+    "normal toml crates.io",
+    "dev sha2 crates.io",
+    "dev yaml-rust2 crates.io",
 ]
 
 [[package]]

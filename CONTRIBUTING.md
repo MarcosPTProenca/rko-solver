@@ -6,15 +6,17 @@ interpreting a passing test suite as release or scientific validation.
 
 ## Development setup
 
-The product is Rust only. Use a [Rust toolchain](https://rustup.rs/) (1.90 or newer). The
-repository gates and documentation site are small developer scripts that additionally need
-Python 3.12 and [uv](https://docs.astral.sh/uv/); neither is needed to build or run RKO.
+Use a [Rust toolchain](https://rustup.rs/) (1.90 or newer) and Git; building and running
+RKO needs nothing else. The repository gates are the `xtask` workspace package. Only the
+benchmark campaigns and the documentation site still use Python 3.12 and
+[uv](https://docs.astral.sh/uv/), until [#431](https://github.com/MarcosPTProenca/rko-solver/issues/431)
+ports them.
 
 ```bash
 git clone https://github.com/MarcosPTProenca/rko-solver.git
 cd rko-solver
 cargo build --release
-uvx pre-commit install
+cargo xtask install-hooks
 ```
 
 ## Validate a change
@@ -24,24 +26,34 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets --release -- -D warnings
 cargo test --release
 cargo deny check
-python3 tools/architecture_gate.py
-uvx pre-commit run --all-files
-uvx pre-commit run --all-files --hook-stage pre-push
-uv run --no-project --with lizard==1.25.1 --with vulture==2.14 --with mypy==1.19.1 \
-  --with pytest==9.2.0 --with pyyaml==6.0.3 --with mkdocs==1.6.1 pytest tests -q
+cargo test -p xtask
+cargo xtask hook pre-push
+cargo xtask licenses --check
 ```
 
-The quality gate keeps files under 600 lines and functions under complexity 10, 100 lines and
-6 parameters, and forbids explanatory comments inside functions. Code that predates these limits
+`cargo xtask hook pre-commit` runs the faster checks on staged files. `install-hooks` refuses when
+`core.hooksPath` is set: call the two hook commands from the hooks there. After changing a
+benchmark campaign or `tools/docs_hooks.py`, also run:
+
+```bash
+uvx ruff@0.15.7 check tools tests
+uvx ruff@0.15.7 format --check tools tests
+uv run --no-project --python 3.12 --with pytest==9.2.0 --with pyyaml==6.0.3 --with mkdocs==1.6.1 \
+  pytest tests -q
+```
+
+`cargo xtask quality` keeps files under 600 lines and functions under complexity 10, 100 lines and
+6 parameters, and limits comments inside functions. `cargo xtask debt` counts functions of
+complexity 8 or more, duplicated blocks and items that nothing names. Code that predates these limits
 is recorded in `.quality/*.json`: it may stay but never get worse. After improving a recorded
-function, run `tools/quality_gate.py --tighten` and commit the smaller baseline. Never
-regenerate a baseline to make a failure pass.
+function, run the gate with `--tighten` and commit the smaller baseline. Never raise a recorded
+value to make a failure pass.
 
 [`architecture.toml`](architecture.toml) declares the layer and allowed dependencies of every
 package, the module boundaries of problem packages and each reviewed inclusion of another
-package's file. `tools/architecture_gate.py` needs Python 3.12, Cargo and Git, and reports rule,
-source, target and file. A new package, dependency or inclusion changes the contract in the same
-pull request; an entry that nothing uses fails too.
+package's file. `cargo xtask architecture` reports rule, source, target and file. A new package,
+dependency or inclusion changes the contract in the same pull request; an entry that nothing uses
+fails too.
 
 Coverage is a ratchet: `rko-core` must keep at least 93 percent line coverage from its own tests,
 benchmark runners excluded. Run `cargo llvm-cov -p rko-core --release
@@ -52,16 +64,16 @@ If a behavior change is intended, run it with `RKO_UPDATE_GOLDEN=1` and review t
 `tests/golden/runs.txt`.
 
 The [weekly mutation workflow](.github/workflows/mutation.yml) runs `cargo-mutants` on core
-modules; `tools/mutation_report.py` fails when a module drops below its recorded floor.
+modules; `cargo xtask mutation` fails when a module drops below its recorded floor.
 
 ## Automation and policy
 
 Pull requests merge only when the required CI checks pass. A new Markdown file outside `docs/`
-navigation and the allowlist in `tools/document_noise_gate.py` fails that gate.
+navigation and the allowlist in `xtask/src/document_noise.rs` fails that gate.
 
 [Dependabot](.github/dependabot.yml) updates Cargo lock files and pinned GitHub Actions. When a
 Cargo update fails the license inventory check, regenerate
-`engines/NATIVE_THIRD_PARTY_LICENSES.txt` with `python3 tools/third_party_licenses.py`.
+`engines/NATIVE_THIRD_PARTY_LICENSES.txt` with `cargo xtask licenses`.
 
 The pull request description follows [the template](.github/pull_request_template.md). Report
 security issues as described in [SECURITY](SECURITY.md), not in a public issue.

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["engines/rust/rko-core", "engines/rust/rko-probe", "engines/rust/rko-cli"]
+members = ["engines/rust/rko-core", "engines/rust/rko-probe", "engines/rust/rko-cli", "xtask"]
 default-members = ["engines/rust/rko-core"]
 
 [workspace.package]

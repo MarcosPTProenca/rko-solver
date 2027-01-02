@@ -123,7 +123,7 @@ Plot: <committed plot, .png, .svg or .pdf>
 Report: <committed LaTeX file, .tex>
 ```
 
-The [`tools/scientific_claim_gate.py`](https://github.com/MarcosPTProenca/rko-solver/blob/main/tools/scientific_claim_gate.py)
+The [`cargo xtask scientific-claim`](https://github.com/MarcosPTProenca/rko-solver/blob/main/xtask/src/scientific_claim.rs)
 check in CI runs on pull requests, except Dependabot pull requests. It reads the body of the pull request
 from the GitHub API when the job runs, not from the event payload, so editing the body and re-running
 the failed job uses the new text. It fails when the declaration is missing, repeated or malformed, and,
