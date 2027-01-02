@@ -52,6 +52,9 @@ ACOR_TEXT = ReportText(
         "No continuous family and no comparison against the pinned upstream RKO C++ 3.0 "
         "reference (\\#275).",
         "Sign-test $p$-values are uncorrected across cells.",
+        "ACOR always refines its best ant with RVND, MultiStart runs no local search, and "
+        "BRKGA and PSO run their default Nelder-Mead refinement, so the three baseline "
+        "contrasts compare whole methods as configured and do not isolate the archive sampler.",
         "ACOR stays opt-in and outside the default portfolio pending \\#115.",
     ),
     svg_title="RKO #279/#249 ACOR: mean relative gain, 95% bootstrap CI (+/-8% axis)",

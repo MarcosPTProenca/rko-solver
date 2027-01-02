@@ -61,6 +61,7 @@ equal\_wall & acor\_vs\_pso & qap & 29/1/0 & +8.895 & [+5.438, +12.389] & 0.0000
   \item Online control resizes the archive, so \texttt{fixed\_eval} compares equal evaluations, not equal time.
   \item No continuous family and no comparison against the pinned upstream RKO C++ 3.0 reference (\#275).
   \item Sign-test $p$-values are uncorrected across cells.
+  \item ACOR always refines its best ant with RVND, MultiStart runs no local search, and BRKGA and PSO run their default Nelder-Mead refinement, so the three baseline contrasts compare whole methods as configured and do not isolate the archive sampler.
   \item ACOR stays opt-in and outside the default portfolio pending \#115.
 \end{itemize}
 \section*{Per-instance wins/ties/losses}
