@@ -119,7 +119,7 @@ fn follows(tokens: &[Token<'_>], at: usize, previous: &[&str]) -> bool {
 
 fn implements_trait(tokens: &[Token<'_>]) -> bool {
     tokens
-        .iter()
-        .take_while(|token| token.text != "{")
-        .any(|token| token.text == "for")
+        .windows(2)
+        .take_while(|pair| pair[0].text != "{")
+        .any(|pair| pair[0].text == "for" && pair[1].text != "<")
 }

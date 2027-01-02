@@ -10,7 +10,7 @@
 //! raise the floors when asked to tighten.
 //!
 //! Criteria: a timeout counts as killed. Mutants that do not compile count neither way. A recorded
-//! file without results fails, so a shrinking run cannot pass. Tightening puts a floor five points
+//! file without results fails, so a shrinking run cannot pass, and so does a missing baseline. Tightening puts a floor five points
 //! below the score and never lowers one.
 //!
 //! Inputs/outputs: outcomes and floors in; a Markdown table with the verdict out.
@@ -95,8 +95,11 @@ pub fn count(outcomes: &Value) -> Scores {
     scores
 }
 
-/// List files below their floor or missing from the results.
+/// List files below their floor or missing from the results. Having no floors is a failure too.
 pub fn failures(scores: &Scores, floors: &Floors) -> Vec<String> {
+    if floors.is_empty() {
+        return vec![format!("{BASELINE}: no recorded floors")];
+    }
     let mut found = Vec::new();
     for (file, floor) in floors {
         match scores.get(file).map(Counts::score) {

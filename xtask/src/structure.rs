@@ -11,7 +11,8 @@
 //!
 //! Criteria: each `if`, `while`, `for`, `where`, `&&`, `||`, `?`, `let ... else` and each match arm
 //! after the first adds one to a complexity that starts at one. A nested function is measured apart
-//! from its parent. Blank and comment lines are not code. A comma inside a parameter type counts as
+//! from its parent. The braces of a block, macro or const argument inside a condition, scrutinee or
+//! signature never count as the body that follows it. Blank and comment lines are not code. A comma inside a parameter type counts as
 //! a separator.
 //!
 //! Inputs/outputs: tokens in, one [`Function`] per body out, in closing order.
@@ -21,6 +22,9 @@ use crate::lexer::{Kind, Token};
 const BRANCHES: [&str; 6] = ["if", "for", "while", "where", "&&", "?"];
 const CLOSURE_OPENERS: [&str; 15] = [
     "(", "[", "{", ",", ";", ":", "=", "=>", "->", "&&", "||", "|", "move", "async", "return",
+];
+const OPERAND_OPENERS: [&str; 12] = [
+    "match", "if", "while", "else", "unsafe", "loop", "async", "move", "const", "|", "||", "<",
 ];
 
 /// Measurements of one function.
@@ -97,7 +101,7 @@ impl Scanner<'_> {
         self.count_lines(&token);
         match token.text {
             "fn" => self.declare(at),
-            "{" => self.open_brace(),
+            "{" => self.open_brace(at),
             "}" => self.close_brace(token.line),
             "=>" => self.arm(),
             "else" if !after_if => self.branch(),
@@ -142,9 +146,15 @@ impl Scanner<'_> {
             "if" => self.expect(Brace::IfBody),
             "match" => self.expect(Brace::MatchArms { seen: false }),
             "(" | "[" => self.nesting += 1,
-            ")" | "]" => self.nesting = self.nesting.saturating_sub(1),
+            ")" | "]" => self.leave(),
             _ => {}
         }
+    }
+
+    fn leave(&mut self) {
+        self.nesting = self.nesting.saturating_sub(1);
+        let nesting = self.nesting;
+        self.pending.retain(|pending| pending.nesting <= nesting);
     }
 
     fn follows_closure_opener(&self, at: usize) -> bool {
@@ -170,15 +180,18 @@ impl Scanner<'_> {
         self.expect(Brace::Function);
     }
 
-    fn open_brace(&mut self) {
+    fn open_brace(&mut self, at: usize) {
+        let operand = opens_operand(&self.tokens, at);
         let brace = self
             .pending
-            .pop_if(|pending| pending.nesting == self.nesting)
+            .pop_if(|pending| !operand && pending.nesting == self.nesting)
             .map_or(Brace::Block, |pending| pending.brace);
         self.braces.push(brace);
+        self.nesting += 1;
     }
 
     fn close_brace(&mut self, line: usize) {
+        self.leave();
         match self.braces.pop() {
             Some(Brace::IfBody) => self.after_if = true,
             Some(Brace::Function) => {
@@ -203,14 +216,25 @@ impl Scanner<'_> {
     }
 }
 
+fn opens_operand(tokens: &[Token<'_>], at: usize) -> bool {
+    match &tokens[..at] {
+        [.., name, mark] if mark.text == "!" => name.kind == Kind::Word,
+        [.., previous] => OPERAND_OPENERS.contains(&previous.text),
+        [] => false,
+    }
+}
+
 fn has_body(signature: &[Token<'_>]) -> bool {
     let mut nesting = 0_usize;
-    let end = signature.iter().find(|token| {
-        nesting += usize::from(matches!(token.text, "(" | "["));
-        nesting = nesting.saturating_sub(usize::from(matches!(token.text, ")" | "]")));
-        nesting == 0 && matches!(token.text, ";" | "{")
-    });
-    end.is_some_and(|token| token.text == "{")
+    for (at, token) in signature.iter().enumerate() {
+        let body = token.text == "{" && !opens_operand(signature, at);
+        if nesting == 0 && (body || token.text == ";") {
+            return body;
+        }
+        nesting += usize::from(matches!(token.text, "(" | "[" | "{"));
+        nesting = nesting.saturating_sub(usize::from(matches!(token.text, ")" | "]" | "}")));
+    }
+    false
 }
 
 fn parameters(after_name: &[Token<'_>]) -> u64 {
@@ -232,6 +256,7 @@ fn skip_generics<'a, 'b>(tokens: &'b [Token<'a>]) -> &'b [Token<'a>] {
     let end = tokens.iter().position(|token| {
         match token.text {
             "<" => depth += 1,
+            "<<" => depth += 2,
             ">" => depth = depth.saturating_sub(1),
             ">>" => depth = depth.saturating_sub(2),
             _ => {}

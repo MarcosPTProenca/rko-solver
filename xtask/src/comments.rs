@@ -52,9 +52,8 @@ pub fn check(repository: &Repository, base: Option<&str>, require_base: bool) ->
 
 fn added_comments(repository: &Repository, base: &str) -> Result<Vec<String>> {
     let range = format!("{base}...HEAD");
-    let quoting = ["-c", "core.quotepath=off"];
     let arguments = ["diff", "-U0", "--no-ext-diff", &range, "--", "*.py", "*.rs"];
-    let diff = repository.git(&[&quoting[..], &arguments[..]].concat())?;
+    let diff = repository.git(&arguments)?;
     let mut found = Vec::new();
     for (path, lines) in added_lines(&diff) {
         let source = repository.git(&["show", &format!("HEAD:{path}")])?;

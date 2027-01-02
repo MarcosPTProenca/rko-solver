@@ -69,6 +69,14 @@ fn unnamed_public_items_are_candidates() {
 }
 
 #[test]
+fn a_higher_ranked_bound_does_not_hide_an_inherent_method() {
+    let text = "impl<F: for<'a> Fn(&'a u8)> Holder<F> { pub fn lost() {} }\n\
+                impl<F: for<'a> Fn(&'a u8)> Display for Holder<F> { fn fmt() {} }";
+    let sources = [source("a.rs", text)];
+    assert_eq!(candidates(&sources, &sources), ["a.rs:1: lost"]);
+}
+
+#[test]
 fn a_name_shared_by_two_dead_items_is_still_dead() {
     let sources = [
         source("a.rs", "fn twin() {}"),

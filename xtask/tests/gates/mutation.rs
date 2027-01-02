@@ -66,6 +66,9 @@ fn command_writes_floors_then_passes_and_fails() {
     let scratch = Scratch::new(&[("outcomes.json", &outcomes().to_string())]);
     let path = scratch.root().join("outcomes.json");
     let arguments = ["mutation", "--outcomes", path.to_str().unwrap()];
+    let (status, output) = scratch.xtask(&arguments);
+    assert_eq!(status, 1);
+    assert!(output.contains("no recorded floors"), "{output}");
     assert_eq!(
         scratch.xtask(&[&arguments[..], &["--tighten"]].concat()).0,
         0

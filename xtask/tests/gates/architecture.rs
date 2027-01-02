@@ -295,6 +295,27 @@ fn an_unsound_contract_is_rejected() {
     assert!(error(&format!("{CONTRACT}{exception}")).contains("reason"));
     assert!(error(&CONTRACT.replace("version = 1", "version = 2")).contains("version"));
     assert!(error(&CONTRACT.replace("layer = \"cli\"", "layer = \"x\"")).contains("unknown layer"));
+    for (entry, field) in [
+        ("[[boundary]]\nrule = \"r\"\n", "modules"),
+        (
+            "[[boundary]]\nrule = \"r\"\nmodules = \"input\"\n",
+            "modules",
+        ),
+        ("[layers.x]\nroot = \"x/\"\n", "may_depend_on"),
+        (
+            "[layers.x]\nroot = \"x/\"\nmay_depend_on = []\nisolated = \"true\"\n",
+            "isolated",
+        ),
+        (
+            "[layers.x]\nroot = \"x/\"\nmay_depend_on = []\nmodule_boundaries = 1\n",
+            "module_boundaries",
+        ),
+    ] {
+        let message = error(&format!("{CONTRACT}{entry}"));
+        assert!(message.contains(&format!("`{field}`")), "{message}");
+    }
+    let message = error("version = 1\nboundary = \"none\"\n[layers]\n");
+    assert!(message.contains("`boundary`"), "{message}");
 }
 
 #[test]
