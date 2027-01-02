@@ -7,6 +7,7 @@
 //! `docs/SUMMARY.md` lists in a fresh directory and build from there. Check the rendered HTML
 //! rather than the Markdown, so the check also covers theme assets, redirects and the anchors that
 //! mdBook generates. A link that is only an anchor names its own page, also where mdBook sets a base.
+//! A link to the published address of the site is local too.
 //!
 //! Flow: read the navigation, compare it with the tracked pages, stage the listed pages with the
 //! banner, run mdBook, resolve every local link of the output.
@@ -30,6 +31,7 @@ pub const NAVIGATION: &str = "docs/SUMMARY.md";
 pub const STAGE: &str = "target/docs-source";
 
 const SITE: &str = "site";
+const ORIGIN: &str = "https://marcosptproenca.github.io";
 const PREFIX: &str = "/rko-solver/";
 const MANIFEST: &str = "engines/rust/rko-core/Cargo.toml";
 const PRIVATE: [&str; 4] = ["/home/marcos", "/mnt/c/Users", "RKO_Python", "RKO Python"];
@@ -122,7 +124,7 @@ pub fn banner(manifest: &str) -> Result<String> {
     ))
 }
 
-/// Text of every site file by its `/`-separated path; binary files map to an empty text.
+/// Text of every site file by its `/`-separated path; invalid UTF-8 is replaced.
 pub type Site = BTreeMap<String, String>;
 
 fn read_site(root: &Path) -> Result<Site> {
@@ -132,7 +134,7 @@ fn read_site(root: &Path) -> Result<Site> {
             .strip_prefix(root)?
             .to_string_lossy()
             .replace('\\', "/");
-        let text = String::from_utf8(std::fs::read(&path)?).unwrap_or_default();
+        let text = String::from_utf8_lossy(&std::fs::read(&path)?).into_owned();
         site.insert(name, text);
     }
     Ok(site)
@@ -165,7 +167,8 @@ pub fn broken(site: &Site) -> Vec<String> {
     for (name, text) in pages() {
         let base =
             tag_attribute(text, "base", "href").map_or(format!("{PREFIX}{name}"), str::to_string);
-        for link in attributes(text, &["href", "src"]).filter(|link| !is_external(link)) {
+        let links = attributes(text, &["href", "src"]).map(on_site);
+        for link in links.filter(|link| !is_external(link)) {
             let problem = match link.strip_prefix('#') {
                 Some(anchor) => missing_anchor(&anchors, name, anchor),
                 None => problem(&base, link, site, &anchors),
@@ -191,6 +194,11 @@ fn problem(base: &str, link: &str, site: &Site, anchors: &Anchors<'_>) -> Option
         Some(target) if !site.contains_key(&target) => Some("missing file"),
         Some(target) => missing_anchor(anchors, &target, anchor),
     }
+}
+
+fn on_site(link: &str) -> &str {
+    let path = link.strip_prefix(ORIGIN);
+    path.filter(|path| path.starts_with('/')).unwrap_or(link)
 }
 
 fn is_external(link: &str) -> bool {

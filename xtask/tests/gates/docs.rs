@@ -100,6 +100,7 @@ fn links_may_reach_assets_pages_anchors_and_other_sites() {
         "#here",
         "https://github.com/example",
         "//example.com/x",
+        "https://marcosptproenca.github.io/rko-solver/use/",
         "mailto:someone",
     ] {
         let body = format!("<p id=\"here\"><a class=\"x\" href=\"{link}\">Link</a>");
@@ -120,6 +121,11 @@ fn broken_links_escapes_and_private_text_are_reported() {
         let found = broken(&site(&format!("<img src=\"{link}\">")));
         assert_eq!(found, [format!("page.html: {link}: {problem}")]);
     }
+    let published = "<a href=\"https://marcosptproenca.github.io/rko-solver/gone.html\">";
+    assert_eq!(
+        broken(&site(published)),
+        ["page.html: /rko-solver/gone.html: missing file"]
+    );
     let based = "<base href=\"/rko-solver/\"><a href=\"css/gone.css\">";
     assert_eq!(
         broken(&site(based)),
