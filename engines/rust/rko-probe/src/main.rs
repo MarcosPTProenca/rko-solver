@@ -3,6 +3,7 @@
 //! Objective:
 //! - Show that warmed compiled evaluation makes no heap allocation request, and report the
 //!   one-time allocation of each worker's first evaluation separately.
+//! - Report allocations and waits of the whole search loop through `search_loop`.
 //!
 //! Approach:
 //! - Wrap the system allocator with per-thread counters in this crate, because `rko-core` forbids
@@ -30,6 +31,8 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::hint::black_box;
 use std::thread;
+
+mod search_loop;
 
 include!("../../rko-core/src/math_model/tests/facility_fixture.rs");
 include!("../../rko-core/src/program_ir/tests/tour_fixture.rs");
@@ -104,8 +107,15 @@ fn run(problem: &dyn Problem, name: &str, cases: [([f64; 4], f64); 2], workers: 
     });
 }
 
-/// Validate the counter and compare cold and warmed compiled evaluations.
+/// Run both probes: compiled evaluation first, then whole search workers.
 fn main() {
+    let (model, program) = evaluation_probe();
+    search_loop::report(&model, "math_model");
+    search_loop::report(&program, "decoder_program");
+}
+
+/// Validate the counter and compare cold and warmed compiled evaluations.
+fn evaluation_probe() -> (CompiledMathModel, CompiledDecoderProgram) {
     let (_control, allocated) = measure(|| black_box(Box::new(black_box([0_u8; 64]))));
     println!(
         "positive_control,requests={},bytes={}",
@@ -127,5 +137,17 @@ fn main() {
             [([0.0, 0.9, -0.0, 0.5], 21.0), ([0.0, 0.2, 0.4, 0.6], 22.0)],
             workers,
         );
+    }
+    (model, program)
+}
+
+#[cfg(test)]
+mod tests {
+    //! Regression check for warmed evaluation at one, two and four workers.
+
+    /// The probe asserts its control and zero warmed requests itself.
+    #[test]
+    fn warmed_evaluation_allocates_nothing() {
+        super::evaluation_probe();
     }
 }
