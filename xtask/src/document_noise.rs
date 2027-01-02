@@ -18,7 +18,7 @@ use crate::{Report, Result};
 
 const SCRATCH: &str = "temp_docs/";
 const SCRATCH_README: &str = "temp_docs/README.md";
-const ALLOWED: [&str; 54] = [
+const ALLOWED: [&str; 55] = [
     "research/cpp-reference/README.md",
     "README.md",
     "AGENTS.md",
