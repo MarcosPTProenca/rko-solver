@@ -213,9 +213,7 @@ def run_upstream(request: UpstreamRequest, folder: Path) -> UpstreamRun:
         str(folder / "config"),
         str(results),
     ]
-    code, usage = run_measured(
-        command, folder, _upstream_env(request.budget), folder, read_host()
-    )
+    code, usage = run_measured(command, folder, _upstream_env(request.budget), folder, read_host())
     stderr = (folder / "stderr.txt").read_text(encoding="utf-8")
     if code != 0:
         raise RunError(f"upstream exited with {code}:\n{stderr}")

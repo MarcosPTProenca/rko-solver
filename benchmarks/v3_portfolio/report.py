@@ -143,8 +143,7 @@ def render_svg(
         if "cohort" in row:
             label = f"{str(row['cohort'])[:6]} | {label}"
         lines += [
-            f'<circle cx="{x_pos(gain):.1f}" cy="{y}" r="2" '
-            f'fill="{color}" fill-opacity="0.18"/>'
+            f'<circle cx="{x_pos(gain):.1f}" cy="{y}" r="2" fill="{color}" fill-opacity="0.18"/>'
             for gain in (gains[idx] if gains else [])
         ]
         x1 = x_pos(float(row["ci_low"]))
@@ -442,8 +441,13 @@ def render_convergence(curves: dict[tuple[str, str, str], list[tuple[int, float]
         '<rect width="100%" height="100%" fill="#ffffff"/>',
         text.format(14, 20, 26, "", "RKO #268 follow-up: convergence at one thread"),
         text.format(
-            11, 20, 44, "", "Mean excess over the best cost reached by any arm, log scale fitted from 500 evaluations "
-            "on; portfolios switch search every 1,000"
+            11,
+            20,
+            44,
+            "",
+            "Mean excess over the best cost reached by any arm, log scale fitted from 500 "
+            "evaluations "
+            "on; portfolios switch search every 1,000",
         ),
     ]
     for index, (name, color, dash) in enumerate(ARM_STYLES):
@@ -479,11 +483,14 @@ def render_convergence(curves: dict[tuple[str, str, str], list[tuple[int, float]
             x = left + limit / 10000 * wide
             lines.append(text.format(10, x, top + tall + 14, ' text-anchor="middle"', limit))
         middle = left + wide / 2
-        lines.append(text.format(10, middle, top + tall + 28, ' text-anchor="middle"', "evaluations"))
+        span = high - low
+        lines.append(
+            text.format(10, middle, top + tall + 28, ' text-anchor="middle"', "evaluations")
+        )
         for name, color, dash in ARM_STYLES:
             path = " ".join(
                 f"{left + limit / 10000 * wide:.1f},"
-                f"{top + tall * max(0.0, high - math.log10(max(EXCESS_FLOOR, value))) / (high - low):.1f}"
+                f"{top + tall * max(0.0, high - math.log10(max(EXCESS_FLOOR, value))) / span:.1f}"
                 for limit, value in drawn.get(name, [])
             )
             lines.append(
@@ -553,7 +560,8 @@ def render_followup_latex(
             f"{str(row['cohort'])[:6]} & {_tex_escape(str(row['regime']))} & "
             f"{_tex_escape(str(row['contrast']))} & {str(row['family']).upper()} & "
             f"{row['wins']}/{row['ties']}/{row['losses']} & {row['instances_favoring_b']} & "
-            f"{100 * float(row['mean_rel_gain']):+.2f} & {100 * float(row['median_rel_gain']):+.2f} & "
+            f"{100 * float(row['mean_rel_gain']):+.2f} & "
+            f"{100 * float(row['median_rel_gain']):+.2f} & "
             f"[{100 * float(row['ci_low']):+.2f}, {100 * float(row['ci_high']):+.2f}] & "
             f"{float(row['sign_p']):.2g} & {float(row['holm_p']):.2g} & "
             f"{float(row['median_eval_ratio']):.2f} & {row['high_load_pairs']} & "
@@ -570,14 +578,14 @@ def render_followup_latex(
                     tuple(float(row[name]) for name in sample)
                 )
         for arm, samples in arms.items():
-            wall, cpu, rss, outside = (statistics.median(column) for column in zip(*samples))
+            wall, cpu, rss, outside = (
+                statistics.median(column) for column in zip(*samples, strict=True)
+            )
             resources.append(
                 f"{cohort} & {_tex_escape(regime)} & {_tex_escape(arm)} & {1000 * wall:.0f} & "
                 f"{1000 * cpu:.0f} & {rss / 1024:.1f} & {1000 * outside:.1f} \\\\"
             )
-    start = [
-        float(row["start_external"]) for row in timed
-    ]
+    start = [float(row["start_external"]) for row in timed]
     return "\n".join(
         [
             r"\documentclass[10pt]{article}",
@@ -589,35 +597,58 @@ def render_followup_latex(
             r"\maketitle",
             r"\section{Protocol and verification}",
             (
-                f"Protocol commit \\texttt{{{manifest['protocol_commit'][:12]}}}, solver source commit "
+                f"Protocol commit \\texttt{{{manifest['protocol_commit'][:12]}}}, solver source "
+                "commit "
                 f"\\texttt{{{str(manifest['git_commit'])[:12]}}}. Host: {manifest['cpu_model']}, "
                 f"{manifest['cpu_count']} logical CPUs, shared with other work. "
-                f"{len(raw_rows)} pairs ({2 * len(raw_rows)} runs); every incumbent was verified and "
+                f"{len(raw_rows)} pairs ({2 * len(raw_rows)} runs); every incumbent was verified "
+                "and "
                 "every TSP tour was also re-scored by a separate Python verifier."
             ),
             (
                 f"Repeated one-thread fixed-evaluation runs matched in {checks[1]} of {checks[0]} "
-                f"cases. Of {checks[2]} runs shared with the original study, {checks[3]} returned the "
+                f"cases. Of {checks[2]} runs shared with the original study, {checks[3]} returned "
+                "the "
                 "same cost."
             ),
             (
-                f"Of {len(timed)} equal-wall pairs, {contended} were contended (other processes above "
+                f"Of {len(timed)} equal-wall pairs, {contended} were contended (other processes "
+                "above "
                 "25\\% of the host in either run). Median busy share just before an equal-wall "
                 f"contrast: {statistics.median(start):.2f}."
             ),
             r"\section{Host contamination}",
             (
-                "From 01:38:24 to 01:59:50 on 2 January 2027 another worker ran cargo builds, clippy and "
-                "tests on this host (load 12 to 15). By run-folder timestamps, 1,205 pairs fall in that "
+                "From 01:38:24 to 01:59:50 on 2 January 2027 another worker ran cargo builds, "
+                "clippy and "
+                "tests on this host (load 12 to 15). By run-folder timestamps, 1,205 pairs fall in "
+                "that "
                 "window, all frozen-cohort: 360 \\texttt{fixed\\_eval}, 360 "
                 "\\texttt{equal\\_wall\\_1t}, 180 \\texttt{fixed\\_eval\\_4t}, 180 "
                 "\\texttt{equal\\_wall\\_4t}, 90 \\texttt{upstream\\_fixed\\_eval} and 35 "
-                "\\texttt{upstream\\_equal\\_wall}. Every one is kept and counted as contended where "
+                "\\texttt{upstream\\_equal\\_wall}. Every one is kept and counted as contended "
+                "where "
                 "the registered rule says so. The protocol runs the campaign once and has no rerun "
-                "provision, so nothing was rerun; this was decided before any outcome was read. The "
-                "frozen equal-wall cells are therefore weak evidence. One-thread fixed-evaluation costs "
-                "are deterministic and unaffected. No decision below changes when every frozen cell "
-                "whose result can depend on timing is left out. That check was added after the results."
+                "provision, so nothing was rerun; this was decided before any outcome was read. "
+                "The "
+                "frozen equal-wall cells are therefore weak evidence. One-thread fixed-evaluation "
+                "costs "
+                "are deterministic and unaffected. No decision below changes when every frozen "
+                "cell "
+                "whose result can depend on timing is left out. That check was added after the "
+                "results."
+            ),
+            (
+                "Contention was not limited to that window: 585 of the 990 confirmation equal-wall "
+                "pairs "
+                "were also contended, including 85 of the 90 "
+                "\\texttt{default\\_vs\\_single\\_brkga} "
+                "pairs, so that timed gain is weak evidence too. The "
+                "\\texttt{v3\\_vs\\_single\\_brkga} "
+                "timed gains rest on 13 contended pairs of 90 and keep their size without them. No "
+                "decision below changes when every equal-wall cell is left out. This check was "
+                "added in "
+                "review."
             ),
             r"\section{Decisions}",
             r"\begin{longtable}{lp{5.5cm}lp{13cm}}",
@@ -629,28 +660,42 @@ def render_followup_latex(
             r"\end{longtable}",
             r"\section{Reading}",
             (
-                "At 10,000 evaluations one BRKGA beats both portfolios on TSP and on the larger MDKP "
-                "instances, and loses on QAP. At equal wall time the portfolios beat it on TSP and QAP. "
-                "Part of that reversal is throughput: portfolios complete 1.16 to 1.71 times as many "
+                "At 10,000 evaluations one BRKGA beats both portfolios on TSP and on the larger "
+                "MDKP "
+                "confirmation instances. On QAP the default portfolio is superior on the original "
+                "cohort "
+                "only; the confirmation means favor both portfolios but fail the Holm-adjusted "
+                "test. At "
+                "equal wall time both portfolios beat it on confirmation TSP and QAP. "
+                "Part of that reversal is throughput: portfolios complete 1.16 to 1.71 times as "
+                "many "
                 "evaluations as BRKGA on the confirmation cohort."
             ),
             (
-                "Sharing the elite pool is supported only by the fixed-evaluation MDKP cells of the "
-                "confirmation cohort. No equal-wall cell shows a superior result for sharing, so this "
+                "Sharing the elite pool is supported only by the fixed-evaluation MDKP cells of "
+                "the "
+                "confirmation cohort. No equal-wall cell shows a superior result for sharing, so "
+                "this "
                 "study does not show a benefit per unit of time."
             ),
             (
-                "Against C++ 3.0 with the same decoder, the native portfolios are clearly worse at equal "
-                "evaluations and not separable from it at equal wall time on the confirmation cohort. "
+                "Against C++ 3.0 with the same decoder, the native portfolios are clearly worse at "
+                "equal "
+                "evaluations and not separable from it at equal wall time on the confirmation "
+                "cohort. "
                 "The budgets are split differently: C++ 3.0 draws from one global counter, so fast "
-                "searches take more of it, while each native search gets exactly 1,000 evaluations. The "
-                "study cannot tell how much of the gap this explains. With its own cheapest-insertion "
+                "searches take more of it, while each native search gets exactly 1,000 "
+                "evaluations. The "
+                "study cannot tell how much of the gap this explains. With its own "
+                "cheapest-insertion "
                 "decoder, C++ 3.0 wins in both regimes; that compares decoders as much as searches."
             ),
             r"\section{Paired results}",
             (
-                "Gain is the paired relative improvement of arm B in percent. ``Inst'' counts the three "
-                "instances whose mean favors B. ``Cont'' counts contended pairs and ``Calm'' is the mean "
+                "Gain is the paired relative improvement of arm B in percent. ``Inst'' counts the "
+                "three "
+                "instances whose mean favors B. ``Cont'' counts contended pairs and ``Calm'' is "
+                "the mean "
                 "gain without them. Holm covers every cell of this table."
             ),
             r"{\scriptsize",
@@ -667,8 +712,10 @@ def render_followup_latex(
             r"\end{longtable}}",
             r"\section{Resources}",
             (
-                "Medians per run over all instances of the cohort. ``Outside'' is process time outside "
-                "the search for native arms and time to the first evaluation for C++ 3.0, so the two "
+                "Medians per run over all instances of the cohort. ``Outside'' is process time "
+                "outside "
+                "the search for native arms and time to the first evaluation for C++ 3.0, so the "
+                "two "
                 "are not the same quantity."
             ),
             r"{\scriptsize",
@@ -682,17 +729,20 @@ def render_followup_latex(
             r"\end{longtable}}",
             r"\section{Limits}",
             (
-                "Three instances per family support no claim about a family in general. Small QAP and "
-                "\\texttt{mknap1} instances are often solved by every arm, so ties and non-inferior "
-                "verdicts there are ceiling effects. C++ 3.0 was compared on TSP only, because it ships no "
-                "MDKP or QAP decoder, and its Nelder--Mead and temperature schedules follow wall time, "
-                "which a 60\\,s guard stretches in its fixed-evaluation runs. Its ALNS replaces the "
+                "Three instances per family support no claim about a family in general. Small QAP "
+                "and "
+                "\\texttt{mknap1} instances are often solved by every arm, so ties and "
+                "non-inferior "
+                "verdicts there are ceiling effects. C++ 3.0 was compared on TSP only, because it "
+                "ships no "
+                "MDKP or QAP decoder, and its Nelder--Mead and temperature schedules follow wall "
+                "time, "
+                "which a 60\\,s guard stretches in its fixed-evaluation runs. Its ALNS replaces "
+                "the "
                 "native LNS. No continuous family was run. The convergence plot is descriptive."
             ),
             r"\section{Consequence}",
-            (
-                "No default changes. All v3 components stay opt-in; \\#115 decides any promotion."
-            ),
+            ("No default changes. All v3 components stay opt-in; \\#115 decides any promotion."),
             r"\end{document}",
             "",
         ]

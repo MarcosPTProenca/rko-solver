@@ -19,9 +19,9 @@ Flow (pseudocode):
 Important criteria:
 - Every run must pass independent objective verification (`verified == True`).
 - MDKP profits are negated to minimization cost `-profit`.
-- `--study followup` runs `followup/protocol.md`: independent (non-sharing) arms, the missing default
-  baselines, a confirmation cohort, convergence traces and the live C++ 3.0 reference. It writes only
-  to its own folder; the original study and its files are unchanged.
+- `--study followup` runs `followup/protocol.md`: independent (non-sharing) arms, the missing
+  default baselines, a confirmation cohort, convergence traces and the live C++ 3.0 reference. It
+  writes only to its own folder; the original study and its files are unchanged.
 
 Inputs/Outputs:
 - Input: CLI options for study, binary, cache, output and work directories, and protocol commit;
@@ -52,8 +52,8 @@ from benchmarks.paper_set.catalog import PaperSource
 from benchmarks.paper_set.catalog import all_sources
 from benchmarks.paper_set.catalog import verify_or_fetch
 from benchmarks.upstream_v3.adapter import UpstreamRequest
-from benchmarks.upstream_v3.adapter import run_measured
 from benchmarks.upstream_v3.adapter import read_host
+from benchmarks.upstream_v3.adapter import run_measured
 from benchmarks.upstream_v3.adapter import run_upstream
 from benchmarks.upstream_v3.archive import extract_program
 from benchmarks.upstream_v3.archive import sha256_file
@@ -748,7 +748,10 @@ def run_reference(
 
 
 def followup_pair(
-    context: FollowupContext, block: tuple[str, ContrastSpec], spec: InstanceSpec, plan: dict[str, Any]
+    context: FollowupContext,
+    block: tuple[str, ContrastSpec],
+    spec: InstanceSpec,
+    plan: dict[str, Any],
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Run one follow-up pair back to back.
 
