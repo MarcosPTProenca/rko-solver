@@ -268,11 +268,13 @@ mod tests {
         }
     }
 
+    /// Bound the growth of every search on the compiled math model.
     #[test]
     fn math_model_search_loop_allocations_stay_bounded() {
         check(&CompiledMathModel::new(sample_facility_plan()).unwrap());
     }
 
+    /// Bound the growth of every search on the compiled decoder program.
     #[test]
     fn decoder_program_search_loop_allocations_stay_bounded() {
         check(&tour_decoder());
