@@ -3,7 +3,7 @@
 [Protocol](scientific-qualification.md) · [LaTeX skeleton](https://github.com/MarcosPTProenca/rko-solver/blob/main/docs/scientific-qualification-skeleton.tex)
 
 Copy the block below into the pull request description. The declaration line is read by
-[`tools/scientific_claim_gate.py`](https://github.com/MarcosPTProenca/rko-solver/blob/main/tools/scientific_claim_gate.py),
+[`cargo xtask scientific-claim`](https://github.com/MarcosPTProenca/rko-solver/blob/main/xtask/src/scientific_claim.rs),
 so it must appear exactly once, outside any fenced code block, and must not keep a placeholder.
 Use `Scientific claim: none` for documentation, CI, correctness-only and opt-in implementation PRs,
 and fill every artifact line when claiming performance, quality or promotion.

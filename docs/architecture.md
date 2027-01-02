@@ -28,7 +28,8 @@ rko-core
 | `engines/rust/rko-evolve` | Experimental decoder evolution; its own workspace |
 | `engines/rust/rko-probe` | Allocation probe of the evaluation hot path |
 | `examples/native-*` | Problem packages, each its own workspace and lock file |
-| `tools/` | Release scripts and repository gates |
+| `xtask` | Repository gates and hooks, run as `cargo xtask`; outside every product build |
+| `tools/` | Release scripts |
 | `benchmarks/`, `research/` | Frozen research; outside every product build |
 
 Rules that keep the boundaries:
@@ -40,7 +41,7 @@ Rules that keep the boundaries:
 
 ## Architecture contract
 
-`architecture.toml` states these boundaries and `python3 tools/architecture_gate.py` enforces them
+`architecture.toml` states these boundaries and `cargo xtask architecture` enforces them
 locally and in CI.
 
 | Layer | Packages | May depend on |
@@ -48,6 +49,7 @@ locally and in CI.
 | `core` | `rko-core` | nothing |
 | `cli` | `rko-cli` | nothing |
 | `probe` | `rko-probe` | `core` |
+| `tooling` | `xtask` | nothing; isolated from every other layer |
 | `problem` | `examples/native-*` | `core` |
 | `evolve` | `rko-evolve` | `problem` |
 | `benchmark`, `research` | `benchmarks/`, `research/` | `core`; isolated from every other layer |
