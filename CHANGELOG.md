@@ -42,6 +42,10 @@ versions must be verified against their tag, manifest and package-index metadata
 - Native Rust `#178` paper benchmark set under `benchmarks/paper_set/` (`rko-paper-set` crate outside the root Cargo workspace, statically linking `rko-core`, zero external dependencies) covering TSPLIB `EUC_2D` (TSP), OR-Library `mknap1`/`mknapcb` (MDKP), and QAPLIB `.dat`/`.qap` (QAP) with independent verifiers, pinned SHA-256 digest catalog (`benchmarks/paper_set/catalog.py`) with explicit provenance and zero committed instance files, and offline pytest integration tests (`tests/test_paper_set.py`). No performance or quality claim (issue 178).
 - Native Rust multi-family non-inferiority promotion gate under `benchmarks/gate/` (`rko-gate` crate outside the root Cargo workspace, statically linking `rko-core`, zero external dependencies) covering `knapsack`, `rastrigin`, `ackley`, `rosenbrock`, `tsp`, `mdkp`, and `qap` across frozen disjoint `calibration`/`test`/`confirmation` cohorts, preserving `knapsack,rastrigin` as the default family selection. `python3 -m benchmarks.gate.run` compares baseline and candidate binaries or revisions with paired seeds and equal evaluations, re-scores witnesses with the baseline binary, fails closed on mismatched work or instances, freezes margins before the trials, requires 15 instances per family unless marked as a non-qualifying smoke run, can run the public #178 instances, and writes raw rows with provenance. The Python `benchmarks/engines/gate.py` is now documented as frozen research. No default change and no performance claim (issue 115).
 
+### Changed
+
+- Internal refactor of `rko-core` and `rko-evolve`: every recorded Rust debt and function-size exception is gone except the seven parameters of the public `LocalSearch::rvnd`. Seeded trajectories, public interfaces and defaults are unchanged (issue 431).
+
 ### Fixed
 
 - `QTableSnapshot::decode` returns an error instead of panicking or aborting when a snapshot declares a forged, oversized parameter count.

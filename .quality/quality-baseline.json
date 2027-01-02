@@ -1,52 +1,8 @@
 {
   "files": {},
   "functions": {
-    "engines/rust/rko-core/src/bench.rs::grid": {
-      "cyclomatic_complexity": 24,
-      "nloc": 129
-    },
-    "engines/rust/rko-core/src/bench.rs::run": {
-      "cyclomatic_complexity": 15,
-      "nloc": 115
-    },
     "engines/rust/rko-core/src/local_search.rs::rvnd": {
       "parameter_count": 7
-    },
-    "engines/rust/rko-core/src/local_search.rs::sweep": {
-      "cyclomatic_complexity": 22
-    },
-    "engines/rust/rko-core/src/mh/brkga.rs::run": {
-      "cyclomatic_complexity": 14,
-      "nloc": 113
-    },
-    "engines/rust/rko-core/src/mh/grasp.rs::line_search": {
-      "cyclomatic_complexity": 15
-    },
-    "engines/rust/rko-core/src/mh/grasp.rs::run": {
-      "cyclomatic_complexity": 15
-    },
-    "engines/rust/rko-core/src/mh/lns.rs::run": {
-      "cyclomatic_complexity": 12
-    },
-    "engines/rust/rko-core/src/mh/mod.rs::validate_values": {
-      "cyclomatic_complexity": 24
-    },
-    "engines/rust/rko-core/src/mh/pso.rs::run": {
-      "cyclomatic_complexity": 16,
-      "nloc": 121
-    },
-    "engines/rust/rko-core/src/mh/sa.rs::run": {
-      "cyclomatic_complexity": 13,
-      "nloc": 121
-    },
-    "engines/rust/rko-core/src/operators.rs::step_scalar": {
-      "cyclomatic_complexity": 14
-    },
-    "engines/rust/rko-core/src/search.rs::eval_batch": {
-      "cyclomatic_complexity": 13
-    },
-    "engines/rust/rko-core/src/search.rs::probe": {
-      "cyclomatic_complexity": 11
     }
   },
   "version": 1
