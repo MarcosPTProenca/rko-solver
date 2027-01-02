@@ -6,7 +6,7 @@
 //! Approach: mdBook copies every file of its source directory, so stage the pages that
 //! `docs/SUMMARY.md` lists in a fresh directory and build from there. Check the rendered HTML
 //! rather than the Markdown, so the check also covers theme assets, redirects and the anchors that
-//! mdBook generates.
+//! mdBook generates. A link that is only an anchor names its own page, also where mdBook sets a base.
 //!
 //! Flow: read the navigation, compare it with the tracked pages, stage the listed pages with the
 //! banner, run mdBook, resolve every local link of the output.
@@ -21,7 +21,7 @@
 use crate::repository::Repository;
 use crate::{Report, Result};
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use toml::{Table, Value};
 
 /// Navigation and publication allowlist.
@@ -41,9 +41,7 @@ pub fn run(repository: &Repository, only_stage: bool) -> Result<Report> {
         let text = format!("Staged {} pages in {STAGE}", pages.len());
         return Ok(Report::pass(text));
     }
-    let output = repository.output("mdbook", &["build"])?;
-    let log = String::from_utf8_lossy(&output.stderr).into_owned();
-    if !output.status.success() || log.contains("WARN") || log.contains("ERROR") {
+    if let Some(log) = build(repository)? {
         return Ok(Report::fail("mdBook failed or warned", &[log]));
     }
     let found = broken(&read_site(&repository.root.join(SITE))?);
@@ -54,29 +52,46 @@ pub fn run(repository: &Repository, only_stage: bool) -> Result<Report> {
     Ok(Report::pass(text))
 }
 
+fn build(repository: &Repository) -> Result<Option<String>> {
+    let output = repository.output("mdbook", &["build"])?;
+    let log = String::from_utf8_lossy(&output.stderr).into_owned();
+    let failed = !output.status.success() || log.contains("WARN") || log.contains("ERROR");
+    Ok(failed.then_some(log))
+}
+
 /// Copy the listed pages, with the banner, to an empty staging directory.
 pub fn stage(repository: &Repository) -> Result<Vec<String>> {
     let navigation = repository.read(NAVIGATION)?;
     let pages = listed(&navigation);
-    let tracked = repository.git(&["ls-files", "--", "docs/*.md"])?;
-    for path in tracked.lines().filter(|path| *path != NAVIGATION) {
-        let page = path.trim_start_matches("docs/");
-        if repository.root.join(path).is_file() && !pages.iter().any(|listed| listed == page) {
-            return Err(format!("{path} is missing from {NAVIGATION}").into());
-        }
+    if let Some(path) = unlisted(repository, &pages)? {
+        return Err(format!("{path} is missing from {NAVIGATION}").into());
     }
     let target = repository.root.join(STAGE);
     if target.exists() {
         std::fs::remove_dir_all(&target)?;
     }
-    std::fs::create_dir_all(&target)?;
+    write_pages(repository, &target, &pages)?;
     std::fs::write(target.join("SUMMARY.md"), navigation)?;
+    Ok(pages)
+}
+
+fn write_pages(repository: &Repository, target: &Path, pages: &[String]) -> Result<()> {
     let banner = banner(&repository.read(MANIFEST)?)?;
-    for page in &pages {
+    std::fs::create_dir_all(target)?;
+    for page in pages {
         let text = repository.read(&format!("docs/{page}"))?;
         std::fs::write(target.join(page), format!("{banner}{text}"))?;
     }
-    Ok(pages)
+    Ok(())
+}
+
+fn unlisted(repository: &Repository, pages: &[String]) -> Result<Option<String>> {
+    let tracked = repository.git(&["ls-files", "--", "docs/*.md"])?;
+    let is_listed = |path: &str| pages.iter().any(|page| path == format!("docs/{page}"));
+    let found = tracked.lines().find(|path| {
+        *path != NAVIGATION && !is_listed(path) && repository.root.join(path).is_file()
+    });
+    Ok(found.map(str::to_string))
 }
 
 /// List the pages of a navigation file.
@@ -111,72 +126,70 @@ pub type Site = BTreeMap<String, String>;
 
 fn read_site(root: &Path) -> Result<Site> {
     let mut site = Site::new();
-    let mut pending = vec![root.to_path_buf()];
-    while let Some(directory) = pending.pop() {
-        for entry in std::fs::read_dir(directory)? {
-            let path = entry?.path();
-            if path.is_dir() {
-                pending.push(path);
-                continue;
-            }
-            let name = path.strip_prefix(root)?.to_string_lossy();
-            let text = String::from_utf8(std::fs::read(&path)?).unwrap_or_default();
-            site.insert(name.replace('\\', "/"), text);
-        }
+    for path in files(root)? {
+        let name = path
+            .strip_prefix(root)?
+            .to_string_lossy()
+            .replace('\\', "/");
+        let text = String::from_utf8(std::fs::read(&path)?).unwrap_or_default();
+        site.insert(name, text);
     }
     Ok(site)
 }
 
+fn files(directory: &Path) -> Result<Vec<PathBuf>> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(directory)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            found.extend(files(&path)?);
+        } else {
+            found.push(path);
+        }
+    }
+    Ok(found)
+}
+
 /// List the private strings and broken local links of a rendered site.
 pub fn broken(site: &Site) -> Vec<String> {
-    let html = |name: &&String| name.ends_with(".html");
-    let anchors: BTreeMap<&str, BTreeSet<&str>> = site
-        .iter()
-        .filter(|(name, _)| html(name))
+    let pages = || site.iter().filter(|(name, _)| name.ends_with(".html"));
+    let anchors: Anchors = pages()
         .map(|(name, text)| (name.as_str(), attributes(text, &["id"]).collect()))
         .collect();
     let mut found = Vec::new();
     for (name, text) in site {
         let private = PRIVATE.iter().filter(|mark| text.contains(**mark));
         found.extend(private.map(|mark| format!("{name}: contains {mark}")));
-        if !html(&name) {
-            continue;
-        }
-        let base = tag_attribute(text, "base", "href").unwrap_or_default();
-        for link in attributes(text, &["href", "src"]) {
-            if let Some(problem) = problem(name, base, link, site, &anchors) {
-                found.push(format!("{name}: {link}: {problem}"));
-            }
+    }
+    for (name, text) in pages() {
+        let base =
+            tag_attribute(text, "base", "href").map_or(format!("{PREFIX}{name}"), str::to_string);
+        for link in attributes(text, &["href", "src"]).filter(|link| !is_external(link)) {
+            let problem = match link.strip_prefix('#') {
+                Some(anchor) => missing_anchor(&anchors, name, anchor),
+                None => problem(&base, link, site, &anchors),
+            };
+            found.extend(problem.map(|problem| format!("{name}: {link}: {problem}")));
         }
     }
     found
 }
 
-fn problem(
-    page: &str,
-    base: &str,
-    link: &str,
-    site: &Site,
-    anchors: &BTreeMap<&str, BTreeSet<&str>>,
-) -> Option<&'static str> {
-    if is_external(link) {
-        return None;
-    }
+/// Anchors by page.
+type Anchors<'s> = BTreeMap<&'s str, BTreeSet<&'s str>>;
+
+fn missing_anchor(anchors: &Anchors<'_>, page: &str, anchor: &str) -> Option<&'static str> {
+    let known = anchors.get(page)?;
+    (!anchor.is_empty() && !known.contains(anchor)).then_some("missing anchor")
+}
+
+fn problem(base: &str, link: &str, site: &Site, anchors: &Anchors<'_>) -> Option<&'static str> {
     let (path, anchor) = link.split_once('#').unwrap_or((link, ""));
-    let current = if base.is_empty() {
-        format!("{PREFIX}{page}")
-    } else {
-        base.to_string()
-    };
-    let Some(target) = resolve(&current, path) else {
-        return Some("leaves the project prefix");
-    };
-    if !site.contains_key(&target) {
-        return Some("missing file");
+    match resolve(base, path) {
+        None => Some("leaves the project prefix"),
+        Some(target) if !site.contains_key(&target) => Some("missing file"),
+        Some(target) => missing_anchor(anchors, &target, anchor),
     }
-    let known = anchors.get(target.as_str());
-    let missing = !anchor.is_empty() && known.is_some_and(|known| !known.contains(anchor));
-    missing.then_some("missing anchor")
 }
 
 fn is_external(link: &str) -> bool {
@@ -184,26 +197,31 @@ fn is_external(link: &str) -> bool {
     scheme.contains(':') || link.starts_with("//")
 }
 
-fn resolve(current: &str, path: &str) -> Option<String> {
-    let joined = match (path.starts_with('/'), path.is_empty()) {
-        (true, _) => path.to_string(),
-        (_, true) => current.to_string(),
-        _ => format!("{}/{path}", current.rsplit_once('/')?.0),
+fn resolve(base: &str, path: &str) -> Option<String> {
+    let joined = if path.starts_with('/') {
+        path.to_string()
+    } else {
+        format!("{}/{path}", base.rsplit_once('/')?.0)
     };
+    let target = without_dots(&joined)?;
+    let inside = target.strip_prefix(PREFIX)?;
+    let directory = inside.is_empty() || inside.ends_with('/');
+    Some(format!(
+        "{inside}{}",
+        if directory { "index.html" } else { "" }
+    ))
+}
+
+fn without_dots(path: &str) -> Option<String> {
     let mut parts = Vec::new();
-    for part in joined.split('/').skip(1) {
-        match part {
-            "." => {}
-            ".." => drop(parts.pop()?),
-            part => parts.push(part),
+    for part in path.split('/').skip(1).filter(|part| *part != ".") {
+        if part == ".." {
+            parts.pop()?;
+        } else {
+            parts.push(part);
         }
     }
-    let target = format!("/{}", parts.join("/"));
-    let inside = target.strip_prefix(PREFIX)?;
-    if inside.is_empty() || inside.ends_with('/') {
-        return Some(format!("{inside}index.html"));
-    }
-    Some(inside.to_string())
+    Some(format!("/{}", parts.join("/")))
 }
 
 fn tags(html: &str) -> impl Iterator<Item = &str> {

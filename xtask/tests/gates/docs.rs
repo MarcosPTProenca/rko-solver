@@ -125,6 +125,8 @@ fn broken_links_escapes_and_private_text_are_reported() {
         broken(&site(based)),
         ["page.html: css/gone.css: missing file"]
     );
+    let own = "<base href=\"/rko-solver/\"><h1 id=\"lost\"><a href=\"#lost\">";
+    assert!(broken(&site(own)).is_empty());
     assert_eq!(
         broken(&site("/mnt/c/Users")),
         ["page.html: contains /mnt/c/Users"]
