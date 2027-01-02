@@ -65,7 +65,7 @@ impl FromStr for ParameterProfile {
 }
 
 /// Offline values and online axes of one algorithm.
-type Table = (&'static [f64], &'static [&'static [f64]]);
+pub(crate) type Table = (&'static [f64], &'static [&'static [f64]]);
 
 /// Algorithms of the default portfolio, in submission order.
 pub const DEFAULT_PORTFOLIO: [Algorithm; 10] = [
@@ -279,6 +279,11 @@ fn v3_table(algorithm: Algorithm, adaptive: bool) -> Result<Table, String> {
             algorithm.name()
         )
     })
+}
+
+/// Returns the offline vector and online axes of the default profile.
+pub(crate) fn default_table(algorithm: Algorithm) -> Table {
+    TABLES[algorithm as usize]
 }
 
 /// Every combination of the axes, last axis fastest.

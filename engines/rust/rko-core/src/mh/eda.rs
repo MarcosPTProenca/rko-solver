@@ -47,7 +47,6 @@ pub use super::eda_model::{
 use super::population::Population;
 use super::{Adapter, Context, Spec};
 use crate::local_search::LocalSearch;
-use crate::operators::random_keys;
 use crate::search::Stop;
 
 /// Fraction of the EDA population used to train the edge histogram (`EDA_ELITE_FRAC`).
@@ -264,12 +263,7 @@ impl State {
         pool_injection: usize,
         context: &mut Context<'_, '_>,
     ) -> Result<Self, Stop> {
-        let mut current = Population::new(n, p);
-        random_keys(&mut current.keys, context.rng);
-        context
-            .search
-            .eval_rows(&current.keys, &mut current.costs)?;
-        current.rank(p);
+        let current = Population::random(p, context)?;
         let best = current.ranked(0).to_vec();
         let best_cost = current.costs[current.order[0]];
         context.publish(best_cost, &best);
@@ -326,13 +320,10 @@ impl State {
             step,
             context,
         )?;
-        let best_off_cost = self.local.rvnd(
+        let best_off_cost = context.rvnd(
+            &mut self.local,
             &mut self.buffers.offspring[best_off * n..(best_off + 1) * n],
             self.buffers.offspring_costs[best_off],
-            context.strategy,
-            context.search,
-            context.pool,
-            context.rng,
         )?;
         self.buffers.offspring_costs[best_off] = best_off_cost;
         replace_non_elites(&mut self.current, &self.buffers, elite_count);

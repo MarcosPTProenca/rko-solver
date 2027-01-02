@@ -65,31 +65,43 @@ fn shake_changes_bounded_genes_and_keeps_range() {
     assert!(keys.iter().all(|value| (0.0..1.0).contains(value)));
 }
 
-#[test]
-fn nelder_mead_batches_candidates_and_keeps_its_guarantees() {
-    use crate::problem::test_support::BatchKnapsack;
-    use std::sync::atomic::Ordering;
+/// Sixty items whose weight is twice their profit.
+fn proportional_knapsack() -> Knapsack {
     let profits: Vec<i64> = (1..=60).collect();
     let weights: Vec<i64> = (1..=60).map(|value| value * 2).collect();
-    let problem = BatchKnapsack::new(Knapsack::new(&profits, &weights, 900), 8);
-    let mut rng = Rng::new(17);
+    Knapsack::new(&profits, &weights, 900)
+}
+
+/// Runs Nelder-Mead `rounds` times from a random vector, checking that no run worsens its input
+/// and that every returned cost matches the keys.
+fn check_nelder_mead(problem: &dyn Problem, seed: u64, rounds: usize) {
+    let mut rng = Rng::new(seed);
     let cancel = AtomicBool::new(false);
     let pool = Pool::new(5);
     let now = Instant::now();
-    let mut search = Search::new(&problem, &cancel, now, now + Duration::from_secs(5), 0);
+    let mut search = Search::new(problem, &cancel, now, now + Duration::from_secs(5), 0);
     let mut keys = vec![0.0; 60];
     random_keys(&mut keys, &mut rng);
-    search.eval(&keys).unwrap();
+    let start = search.eval(&keys).unwrap();
     let mut searcher = NelderMead::default();
-    for _ in 0..30 {
-        let before = problem.inner.evaluate(&keys);
+    for _ in 0..rounds {
+        let before = problem.evaluate(&keys);
         let after = searcher
             .run(&mut keys, before, &mut search, &pool, &mut rng)
             .unwrap();
         assert!(after <= before);
-        assert_eq!(after, problem.inner.evaluate(&keys));
+        assert_eq!(after, problem.evaluate(&keys));
         pool.insert(after, &keys, 0);
     }
+    assert!(search.best_cost() <= start);
+}
+
+#[test]
+fn nelder_mead_batches_candidates_and_keeps_its_guarantees() {
+    use crate::problem::test_support::BatchKnapsack;
+    use std::sync::atomic::Ordering;
+    let problem = BatchKnapsack::new(proportional_knapsack(), 8);
+    check_nelder_mead(&problem, 17, 30);
     let calls = problem.calls.load(Ordering::Relaxed);
     let rows = problem.rows.load(Ordering::Relaxed);
     assert!(
@@ -100,26 +112,5 @@ fn nelder_mead_batches_candidates_and_keeps_its_guarantees() {
 
 #[test]
 fn nelder_mead_never_worsens_and_respects_budget() {
-    let mut rng = Rng::new(9);
-    let profits: Vec<i64> = (1..=60).collect();
-    let weights: Vec<i64> = (1..=60).map(|value| value * 2).collect();
-    let problem = Knapsack::new(&profits, &weights, 900);
-    let cancel = AtomicBool::new(false);
-    let pool = Pool::new(5);
-    let now = Instant::now();
-    let mut search = Search::new(&problem, &cancel, now, now + Duration::from_secs(5), 0);
-    let mut keys = vec![0.0; 60];
-    random_keys(&mut keys, &mut rng);
-    let start = search.eval(&keys).unwrap();
-    let mut searcher = NelderMead::default();
-    for _ in 0..20 {
-        let before = problem.evaluate(&keys);
-        let after = searcher
-            .run(&mut keys, before, &mut search, &pool, &mut rng)
-            .unwrap();
-        assert!(after <= before);
-        assert_eq!(after, problem.evaluate(&keys));
-        pool.insert(after, &keys, 0);
-    }
-    assert!(search.best_cost() <= start);
+    check_nelder_mead(&proportional_knapsack(), 9, 20);
 }

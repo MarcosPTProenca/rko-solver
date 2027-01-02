@@ -91,19 +91,15 @@ const RATIO_MAX: f64 = 1.50;
 /// `true` when `d_beta` lies in `(0, 1)`, `eta >= 0`, and `gamma` is an integer of at least `3`.
 #[must_use]
 pub fn values_ok(values: &[f64]) -> bool {
-    match values {
-        [d_beta, eta, gamma] => {
-            d_beta.is_finite()
-                && *d_beta > 0.0
-                && *d_beta < 1.0
-                && eta.is_finite()
-                && *eta >= 0.0
-                && gamma.is_finite()
-                && *gamma >= 3.0
-                && gamma.fract() == 0.0
-        }
-        _ => false,
-    }
+    let [d_beta, eta, gamma] = values else {
+        return false;
+    };
+    values.iter().all(|value| value.is_finite())
+        && *d_beta > 0.0
+        && *d_beta < 1.0
+        && *eta >= 0.0
+        && *gamma >= 3.0
+        && gamma.fract() == 0.0
 }
 
 /// Perturbation operators of AILS-II in random-key space.
@@ -425,6 +421,14 @@ impl From<&[f64]> for Parameters {
     }
 }
 
+/// Costs and progress of the local optima found in one acceptance window.
+#[derive(Default)]
+struct Window {
+    sum: f64,
+    count: usize,
+    improved: bool,
+}
+
 /// Mutable search state and reusable buffers for one AILS-II run.
 struct Ails2State {
     best: Vec<f64>,
@@ -470,14 +474,8 @@ impl Ails2State {
         })
     }
 
-    /// Runs one perturbation, RVND refinement, distance adaptation, acceptance and NM exchange step.
-    fn step(
-        &mut self,
-        params: Parameters,
-        window_sum: &mut f64,
-        window_count: &mut usize,
-        context: &mut Context<'_, '_>,
-    ) -> Result<bool, Stop> {
+    /// Runs one perturbation, RVND refinement and distance adaptation step into `candidate`.
+    fn step(&mut self, params: Parameters, context: &mut Context<'_, '_>) -> Result<f64, Stop> {
         let op = Perturbation::from_index(context.rng.below(NUM_PERTURBATIONS));
         self.candidate.copy_from_slice(&self.reference);
         let omega = self.intensities.omega(op);
@@ -489,15 +487,7 @@ impl Ails2State {
             &mut self.idx,
             &mut self.vals,
         );
-        let start_cost = context.search.eval(&self.candidate)?;
-        let cand_cost = self.local.rvnd(
-            &mut self.candidate,
-            start_cost,
-            context.strategy,
-            context.search,
-            context.pool,
-            context.rng,
-        )?;
+        let cost = context.descend(&mut self.local, &mut self.candidate)?;
         let dist = broken_adj_distance(
             &self.reference,
             &self.candidate,
@@ -507,37 +497,44 @@ impl Ails2State {
         );
         self.intensities
             .record(op, dist, params.d_beta, params.gamma);
-        if cand_cost.is_finite() {
-            *window_sum += cand_cost;
-            *window_count += 1;
-        }
-        let mut improved = false;
-        if cand_cost < self.best_cost {
-            self.best_cost = cand_cost;
+        Ok(cost)
+    }
+
+    /// Records the candidate of `cost` in the window, accepts it as reference under the window
+    /// threshold and runs the gated Nelder-Mead exchange.
+    fn judge(
+        &mut self,
+        cost: f64,
+        eta: f64,
+        window: &mut Window,
+        context: &mut Context<'_, '_>,
+    ) -> Result<(), Stop> {
+        window.sum += cost;
+        window.count += 1;
+        let improved = cost < self.best_cost;
+        if improved {
+            self.best_cost = cost;
             self.best.copy_from_slice(&self.candidate);
-            context.publish(self.best_cost, &self.best);
-            improved = true;
+            context.publish(cost, &self.best);
         }
-        if self.acceptance.accepts(
-            cand_cost,
-            self.best_cost,
-            params.eta,
-            *window_sum,
-            *window_count,
-        ) {
+        if self
+            .acceptance
+            .accepts(cost, self.best_cost, eta, window.sum, window.count)
+        {
             self.reference.copy_from_slice(&self.candidate);
-            self.reference_cost = cand_cost;
+            self.reference_cost = cost;
         }
-        if context.exchange_incumbent(
+        let exchanged = context.exchange_incumbent(
             self.local.nelder_mead_mut(),
             &mut self.reference,
             (&mut self.reference_cost, &mut self.best_cost),
             improved,
-        )? {
+        )?;
+        if exchanged {
             self.best.copy_from_slice(&self.reference);
-            improved = true;
         }
-        Ok(improved)
+        window.improved |= improved || exchanged;
+        Ok(())
     }
 
     /// Updates stagnation count and restarts `reference` from the elite pool after 5 stagnant windows.
@@ -566,15 +563,6 @@ impl Ails2State {
 }
 
 /// Runs Adaptive Iterated Local Search II until the search budget ends.
-///
-/// # Arguments
-///
-/// * `spec` - Validated specification with axes `[d_beta, eta, gamma]`.
-/// * `context` - Budgeted search, shared pool, private random stream and runtime options.
-///
-/// # Errors
-///
-/// Returns `Stop` when the evaluation budget, deadline or cancellation halts the run.
 pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
     let mut adapter = Adapter::new(spec, context)?;
     let mut state = Ails2State::new(context)?;
@@ -582,16 +570,13 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
         adapter.begin(context);
         let params = Parameters::from(adapter.params());
         let previous_best = state.best_cost;
-        let mut window_sum = 0.0;
-        let mut window_count = 0usize;
-        let mut window_improved = false;
+        let mut window = Window::default();
         for _ in 0..params.gamma {
-            if state.step(params, &mut window_sum, &mut window_count, context)? {
-                window_improved = true;
-            }
+            let cost = state.step(params, context)?;
+            state.judge(cost, params.eta, &mut window, context)?;
         }
-        state.acceptance.finish_window(window_sum, window_count);
+        state.acceptance.finish_window(window.sum, window.count);
         adapter.finish_epoch(previous_best, state.best_cost, state.reference_cost);
-        state.maybe_restart(window_improved, context);
+        state.maybe_restart(window.improved, context);
     }
 }

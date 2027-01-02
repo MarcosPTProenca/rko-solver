@@ -32,6 +32,7 @@
 use crate::campaign::Campaign;
 use crate::journal::Phase;
 use crate::journal::Provenance;
+use crate::source::Levels;
 use crate::stream::Stream;
 use proc_macro2::Delimiter;
 use proc_macro2::Group;
@@ -345,14 +346,9 @@ impl Sites<'_> {
 
     /// Visits every level of the source.
     fn walk(&mut self, tokens: TokenStream) {
-        let mut streams = vec![tokens];
-        while let Some(stream) = streams.pop() {
-            let trees: Vec<TokenTree> = stream.into_iter().collect();
-            for (index, tree) in trees.iter().enumerate() {
+        for trees in Levels::new(tokens) {
+            for index in 0..trees.len() {
                 self.tree(&trees, index);
-                if let TokenTree::Group(group) = tree {
-                    streams.push(group.stream());
-                }
             }
         }
     }

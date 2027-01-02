@@ -63,22 +63,17 @@ struct Generation {
 }
 
 impl Generation {
-    /// Allocates two populations of `p` chromosomes of dimension `n`.
+    /// Starts from `p` scored random chromosomes.
     ///
-    /// # Arguments
+    /// # Errors
     ///
-    /// * `n` - Key dimension.
-    /// * `p` - Population size.
-    ///
-    /// # Returns
-    ///
-    /// A generation pair whose buffers are zeroed.
-    fn new(n: usize, p: usize) -> Self {
-        Self {
-            current: Population::new(n, p),
-            next: Population::new(n, p),
+    /// Returns the `Stop` raised by the evaluator when a chromosome cannot be scored.
+    fn random(p: usize, context: &mut Context<'_, '_>) -> Result<Self, Stop> {
+        Ok(Self {
+            current: Population::random(p, context)?,
+            next: Population::new(context.search.dimension(), p),
             scratch: Vec::new(),
-        }
+        })
     }
 
     /// Resizes both populations to `wanted` chromosomes, creating and evaluating new random
@@ -97,26 +92,13 @@ impl Generation {
     ///
     /// Returns the `Stop` raised by the evaluator when a new chromosome cannot be scored.
     fn resize(&mut self, wanted: usize, context: &mut Context<'_, '_>) -> Result<(), Stop> {
-        let n = self.current.n;
-        let size = self.current.order.len();
-        if size != wanted {
-            if size > wanted {
-                self.current.compact(wanted, &mut self.scratch);
-            } else {
-                self.current.resize(wanted);
-                random_keys(&mut self.current.keys[size * n..wanted * n], context.rng);
-                context.search.eval_rows(
-                    &self.current.keys[size * n..wanted * n],
-                    &mut self.current.costs[size..wanted],
-                )?;
-                self.current.rank(wanted);
-            }
-            self.next.resize(wanted);
-        }
+        self.current
+            .resize_and_rank(wanted, &mut self.scratch, context)?;
+        self.next.resize(wanted);
         Ok(())
     }
 
-    /// Fills `next` with the elite copies, parametric uniform crossovers and mutants of
+    /// Resizes the populations, then fills `next` with the elite copies, parametric uniform crossovers and mutants of
     /// `current`, then evaluates every fresh chromosome.
     ///
     /// # Arguments
@@ -132,6 +114,7 @@ impl Generation {
     ///
     /// Returns the `Stop` raised by the evaluator when a candidate cannot be scored.
     fn breed(&mut self, shape: Shape, context: &mut Context<'_, '_>) -> Result<(), Stop> {
+        self.resize(shape.p, context)?;
         let n = self.next.n;
         let elite = elite_size(shape.p, shape.pe);
         let mutants = (shape.p as f64 * (1.0 - shape.pe) * 0.1) as usize;
@@ -220,29 +203,6 @@ fn offspring_best(population: &Population, elite: usize, p: usize, best_cost: f6
     }
 }
 
-/// Publishes the leader of a ranked population when it beats `best_cost`.
-///
-/// # Arguments
-///
-/// * `population` - Ranked population whose first entry is the leader.
-/// * `best_cost` - Incumbent cost, updated in place on improvement.
-/// * `context` - Search context whose pool receives the leader.
-///
-/// # Returns
-///
-/// `true` when the leader strictly improved the incumbent.
-fn publish(population: &Population, best_cost: &mut f64, context: &Context<'_, '_>) -> bool {
-    let leader = population.order[0];
-    let cost = population.costs[leader];
-    if cost < *best_cost {
-        *best_cost = cost;
-        context.publish(cost, population.slot(leader));
-        true
-    } else {
-        false
-    }
-}
-
 /// Legacy representative choice: one uniformly random member per elite community.
 ///
 /// # Arguments
@@ -264,36 +224,56 @@ fn representatives(next: &Population, elite: usize, sigma: f64, rng: &mut Rng) -
         .collect()
 }
 
-/// Legacy community refinement: RVND on the first representative, Nelder-Mead on the others,
-/// and randomization of every non-representative elite.
-///
-/// # Arguments
-///
-/// * `next` - Population whose first `elite` slots are refined in place.
-/// * `elite` - Number of elite slots.
-/// * `sigma` - Minimum absolute Pearson correlation for an edge.
-/// * `rhoe` - Probability that a non-representative keeps each gene.
-/// * `local` - Local-search state reused across calls.
-/// * `context` - Search context supplying the evaluator, pool and random stream.
-///
-/// # Returns
-///
-/// `Ok(())` after every elite slot has been refined or randomized and re-scored.
-///
-/// # Errors
-///
-/// Returns the `Stop` raised by a local search or evaluation when the budget ends.
-fn legacy_refine(
-    next: &mut Population,
-    elite: usize,
+/// Community phase of one search: its schedule, correlation threshold and local search.
+struct Communities {
+    clock: CommunityClock,
     sigma: f64,
-    rhoe: f64,
-    local: &mut LocalSearch,
-    context: &mut Context<'_, '_>,
-) -> Result<(), Stop> {
-    let promising = representatives(next, elite, sigma, context.rng);
-    refine_representatives(next, &promising, local, context)?;
-    randomize_others(next, &promising, elite, rhoe, context)
+    local: LocalSearch,
+}
+
+impl Communities {
+    /// Runs the legacy phase on the new elites when it is due: RVND on the first
+    /// representative, Nelder-Mead on the others and randomization of every other elite.
+    fn refine_elites(
+        &mut self,
+        next: &mut Population,
+        shape: Shape,
+        context: &mut Context<'_, '_>,
+    ) -> Result<(), Stop> {
+        let elite = elite_size(shape.p, shape.pe);
+        if !self.clock.legacy_due(elite) {
+            return Ok(());
+        }
+        let promising = representatives(next, elite, self.sigma, context.rng);
+        refine_representatives(next, &promising, &mut self.local, context)?;
+        randomize_others(next, &promising, elite, shape.rhoe, context)
+    }
+
+    /// Runs the RKO 3.0 phase on the ranked population when it is due, then publishes again.
+    fn refine_current(
+        &mut self,
+        current: &mut Population,
+        shape: Shape,
+        best_cost: &mut f64,
+        context: &mut Context<'_, '_>,
+    ) -> Result<(), Stop> {
+        if !self.clock.v3_due() {
+            return Ok(());
+        }
+        let elite = elite_size(shape.p, shape.pe);
+        brkga_cs_community::refine(
+            current,
+            elite,
+            self.sigma,
+            shape.rhoe,
+            &mut self.local,
+            context,
+        )?;
+        current.rank(shape.p);
+        current.publish_leader(best_cost, context);
+        self.clock.reset();
+        Ok(())
+    }
 }
 
 /// Refines the representatives in rank order: RVND for the first, Nelder-Mead for the rest.
@@ -322,22 +302,9 @@ fn refine_representatives(
     for (rank, &slot) in promising.iter().enumerate() {
         refined.copy_from_slice(next.slot(slot));
         let cost = if rank == 0 {
-            local.rvnd(
-                &mut refined,
-                next.costs[slot],
-                context.strategy,
-                context.search,
-                context.pool,
-                context.rng,
-            )?
+            context.rvnd(local, &mut refined, next.costs[slot])?
         } else {
-            local.nelder_mead(
-                &mut refined,
-                next.costs[slot],
-                context.search,
-                context.pool,
-                context.rng,
-            )?
+            context.nelder_mead(local, &mut refined, next.costs[slot])?
         };
         next.slot_mut(slot).copy_from_slice(&refined);
         next.costs[slot] = cost;
@@ -398,24 +365,17 @@ fn randomize_others(
 ///
 /// Returns the `Stop` raised by the evaluator or by the adapter when the search must end.
 pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
-    let n = context.search.dimension();
-    let sigma = spec.offline.get(4).copied().unwrap_or(0.6);
     let mut adapter = Adapter::new(spec, context)?;
-    let mut local = LocalSearch::new();
-    let mut p = adapter.params()[0] as usize;
-    let mut generation = Generation::new(n, p);
-    random_keys(&mut generation.current.keys[..p * n], context.rng);
-    context.search.eval_rows(
-        &generation.current.keys[..p * n],
-        &mut generation.current.costs[..p],
-    )?;
-    generation.current.rank(p);
+    let mut generation = Generation::random(adapter.params()[0] as usize, context)?;
     let mut best_cost = generation.current.costs[generation.current.order[0]];
     context
         .pool
         .insert(best_cost, generation.current.ranked(0), context.source);
-
-    let mut clock = CommunityClock::new(context.brkga_cs_community);
+    let mut communities = Communities {
+        clock: CommunityClock::new(context.brkga_cs_community),
+        sigma: spec.offline.get(4).copied().unwrap_or(0.6),
+        local: LocalSearch::new(),
+    };
     loop {
         adapter.begin(context);
         let epoch_best = best_cost;
@@ -426,47 +386,15 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
             pm: params[2],
             rhoe: params[3],
         };
-        generation.resize(shape.p, context)?;
-        p = shape.p;
-        let elite = elite_size(p, shape.pe);
         generation.breed(shape, context)?;
-
-        if clock.legacy_due(elite) {
-            legacy_refine(
-                &mut generation.next,
-                elite,
-                sigma,
-                shape.rhoe,
-                &mut local,
-                context,
-            )?;
-        }
-
-        generation.advance(p);
-        let improved = publish(&generation.current, &mut best_cost, context);
-        clock.observe(improved);
-        let candidate = offspring_best(&generation.current, elite, p, best_cost);
-        if clock.v3_due() {
-            brkga_cs_community::refine(
-                &mut generation.current,
-                elite,
-                sigma,
-                shape.rhoe,
-                &mut local,
-                context,
-            )?;
-            generation.current.rank(p);
-            publish(&generation.current, &mut best_cost, context);
-            clock.reset();
-        }
-        let leader = generation.current.order[0];
-        let target = &mut generation.current.keys[leader * n..(leader + 1) * n];
-        context.exchange_incumbent(
-            local.nelder_mead_mut(),
-            target,
-            (&mut generation.current.costs[leader], &mut best_cost),
-            improved,
-        )?;
+        communities.refine_elites(&mut generation.next, shape, context)?;
+        generation.advance(shape.p);
+        let current = &mut generation.current;
+        let improved = current.publish_leader(&mut best_cost, context);
+        communities.clock.observe(improved);
+        let candidate = offspring_best(current, elite_size(shape.p, shape.pe), shape.p, best_cost);
+        communities.refine_current(current, shape, &mut best_cost, context)?;
+        current.exchange_leader(&mut communities.local, &mut best_cost, improved, context)?;
         adapter.finish_epoch(epoch_best, best_cost, candidate);
     }
 }

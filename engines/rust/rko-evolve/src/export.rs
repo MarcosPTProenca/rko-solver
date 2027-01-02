@@ -23,10 +23,7 @@
 use crate::campaign::Campaign;
 use crate::evaluation::verified_external;
 use crate::evaluation::verified_profit;
-use crate::runner::Job;
-use crate::runner::RunError;
-use crate::runner::Runner;
-use crate::runner::Runtime;
+use crate::runner::{Job, RunError, Runner, Runtime};
 use crate::source::MAX_BYTES;
 use crate::source::Source;
 use crate::source::sha256;

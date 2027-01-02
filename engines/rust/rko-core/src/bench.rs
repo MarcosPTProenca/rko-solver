@@ -29,8 +29,10 @@
 
 use crate::engine::{Config, EngineError, PortfolioResult};
 use crate::mh::{Algorithm, Spec};
+use crate::presets::{DEFAULT_PORTFOLIO, Table, default_table};
 use crate::problem::{Knapsack, Problem, Rastrigin, Tsp};
 use crate::qlearning::QLearning;
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
@@ -67,146 +69,98 @@ impl Problem for Tracked<'_> {
     }
 }
 
-/// Converts borrowed axis slices into owned benchmark grid axes.
-///
-/// # Arguments
-///
-/// * `values` - One slice of candidate values per axis.
-///
-/// # Returns
-///
-/// The axes as owned vectors, in the same order as `values`.
-fn axes(values: &[&[f64]]) -> Vec<Vec<f64>> {
-    values.iter().map(|axis| axis.to_vec()).collect()
-}
-
-fn grid(algorithm: Algorithm, flavor: &str) -> (Vec<f64>, Vec<Vec<f64>>) {
-    let cpp = flavor == "cpp";
-    match algorithm {
-        Algorithm::Brkga if cpp => (
-            vec![987.0, 0.20, 0.15, 0.65],
-            axes(&[
+/// Online axes of `C++` `ParametersOnline.txt`, with its offline values, where they differ from
+/// the `toml` grid.
+const CPP_GRID: [(Algorithm, Table); 7] = [
+    (
+        Algorithm::Brkga,
+        (
+            &[987.0, 0.20, 0.15, 0.65],
+            &[
                 &[300.0, 400.0, 500.0],
                 &[0.10, 0.15, 0.20],
                 &[0.10, 0.15, 0.20],
                 &[0.60, 0.65, 0.70],
-            ]),
+            ],
         ),
-        Algorithm::Brkga => (
-            vec![50.0, 0.15, 0.10, 0.70],
-            axes(&[
-                &[30.0, 50.0, 100.0],
-                &[0.10, 0.15, 0.20],
-                &[0.05, 0.10, 0.15],
-                &[0.60, 0.70, 0.80],
-            ]),
-        ),
-        Algorithm::BrkgaCs if cpp => (
-            vec![987.0, 0.25, 0.03, 0.65, 0.6],
-            axes(&[
+    ),
+    (
+        Algorithm::BrkgaCs,
+        (
+            &[987.0, 0.25, 0.03, 0.65, 0.6],
+            &[
                 &[377.0, 610.0, 987.0],
                 &[0.15, 0.20, 0.25],
                 &[0.01, 0.02, 0.03],
                 &[0.60, 0.65, 0.70],
-            ]),
+            ],
         ),
-        Algorithm::BrkgaCs => (
-            vec![50.0, 0.15, 0.10, 0.70, 0.6],
-            axes(&[
-                &[30.0, 50.0, 100.0],
-                &[0.10, 0.15, 0.20],
-                &[0.05, 0.10, 0.15],
-                &[0.60, 0.70, 0.80],
-            ]),
-        ),
-        Algorithm::Sa if cpp => (
-            vec![1000.0, 1_000_000.0, 0.99, 0.01, 0.05],
-            axes(&[
+    ),
+    (
+        Algorithm::Sa,
+        (
+            &SA_OFFLINE,
+            &[
                 &[250.0, 500.0, 750.0],
                 &[100_000.0],
                 &[0.97, 0.99, 0.99],
                 &[0.03, 0.04, 0.05],
                 &[0.08, 0.09, 0.10],
-            ]),
+            ],
         ),
-        Algorithm::Sa => (
-            vec![1000.0, 1_000_000.0, 0.99, 0.01, 0.05],
-            axes(&[
-                &[250.0, 500.0, 750.0, 1000.0],
-                &[100_000.0, 500_000.0, 1_000_000.0],
-                &[0.97, 0.98, 0.99],
-                &[0.01, 0.03, 0.05],
-                &[0.05, 0.08, 0.10],
-            ]),
-        ),
-        Algorithm::Ils if cpp => (
-            vec![0.10, 0.20],
-            axes(&[&[0.05, 0.10, 0.15], &[0.15, 0.20, 0.25]]),
-        ),
-        Algorithm::Ils => (
-            vec![0.10, 0.20],
-            axes(&[&[0.05, 0.10, 0.20, 0.30], &[0.10, 0.20, 0.30, 0.40]]),
-        ),
-        Algorithm::Vns if cpp => (
-            vec![5.0, 0.05],
-            axes(&[&[5.0, 8.0, 10.0], &[0.02, 0.04, 0.05]]),
-        ),
-        Algorithm::Vns => (
-            vec![5.0, 0.05],
-            axes(&[&[3.0, 5.0, 7.0], &[0.05, 0.10, 0.20]]),
-        ),
-        Algorithm::Lns => (
-            vec![0.10, 0.30, 10_000.0, 0.95],
-            axes(&[
-                &[0.05, 0.10, 0.15],
-                &[0.15, 0.20, 0.25],
-                &[1000.0, 10_000.0],
-                &[0.95, 0.96],
-            ]),
-        ),
-        Algorithm::Pso if cpp => (
-            vec![200.0, 2.05, 2.05, 0.73],
-            axes(&[
+    ),
+    (
+        Algorithm::Ils,
+        (&[0.10, 0.20], &[&[0.05, 0.10, 0.15], &[0.15, 0.20, 0.25]]),
+    ),
+    (
+        Algorithm::Vns,
+        (&[5.0, 0.05], &[&[5.0, 8.0, 10.0], &[0.02, 0.04, 0.05]]),
+    ),
+    (
+        Algorithm::Pso,
+        (
+            &[200.0, 2.05, 2.05, 0.73],
+            &[
                 &[100.0, 200.0, 300.0],
                 &[1.95, 2.0, 2.05],
                 &[1.95, 2.0, 2.05],
                 &[0.73, 0.74, 0.75],
-            ]),
+            ],
         ),
-        Algorithm::Pso => (
-            vec![30.0, 2.0, 2.0, 0.70],
-            axes(&[
-                &[20.0, 30.0, 50.0],
-                &[1.5, 2.0, 2.5],
-                &[1.5, 2.0, 2.5],
-                &[0.4, 0.7, 0.9],
-            ]),
-        ),
-        Algorithm::Ga if cpp => (
-            vec![400.0, 0.98, 0.005],
-            axes(&[
+    ),
+    (
+        Algorithm::Ga,
+        (
+            &[400.0, 0.98, 0.005],
+            &[
                 &[200.0, 400.0, 600.0],
                 &[0.90, 0.95, 0.98],
                 &[0.02, 0.03, 0.05],
-            ]),
+            ],
         ),
-        Algorithm::Ga => (
-            vec![50.0, 0.80, 0.02],
-            axes(&[
-                &[30.0, 50.0, 100.0],
-                &[0.60, 0.80, 0.90],
-                &[0.01, 0.02, 0.05],
-            ]),
-        ),
-        Algorithm::Grasp => (
-            vec![0.125, 0.00098],
-            axes(&[
-                &[0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9],
-                &[0.125, 0.0625],
-                &[0.00098, 0.00049],
-            ]),
-        ),
-        _ => (Vec::new(), Vec::new()),
+    ),
+];
+
+/// Offline SA values of both grids.
+const SA_OFFLINE: [f64; 5] = [1000.0, 1_000_000.0, 0.99, 0.01, 0.05];
+
+/// Offline values and online axes of `algorithm`, both empty outside the default portfolio.
+///
+/// The `toml` grid is the default preset except for the offline SA values.
+fn grid(algorithm: Algorithm, flavor: &str) -> Table {
+    if !DEFAULT_PORTFOLIO.contains(&algorithm) {
+        return (&[], &[]);
+    }
+    let reference = CPP_GRID.iter().find(|entry| entry.0 == algorithm);
+    if let Some((_, table)) = reference.filter(|_| flavor == "cpp") {
+        return *table;
+    }
+    let (offline, axes) = default_table(algorithm);
+    if algorithm == Algorithm::Sa {
+        (&SA_OFFLINE, axes)
+    } else {
+        (offline, axes)
     }
 }
 
@@ -222,9 +176,10 @@ fn spec(name: &str, flavor: &str, adaptive: bool) -> Spec {
         "DE has no benchmark grid; it is verified by the Rust tests"
     );
     let (offline, axes) = grid(algorithm, flavor);
+    let axes: Vec<Vec<f64>> = axes.iter().map(|axis| axis.to_vec()).collect();
     Spec {
         algorithm,
-        offline,
+        offline: offline.to_vec(),
         states: QLearning::grid_states(&axes, |state| feasible(algorithm, state)),
         adaptive,
         action_space: crate::qlearning::ActionSpace::Unrestricted,
@@ -370,6 +325,110 @@ fn print_result(
     );
 }
 
+/// Options that take a value, by flag.
+const VALUED: [&str; 7] = [
+    "--problem",
+    "--algo",
+    "--grid",
+    "--seed",
+    "--threads",
+    "--strategy",
+    "--targets",
+];
+
+/// Options without a value.
+const SWITCHES: [&str; 2] = ["--fixed", "--prefill"];
+
+/// Legacy options of the command line.
+struct Options {
+    problem: String,
+    algorithms: String,
+    flavor: String,
+    seed: u64,
+    threads: Option<usize>,
+    strategy: u8,
+    targets: Vec<(u32, f64)>,
+    adaptive: bool,
+    prefill: bool,
+}
+
+impl Options {
+    /// Reads the options after the two positional arguments; the last occurrence wins.
+    ///
+    /// # Panics
+    ///
+    /// Panics on an unknown option or a missing or malformed value.
+    fn parse(arguments: &[String]) -> Self {
+        let mut given: HashMap<&str, &str> = HashMap::new();
+        let mut rest = arguments.iter().map(String::as_str);
+        while let Some(flag) = rest.next() {
+            let value = if SWITCHES.contains(&flag) {
+                ""
+            } else {
+                assert!(VALUED.contains(&flag), "unknown argument {flag}");
+                rest.next().expect("missing option value")
+            };
+            given.insert(flag, value);
+        }
+        let text = |flag: &str, default: &str| (*given.get(flag).unwrap_or(&default)).to_owned();
+        let algorithms = match text("--algo", "BRKGA") {
+            all if all == "all" => "SA,ILS,VNS,BRKGA,BRKGA_CS,PSO,GA,LNS,GRASP,IPR".to_owned(),
+            names => names,
+        };
+        Self {
+            problem: text("--problem", "kp"),
+            algorithms,
+            flavor: text("--grid", "toml"),
+            seed: text("--seed", "42").parse().expect("seed"),
+            threads: given
+                .get("--threads")
+                .map(|value| value.parse().expect("threads")),
+            strategy: text("--strategy", "1").parse().expect("strategy"),
+            targets: given
+                .get("--targets")
+                .map_or_else(Vec::new, |pairs| parse_targets(pairs)),
+            adaptive: !given.contains_key("--fixed"),
+            prefill: given.contains_key("--prefill"),
+        }
+    }
+}
+
+/// Parses comma-separated `gap:profit` pairs.
+fn parse_targets(pairs: &str) -> Vec<(u32, f64)> {
+    pairs
+        .split(',')
+        .map(|pair| {
+            let (gap, profit) = pair.split_once(':').expect("gap:profit");
+            (gap.parse().expect("gap"), profit.parse().expect("profit"))
+        })
+        .collect()
+}
+
+/// Solves a knapsack while reporting target hits, and returns the result with its verified
+/// profit, weight and feasibility as JSON members.
+fn solve_knapsack(
+    problem: &Knapsack,
+    targets: Vec<(u32, f64)>,
+    solve: impl Fn(&dyn Problem) -> PortfolioResult,
+) -> (PortfolioResult, String) {
+    let floor = targets
+        .iter()
+        .map(|(_, profit)| *profit)
+        .fold(f64::INFINITY, f64::min);
+    let result = solve(&Tracked {
+        inner: problem,
+        reported: targets.iter().map(|_| AtomicBool::new(false)).collect(),
+        targets,
+        floor,
+        origin: Instant::now(),
+    });
+    let (profit, weight, ok) = problem.solution(&result.best_keys);
+    (
+        result,
+        format!("\"profit\":{profit},\"weight\":{weight},\"feasible\":{ok},"),
+    )
+}
+
 /// Parses `std::env::args`, runs the requested portfolio on `engine` and prints the result.
 pub fn run(name: &str, engine: Engine) {
     let mut arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -382,107 +441,46 @@ pub fn run(name: &str, engine: Engine) {
     let study = StudyOptions::take(&mut arguments);
     let text = std::fs::read_to_string(&arguments[0]).expect("instance unreadable");
     let seconds: f64 = arguments[1].parse().expect("seconds must be a number");
-    let mut kind = "kp".to_owned();
-    let mut algos = "BRKGA".to_owned();
-    let mut flavor = "toml".to_owned();
-    let mut seed = 42_u64;
-    let mut threads = None;
-    let mut adaptive = true;
-    let mut strategy = 1_u8;
-    let mut prefill = false;
-    let mut targets: Vec<(u32, f64)> = Vec::new();
-    let mut index = 2;
-    while index < arguments.len() {
-        match arguments[index].as_str() {
-            "--problem" => {
-                kind.clone_from(&arguments[index + 1]);
-                index += 1;
-            }
-            "--algo" => {
-                algos.clone_from(&arguments[index + 1]);
-                index += 1;
-            }
-            "--grid" => {
-                flavor.clone_from(&arguments[index + 1]);
-                index += 1;
-            }
-            "--seed" => {
-                seed = arguments[index + 1].parse().expect("seed");
-                index += 1;
-            }
-            "--threads" => {
-                threads = Some(arguments[index + 1].parse().expect("threads"));
-                index += 1;
-            }
-            "--fixed" => adaptive = false,
-            "--prefill" => prefill = true,
-            "--strategy" => {
-                strategy = arguments[index + 1].parse().expect("strategy");
-                index += 1;
-            }
-            "--targets" => {
-                targets = arguments[index + 1]
-                    .split(',')
-                    .map(|pair| {
-                        let (gap, profit) = pair.split_once(':').expect("gap:profit");
-                        (gap.parse().expect("gap"), profit.parse().expect("profit"))
-                    })
-                    .collect();
-                index += 1;
-            }
-            other => panic!("unknown argument {other}"),
-        }
-        index += 1;
-    }
-    let algos = if algos == "all" {
-        "SA,ILS,VNS,BRKGA,BRKGA_CS,PSO,GA,LNS,GRASP,IPR".to_owned()
-    } else {
-        algos
-    };
-    study.require_compatible(name, &algos, adaptive);
-    let mut specs: Vec<Spec> = algos
+    let options = Options::parse(&arguments[2..]);
+    study.require_compatible(name, &options.algorithms, options.adaptive);
+    let mut specs: Vec<Spec> = options
+        .algorithms
         .split(',')
-        .map(|name| spec(name, &flavor, adaptive))
+        .map(|name| spec(name, &options.flavor, options.adaptive))
         .collect();
     study.apply(&mut specs);
     let config = Config {
         time_limit: seconds,
-        seed,
+        seed: options.seed,
         pool_size: 10,
-        threads,
-        ls_strategy: strategy,
-        prefill,
+        threads: options.threads,
+        ls_strategy: options.strategy,
+        prefill: options.prefill,
         max_evaluations: study.max_evaluations,
         sa_t0_auto: study.sa_t0_auto,
         ..Config::default()
     };
-    let (result, extra) = if kind == "rastrigin" {
-        let function = Rastrigin::parse(&text).expect("instance malformed");
-        let result = engine(&function, &specs, &config).expect("run failed");
-        (result, String::new())
-    } else if kind == "tsp" {
-        let tsp = Tsp::parse(&text).expect("instance malformed");
-        let result = engine(&tsp, &specs, &config).expect("run failed");
-        (result, String::new())
-    } else {
-        let problem = Knapsack::parse(&text).expect("instance malformed");
-        let floor = targets
-            .iter()
-            .map(|(_, profit)| *profit)
-            .fold(f64::INFINITY, f64::min);
-        let tracked = Tracked {
-            inner: &problem,
-            reported: targets.iter().map(|_| AtomicBool::new(false)).collect(),
-            targets,
-            floor,
-            origin: Instant::now(),
-        };
-        let result = engine(&tracked, &specs, &config).expect("run failed");
-        let (profit, weight, ok) = problem.solution(&result.best_keys);
-        (
-            result,
-            format!("\"profit\":{profit},\"weight\":{weight},\"feasible\":{ok},"),
-        )
+    let solve = |problem: &dyn Problem| engine(problem, &specs, &config).expect("run failed");
+    let (result, extra) = match options.problem.as_str() {
+        "rastrigin" => {
+            let function = Rastrigin::parse(&text).expect("instance malformed");
+            (solve(&function), String::new())
+        }
+        "tsp" => {
+            let tsp = Tsp::parse(&text).expect("instance malformed");
+            (solve(&tsp), String::new())
+        }
+        _ => {
+            let problem = Knapsack::parse(&text).expect("instance malformed");
+            solve_knapsack(&problem, options.targets, solve)
+        }
     };
-    print_result(result, &algos, seed, &extra, &study, adaptive);
+    print_result(
+        result,
+        &options.algorithms,
+        options.seed,
+        &extra,
+        &study,
+        options.adaptive,
+    );
 }

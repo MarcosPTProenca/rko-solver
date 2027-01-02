@@ -77,6 +77,33 @@ const XC: usize = 6;
 const BEST: usize = 7;
 const XD: usize = 8;
 
+/// Recipe of one simplex point: the arena slot it is built in and the two blended parents.
+#[derive(Clone, Copy, Debug)]
+struct Recipe {
+    slot: usize,
+    first: usize,
+    second: usize,
+    complement: bool,
+}
+
+impl Recipe {
+    /// Describes `slot` as the blend of `first` with `second`, complemented when asked.
+    const fn new(slot: usize, first: usize, second: usize, complement: bool) -> Self {
+        Self {
+            slot,
+            first,
+            second,
+            complement,
+        }
+    }
+}
+
+const CENTROID: Recipe = Recipe::new(X0, X1, X2, false);
+const REFLECTION: Recipe = Recipe::new(XR, X0, X3, true);
+const EXPANSION: Recipe = Recipe::new(XE, XR, X0, true);
+const OUTSIDE_CONTRACTION: Recipe = Recipe::new(XC, XR, X0, false);
+const INSIDE_CONTRACTION: Recipe = Recipe::new(XD, X0, X3, false);
+
 /// How Nelder-Mead picks its two pool vertices.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PoolPolicy {
@@ -111,6 +138,8 @@ pub struct NelderMead {
     rows: Vec<f64>,
     costs: Vec<f64>,
     ends_at: u64,
+    batched: bool,
+    improved: bool,
     last_selection: NmSelectionTrace,
     last_call: Option<NmCallStats>,
 }
@@ -132,6 +161,8 @@ impl NelderMead {
             rows: Vec::new(),
             costs: Vec::new(),
             ends_at: u64::MAX,
+            batched: false,
+            improved: false,
             last_selection: NmSelectionTrace::fallback(),
             last_call: None,
         }
@@ -156,35 +187,29 @@ impl NelderMead {
         }
     }
 
-    fn make(
-        &mut self,
-        first: usize,
-        second: usize,
-        destination: usize,
-        complement: bool,
-        rng: &mut Rng,
-    ) {
-        let mut out = std::mem::take(&mut self.points[destination].keys);
-        out.resize(self.points[first].keys.len(), 0.0);
+    /// Blends the parents of `recipe` into its slot.
+    fn make(&mut self, recipe: Recipe, rng: &mut Rng) {
+        let mut out = std::mem::take(&mut self.points[recipe.slot].keys);
+        out.resize(self.points[recipe.first].keys.len(), 0.0);
         blend_with(
-            &self.points[first].keys,
-            &self.points[second].keys,
-            complement,
+            &self.points[recipe.first].keys,
+            &self.points[recipe.second].keys,
+            recipe.complement,
             &mut out,
             rng,
             self.blend,
         );
-        self.points[destination].keys = out;
+        self.points[recipe.slot].keys = out;
     }
 
-    fn consider(&mut self, slot: usize, improved: &mut bool, improved_origin: &mut bool) {
+    /// Copies a scored point into BEST, recording the improvement, when it is strictly cheaper.
+    fn consider(&mut self, slot: usize) {
         let cost = self.points[slot].cost;
         if cost < self.points[BEST].cost {
             let keys = std::mem::take(&mut self.points[slot].keys);
             self.points[BEST].copy_from(&keys, cost);
             self.points[slot].keys = keys;
-            *improved = true;
-            *improved_origin = true;
+            self.improved = true;
         }
     }
 
@@ -196,17 +221,11 @@ impl NelderMead {
         }
     }
 
-    fn evaluate(
-        &mut self,
-        destination: usize,
-        search: &mut Search<'_>,
-        improved: &mut bool,
-        improved_origin: &mut bool,
-    ) -> Result<f64, Halt> {
+    fn evaluate(&mut self, slot: usize, search: &mut Search<'_>) -> Result<f64, Halt> {
         self.charge(search, 1)?;
-        let cost = search.eval(&self.points[destination].keys)?;
-        self.points[destination].cost = cost;
-        self.consider(destination, improved, improved_origin);
+        let cost = search.eval(&self.points[slot].keys)?;
+        self.points[slot].cost = cost;
+        self.consider(slot);
         Ok(cost)
     }
 
@@ -224,102 +243,85 @@ impl NelderMead {
         Ok(())
     }
 
-    fn step_scalar(
+    /// Cost of one trial point, built and scored on demand unless the step scored its block.
+    fn trial(
         &mut self,
+        recipe: Recipe,
         search: &mut Search<'_>,
         rng: &mut Rng,
-        improved: &mut bool,
-        improved_origin: &mut bool,
-    ) -> Result<(), Halt> {
-        let mut shrink = false;
-        self.make(X0, X3, XR, true, rng);
-        let reflected = self.evaluate(XR, search, improved, improved_origin)?;
-        if reflected < self.points[X1].cost {
-            self.make(XR, X0, XE, true, rng);
-            let expanded = self.evaluate(XE, search, improved, improved_origin)?;
-            if expanded < reflected {
-                self.points.swap(X3, XE);
-            } else {
-                self.points.swap(X3, XR);
-            }
-        } else if reflected < self.points[X2].cost {
-            self.points.swap(X3, XR);
-        } else if reflected < self.points[X3].cost {
-            self.make(XR, X0, XC, false, rng);
-            let contracted = self.evaluate(XC, search, improved, improved_origin)?;
-            if contracted < reflected {
-                self.points.swap(X3, XC);
-            } else {
-                shrink = true;
-            }
-        } else {
-            self.make(X0, X3, XC, false, rng);
-            let contracted = self.evaluate(XC, search, improved, improved_origin)?;
-            if contracted < self.points[X3].cost {
-                self.points.swap(X3, XC);
-            } else {
-                shrink = true;
-            }
+    ) -> Result<f64, Halt> {
+        if self.batched {
+            self.consider(recipe.slot);
+            return Ok(self.points[recipe.slot].cost);
         }
-        if shrink {
-            self.make(X1, X2, XC, false, rng);
-            self.evaluate(XC, search, improved, improved_origin)?;
-            self.points.swap(X2, XC);
-            self.make(X1, X3, XC, false, rng);
-            self.evaluate(XC, search, improved, improved_origin)?;
-            self.points.swap(X3, XC);
+        self.make(recipe, rng);
+        self.evaluate(recipe.slot, search)
+    }
+
+    /// Trial that follows a reflection of cost `reflected` and the cost it must beat, or `None`
+    /// when the reflected point is accepted as it is.
+    fn follow_up(&self, reflected: f64) -> Option<(Recipe, f64)> {
+        if reflected < self.points[X1].cost {
+            Some((EXPANSION, reflected))
+        } else if reflected < self.points[X2].cost {
+            None
+        } else if reflected < self.points[X3].cost {
+            Some((OUTSIDE_CONTRACTION, reflected))
+        } else {
+            Some((INSIDE_CONTRACTION, self.points[X3].cost))
+        }
+    }
+
+    /// Builds and scores the four possible trial points of a step in one block; a problem
+    /// without batch scoring builds each point only when the step needs it.
+    fn score_trials(&mut self, search: &mut Search<'_>, rng: &mut Rng) -> Result<(), Halt> {
+        if !self.batched {
+            return Ok(());
+        }
+        for recipe in [
+            REFLECTION,
+            EXPANSION,
+            OUTSIDE_CONTRACTION,
+            INSIDE_CONTRACTION,
+        ] {
+            self.make(recipe, rng);
+        }
+        self.evaluate_slots(&[XR, XE, XC, XD], search)
+    }
+
+    /// Replaces the worst vertex by the best accepted trial point, or shrinks the simplex.
+    fn step(&mut self, search: &mut Search<'_>, rng: &mut Rng) -> Result<(), Halt> {
+        self.score_trials(search, rng)?;
+        let reflected = self.trial(REFLECTION, search, rng)?;
+        let Some((recipe, bound)) = self.follow_up(reflected) else {
+            self.points.swap(X3, XR);
+            return Ok(());
+        };
+        if self.trial(recipe, search, rng)? < bound {
+            self.points.swap(X3, recipe.slot);
+        } else if recipe.slot == XE {
+            self.points.swap(X3, XR);
+        } else {
+            return self.shrink(search, rng);
         }
         Ok(())
     }
 
-    fn step_batched(
-        &mut self,
-        search: &mut Search<'_>,
-        rng: &mut Rng,
-        improved: &mut bool,
-        improved_origin: &mut bool,
-    ) -> Result<(), Halt> {
-        self.make(X0, X3, XR, true, rng);
-        self.make(XR, X0, XE, true, rng);
-        self.make(XR, X0, XC, false, rng);
-        self.make(X0, X3, XD, false, rng);
-        self.evaluate_slots(&[XR, XE, XC, XD], search)?;
-        self.consider(XR, improved, improved_origin);
-        let reflected = self.points[XR].cost;
-        let mut shrink = false;
-        if reflected < self.points[X1].cost {
-            self.consider(XE, improved, improved_origin);
-            if self.points[XE].cost < reflected {
-                self.points.swap(X3, XE);
-            } else {
-                self.points.swap(X3, XR);
-            }
-        } else if reflected < self.points[X2].cost {
-            self.points.swap(X3, XR);
-        } else if reflected < self.points[X3].cost {
-            self.consider(XC, improved, improved_origin);
-            if self.points[XC].cost < reflected {
-                self.points.swap(X3, XC);
-            } else {
-                shrink = true;
-            }
-        } else {
-            self.consider(XD, improved, improved_origin);
-            if self.points[XD].cost < self.points[X3].cost {
-                self.points.swap(X3, XD);
-            } else {
-                shrink = true;
+    /// Moves the two worse vertices toward the best one.
+    fn shrink(&mut self, search: &mut Search<'_>, rng: &mut Rng) -> Result<(), Halt> {
+        for (slot, vertex) in [(XC, X2), (XD, X3)] {
+            self.make(Recipe::new(slot, X1, vertex, false), rng);
+            if !self.batched {
+                self.evaluate(slot, search)?;
             }
         }
-        if shrink {
-            self.make(X1, X2, XC, false, rng);
-            self.make(X1, X3, XD, false, rng);
+        if self.batched {
             self.evaluate_slots(&[XC, XD], search)?;
-            self.consider(XC, improved, improved_origin);
-            self.consider(XD, improved, improved_origin);
-            self.points.swap(X2, XC);
-            self.points.swap(X3, XD);
+            self.consider(XC);
+            self.consider(XD);
         }
+        self.points.swap(X2, XC);
+        self.points.swap(X3, XD);
         Ok(())
     }
 
@@ -372,14 +374,13 @@ impl NelderMead {
         pool: &Pool,
         rng: &mut Rng,
     ) -> Result<f64, Stop> {
-        let n = keys.len();
         let origin_cost = cost;
         let evals_before = search.evaluations();
         self.blend = search.blend();
         self.last_selection = NmSelectionTrace::fallback();
         self.points[X1].copy_from(keys, cost);
         self.points[BEST].copy_from(keys, cost);
-        match self.descend(n, origin_cost, search, pool, rng) {
+        match self.descend(search, pool, rng) {
             Ok(()) | Err(Halt::Budget) => {}
             Err(Halt::Stop(stop)) => return Err(stop),
         }
@@ -403,7 +404,6 @@ impl NelderMead {
     /// Samples or draws the two non-best simplex vertices and copies improving elites to BEST.
     fn seed_simplex(
         &mut self,
-        n: usize,
         search: &mut Search<'_>,
         pool: &Pool,
         rng: &mut Rng,
@@ -425,21 +425,18 @@ impl NelderMead {
                 second.cost = second_cost;
                 third.cost = third_cost;
             }
-            None => self.draw_random_pair(n, search, rng)?,
+            None => self.draw_random_pair(search, rng)?,
         }
         if self.policy == PoolPolicy::Elite {
-            self.promote_elites();
+            self.consider(X2);
+            self.consider(X3);
         }
         Ok(())
     }
 
     /// Fills the two non-best simplex vertices with random keys and evaluates them.
-    fn draw_random_pair(
-        &mut self,
-        n: usize,
-        search: &mut Search<'_>,
-        rng: &mut Rng,
-    ) -> Result<(), Halt> {
+    fn draw_random_pair(&mut self, search: &mut Search<'_>, rng: &mut Rng) -> Result<(), Halt> {
+        let n = self.points[X1].keys.len();
         for slot in [X2, X3] {
             self.points[slot].keys.resize(n, 0.0);
             random_keys(&mut self.points[slot].keys, rng);
@@ -447,62 +444,33 @@ impl NelderMead {
         self.evaluate_slots(&[X2, X3], search)
     }
 
-    /// Copies each non-best simplex vertex into BEST when it beats the current best cost.
-    fn promote_elites(&mut self) {
-        for slot in [X2, X3] {
-            if self.points[slot].cost < self.points[BEST].cost {
-                let (arena, best) = self.points.split_at_mut(BEST);
-                best[0].copy_from(&arena[slot].keys, arena[slot].cost);
-            }
-        }
-    }
-
-    /// Runs reflection steps until `max_iter` consecutive steps bring no improvement.
-    fn iterate(
-        &mut self,
-        max_iter: usize,
-        search: &mut Search<'_>,
-        rng: &mut Rng,
-        improved: &mut bool,
-        improved_origin: &mut bool,
-    ) -> Result<(), Halt> {
-        let batched = search.batch_size() > 1;
+    /// Seeds the simplex and runs reflection steps until enough consecutive ones bring no
+    /// improvement.
+    fn descend(&mut self, search: &mut Search<'_>, pool: &Pool, rng: &mut Rng) -> Result<(), Halt> {
+        let n = self.points[X1].keys.len();
+        let max_iter = ((n as f64 * (-2.0_f64).exp()) as usize).max(1);
+        self.seed_simplex(search, pool, rng)?;
+        self.batched = search.batch_size() > 1;
+        self.improved = false;
+        self.refresh_centroid(search, rng)?;
         let mut iterations = 1;
         while iterations <= max_iter {
-            if batched {
-                self.step_batched(search, rng, improved, improved_origin)?;
+            self.step(search, rng)?;
+            self.refresh_centroid(search, rng)?;
+            iterations = if std::mem::take(&mut self.improved) {
+                0
             } else {
-                self.step_scalar(search, rng, improved, improved_origin)?;
-            }
-            self.sort_simplex();
-            self.make(X1, X2, X0, false, rng);
-            self.evaluate(X0, search, improved, improved_origin)?;
-            if *improved {
-                *improved = false;
-                iterations = 0;
-            } else {
-                iterations += 1;
-            }
+                iterations + 1
+            };
         }
         Ok(())
     }
 
-    fn descend(
-        &mut self,
-        n: usize,
-        origin_cost: f64,
-        search: &mut Search<'_>,
-        pool: &Pool,
-        rng: &mut Rng,
-    ) -> Result<(), Halt> {
-        let max_iter = ((n as f64 * (-2.0_f64).exp()) as usize).max(1);
-        self.seed_simplex(n, search, pool, rng)?;
+    /// Ranks the simplex, then builds and scores the centroid of its two best vertices.
+    fn refresh_centroid(&mut self, search: &mut Search<'_>, rng: &mut Rng) -> Result<(), Halt> {
         self.sort_simplex();
-        let mut improved = false;
-        let mut improved_origin = self.points[BEST].cost < origin_cost;
-        self.make(X1, X2, X0, false, rng);
-        self.evaluate(X0, search, &mut improved, &mut improved_origin)?;
-        self.iterate(max_iter, search, rng, &mut improved, &mut improved_origin)
+        self.make(CENTROID, rng);
+        self.evaluate(X0, search).map(drop)
     }
 }
 
