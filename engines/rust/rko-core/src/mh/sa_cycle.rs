@@ -58,22 +58,6 @@ pub struct SaCycleOptions {
     pub nonimproving_cycle_restart: bool,
 }
 
-impl SaCycleOptions {
-    /// Returns whether any of the three opt-in SA cycle controls is enabled.
-    #[inline]
-    #[must_use]
-    pub fn any_enabled(self) -> bool {
-        self.cycle_qlearning || self.improving_level_rvnd || self.nonimproving_cycle_restart
-    }
-
-    /// Returns whether the SA loop must maintain a separate `best_keys` witness buffer.
-    #[inline]
-    #[must_use]
-    pub fn tracks_best_keys(self) -> bool {
-        self.improving_level_rvnd || self.nonimproving_cycle_restart
-    }
-}
-
 /// Source used to restart the active SA trajectory after a non-improving completed cycle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SaRestartEvent {

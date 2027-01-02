@@ -1,5 +1,6 @@
 use super::*;
 use crate::problem::Knapsack;
+use std::time::Duration;
 
 fn fixture() -> Knapsack {
     Knapsack::new(&[10, 20, 30], &[5, 6, 7], 12)
