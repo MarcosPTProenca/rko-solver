@@ -71,6 +71,8 @@ struct Manifest {
     image: String,
     /// Identity of the core that evaluated it.
     core: Value,
+    /// Evaluations per search of the campaign that evaluated it.
+    max_evaluations: u64,
 }
 
 /// Settings of a replay.
@@ -78,8 +80,8 @@ struct Manifest {
 pub struct Replay {
     /// Seed of the solver.
     pub seed: u64,
-    /// Evaluations after which each search stops.
-    pub max_evaluations: u64,
+    /// Evaluations after which each search stops; `None` takes the budget of the campaign.
+    pub max_evaluations: Option<u64>,
     /// Search seconds, a safety ceiling.
     pub seconds: u64,
     /// Compilation seconds.
@@ -254,7 +256,7 @@ pub fn replay(
     let job = Job {
         instance,
         seed: settings.seed,
-        max_evaluations: settings.max_evaluations,
+        max_evaluations: settings.max_evaluations.unwrap_or(manifest.max_evaluations),
         seconds: settings.seconds,
     };
     let (binary_sha256, document) = execute(
@@ -268,7 +270,7 @@ pub fn replay(
     result["source_sha256"] = json!(source.sha256());
     result["binary_sha256"] = json!(binary_sha256);
     result["seed"] = json!(settings.seed);
-    result["max_evaluations_per_search"] = json!(settings.max_evaluations);
+    result["max_evaluations_per_search"] = json!(job.max_evaluations);
     result["runtime"] = json!(runtime);
     Ok(result)
 }

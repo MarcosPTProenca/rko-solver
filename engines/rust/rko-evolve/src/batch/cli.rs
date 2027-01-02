@@ -39,19 +39,13 @@ fn operate(
         .map_err(Failure::run)
 }
 
-/// Optional budget in seconds.
-fn seconds(options: &Options, name: &str) -> Result<Option<u64>, Failure> {
-    let value: u64 = options.optional(name, 0)?;
-    Ok(options.confirmed(name).then_some(value))
-}
-
 /// The bounds that the owner asks for.
 fn bounds(options: &Options) -> Result<Bounds, Failure> {
     Ok(Bounds {
         attempts: u32::try_from(options.number("--attempts")?)
             .map_err(|_| Failure::usage("invalid value for --attempts"))?,
-        cpu_seconds: seconds(options, "--cpu-seconds")?,
-        elapsed_seconds: seconds(options, "--elapsed-seconds")?,
+        cpu_seconds: options.given("--cpu-seconds")?,
+        elapsed_seconds: options.given("--elapsed-seconds")?,
     })
 }
 

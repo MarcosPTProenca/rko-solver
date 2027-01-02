@@ -32,6 +32,7 @@ use crate::runner::Runner;
 use crate::source::Source;
 use crate::source::sha256;
 use crate::spec::Direction;
+use crate::spec::Limits;
 use crate::spec::PanelInstance;
 use crate::spec::Spec;
 use problem_package::input::Object;
@@ -100,6 +101,29 @@ pub fn reservation(spec: &Spec) -> f64 {
     };
     let compilation = spec.limits.compile_seconds + GRACE_SECONDS;
     (compilation + (cell + verify) * spec.cells() as u64) as f64
+}
+
+/// Requires that the limits hold at least the evaluation of the seed.
+///
+/// # Errors
+///
+/// Names the reservation and the smaller limit, because such a protocol could never
+/// calibrate and cannot be changed once it is frozen.
+pub fn check_capacity(spec: &Spec) -> Result<(), String> {
+    let (reserved, cells) = (reservation(spec) as u64, spec.cells());
+    let Limits {
+        cpu_seconds,
+        elapsed_seconds,
+        ..
+    } = spec.limits;
+    let limit = cpu_seconds.min(elapsed_seconds);
+    if reserved <= limit {
+        return Ok(());
+    }
+    Err(format!(
+        "one evaluation of {cells} cells reserves {reserved} s and the limits allow {limit} s; \
+         use fewer instances or solver seeds, or lower cell_seconds or compile_seconds"
+    ))
 }
 
 /// Work that a worker claims to have done.

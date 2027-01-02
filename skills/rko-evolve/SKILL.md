@@ -142,7 +142,7 @@ Never delete or edit campaign files to win back an attempt or time.
 
 ```bash
 rko-evolve export "$CAMPAIGN" --output "$EXPORT"
-rko-evolve replay "$EXPORT" --sha256 "$HASH" --instance "$INSTANCE" --seed 1 --max-evaluations 2000
+rko-evolve replay "$EXPORT" --sha256 "$HASH" --instance "$INSTANCE" --seed 1
 ```
 
 Report the loss of the seed and of the result, the greedy controls from `status`, the attempts
