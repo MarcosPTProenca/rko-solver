@@ -62,8 +62,11 @@ impl Repository {
     }
 
     /// Run Git and return its standard output, or its standard error as a failure.
+    ///
+    /// Paths outside ASCII are printed as they are, so a suffix test sees their real end.
     pub fn git(&self, arguments: &[&str]) -> Result<String> {
-        let output = self.output("git", arguments)?;
+        let unquoted = ["-c", "core.quotepath=off"];
+        let output = self.output("git", &[&unquoted[..], arguments].concat())?;
         if !output.status.success() {
             let error = String::from_utf8_lossy(&output.stderr);
             return Err(format!("git {}: {}", arguments.join(" "), error.trim()).into());

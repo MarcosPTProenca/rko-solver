@@ -141,10 +141,14 @@ fn document_command_checks_staged_and_committed_additions() {
     let base = scratch.commit();
     assert_eq!(scratch.xtask(&["document-noise", "--staged"]).0, 0);
     scratch.write("notes.md", "notes");
-    scratch.git(&["add", "notes.md"]);
+    scratch.write("docs/anotações.md", "notes");
+    scratch.git(&["add", "--all"]);
     let (status, output) = scratch.xtask(&["document-noise", "--staged"]);
     assert_eq!(status, 1);
-    assert!(output.contains("- notes.md"), "{output}");
+    assert!(
+        output.contains("- docs/anotações.md\n- notes.md"),
+        "{output}"
+    );
     scratch.commit();
     let since = xtask::document_noise::Change::Since(&base);
     let report = xtask::document_noise::check(&scratch.repository, &since).unwrap();

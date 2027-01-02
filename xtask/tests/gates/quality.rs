@@ -61,6 +61,18 @@ fn every_branch_construct_counts_once() {
         ),
         ("run(|| 1); let f = || 2; a.map(|x| x);", 1),
         ("a(b || c);", 2),
+        ("match matches!(x, 1 if y) { A => 1, B => 2, _ => 3 };", 4),
+        (
+            "match matches! { x, 1 if y } { A => 1, B => 2, _ => 3 };",
+            4,
+        ),
+        ("match unsafe { y() } { A => 1, B => 2, _ => 3 };", 3),
+        (
+            "match { let z = P { a }; z } { A => 1, B => 2, _ => 3 };",
+            3,
+        ),
+        ("match if y { 1 } else { 2 } { A => 1, _ => 2 };", 3),
+        ("if matches!(x, 1 if y) { a() } else { b() }", 3),
         ("let s = \"if a && b { for }\"; /* if && || */", 1),
     ] {
         assert_eq!(complexity(body), expected, "{body}");
@@ -91,10 +103,29 @@ fn nested_functions_and_bodiless_declarations_are_kept_apart() {
 }
 
 #[test]
+fn a_const_argument_is_not_a_function_body() {
+    let text = "trait T { fn a() -> P<{ 1 }>; }\n\
+                fn b() -> P<{ 1 }> { if x {} }\n\
+                fn c<U>() where U: V, { if x {} }\n\
+                fn d() -> ! { if x {} }\n\
+                trait U { fn e() -> !; }\n";
+    let found: Vec<(String, u64)> = measure(text)
+        .into_iter()
+        .map(|function| (function.name, function.complexity))
+        .collect();
+    let expected = [("b", 2), ("c", 3), ("d", 2)];
+    assert_eq!(
+        found,
+        expected.map(|(name, value)| (name.to_string(), value))
+    );
+}
+
+#[test]
 fn parameters_ignore_generics_and_trailing_commas() {
     for (signature, expected) in [
         ("fn f()", 0),
         ("fn f(&self, a: u8,)", 2),
+        ("fn f<T: P<<A as B>::C>, U: Fn(u8)>(a: T, b: U, c: u8)", 3),
         (
             "fn f<'a, T: Fn(u8, u8) -> u8>(a: &'a T, b: HashMap<K, V>)",
             2,

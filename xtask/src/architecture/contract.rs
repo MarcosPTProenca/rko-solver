@@ -8,11 +8,12 @@
 //! Flow: parse, build layers, packages, boundaries and exceptions, then reject unsound entries.
 //!
 //! Criteria: every package names a declared layer; every exception names a declared package and a
-//! reason.
+//! reason. A field of the wrong type is an error, because dropping it would disable its rule.
 //!
 //! Inputs/outputs: contract text in, [`Contract`] out.
 
 use crate::Result;
+use serde::de::DeserializeOwned;
 use std::collections::{BTreeMap, BTreeSet};
 use toml::{Table, Value};
 
@@ -68,13 +69,12 @@ impl Contract {
         let mut contract = Self {
             layers: layers(&document)?,
             packages: BTreeMap::new(),
-            boundaries: tables(&document, "boundary")
-                .map(boundary)
-                .collect::<Result<_>>()?,
+            boundaries: Vec::new(),
             exceptions: BTreeMap::new(),
         };
-        tables(&document, "package").try_for_each(|entry| contract.add_package(entry))?;
-        tables(&document, "exception").try_for_each(|entry| contract.add_exception(entry))?;
+        contract.add_each(&document, "boundary", Self::add_boundary)?;
+        contract.add_each(&document, "package", Self::add_package)?;
+        contract.add_each(&document, "exception", Self::add_exception)?;
         Ok(contract)
     }
 
@@ -85,30 +85,42 @@ impl Contract {
             .any(|layer| layer.isolated && path.starts_with(&layer.root))
     }
 
+    fn add_each(
+        &mut self,
+        document: &Table,
+        name: &str,
+        add: fn(&mut Self, &Table) -> Result<()>,
+    ) -> Result<()> {
+        let entries: Vec<Table> = defaulted(document, name)?;
+        entries.iter().try_for_each(|entry| add(self, entry))
+    }
+
+    fn add_boundary(&mut self, entry: &Table) -> Result<()> {
+        self.boundaries.push(Boundary {
+            rule: required(entry, "rule")?,
+            modules: required(entry, "modules")?,
+        });
+        Ok(())
+    }
+
     fn add_package(&mut self, entry: &Table) -> Result<()> {
-        let path = string(entry, "path")?;
-        let layer = string(entry, "layer")?;
+        let path: String = required(entry, "path")?;
+        let layer: String = required(entry, "layer")?;
         if !self.layers.contains_key(&layer) {
             return Err(format!("{CONTRACT}: {path} names unknown layer {layer}").into());
         }
-        let modules = entry.get("modules").and_then(Value::as_table);
-        let modules = modules
-            .into_iter()
-            .flatten()
-            .filter_map(|(name, file)| Some((name.clone(), file.as_str()?.to_string())))
-            .collect();
         let package = Package {
             layer,
-            dependencies: strings(entry, "dependencies").into_iter().collect(),
-            modules,
+            dependencies: defaulted(entry, "dependencies")?,
+            modules: defaulted(entry, "modules")?,
         };
         self.packages.insert(path, package);
         Ok(())
     }
 
     fn add_exception(&mut self, entry: &Table) -> Result<()> {
-        let package = string(entry, "package")?;
-        let reason = string(entry, "reason").unwrap_or_default();
+        let package: String = required(entry, "package")?;
+        let reason: String = defaulted(entry, "reason")?;
         if reason.trim().is_empty() || !self.packages.contains_key(&package) {
             return Err(format!(
                 "{CONTRACT}: exception of {package} needs a declared package and a reason"
@@ -116,7 +128,7 @@ impl Contract {
             .into());
         }
         let files = self.exceptions.entry(package).or_default();
-        files.extend(strings(entry, "files"));
+        files.extend(required::<Vec<String>>(entry, "files")?);
         Ok(())
     }
 }
@@ -131,49 +143,31 @@ fn versioned(text: &str) -> Result<Table> {
     Ok(document)
 }
 
-fn boundary(entry: &Table) -> Result<Boundary> {
-    Ok(Boundary {
-        rule: string(entry, "rule")?,
-        modules: strings(entry, "modules"),
-    })
-}
-
 fn layers(document: &Table) -> Result<BTreeMap<String, Layer>> {
-    let declared = document.get("layers").and_then(Value::as_table);
-    let declared = declared.ok_or_else(|| format!("{CONTRACT}: [layers] is missing"))?;
+    let declared: BTreeMap<String, Table> = required(document, "layers")?;
     let mut layers = BTreeMap::new();
-    for (name, value) in declared {
-        let entry = value
-            .as_table()
-            .ok_or_else(|| format!("{CONTRACT}: layer {name} is not a table"))?;
-        let flag = |field: &str| entry.get(field).and_then(Value::as_bool) == Some(true);
+    for (name, entry) in &declared {
         let layer = Layer {
-            root: string(entry, "root")?,
-            may_depend_on: strings(entry, "may_depend_on"),
-            isolated: flag("isolated"),
-            module_boundaries: flag("module_boundaries"),
+            root: required(entry, "root")?,
+            may_depend_on: required(entry, "may_depend_on")?,
+            isolated: defaulted(entry, "isolated")?,
+            module_boundaries: defaulted(entry, "module_boundaries")?,
         };
         layers.insert(name.clone(), layer);
     }
     Ok(layers)
 }
 
-fn tables<'t>(document: &'t Table, name: &str) -> impl Iterator<Item = &'t Table> {
-    let entries = document.get(name).and_then(Value::as_array);
-    entries.into_iter().flatten().filter_map(Value::as_table)
+fn defaulted<T: DeserializeOwned + Default>(entry: &Table, field: &str) -> Result<T> {
+    Ok(optional(entry, field)?.unwrap_or_default())
 }
 
-fn string(entry: &Table, field: &str) -> Result<String> {
-    let value = entry.get(field).and_then(Value::as_str);
-    value
-        .map(str::to_string)
-        .ok_or_else(|| format!("{CONTRACT}: an entry has no text field `{field}`").into())
+fn required<T: DeserializeOwned>(entry: &Table, field: &str) -> Result<T> {
+    optional(entry, field)?
+        .ok_or_else(|| format!("{CONTRACT}: an entry has no field `{field}`").into())
 }
 
-fn strings(entry: &Table, field: &str) -> Vec<String> {
-    let values = entry.get(field).and_then(Value::as_array);
-    let values = values.into_iter().flatten();
-    values
-        .filter_map(|value| value.as_str().map(str::to_string))
-        .collect()
+fn optional<T: DeserializeOwned>(entry: &Table, field: &str) -> Result<Option<T>> {
+    let value = entry.get(field).cloned().map(Value::try_into).transpose();
+    value.map_err(|error| format!("{CONTRACT}: field `{field}`: {error}").into())
 }
