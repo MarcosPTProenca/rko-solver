@@ -8,6 +8,8 @@ Technical approach:
 - Reuses the relative-gain, bootstrap and cell-classification rules shared with the #246 study
   (`benchmarks.nm_exchange.report`), which apply the same `+-0.5%` margin and sign test.
 - Adds the DE-specific parts: four contrasts decided per regime, with equal-wall admissibility.
+- `ReportText` carries the study-specific title, protocol path and limitations, so other
+  single-search qualifications (the #249 ACOR study) reuse the same statistics and layout.
 
 Flow (pseudocode):
 1. Group raw rows by `(regime, contrast, family)` and compute cell statistics.
@@ -35,6 +37,7 @@ from benchmarks.nm_exchange.report import TIE_TOL
 from benchmarks.nm_exchange.report import bootstrap_ci
 from benchmarks.nm_exchange.report import classify_cell
 from benchmarks.nm_exchange.report import relative_gain
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -63,7 +66,40 @@ SUMMARY_FIELDS = (
     "verdict",
 )
 
-__all__ = ["relative_gain", "summarize_rows", "write_artifacts"]
+__all__ = ["DE_TEXT", "ReportText", "relative_gain", "summarize_rows", "write_artifacts"]
+
+
+@dataclass(frozen=True)
+class ReportText:
+    """Study-specific wording of the LaTeX report and the forest plot.
+
+    Attributes:
+        title (str): LaTeX-escaped report title.
+        protocol_path (str): LaTeX-escaped path of the preregistered protocol.
+        limitations (tuple[str, ...]): LaTeX-escaped limitation items.
+        svg_title (str): Plain-text forest-plot heading.
+    """
+
+    title: str
+    protocol_path: str
+    limitations: tuple[str, ...]
+    svg_title: str
+
+
+DE_TEXT = ReportText(
+    title="RKO \\#279 / \\#248 Scientific Qualification: Differential Evolution",
+    protocol_path="benchmarks/de\\_variants/protocol.md",
+    limitations=(
+        "One thread, one parameter profile and one time budget of 0.1 s; results do "
+        "not extend to longer runs.",
+        "The mixed-strategy probability is fixed at 0.5, so pure rand/1 and pure "
+        "current-to-best/1 are not isolated.",
+        "No comparison against the pinned upstream RKO C++ 3.0 reference (\\#275).",
+        "Sign-test $p$-values are uncorrected across cells.",
+        "DE stays opt-in and outside the default portfolio pending \\#115.",
+    ),
+    svg_title="RKO #279/#248 DE: mean relative gain, 95% bootstrap CI (+/-8% axis)",
+)
 
 
 def _finite(rows: list[dict[str, Any]], key: str) -> list[float]:
@@ -277,6 +313,7 @@ def render_tex(
     raw_rows: list[dict[str, Any]],
     host: dict[str, Any],
     protocol_commit: str,
+    text: ReportText = DE_TEXT,
 ) -> str:
     """Render the standalone LaTeX report.
 
@@ -285,6 +322,7 @@ def render_tex(
         raw_rows (list[dict[str, Any]]): Raw paired rows.
         host (dict[str, Any]): Host provenance mapping.
         protocol_commit (str): Git hash of the preregistered protocol commit.
+        text (ReportText): Study-specific wording.
 
     Returns:
         str: LaTeX document compilable by `pdflatex` without extra packages beyond booktabs.
@@ -294,13 +332,14 @@ def render_tex(
     admissible = sum(1 for r in timed if _admissible(r))
     busy = _median(_finite(raw_rows, "max_cpu_busy"))
     commit = _tex(protocol_commit)
+    limitations = "".join(f"  \\item {item}\n" for item in text.limitations)
     return (
         "\\documentclass[10pt]{article}\n\\usepackage[margin=1.3cm,landscape]{geometry}\n"
         "\\usepackage{booktabs}\n\\usepackage{array}\n"
-        "\\title{RKO \\#279 / \\#248 Scientific Qualification: Differential Evolution}\n"
+        f"\\title{{{text.title}}}\n"
         f"\\date{{Protocol commit \\texttt{{{commit}}}}}\n\\begin{{document}}\n\\maketitle\n"
         "\\section*{Protocol and Provenance}\n"
-        "Preregistered protocol: \\texttt{benchmarks/de\\_variants/protocol.md} "
+        f"Preregistered protocol: \\texttt{{{text.protocol_path}}} "
         f"(commit \\texttt{{{commit}}}). "
         "Each arm is one search (\\texttt{--mode single:<algo>}); positive gains favor Arm B, "
         "the second name of each contrast label.\n"
@@ -312,23 +351,18 @@ def render_tex(
         "\\section*{Preregistered Decisions}\n\\begin{itemize}\n"
         f"{_decision_items(summaries)}\n\\end{{itemize}}\n"
         "\\section*{Limitations}\n\\begin{itemize}\n"
-        "  \\item One thread, one parameter profile and one time budget of 0.1 s; results do "
-        "not extend to longer runs.\n"
-        "  \\item The mixed-strategy probability is fixed at 0.5, so pure rand/1 and pure "
-        "current-to-best/1 are not isolated.\n"
-        "  \\item No comparison against the pinned upstream RKO C++ 3.0 reference (\\#275).\n"
-        "  \\item Sign-test $p$-values are uncorrected across cells.\n"
-        "  \\item DE stays opt-in and outside the default portfolio pending \\#115.\n"
+        f"{limitations}"
         "\\end{itemize}\n"
         f"{instance_tables(raw_rows)}\\end{{document}}\n"
     )
 
 
-def render_svg(summaries: list[dict[str, Any]]) -> str:
+def render_svg(summaries: list[dict[str, Any]], text: ReportText = DE_TEXT) -> str:
     """Render a forest plot of mean relative gain with 95% bootstrap intervals.
 
     Args:
         summaries (list[dict[str, Any]]): Summary rows.
+        text (ReportText): Study-specific wording.
 
     Returns:
         str: Standalone SVG document.
@@ -344,8 +378,7 @@ def render_svg(summaries: list[dict[str, Any]]) -> str:
     lines = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="860" height="{height}">',
         '<rect width="100%" height="100%" fill="#ffffff"/>',
-        '<text x="16" y="24" font-family="monospace" font-size="13">'
-        "RKO #279/#248 DE: mean relative gain, 95% bootstrap CI (+/-8% axis)</text>",
+        f'<text x="16" y="24" font-family="monospace" font-size="13">{text.svg_title}</text>',
         f'<line x1="{x_pos(0):.1f}" y1="{top - 8}" x2="{x_pos(0):.1f}" y2="{height - 24}" '
         'stroke="#444444" stroke-dasharray="4,3"/>',
     ]
@@ -373,6 +406,7 @@ def write_artifacts(
     raw_rows: list[dict[str, Any]],
     host: dict[str, Any],
     protocol_commit: str,
+    text: ReportText = DE_TEXT,
 ) -> list[dict[str, Any]]:
     """Write `summary.csv`, `paired_differences.svg` and `report.tex`.
 
@@ -381,6 +415,7 @@ def write_artifacts(
         raw_rows (list[dict[str, Any]]): Raw paired rows.
         host (dict[str, Any]): Host provenance mapping.
         protocol_commit (str): Git hash of the preregistered protocol commit.
+        text (ReportText): Study-specific wording.
 
     Returns:
         list[dict[str, Any]]: The summary rows that were written.
@@ -391,8 +426,8 @@ def write_artifacts(
         writer = csv.DictWriter(handle, fieldnames=list(SUMMARY_FIELDS))
         writer.writeheader()
         writer.writerows(summaries)
-    (out_dir / "paired_differences.svg").write_text(render_svg(summaries), encoding="utf-8")
+    (out_dir / "paired_differences.svg").write_text(render_svg(summaries, text), encoding="utf-8")
     (out_dir / "report.tex").write_text(
-        render_tex(summaries, raw_rows, host, protocol_commit), encoding="utf-8"
+        render_tex(summaries, raw_rows, host, protocol_commit, text), encoding="utf-8"
     )
     return summaries

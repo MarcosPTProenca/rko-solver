@@ -1,0 +1,99 @@
+\documentclass[10pt]{article}
+\usepackage[margin=1.3cm,landscape]{geometry}
+\usepackage{booktabs}
+\usepackage{array}
+\title{RKO \#279 / \#249 Scientific Qualification: Continuous Ant Colony Optimization}
+\date{Protocol commit \texttt{f270011}}
+\begin{document}
+\maketitle
+\section*{Protocol and Provenance}
+Preregistered protocol: \texttt{benchmarks/acor\_variants/protocol.md} (commit \texttt{f270011}). Each arm is one search (\texttt{--mode single:<algo>}); positive gains favor Arm B, the second name of each contrast label.
+Total pairs: 720 (720 with both runs verified). Equal-wall pairs admissible at CPU busy $\le 0.25$: 0/360; median pair max CPU busy 0.967. Host: x86\_64, 6 CPUs, kernel 6.18.33.2-microsoft-standard-WSL2.
+\section*{Results}
+\begin{center}
+\scriptsize
+\begin{tabular}{@{}lllrrrrrrl@{}}
+\toprule
+Regime & Contrast & Family & W/T/L & Mean $\Delta$ (\%) & 95\% CI (\%) & Sign $p$ & Eval B/A & Time B/A & Verdict \\
+\midrule
+fixed\_eval & online\_vs\_fixed & tsp & 9/0/21 & -4.105 & [-7.522, -1.019] & 0.0428 & 1.000 & 1.107 & regression \\
+fixed\_eval & online\_vs\_fixed & mdkp & 15/0/15 & +0.375 & [-0.932, +1.778] & 1.0000 & 1.000 & 1.002 & inconclusive \\
+fixed\_eval & online\_vs\_fixed & qap & 10/4/16 & -0.036 & [-1.724, +1.715] & 0.3269 & 1.000 & 0.899 & inconclusive \\
+fixed\_eval & acor\_vs\_multistart & tsp & 30/0/0 & +60.860 & [+59.309, +62.453] & 0.0000 & 1.000 & 0.650 & superior \\
+fixed\_eval & acor\_vs\_multistart & mdkp & 6/0/24 & -4.722 & [-6.943, -2.708] & 0.0014 & 1.000 & 0.328 & regression \\
+fixed\_eval & acor\_vs\_multistart & qap & 30/0/0 & +14.221 & [+9.384, +19.315] & 0.0000 & 1.000 & 0.835 & superior \\
+fixed\_eval & acor\_vs\_brkga & tsp & 30/0/0 & +25.917 & [+23.168, +28.582] & 0.0000 & 1.000 & 0.627 & superior \\
+fixed\_eval & acor\_vs\_brkga & mdkp & 23/0/7 & +2.558 & [+1.083, +3.884] & 0.0052 & 1.000 & 0.390 & superior \\
+fixed\_eval & acor\_vs\_brkga & qap & 30/0/0 & +10.020 & [+6.132, +14.099] & 0.0000 & 1.000 & 0.797 & superior \\
+fixed\_eval & acor\_vs\_pso & tsp & 30/0/0 & +25.023 & [+21.651, +28.273] & 0.0000 & 1.000 & 0.565 & superior \\
+fixed\_eval & acor\_vs\_pso & mdkp & 17/0/13 & +0.745 & [-0.532, +2.033] & 0.5847 & 1.000 & 0.405 & inconclusive \\
+fixed\_eval & acor\_vs\_pso & qap & 29/0/1 & +11.422 & [+6.954, +16.322] & 0.0000 & 1.000 & 0.785 & superior \\
+equal\_wall & online\_vs\_fixed & tsp & 16/1/13 & -0.527 & [-3.098, +1.881] & 0.7111 & 1.052 & 1.000 & inconclusive \\
+equal\_wall & online\_vs\_fixed & mdkp & 19/0/11 & +0.490 & [-0.698, +1.713] & 0.2005 & 1.034 & 1.000 & inconclusive \\
+equal\_wall & online\_vs\_fixed & qap & 5/21/4 & +0.141 & [-0.353, +0.735] & 1.0000 & 1.051 & 1.000 & inconclusive \\
+equal\_wall & acor\_vs\_multistart & tsp & 30/0/0 & +63.299 & [+62.084, +64.662] & 0.0000 & 1.596 & 1.000 & superior \\
+equal\_wall & acor\_vs\_multistart & mdkp & 16/0/14 & +1.425 & [-0.203, +3.112] & 0.8555 & 3.234 & 1.000 & inconclusive \\
+equal\_wall & acor\_vs\_multistart & qap & 30/0/0 & +11.928 & [+7.874, +15.918] & 0.0000 & 1.197 & 0.999 & superior \\
+equal\_wall & acor\_vs\_brkga & tsp & 30/0/0 & +19.988 & [+17.456, +22.479] & 0.0000 & 1.576 & 1.000 & superior \\
+equal\_wall & acor\_vs\_brkga & mdkp & 14/0/16 & +0.353 & [-0.867, +1.728] & 0.8555 & 2.680 & 1.000 & inconclusive \\
+equal\_wall & acor\_vs\_brkga & qap & 27/3/0 & +5.995 & [+3.657, +8.719] & 0.0000 & 1.270 & 1.000 & superior \\
+equal\_wall & acor\_vs\_pso & tsp & 30/0/0 & +20.301 & [+17.247, +23.526] & 0.0000 & 1.675 & 1.000 & superior \\
+equal\_wall & acor\_vs\_pso & mdkp & 12/0/18 & -0.105 & [-1.352, +1.198] & 0.3616 & 2.546 & 1.000 & inconclusive \\
+equal\_wall & acor\_vs\_pso & qap & 29/1/0 & +8.895 & [+5.438, +12.389] & 0.0000 & 1.289 & 1.000 & superior \\
+\bottomrule
+\end{tabular}
+\end{center}
+\section*{Preregistered Decisions}
+\begin{itemize}
+  \item \texttt{online\_vs\_fixed} in \texttt{fixed\_eval}: \textbf{Not supported} --- at least one family regressed beyond -0.5\%; 90 pairs.
+  \item \texttt{acor\_vs\_multistart} in \texttt{fixed\_eval}: \textbf{Not supported} --- at least one family regressed beyond -0.5\%; 90 pairs.
+  \item \texttt{acor\_vs\_brkga} in \texttt{fixed\_eval}: \textbf{Supported} --- superior family and no regression; 90 pairs.
+  \item \texttt{acor\_vs\_pso} in \texttt{fixed\_eval}: \textbf{Supported} --- superior family and no regression; 90 pairs.
+  \item \texttt{online\_vs\_fixed} in \texttt{equal\_wall}: \textbf{Inconclusive} --- no family's whole 95\% interval lies beyond +-0.5\%; 0/90 pairs admissible.
+  \item \texttt{acor\_vs\_multistart} in \texttt{equal\_wall}: \textbf{Supported, not admissible} --- superior family found on a loaded host; 0/90 pairs admissible.
+  \item \texttt{acor\_vs\_brkga} in \texttt{equal\_wall}: \textbf{Supported, not admissible} --- superior family found on a loaded host; 0/90 pairs admissible.
+  \item \texttt{acor\_vs\_pso} in \texttt{equal\_wall}: \textbf{Supported, not admissible} --- superior family found on a loaded host; 0/90 pairs admissible.
+\end{itemize}
+\section*{Limitations}
+\begin{itemize}
+  \item One thread, one parameter profile and one time budget of 0.1 s; results do not extend to longer runs.
+  \item Best-ant RVND refinement and the $10^{-3}$ exploration floor are fixed in the core and are not ablated; they stay open in \#279.
+  \item Online control resizes the archive, so \texttt{fixed\_eval} compares equal evaluations, not equal time.
+  \item No continuous family and no comparison against the pinned upstream RKO C++ 3.0 reference (\#275).
+  \item Sign-test $p$-values are uncorrected across cells.
+  \item ACOR stays opt-in and outside the default portfolio pending \#115.
+\end{itemize}
+\section*{Per-instance wins/ties/losses}
+\noindent\textbf{fixed eval}\par\noindent
+{\scriptsize\begin{tabular}{lrrrr}
+\hline
+Instance & online\_vs\_fixed & acor\_vs\_multistart & acor\_vs\_brkga & acor\_vs\_pso \\
+\hline
+eil51 & 2/0/8 & 10/0/0 & 10/0/0 & 10/0/0 \\
+berlin52 & 4/0/6 & 10/0/0 & 10/0/0 & 10/0/0 \\
+st70 & 3/0/7 & 10/0/0 & 10/0/0 & 10/0/0 \\
+mknapcb1:0 & 6/0/4 & 1/0/9 & 8/0/2 & 5/0/5 \\
+mknapcb1:1 & 6/0/4 & 3/0/7 & 8/0/2 & 6/0/4 \\
+mknapcb1:2 & 3/0/7 & 2/0/8 & 7/0/3 & 6/0/4 \\
+nug12 & 3/1/6 & 10/0/0 & 10/0/0 & 10/0/0 \\
+had12 & 3/3/4 & 10/0/0 & 10/0/0 & 10/0/0 \\
+chr12a & 4/0/6 & 10/0/0 & 10/0/0 & 9/0/1 \\
+\hline
+\end{tabular}}\par\medskip
+\noindent\textbf{equal wall}\par\noindent
+{\scriptsize\begin{tabular}{lrrrr}
+\hline
+Instance & online\_vs\_fixed & acor\_vs\_multistart & acor\_vs\_brkga & acor\_vs\_pso \\
+\hline
+eil51 & 6/1/3 & 10/0/0 & 10/0/0 & 10/0/0 \\
+berlin52 & 6/0/4 & 10/0/0 & 10/0/0 & 10/0/0 \\
+st70 & 4/0/6 & 10/0/0 & 10/0/0 & 10/0/0 \\
+mknapcb1:0 & 7/0/3 & 2/0/8 & 3/0/7 & 2/0/8 \\
+mknapcb1:1 & 7/0/3 & 8/0/2 & 7/0/3 & 6/0/4 \\
+mknapcb1:2 & 5/0/5 & 6/0/4 & 4/0/6 & 4/0/6 \\
+nug12 & 1/7/2 & 10/0/0 & 10/0/0 & 10/0/0 \\
+had12 & 2/7/1 & 10/0/0 & 8/2/0 & 9/1/0 \\
+chr12a & 2/7/1 & 10/0/0 & 9/1/0 & 10/0/0 \\
+\hline
+\end{tabular}}\par\medskip
+\end{document}
