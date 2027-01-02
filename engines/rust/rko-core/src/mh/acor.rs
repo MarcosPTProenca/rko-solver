@@ -439,13 +439,10 @@ fn run_generation(
             best_ant = index;
         }
     }
-    let refined_cost = local.rvnd(
+    let refined_cost = context.rvnd(
+        local,
         &mut buffers.ants[best_ant * n..(best_ant + 1) * n],
         buffers.ant_costs[best_ant],
-        context.strategy,
-        context.search,
-        context.pool,
-        context.rng,
     )?;
     buffers.ant_costs[best_ant] = refined_cost;
     Ok((best_ant, refined_cost))
@@ -538,12 +535,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
     let n = context.search.dimension();
     let mut adapter = Adapter::new(spec, context)?;
     let mut params = Parameters::from(adapter.params());
-    let mut archive = Population::new(n, params.k);
-    random_keys(&mut archive.keys, context.rng);
-    context
-        .search
-        .eval_rows(&archive.keys, &mut archive.costs)?;
-    archive.rank(params.k);
+    let mut archive = Population::random(params.k, context)?;
     let mut best_cost = archive.costs[archive.order[0]];
     context.publish(best_cost, archive.ranked(0));
     let mut buffers = Buffers::new(n, params.k, params.m);

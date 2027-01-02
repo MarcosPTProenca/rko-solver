@@ -47,7 +47,7 @@
 
 use super::population::Population;
 use super::{Adapter, Context, Spec};
-use crate::{local_search::LocalSearch, operators::random_keys, rng::Rng, search::Stop};
+use crate::{local_search::LocalSearch, rng::Rng, search::Stop};
 
 /// Smallest population for which DE keeps the target and three distinct donors.
 pub const MIN_POPULATION: usize = 4;
@@ -408,14 +408,7 @@ fn refine_best(
     buffers
         .refined
         .copy_from_slice(&buffers.trials[best_trial * n..(best_trial + 1) * n]);
-    let refined_cost = searcher.rvnd(
-        &mut buffers.refined,
-        best_offspring,
-        context.strategy,
-        context.search,
-        context.pool,
-        context.rng,
-    )?;
+    let refined_cost = context.rvnd(searcher, &mut buffers.refined, best_offspring)?;
     if refined_cost <= current.costs[best_trial] {
         current
             .slot_mut(best_trial)
@@ -475,13 +468,8 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
     let options = context.de_options;
     let mut adapter = Adapter::new(spec, context)?;
     let mut params = Parameters::from(adapter.params());
-    let mut current = Population::new(n, params.p);
+    let mut current = Population::random(params.p, context)?;
     let mut scratch: Vec<f64> = Vec::new();
-    random_keys(&mut current.keys, context.rng);
-    context
-        .search
-        .eval_rows(&current.keys, &mut current.costs)?;
-    current.rank(params.p);
     let mut best = current.ranked(0).to_vec();
     let mut best_cost = current.costs[current.order[0]];
     context.publish(best_cost, &best);
@@ -489,11 +477,8 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
     let mut searcher = LocalSearch::new();
     loop {
         adapter.begin(context);
-        let next = Parameters::from(adapter.params());
-        if next.p != current.costs.len() {
-            current.resize_and_rank(next.p, &mut scratch, context)?;
-        }
-        params = next;
+        params = Parameters::from(adapter.params());
+        current.resize_and_rank(params.p, &mut scratch, context)?;
         buffers.fit(n, params.p);
         let previous_best = best_cost;
         let temperature = temperature(

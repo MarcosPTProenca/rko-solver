@@ -49,6 +49,7 @@ const ALLOWED: [&str; 54] = [
     "skills/rko-evolve/SKILL.md",
     "skills/rko-problem/SKILL.md",
     "benchmarks/adjacent_qlearning/protocol.md",
+    "benchmarks/acor_variants/protocol.md",
     "benchmarks/de_variants/protocol.md",
     "benchmarks/external_baselines/protocol.md",
     "benchmarks/chaos_local_search/protocol.md",

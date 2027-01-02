@@ -224,14 +224,7 @@ impl AlnsState {
         let repaired_changed = (op_r != RepairOp::Greedy) || (cand_cost < self.current_cost);
         let near_best = self.scale > 0.0 && (cand_cost - self.best_cost) <= self.scale;
         if repaired_changed && (cand_cost < self.current_cost || near_best) {
-            self.local.rvnd(
-                &mut self.candidate,
-                cand_cost,
-                context.strategy,
-                context.search,
-                context.pool,
-                context.rng,
-            )
+            context.rvnd(&mut self.local, &mut self.candidate, cand_cost)
         } else {
             Ok(cand_cost)
         }

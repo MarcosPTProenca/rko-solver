@@ -25,11 +25,11 @@ use crate::nm_exchange::{NmExchangeGate, NmExchangeOptions};
 use crate::operators::random_keys;
 use crate::pool::Pool;
 use crate::problem::Problem;
+use crate::problem::test_support::Recorder;
 use crate::qlearning::ActionSpace;
 use crate::rng::Rng;
 use crate::search::Search;
 use crate::search::Stop;
-use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::Ordering;
@@ -139,22 +139,6 @@ fn cheapest_slot_considers_only_candidates_and_prefers_the_first() {
     assert_eq!(cheapest_slot([], &costs), None);
 }
 
-/// Records every evaluated vector; the cost is the sum of its keys.
-struct Recorder {
-    seen: Mutex<Vec<Vec<f64>>>,
-}
-
-impl Problem for Recorder {
-    fn dimension(&self) -> usize {
-        6
-    }
-
-    fn evaluate(&self, keys: &[f64]) -> f64 {
-        self.seen.lock().unwrap().push(keys.to_vec());
-        keys.iter().sum()
-    }
-}
-
 /// Outcome of breeding one generation from a scored random population.
 struct Bred {
     before: Individuals,
@@ -164,9 +148,7 @@ struct Bred {
 
 /// Breeds one generation with the Nelder-Mead exchange gate on, which skips refinement.
 fn bred(policy: GaGeneration, size: usize, rates: (f64, f64), seed: u64) -> Bred {
-    let problem = Recorder {
-        seen: Mutex::new(Vec::new()),
-    };
+    let problem = Recorder::new(|keys| keys.iter().sum());
     let cancel = AtomicBool::new(false);
     let started = Instant::now();
     let mut search = Search::new(

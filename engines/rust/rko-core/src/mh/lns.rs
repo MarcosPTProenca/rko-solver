@@ -26,9 +26,10 @@
 //! References:
 //! - `docs/references.md, section large-neighborhood-search-lns`.
 
+use super::trajectory::Trajectory;
 use super::{Adapter, Context, Spec};
 use crate::local_search::{FAREY, LocalSearch};
-use crate::operators::{PoolPolicy, random_keys};
+use crate::operators::PoolPolicy;
 use crate::rng::Rng;
 use crate::search::{Search, Stop};
 
@@ -52,116 +53,64 @@ pub(super) fn values_ok(values: &[f64]) -> bool {
         && values[3] < 1.0
 }
 
+/// Temperature factor of every annealing pass after the first one.
+const REHEAT: f64 = 0.3;
+
 /// Runs LNS until the search budget ends.
 pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
-    let n = context.search.dimension();
     let mut adapter = Adapter::new(spec, context)?;
     let mut local = LocalSearch::with_policy(PoolPolicy::Elite);
-    let mut current = vec![0.0; n];
-    random_keys(&mut current, context.rng);
-    let first = context.search.eval(&current)?;
-    let mut current_cost = maybe_legacy_nm(&mut local, &mut current, first, context)?;
-    let mut best_cost = current_cost;
-    context.publish(best_cost, &current);
-    let mut candidate = vec![0.0; n];
-    let mut positions: Vec<usize> = (0..n).collect();
-    let mut rows: Vec<f64> = Vec::new();
-    let mut row_costs: Vec<f64> = Vec::new();
-    let mut first_pass = true;
+    let mut trajectory = initialize(&mut local, context)?;
+    let mut neighborhood = Neighborhood::new(trajectory.keys.len());
+    let mut heat = 1.0;
     loop {
         context.search.check()?;
-        let mut temperature = if first_pass {
-            adapter.params()[2]
-        } else {
-            adapter.params()[2] * 0.3
-        };
-        first_pass = false;
+        let mut temperature = adapter.params()[2] * heat;
+        heat = REHEAT;
         while temperature > 0.01 {
             adapter.begin(context);
             let params = adapter.params();
-            let (beta_min, beta_max, alpha) = (params[0], params[1], params[3]);
-            let previous_best = best_cost;
-
-            let low = ((beta_min * n as f64) as usize).max(1);
-            let high = ((beta_max * n as f64) as usize).max(1);
-            let intensity = context
-                .rng
-                .range_inclusive(low.min(high), high.max(low))
-                .min(n);
-            candidate.copy_from_slice(&current);
-            positions.clear();
-            positions.extend(0..n);
-            for index in 0..intensity {
-                let other = index + context.rng.below(n - index);
-                positions.swap(index, other);
-                candidate[positions[index]] = 0.0;
-            }
-            let mut candidate_cost = context.search.eval(&candidate)?;
-            candidate_cost = repair(
-                &mut candidate,
-                candidate_cost,
-                &positions[..intensity],
-                &mut rows,
-                &mut row_costs,
-                context.search,
-            )?;
-            candidate_cost = maybe_legacy_nm(&mut local, &mut candidate, candidate_cost, context)?;
-            let mut state = LnsState {
-                current: &mut current,
-                current_cost: &mut current_cost,
-                best_cost: &mut best_cost,
-                temperature,
-            };
-            candidate_cost =
-                accept_lns_candidate(&mut local, &candidate, candidate_cost, &mut state, context)?;
+            let (betas, alpha) = ((params[0], params[1]), params[3]);
+            let previous_best = trajectory.best_cost;
+            let rebuilt = neighborhood.rebuild(&trajectory.keys, betas, &mut local, context)?;
+            let candidate = (neighborhood.candidate.as_slice(), rebuilt);
+            let cost = accept(&mut trajectory, candidate, temperature, &mut local, context)?;
             temperature *= alpha;
             adapter.finish(
-                adapter.reward(previous_best, candidate_cost),
+                adapter.reward(previous_best, cost),
                 previous_best,
-                best_cost,
+                trajectory.best_cost,
             );
         }
     }
 }
 
-/// Mutable incumbent state passed to the LNS acceptance and exchange step.
-struct LnsState<'a> {
-    current: &'a mut [f64],
-    current_cost: &'a mut f64,
-    best_cost: &'a mut f64,
-    temperature: f64,
+/// Starts from a random vector, refined unless the exchange gate replaces that refinement.
+fn initialize(local: &mut LocalSearch, context: &mut Context<'_, '_>) -> Result<Trajectory, Stop> {
+    let mut start = Trajectory::random(context)?;
+    let cost = maybe_legacy_nm(local, &mut start.keys, start.cost, context)?;
+    context.publish(cost, &start.keys);
+    Ok(Trajectory::new(start.keys, cost))
 }
 
-/// Applies LNS Metropolis acceptance, publishes improvements and runs gated Nelder-Mead exchange.
-fn accept_lns_candidate(
+/// Applies LNS Metropolis acceptance to `candidate`, its keys and cost, and ends the iteration.
+///
+/// Returns the lower of the candidate cost and the resulting trajectory cost.
+fn accept(
+    trajectory: &mut Trajectory,
+    candidate: (&[f64], f64),
+    temperature: f64,
     local: &mut LocalSearch,
-    candidate_keys: &[f64],
-    candidate_cost: f64,
-    state: &mut LnsState<'_>,
     context: &mut Context<'_, '_>,
 ) -> Result<f64, Stop> {
-    let accepted = metropolis_accept(
-        candidate_cost - *state.current_cost,
-        state.temperature,
-        context.rng,
-    );
-    let mut improved = false;
+    let (keys, cost) = candidate;
+    let accepted = metropolis_accept(cost - trajectory.cost, temperature, context.rng);
     if accepted {
-        state.current.copy_from_slice(candidate_keys);
-        *state.current_cost = candidate_cost;
-        if *state.current_cost < *state.best_cost {
-            *state.best_cost = *state.current_cost;
-            improved = true;
-            context.publish(*state.best_cost, state.current);
-        }
+        trajectory.replace(keys, cost);
     }
-    context.exchange_incumbent(
-        local.nelder_mead_mut(),
-        state.current,
-        (state.current_cost, state.best_cost),
-        improved,
-    )?;
-    Ok(candidate_cost.min(*state.current_cost))
+    let new_best = accepted && cost < trajectory.best_cost;
+    trajectory.settle(new_best, local, context)?;
+    Ok(cost.min(trajectory.cost))
 }
 
 /// Evaluates the LNS Metropolis acceptance test for a cost change `delta`.
@@ -180,36 +129,81 @@ fn maybe_legacy_nm(
     if context.nm_exchange_enabled() {
         return Ok(cost);
     }
-    local.nelder_mead(keys, cost, context.search, context.pool, context.rng)
+    context.nelder_mead(local, keys, cost)
 }
 
-/// Re-sets each destroyed position to the best of the Farey values, one position at a time.
-fn repair(
-    candidate: &mut [f64],
-    mut candidate_cost: f64,
-    destroyed: &[usize],
-    rows: &mut Vec<f64>,
-    row_costs: &mut Vec<f64>,
-    search: &mut Search<'_>,
-) -> Result<f64, Stop> {
-    let steps = FAREY.len() - 1;
-    for &position in destroyed {
-        rows.clear();
-        for &value in &FAREY[..steps] {
-            let offset = rows.len();
-            rows.extend_from_slice(candidate);
-            rows[offset + position] = value;
+/// Destroy-and-repair step with its reusable buffers.
+struct Neighborhood {
+    candidate: Vec<f64>,
+    positions: Vec<usize>,
+    rows: Vec<f64>,
+    row_costs: Vec<f64>,
+}
+
+impl Neighborhood {
+    /// Allocates the buffers for `n` keys.
+    fn new(n: usize) -> Self {
+        Self {
+            candidate: vec![0.0; n],
+            positions: Vec::with_capacity(n),
+            rows: Vec::new(),
+            row_costs: Vec::new(),
         }
-        row_costs.resize(steps, 0.0);
-        search.eval_rows(rows, row_costs)?;
-        let mut best_value = candidate[position];
-        for (&value, &cost) in FAREY[..steps].iter().zip(row_costs.iter()) {
-            if cost < candidate_cost {
-                candidate_cost = cost;
-                best_value = value;
+    }
+
+    /// Zeroes a random share of `source` within `betas`, repairs and refines it in `candidate`,
+    /// and returns its cost.
+    fn rebuild(
+        &mut self,
+        source: &[f64],
+        betas: (f64, f64),
+        local: &mut LocalSearch,
+        context: &mut Context<'_, '_>,
+    ) -> Result<f64, Stop> {
+        let n = source.len();
+        let low = ((betas.0 * n as f64) as usize).max(1);
+        let high = ((betas.1 * n as f64) as usize).max(1);
+        let intensity = context
+            .rng
+            .range_inclusive(low.min(high), high.max(low))
+            .min(n);
+        self.candidate.copy_from_slice(source);
+        self.positions.clear();
+        self.positions.extend(0..n);
+        for index in 0..intensity {
+            let other = index + context.rng.below(n - index);
+            self.positions.swap(index, other);
+            self.candidate[self.positions[index]] = 0.0;
+        }
+        let destroyed = context.search.eval(&self.candidate)?;
+        let repaired = self.repair(destroyed, intensity, context.search)?;
+        maybe_legacy_nm(local, &mut self.candidate, repaired, context)
+    }
+
+    /// Re-sets each destroyed position to the best of the Farey values, one position at a time.
+    fn repair(
+        &mut self,
+        mut cost: f64,
+        intensity: usize,
+        search: &mut Search<'_>,
+    ) -> Result<f64, Stop> {
+        let steps = FAREY.len() - 1;
+        for &position in &self.positions[..intensity] {
+            self.rows.clear();
+            for &value in &FAREY[..steps] {
+                let offset = self.rows.len();
+                self.rows.extend_from_slice(&self.candidate);
+                self.rows[offset + position] = value;
+            }
+            self.row_costs.resize(steps, 0.0);
+            search.eval_rows(&self.rows, &mut self.row_costs)?;
+            for (&value, &row_cost) in FAREY[..steps].iter().zip(&self.row_costs) {
+                if row_cost < cost {
+                    cost = row_cost;
+                    self.candidate[position] = value;
+                }
             }
         }
-        candidate[position] = best_value;
+        Ok(cost)
     }
-    Ok(candidate_cost)
 }
