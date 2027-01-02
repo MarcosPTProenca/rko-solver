@@ -26,7 +26,7 @@ rko-core
 | `engines/rust/rko-core` | Engine; dependency-free and `unsafe` forbidden |
 | `engines/rust/rko-cli` | `rko new`, which copies a verified example package |
 | `engines/rust/rko-evolve` | Experimental decoder evolution; its own workspace |
-| `engines/rust/rko-probe` | Allocation probe of the evaluation hot path |
+| `engines/rust/rko-probe` | [Allocation and wait probe](#hot-path-probe) of compiled evaluation and search workers |
 | `examples/native-*` | Problem packages, each its own workspace and lock file |
 | `xtask` | Repository gates and hooks, run as `cargo xtask`; outside every product build |
 | `tools/` | Release scripts |
@@ -75,3 +75,33 @@ an order. It sees only what compiles for the host target and default features: c
 `cfg`, unit tests inside a boundary module and files read while a program runs are not checked.
 Research and benchmark packages are never compiled, so only their Cargo dependencies are checked.
 A pull request can widen the contract; review of `architecture.toml` is what decides that.
+
+## Hot-path probe
+
+`cargo run --release -p rko-probe` measures the typed IR (intermediate representation) problems,
+one math model and one decoder program, on four keys. `cargo test --release -p rko-probe` keeps
+the allocation counts as regressions. The counting allocator lives in the probe because
+`rko-core` forbids `unsafe`.
+
+| Region | Measured | Result |
+| --- | --- | --- |
+| Warmed evaluation; 1, 2 and 4 workers | Allocation requests | None. A worker's first evaluation allocates its scratch buffers. |
+| Search loop; one search, one worker, 2,000 against 4,000 evaluations | Extra requests | None for 15 of the 18 searches on both problems. |
+| Same, BRKGA_CS | Extra requests | 171 (model), 146 (decoder) over 2,000 evaluations. |
+| Same, GRASP | Extra requests | 110 (model), 111 (decoder). |
+| Same, ACOR | Extra requests | 1 (model), 0 (decoder). |
+| Warmed evaluation; 4 workers, 50,000 evaluations each | Voluntary context switches | 0 |
+| SA, ILS, BRKGA and PSO sharing one pool; 4 workers, 200,000 evaluations | Voluntary context switches | 0 |
+
+BRKGA is the biased random-key genetic algorithm, BRKGA_CS adds community search, GRASP is the
+greedy randomized adaptive search procedure, ACOR is ant colony optimization, SA is simulated
+annealing, ILS is iterated local search and PSO is particle swarm optimization.
+
+So the search loop as a whole is not allocation-free: BRKGA_CS and GRASP keep allocating as they
+run, though less than once per ten evaluations. Setup allocations and pool seeding are outside
+these differences.
+
+The wait counts come from `/proc` on one shared WSL2 host, so the probe is Linux-only. A held
+mutex is the positive control. A zero means no worker slept; it does not count uncontended lock
+acquisitions or brief spinning, and is no throughput or scaling claim. The evaluators themselves
+hold no lock; searches share the elite pool's lock. Other problems and sizes are not covered.
