@@ -22,7 +22,7 @@ use crate::repository::Repository;
 use crate::{Report, Result};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
-use toml::Table;
+use toml::{Table, Value};
 
 /// Navigation and publication allowlist.
 pub const NAVIGATION: &str = "docs/SUMMARY.md";
@@ -91,8 +91,9 @@ pub fn listed(navigation: &str) -> Vec<String> {
 /// Render the notice that precedes every page.
 pub fn banner(manifest: &str) -> Result<String> {
     let manifest: Table = manifest.parse()?;
-    let version = manifest["package"]["version"]
-        .as_str()
+    let package = manifest.get("package").and_then(Value::as_table);
+    let version = package
+        .and_then(|package| package.get("version")?.as_str())
         .ok_or("the core manifest has no version")?;
     Ok(format!(
         "> [!WARNING]\n\

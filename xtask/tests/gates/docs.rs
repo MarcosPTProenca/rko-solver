@@ -85,7 +85,7 @@ fn the_banner_states_version_and_limits() {
     ] {
         assert!(text.contains(required), "{required}");
     }
-    assert!(banner("[package]\n").is_err() || banner("").is_err());
+    assert!(banner("[package]\n").is_err() && banner("").is_err());
 }
 
 #[test]
