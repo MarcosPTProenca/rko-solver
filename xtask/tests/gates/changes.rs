@@ -1,6 +1,5 @@
 //! Contract of the gates that read a change: comments, documents and the scientific claim.
 
-use crate::common;
 use crate::common::Scratch;
 use std::collections::BTreeSet;
 use xtask::comments::{added_lines, python_comments, rust_comments};
@@ -238,7 +237,7 @@ fn claimed_artifacts_are_repository_files_of_the_expected_type() {
 fn a_link_cannot_leave_the_repository() {
     let scratch = artifacts();
     std::fs::remove_file(scratch.root().join("docs/protocol.md")).unwrap();
-    let outside = common::project().join("README.md");
+    let outside = crate::common::project().join("README.md");
     std::os::unix::fs::symlink(outside, scratch.root().join("docs/protocol.md")).unwrap();
     let found = violations(scratch.root(), &parse(YES).unwrap()).unwrap();
     assert_eq!(

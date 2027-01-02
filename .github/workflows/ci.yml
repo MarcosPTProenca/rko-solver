@@ -109,8 +109,6 @@ jobs:
         run: cargo xtask rust-functions
       - name: Architecture contract
         run: cargo xtask architecture
-      - name: Complexity, duplication and dead-code counters
-        run: cargo xtask debt
       - name: Lint of the remaining Python (campaign tests and site hook)
         run: |
           uvx ruff@0.15.7 check tools tests
@@ -123,6 +121,8 @@ jobs:
         uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa
         with:
           command: check
+      - name: Complexity, duplication and dead-code counters
+        run: cargo xtask debt
 
   native-knapsack:
     runs-on: ubuntu-latest
