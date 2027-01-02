@@ -108,13 +108,19 @@ impl Problem for Tracked<'_> {
 }
 
 /// Voluntary context switches of the calling thread so far, from Linux `/proc`.
+///
+/// Reads as zero where `/proc` is absent, so allocation counts work everywhere and the
+/// control in `report` rejects the wait rows.
 fn voluntary_switches() -> u64 {
     std::fs::read_to_string("/proc/thread-self/status")
-        .expect("the wait probe needs Linux /proc")
-        .lines()
-        .find_map(|line| line.strip_prefix("voluntary_ctxt_switches:"))
-        .and_then(|value| value.trim().parse().ok())
-        .expect("voluntary_ctxt_switches is reported")
+        .ok()
+        .and_then(|status| {
+            status
+                .lines()
+                .find_map(|line| line.strip_prefix("voluntary_ctxt_switches:"))
+                .and_then(|value| value.trim().parse().ok())
+        })
+        .unwrap_or(0)
 }
 
 /// Completed evaluations and worker totals of one portfolio run.
@@ -199,7 +205,7 @@ fn evaluation_waits(problem: &dyn Problem, keys: &[f64], workers: usize) -> u64 
 pub fn report(problem: &dyn Problem, name: &str) {
     let control = blocked_control();
     println!("wait_control,waits={control}");
-    assert!(control >= 1, "a blocked thread must be visible");
+    assert!(control >= 1, "the wait rows need Linux /proc");
     for algorithm in algorithms() {
         let short = search(problem, &[algorithm], BUDGET);
         let long = search(problem, &[algorithm], 2 * BUDGET);
