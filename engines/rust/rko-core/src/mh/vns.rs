@@ -31,6 +31,7 @@
 //! References:
 //! - `docs/references.md, section variable-neighborhood-search-vns`.
 
+use super::trajectory::Trajectory;
 use super::{Adapter, Context, Spec};
 use crate::local_search::LocalSearch;
 use crate::operators::{PoolPolicy, random_keys};
@@ -123,77 +124,49 @@ impl VnsOptions {
     }
 }
 
-/// Evaluates `starts` random vectors under the search budget and keeps the best in `current`.
-fn initialize_current(
+/// Evaluates `starts` random vectors under the search budget and starts from the best one.
+fn initialize(
     starts: usize,
-    current: &mut [f64],
     candidate: &mut [f64],
     context: &mut Context<'_, '_>,
-) -> Result<f64, Stop> {
-    random_keys(current, context.rng);
-    let mut best_cost = context.search.eval(current)?;
+) -> Result<Trajectory, Stop> {
+    let mut best = Trajectory::random(context)?;
     for _ in 1..starts {
         random_keys(candidate, context.rng);
         let cost = context.search.eval(candidate)?;
-        if cost < best_cost {
-            best_cost = cost;
-            current.copy_from_slice(candidate);
+        if cost < best.cost {
+            best.replace(candidate, cost);
         }
     }
-    Ok(best_cost)
+    context.publish(best.cost, &best.keys);
+    Ok(Trajectory::new(best.keys, best.cost))
 }
 
 /// Runs VNS until the search budget ends.
 pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
-    let n = context.search.dimension();
     let mut adapter = Adapter::new(spec, context)?;
     let mut local = LocalSearch::with_policy(PoolPolicy::Elite);
     let options = context.vns_options;
-    let mut current = vec![0.0; n];
-    let mut candidate = vec![0.0; n];
-    let mut current_cost =
-        initialize_current(options.init_starts, &mut current, &mut candidate, context)?;
-    let mut best_cost = current_cost;
-    context.publish(best_cost, &current);
+    let mut candidate = vec![0.0; context.search.dimension()];
+    let mut trajectory = initialize(options.init_starts, &mut candidate, context)?;
     loop {
         adapter.begin(context);
         let k_max = (adapter.params()[0] as usize).max(1);
         let beta_min = adapter.params()[1];
-        let epoch_best = best_cost;
+        let epoch_best = trajectory.best_cost;
         let mut k = 1_usize;
         while k <= k_max {
             let (low, high) = options.intensity_bounds(k, beta_min);
             let beta = context.rng.uniform(low, high);
-            candidate.copy_from_slice(&current);
-            context
-                .shaker
-                .shake(&mut candidate, beta, beta, context.rng);
-            let start = context.search.eval(&candidate)?;
-            let cost = local.rvnd(
-                &mut candidate,
-                start,
-                context.strategy,
-                context.search,
-                context.pool,
-                context.rng,
-            )?;
-            let decision = options.decide(cost, current_cost, best_cost, k);
+            context.shake_from(&trajectory.keys, &mut candidate, (beta, beta));
+            let cost = context.descend(&mut local, &mut candidate)?;
+            let decision = options.decide(cost, trajectory.cost, trajectory.best_cost, k);
             if decision.replace_current {
-                current.copy_from_slice(&candidate);
-                current_cost = cost;
+                trajectory.replace(&candidate, cost);
             }
-            if decision.new_best {
-                best_cost = cost;
-                context.publish(best_cost, &current);
-            }
-            context.exchange_incumbent(
-                local.nelder_mead_mut(),
-                &mut current,
-                (&mut current_cost, &mut best_cost),
-                decision.new_best,
-            )?;
+            trajectory.settle(decision.new_best, &mut local, context)?;
             k = decision.next_k;
         }
-        adapter.finish_epoch(epoch_best, best_cost, current_cost);
+        adapter.finish_epoch(epoch_best, trajectory.best_cost, trajectory.cost);
     }
 }

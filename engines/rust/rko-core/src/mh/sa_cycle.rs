@@ -204,14 +204,7 @@ impl SaCycleDriver {
         context.search.check()?;
         scratch.copy_from_slice(trajectory.best);
         self.stats.rvnd_runs += 1;
-        let refined_cost = local.rvnd(
-            scratch,
-            *trajectory.best_cost,
-            context.strategy,
-            context.search,
-            context.pool,
-            context.rng,
-        )?;
+        let refined_cost = context.rvnd(local, scratch, *trajectory.best_cost)?;
         if refined_cost < *trajectory.best_cost {
             *trajectory.best_cost = refined_cost;
             trajectory.best.copy_from_slice(scratch);

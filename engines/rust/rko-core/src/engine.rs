@@ -132,13 +132,7 @@ pub fn run_portfolio(
     specs: &[Spec],
     config: &Config,
 ) -> Result<PortfolioResult, EngineError> {
-    if specs.is_empty() {
-        return Err(EngineError::Invalid(
-            "at least one algorithm is required".to_owned(),
-        ));
-    }
-    config.validate_for(problem.dimension())?;
-    config.validate_portfolio(specs)?;
+    validate_run(problem, specs, config)?;
     let workers = config.threads.unwrap_or(specs.len()).clamp(1, specs.len());
     let overall_started = Instant::now();
     let cancel = AtomicBool::new(false);
@@ -157,12 +151,7 @@ pub fn run_portfolio(
         if ledger.exhausted(config.max_evaluations) {
             break;
         }
-        let window = match origin {
-            None => config.time_limit,
-            Some(origin) => (origin + Duration::from_secs_f64(end))
-                .saturating_duration_since(Instant::now())
-                .as_secs_f64(),
-        };
+        let window = remaining_window(origin, end, config.time_limit);
         let cycle_config = cycle_config(config, cycle, window);
         let mut pool = Pool::with_policy(cycle_config.pool_size, cycle_config.pool_replacement);
         let seeds = draw_archive_seeds(archive.as_mut(), config.seed, cycle);
@@ -174,19 +163,9 @@ pub fn run_portfolio(
             &cancel,
             &seeds,
         )?;
-        if cycle_config.pool_credit {
-            let labels: Vec<&'static str> =
-                specs.iter().map(|spec| spec.algorithm.name()).collect();
-            pool.enable_credit(&labels);
-        }
+        enable_credit(&mut pool, &cycle_config, specs);
         let started = *origin.get_or_insert_with(Instant::now);
-        let budgets = (0..specs.len())
-            .map(|index| {
-                config
-                    .max_evaluations
-                    .map(|limit| limit.saturating_sub(ledger.evaluations(index)))
-            })
-            .collect();
+        let budgets = remaining_budgets(config.max_evaluations, &ledger, specs.len());
         let run = CycleRun {
             problem,
             specs,
@@ -216,6 +195,46 @@ pub fn run_portfolio(
         pool_credit,
         archive.as_ref().map(RestartArchive::stats),
     ))
+}
+
+/// Rejects an empty portfolio and any setting that the problem or the algorithms do not admit.
+fn validate_run(problem: &dyn Problem, specs: &[Spec], config: &Config) -> Result<(), EngineError> {
+    if specs.is_empty() {
+        return Err(EngineError::Invalid(
+            "at least one algorithm is required".to_owned(),
+        ));
+    }
+    config.validate_for(problem.dimension())?;
+    config.validate_portfolio(specs)
+}
+
+/// Seconds from now to the cycle end at `end` seconds after `origin`; the whole `time_limit`
+/// before the first cycle has started.
+fn remaining_window(origin: Option<Instant>, end: f64, time_limit: f64) -> f64 {
+    origin.map_or(time_limit, |origin| {
+        (origin + Duration::from_secs_f64(end))
+            .saturating_duration_since(Instant::now())
+            .as_secs_f64()
+    })
+}
+
+/// Starts the improvement credit ledger of the pool when the configuration records it.
+fn enable_credit(pool: &mut Pool, config: &Config, specs: &[Spec]) {
+    if config.pool_credit {
+        let labels: Vec<&'static str> = specs.iter().map(|spec| spec.algorithm.name()).collect();
+        pool.enable_credit(&labels);
+    }
+}
+
+/// Evaluations that each search may still use after the cycles in `ledger`.
+fn remaining_budgets(
+    limit: Option<u64>,
+    ledger: &RestartLedger,
+    searches: usize,
+) -> Vec<Option<u64>> {
+    (0..searches)
+        .map(|index| limit.map(|limit| limit.saturating_sub(ledger.evaluations(index))))
+        .collect()
 }
 
 /// Draws archival restart seeds on a dedicated RNG stream for cycles after the first.

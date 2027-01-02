@@ -134,16 +134,36 @@ impl Source {
     }
 }
 
-/// Visits every token, descending into groups without recursion.
+/// Token trees of a stream, one nesting level at a time, without recursion.
+pub(crate) struct Levels(Vec<TokenStream>);
+
+impl Levels {
+    /// Starts at the outermost level of `tokens`.
+    pub(crate) fn new(tokens: TokenStream) -> Self {
+        Self(vec![tokens])
+    }
+}
+
+impl Iterator for Levels {
+    type Item = Vec<TokenTree>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let trees: Vec<TokenTree> = self.0.pop()?.into_iter().collect();
+        for tree in &trees {
+            if let TokenTree::Group(group) = tree {
+                self.0.push(group.stream());
+            }
+        }
+        Some(trees)
+    }
+}
+
+/// Checks the identifiers of every level.
 fn screen(tokens: TokenStream) -> Result<(), String> {
-    let mut streams = vec![tokens];
-    while let Some(stream) = streams.pop() {
-        let trees: Vec<TokenTree> = stream.into_iter().collect();
+    for trees in Levels::new(tokens) {
         for (index, tree) in trees.iter().enumerate() {
-            match tree {
-                TokenTree::Group(group) => streams.push(group.stream()),
-                TokenTree::Ident(ident) => check(&ident.to_string(), &trees[index + 1..])?,
-                TokenTree::Punct(_) | TokenTree::Literal(_) => {}
+            if let TokenTree::Ident(ident) = tree {
+                check(&ident.to_string(), &trees[index + 1..])?;
             }
         }
     }

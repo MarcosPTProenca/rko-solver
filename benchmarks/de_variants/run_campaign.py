@@ -20,6 +20,8 @@ Important criteria:
 - A non-zero exit, missing output or unparsable JSON yields a failed row, never an exception.
 - `randomized_order` receives the integer pair count.
 - Each arm is a `--mode single:<algo>` run with optional DE option flags.
+- `CampaignDesign` carries the contrasts, order seed and report wording, so other
+  single-search qualifications (the #249 ACOR study) reuse this runner unchanged.
 
 Inputs/Outputs:
 - Input: `rko-paper-set` binary, output directory, instance cache and protocol commit.
@@ -34,6 +36,8 @@ import json
 import math
 import random
 import subprocess
+from benchmarks.de_variants.report import DE_TEXT
+from benchmarks.de_variants.report import ReportText
 from benchmarks.de_variants.report import relative_gain
 from benchmarks.de_variants.report import write_artifacts
 from benchmarks.measurement.arms import host_provenance
@@ -73,6 +77,25 @@ CONTRASTS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
     ("de_vs_brkga", ("single:brkga",), GREEDY_DE),
     ("de_vs_pso", ("single:pso",), GREEDY_DE),
 )
+
+
+@dataclass(frozen=True)
+class CampaignDesign:
+    """Preregistered contrasts, order seed and report wording of one campaign.
+
+    Attributes:
+        contrasts (tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...]): Contrast name,
+            Arm A and Arm B definitions (`--mode` value followed by flag and value pairs).
+        order_seed (int): Seed of the shared AB/BA order generator.
+        text (ReportText): Study-specific report wording.
+    """
+
+    contrasts: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...]
+    order_seed: int
+    text: ReportText
+
+
+DE_DESIGN = CampaignDesign(CONTRASTS, ORDER_SEED, DE_TEXT)
 
 RAW_FIELDS = (
     "regime",
@@ -327,6 +350,7 @@ def run_campaign(
     cache_dir: Path,
     protocol_commit: str,
     selection: tuple[int, set[str] | None] = (DEFAULT_SEEDS, None),
+    design: CampaignDesign = DE_DESIGN,
 ) -> list[dict[str, Any]]:
     """Run the campaign and write every artifact.
 
@@ -336,16 +360,17 @@ def run_campaign(
         cache_dir (Path): Instance cache directory.
         protocol_commit (str): Git hash of the preregistered protocol commit.
         selection (tuple[int, set[str] | None]): Seed count and optional instance subset.
+        design (CampaignDesign): Contrasts, order seed and report wording.
 
     Returns:
         list[dict[str, Any]]: All raw rows.
     """
     seeds, labels = selection
     instances = resolve_instances(cache_dir, labels)
-    rng = random.Random(ORDER_SEED)
+    rng = random.Random(design.order_seed)
     rows: list[dict[str, Any]] = []
     for regime in REGIMES:
-        for contrast, arm_a, arm_b in CONTRASTS:
+        for contrast, arm_a, arm_b in design.contrasts:
             for instance in instances:
                 block = (regime, contrast, (arm_a, arm_b), instance)
                 rows.extend(run_block(binary, block, seeds, rng))
@@ -354,13 +379,20 @@ def run_campaign(
         writer = csv.DictWriter(handle, fieldnames=list(RAW_FIELDS))
         writer.writeheader()
         writer.writerows(rows)
-    write_artifacts(out_dir, rows, host_provenance(), protocol_commit)
+    write_artifacts(out_dir, rows, host_provenance(), protocol_commit, design.text)
     return rows
 
 
-def main() -> None:
-    """Parse command-line flags and run the campaign."""
-    parser = argparse.ArgumentParser(description="Run the #279 / #248 DE campaign.")
+def main(
+    design: CampaignDesign = DE_DESIGN, description: str = "Run the #279 / #248 DE campaign."
+) -> None:
+    """Parse command-line flags and run the campaign.
+
+    Args:
+        design (CampaignDesign): Contrasts, order seed and report wording.
+        description (str): Command-line help description.
+    """
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--out-dir", type=Path, required=True)
     parser.add_argument("--cache-dir", type=Path, default=Path(".cache/rko-paper-set"))
@@ -370,7 +402,12 @@ def main() -> None:
     args = parser.parse_args()
     labels = set(args.instances) if args.instances else None
     run_campaign(
-        args.binary, args.out_dir, args.cache_dir, args.protocol_commit, (args.seeds, labels)
+        args.binary,
+        args.out_dir,
+        args.cache_dir,
+        args.protocol_commit,
+        (args.seeds, labels),
+        design,
     )
 
 

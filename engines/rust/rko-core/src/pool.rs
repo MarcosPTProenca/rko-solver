@@ -201,19 +201,9 @@ impl Pool {
             return (false, false);
         }
         let mut entries = self.entries.write().expect("pool lock poisoned");
-        if let Some(position) = entries.iter().position(|entry| entry.keys == keys) {
-            if cost >= entries[position].cost {
-                return (false, false);
-            }
-            entries.remove(position);
-        }
-        if entries.len() >= self.capacity && cost >= entries[entries.len() - 1].cost {
-            return (false, false);
-        }
         let new_best = entries.first().is_none_or(|entry| cost < entry.cost);
-        if entries.len() >= self.capacity {
-            let victim = self.victim(&entries, cost, keys);
-            entries.remove(victim);
+        if !self.make_room(&mut entries, cost, keys) {
+            return (false, false);
         }
         let slot = entries.partition_point(|entry| entry.cost <= cost);
         entries.insert(
@@ -238,6 +228,31 @@ impl Pool {
                 .record(source, cost, stamp);
         }
         (true, new_best)
+    }
+
+    /// Frees the slot of a cheaper solution: drops the entry with the same keys or, in a full
+    /// pool, the victim of the replacement policy.
+    ///
+    /// # Returns
+    ///
+    /// `false`, with the entries unchanged, when the solution is not admitted.
+    fn make_room(&self, entries: &mut Vec<Entry>, cost: f64, keys: &[f64]) -> bool {
+        if let Some(position) = entries.iter().position(|entry| entry.keys == keys) {
+            let cheaper = cost < entries[position].cost;
+            if cheaper {
+                entries.remove(position);
+            }
+            return cheaper;
+        }
+        if entries.len() < self.capacity {
+            return true;
+        }
+        let admitted = cost < entries[entries.len() - 1].cost;
+        if admitted {
+            let victim = self.victim(entries, cost, keys);
+            entries.remove(victim);
+        }
+        admitted
     }
 
     /// Starts recording improvement credit for the given workers.

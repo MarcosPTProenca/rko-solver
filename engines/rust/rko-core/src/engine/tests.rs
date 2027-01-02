@@ -58,6 +58,37 @@ fn config(threads: Option<usize>) -> Config {
     }
 }
 
+/// One small specification of every algorithm.
+fn every_spec(adaptive: bool) -> Vec<Spec> {
+    Algorithm::all()
+        .into_iter()
+        .map(|algorithm| small_spec(algorithm, adaptive))
+        .collect()
+}
+
+/// Checks that every reported solution matches `problem` and that each search ran to its
+/// deadline without overrunning `elapsed` seconds.
+fn check_timed_run(problem: &Knapsack, result: &PortfolioResult, elapsed: f64) {
+    assert_eq!(problem.evaluate(&result.best_keys), result.best_cost);
+    for report in &result.reports {
+        let name = report.algorithm;
+        assert!(report.evaluations >= 1, "{name} never evaluated");
+        assert_eq!(report.stop, Stop::TimeLimit, "{name}");
+        assert!(
+            report.elapsed < elapsed,
+            "{name} overran: {}",
+            report.elapsed
+        );
+        assert!(!report.history.is_empty(), "{name}");
+        assert_eq!(
+            problem.evaluate(&report.best_keys),
+            report.best_cost,
+            "{name}"
+        );
+        assert!(report.best_keys.iter().all(|key| (0.0..1.0).contains(key)));
+    }
+}
+
 #[test]
 fn portfolio_improves_over_random_and_reports_everything() {
     let _guard = serial();
@@ -67,14 +98,7 @@ fn portfolio_improves_over_random_and_reports_everything() {
         assert_eq!(result.reports.len(), 2);
         assert_eq!(result.workers, 2);
         assert!(result.best_cost < -300.0, "cost {}", result.best_cost);
-        assert_eq!(problem.evaluate(&result.best_keys), result.best_cost);
-        for report in &result.reports {
-            assert!(report.evaluations >= 1);
-            assert_eq!(report.stop, Stop::TimeLimit);
-            assert!(report.elapsed < 3.0);
-            assert!(!report.history.is_empty());
-            assert_eq!(problem.evaluate(&report.best_keys), report.best_cost);
-        }
+        check_timed_run(&problem, &result, 3.0);
     }
 }
 
@@ -162,32 +186,14 @@ fn every_algorithm_runs_fixed_and_adaptive_with_consistent_results() {
     let problem = instance();
     for adaptive in [false, true] {
         for strategy in [1, 2] {
-            let specs: Vec<Spec> = Algorithm::all()
-                .into_iter()
-                .map(|algorithm| small_spec(algorithm, adaptive))
-                .collect();
-            let mut settings = config(None);
-            settings.time_limit = 0.5;
-            settings.ls_strategy = strategy;
-            let result = run_portfolio(&problem, &specs, &settings).unwrap();
+            let settings = Config {
+                time_limit: 0.5,
+                ls_strategy: strategy,
+                ..config(None)
+            };
+            let result = run_portfolio(&problem, &every_spec(adaptive), &settings).unwrap();
             assert_eq!(result.reports.len(), 12);
-            assert_eq!(problem.evaluate(&result.best_keys), result.best_cost);
-            for report in &result.reports {
-                assert!(
-                    report.evaluations >= 1,
-                    "{} never evaluated",
-                    report.algorithm
-                );
-                assert_eq!(report.stop, Stop::TimeLimit, "{}", report.algorithm);
-                assert!(
-                    report.elapsed < 4.0,
-                    "{} overran: {}",
-                    report.algorithm,
-                    report.elapsed
-                );
-                assert_eq!(problem.evaluate(&report.best_keys), report.best_cost);
-                assert!(report.best_keys.iter().all(|key| (0.0..1.0).contains(key)));
-            }
+            check_timed_run(&problem, &result, 4.0);
             let best_known = result
                 .reports
                 .iter()
@@ -207,10 +213,7 @@ fn evaluation_limit_stops_every_algorithm_exactly() {
     let problems: [(&str, &dyn Problem); 2] = [("scalar", &scalar), ("blocks", &blocks)];
     for (label, problem) in problems {
         for adaptive in [false, true] {
-            let specs: Vec<Spec> = Algorithm::all()
-                .into_iter()
-                .map(|algorithm| small_spec(algorithm, adaptive))
-                .collect();
+            let specs = every_spec(adaptive);
             let mut settings = config(None);
             settings.time_limit = 20.0;
             settings.max_evaluations = Some(300);
@@ -239,10 +242,7 @@ fn evaluation_limit_stops_every_algorithm_exactly() {
 fn a_single_worker_with_a_limit_is_reproducible() {
     let _guard = serial();
     let problem = instance();
-    let specs: Vec<Spec> = Algorithm::all()
-        .into_iter()
-        .map(|algorithm| small_spec(algorithm, false))
-        .collect();
+    let specs = every_spec(false);
     let mut settings = config(Some(1));
     settings.time_limit = 30.0;
     settings.max_evaluations = Some(250);
@@ -281,29 +281,12 @@ fn every_algorithm_runs_on_a_batch_scored_problem() {
     let _guard = serial();
     let problem = BatchKnapsack::new(instance(), 16);
     for adaptive in [false, true] {
-        let specs: Vec<Spec> = Algorithm::all()
-            .into_iter()
-            .map(|algorithm| small_spec(algorithm, adaptive))
-            .collect();
+        let specs = every_spec(adaptive);
         let mut settings = config(None);
         settings.time_limit = 0.5;
         let result = run_portfolio(&problem, &specs, &settings).unwrap();
         assert_eq!(result.reports.len(), 12);
-        assert_eq!(problem.inner.evaluate(&result.best_keys), result.best_cost);
-        for report in &result.reports {
-            assert!(
-                report.evaluations >= 1,
-                "{} never evaluated",
-                report.algorithm
-            );
-            assert_eq!(report.stop, Stop::TimeLimit, "{}", report.algorithm);
-            assert_eq!(
-                problem.inner.evaluate(&report.best_keys),
-                report.best_cost,
-                "{}",
-                report.algorithm
-            );
-        }
+        check_timed_run(&problem.inner, &result, 4.0);
         assert!(
             problem.rows.load(Ordering::Relaxed) > 4 * problem.calls.load(Ordering::Relaxed),
             "blocks should carry several rows on average"
@@ -326,21 +309,26 @@ fn single_worker_shares_time_between_searches() {
 fn rejects_invalid_parameter_vectors_before_running() {
     let _guard = serial();
     let problem = instance();
-    let mut spec = small_spec(Algorithm::Brkga, false);
-    spec.offline = vec![1.0, 0.15, 0.10, 0.7];
+    let brkga = |offline: &[f64]| Spec {
+        offline: offline.to_vec(),
+        ..small_spec(Algorithm::Brkga, false)
+    };
+    let annealing = |states: Vec<Vec<f64>>| Spec {
+        states,
+        ..small_spec(Algorithm::Sa, true)
+    };
     assert!(matches!(
-        run_portfolio(&problem, &[spec.clone()], &config(None)),
+        run_portfolio(&problem, &[brkga(&[1.0, 0.15, 0.10, 0.7])], &config(None)),
         Err(EngineError::Invalid(message)) if message.contains("BRKGA")
     ));
-    spec.offline = vec![20.0, 0.5, 0.5, 0.7];
-    assert!(run_portfolio(&problem, &[spec.clone()], &config(None)).is_err());
-    spec.offline = vec![20.0, 0.1];
-    assert!(run_portfolio(&problem, &[spec], &config(None)).is_err());
-    let mut sa = small_spec(Algorithm::Sa, true);
-    sa.states = vec![vec![10.0, 1e5, 0.9, 0.5, 0.1]];
-    assert!(run_portfolio(&problem, &[sa.clone()], &config(None)).is_err());
-    sa.states.clear();
-    assert!(run_portfolio(&problem, &[sa], &config(None)).is_err());
+    for invalid in [
+        brkga(&[20.0, 0.5, 0.5, 0.7]),
+        brkga(&[20.0, 0.1]),
+        annealing(vec![vec![10.0, 1e5, 0.9, 0.5, 0.1]]),
+        annealing(Vec::new()),
+    ] {
+        assert!(run_portfolio(&problem, &[invalid], &config(None)).is_err());
+    }
     for algorithm in Algorithm::all() {
         assert!(small_spec(algorithm, false).validate().is_ok());
         assert!(small_spec(algorithm, true).validate().is_ok());

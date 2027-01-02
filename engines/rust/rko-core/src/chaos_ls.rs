@@ -189,78 +189,51 @@ impl ChaosGen {
     }
 }
 
-/// Runs strategy-1 (first-improvement) chaotic local search trials.
-fn chaos_ls_first(
-    keys: &mut [f64],
-    mut best_cost: f64,
-    trials: usize,
-    generator: &mut ChaosGen,
-    search: &mut Search<'_>,
-    rng: &mut Rng,
-) -> Result<f64, Stop> {
-    let n = keys.len();
-    let mut rmax = CHAOS_R_INIT;
-    let mut fails = 0usize;
-    for _ in 0..trials {
-        let (idx, delta) = generator.next_move(n, rmax, CHAOS_SKIP, rng);
-        let next_value = reflect_unit(keys[idx] + delta).unwrap_or(keys[idx]);
-        let value = search.probe(keys, &[(idx, next_value)])?;
-        if value < best_cost {
-            best_cost = value;
-            search.commit(keys, &[(idx, next_value)]);
-            rmax = (rmax * 0.7).max(CHAOS_R_MIN);
-            fails = 0;
-        } else {
-            fails += 1;
-            if fails.is_multiple_of(n) {
-                rmax = (rmax * 1.5).min(CHAOS_R_MAX);
-            }
-        }
-    }
-    Ok(best_cost)
+/// Trial loop state of one chaotic sweep.
+struct ChaosSweep {
+    generator: ChaosGen,
+    radius: f64,
+    fails: usize,
+    best_cost: f64,
+    deferred: Option<(usize, f64)>,
 }
 
-/// Runs strategy-2 (best-improvement) chaotic local search trials, preserving the best move on stop.
-fn chaos_ls_best(
-    keys: &mut [f64],
-    mut best_cost: f64,
-    trials: usize,
-    generator: &mut ChaosGen,
-    search: &mut Search<'_>,
-    rng: &mut Rng,
-) -> Result<f64, Stop> {
-    let n = keys.len();
-    let mut rmax = CHAOS_R_INIT;
-    let mut fails = 0usize;
-    let mut best_move: Option<(usize, f64)> = None;
-    for _ in 0..trials {
-        let (idx, delta) = generator.next_move(n, rmax, CHAOS_SKIP, rng);
-        let next_value = reflect_unit(keys[idx] + delta).unwrap_or(keys[idx]);
-        let value = match search.probe(keys, &[(idx, next_value)]) {
-            Ok(v) => v,
-            Err(stop) => {
-                if let Some((bi, bv)) = best_move {
-                    search.commit(keys, &[(bi, bv)]);
+impl ChaosSweep {
+    /// Runs the trials, committing improvements immediately under `strategy` 1 and keeping only
+    /// the best one in `deferred` otherwise.
+    fn run(
+        &mut self,
+        keys: &mut [f64],
+        strategy: u8,
+        search: &mut Search<'_>,
+        rng: &mut Rng,
+    ) -> Result<(), Stop> {
+        let n = keys.len();
+        for _ in 0..n.saturating_mul(CHAOS_TRIALS_PER_KEY) {
+            let (index, delta) = self.generator.next_move(n, self.radius, CHAOS_SKIP, rng);
+            let change = (
+                index,
+                reflect_unit(keys[index] + delta).unwrap_or(keys[index]),
+            );
+            let value = search.probe(keys, &[change])?;
+            if value < self.best_cost {
+                self.best_cost = value;
+                self.radius = (self.radius * 0.7).max(CHAOS_R_MIN);
+                self.fails = 0;
+                if strategy == 1 {
+                    search.commit(keys, &[change]);
+                } else {
+                    self.deferred = Some(change);
                 }
-                return Err(stop);
-            }
-        };
-        if value < best_cost {
-            best_cost = value;
-            best_move = Some((idx, next_value));
-            rmax = (rmax * 0.7).max(CHAOS_R_MIN);
-            fails = 0;
-        } else {
-            fails += 1;
-            if fails.is_multiple_of(n) {
-                rmax = (rmax * 1.5).min(CHAOS_R_MAX);
+            } else {
+                self.fails += 1;
+                if self.fails.is_multiple_of(n) {
+                    self.radius = (self.radius * 1.5).min(CHAOS_R_MAX);
+                }
             }
         }
+        Ok(())
     }
-    if let Some((bi, bv)) = best_move {
-        search.commit(keys, &[(bi, bv)]);
-    }
-    Ok(best_cost)
 }
 
 /// Runs the bounded RKO 3.0 Lorenz/logistic chaotic local search sweep (`18 * n` trials).
@@ -284,16 +257,20 @@ pub fn chaos_ls(
     search: &mut Search<'_>,
     rng: &mut Rng,
 ) -> Result<f64, Stop> {
-    let n = keys.len();
-    if n == 0 {
+    if keys.is_empty() {
         return Ok(cost);
     }
-    let trials = n.saturating_mul(CHAOS_TRIALS_PER_KEY);
-    let mut generator = ChaosGen::init(keys, rng);
+    let mut sweep = ChaosSweep {
+        generator: ChaosGen::init(keys, rng),
+        radius: CHAOS_R_INIT,
+        fails: 0,
+        best_cost: cost,
+        deferred: None,
+    };
     search.sync(keys);
-    if strategy == 1 {
-        chaos_ls_first(keys, cost, trials, &mut generator, search, rng)
-    } else {
-        chaos_ls_best(keys, cost, trials, &mut generator, search, rng)
+    let outcome = sweep.run(keys, strategy, search, rng);
+    if let Some(change) = sweep.deferred {
+        search.commit(keys, &[change]);
     }
+    outcome.map(|()| sweep.best_cost)
 }
