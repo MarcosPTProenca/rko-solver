@@ -43,7 +43,7 @@ use crate::boundary::Boundary;
 use crate::local_search::{Intensification, LocalSearch};
 use crate::operators::{PoolPolicy, random_keys};
 use crate::rng::Rng;
-use crate::search::Stop;
+use crate::search::{Stop, first_lowest};
 use std::str::FromStr;
 
 /// Half-width of the symmetric RKO 3.0 initial velocity interval `[-PSO_V_INIT, PSO_V_INIT)`.
@@ -264,60 +264,136 @@ struct Motion {
     reflect_velocity: bool,
 }
 
-/// Flat buffers holding the PSO swarm state.
-struct SwarmBuffers<'a> {
-    positions: &'a mut Vec<f64>,
-    velocities: &'a mut Vec<f64>,
-    personal: &'a mut Vec<f64>,
-    costs: &'a mut Vec<f64>,
-    personal_costs: &'a mut Vec<f64>,
+/// Owned PSO swarm: flat particle buffers and the global incumbent.
+struct Swarm {
+    positions: Vec<f64>,
+    velocities: Vec<f64>,
+    personal: Vec<f64>,
+    costs: Vec<f64>,
+    personal_costs: Vec<f64>,
+    global: Vec<f64>,
+    global_cost: f64,
 }
 
-/// Grows or truncates the PSO swarm buffers to match `swarm` particles.
-///
-/// # Arguments
-///
-/// * `buffers` - Mutable handles to the five flat swarm vectors.
-/// * `swarm` - Target particle count.
-/// * `context` - Search context supplying evaluation, RNG and velocity policy.
-///
-/// # Errors
-///
-/// Propagates `Stop` if evaluating a newly spawned particle hits the search budget.
-fn resize_swarm(
-    buffers: SwarmBuffers<'_>,
-    swarm: usize,
-    context: &mut Context<'_, '_>,
-) -> Result<(), Stop> {
-    let n = context.search.dimension();
-    let current = buffers.costs.len();
-    if current < swarm {
-        buffers.positions.resize(n * swarm, 0.0);
-        buffers.velocities.resize(n * swarm, 0.0);
-        buffers.personal.resize(n * swarm, 0.0);
-        buffers.costs.resize(swarm, 0.0);
-        buffers.personal_costs.resize(swarm, 0.0);
-        for particle in current..swarm {
+impl Swarm {
+    /// Draws and scores `size` random particles, whose leader becomes the global best.
+    ///
+    /// # Errors
+    ///
+    /// Propagates `Stop` if scoring a particle hits cancellation or the search budget.
+    fn random(size: usize, context: &mut Context<'_, '_>) -> Result<Self, Stop> {
+        let n = context.search.dimension();
+        let mut positions = vec![0.0; n * size];
+        let mut velocities = vec![0.0; n * size];
+        random_keys(&mut positions, context.rng);
+        init_velocities(
+            &mut velocities,
+            context.pso_motion.velocity_init,
+            context.rng,
+        );
+        let mut costs = Vec::with_capacity(size);
+        for position in positions.chunks_exact(n) {
+            costs.push(context.search.eval(position)?);
+        }
+        let leader = first_lowest(&costs);
+        Ok(Self {
+            personal: positions.clone(),
+            personal_costs: costs.clone(),
+            global: positions[leader * n..(leader + 1) * n].to_vec(),
+            global_cost: costs[leader],
+            positions,
+            velocities,
+            costs,
+        })
+    }
+
+    /// Borrows every buffer for the refinement and restart steps.
+    fn state(&mut self) -> SwarmState<'_> {
+        SwarmState {
+            positions: &mut self.positions,
+            velocities: &mut self.velocities,
+            personal: &mut self.personal,
+            costs: &mut self.costs,
+            personal_costs: &mut self.personal_costs,
+            global: &mut self.global,
+            global_cost: &mut self.global_cost,
+        }
+    }
+
+    /// Truncates the swarm to `size` particles or grows it with scored random ones.
+    ///
+    /// # Errors
+    ///
+    /// Propagates `Stop` if evaluating a newly spawned particle hits the search budget.
+    fn resize(&mut self, size: usize, context: &mut Context<'_, '_>) -> Result<(), Stop> {
+        let n = self.global.len();
+        let current = self.costs.len();
+        self.positions.resize(n * size, 0.0);
+        self.velocities.resize(n * size, 0.0);
+        self.personal.resize(n * size, 0.0);
+        self.costs.resize(size, 0.0);
+        self.personal_costs.resize(size, 0.0);
+        for particle in current..size {
             let range = particle * n..(particle + 1) * n;
-            random_keys(&mut buffers.positions[range.clone()], context.rng);
+            let position = &mut self.positions[range.clone()];
+            random_keys(position, context.rng);
             init_velocities(
-                &mut buffers.velocities[range.clone()],
+                &mut self.velocities[range.clone()],
                 context.pso_motion.velocity_init,
                 context.rng,
             );
-            let cost = context.search.eval(&buffers.positions[range.clone()])?;
-            buffers.costs[particle] = cost;
-            buffers.personal_costs[particle] = cost;
-            buffers.personal[range.clone()].copy_from_slice(&buffers.positions[range]);
+            let cost = context.search.eval(position)?;
+            self.costs[particle] = cost;
+            self.personal_costs[particle] = cost;
+            self.personal[range].copy_from_slice(position);
         }
-    } else if current > swarm {
-        buffers.positions.truncate(n * swarm);
-        buffers.velocities.truncate(n * swarm);
-        buffers.personal.truncate(n * swarm);
-        buffers.costs.truncate(swarm);
-        buffers.personal_costs.truncate(swarm);
+        Ok(())
     }
-    Ok(())
+
+    /// Resizes the swarm to `size` particles, then moves and scores each of them once, updating
+    /// the personal and global bests.
+    ///
+    /// # Errors
+    ///
+    /// Propagates `Stop` if scoring a particle hits cancellation or the search budget.
+    fn advance(
+        &mut self,
+        size: usize,
+        motion: Motion,
+        context: &mut Context<'_, '_>,
+    ) -> Result<(), Stop> {
+        self.resize(size, context)?;
+        let n = self.global.len();
+        for particle in 0..size {
+            let range = particle * n..(particle + 1) * n;
+            let position = &mut self.positions[range.clone()];
+            move_particle(
+                position,
+                &mut self.velocities[range.clone()],
+                &self.personal[range.clone()],
+                social_attractor(
+                    &self.personal,
+                    &self.personal_costs,
+                    &self.global,
+                    particle,
+                    context.pso_ring_topology,
+                ),
+                motion,
+                context.rng,
+            );
+            let cost = context.search.eval(position)?;
+            self.costs[particle] = cost;
+            if cost < self.personal_costs[particle] {
+                self.personal[range].copy_from_slice(position);
+                self.personal_costs[particle] = cost;
+            }
+            if cost < self.global_cost {
+                self.global.copy_from_slice(position);
+                self.global_cost = cost;
+            }
+        }
+        Ok(())
+    }
 }
 
 /// Refines one random particle's personal best with Nelder-Mead and updates `pbest`/`gbest`.
@@ -353,13 +429,7 @@ fn refine_personal(
             )?
             .map_or(state.personal_costs[chosen], |(cost, _)| cost)
     } else {
-        local.nelder_mead(
-            refined,
-            state.personal_costs[chosen],
-            context.search,
-            context.pool,
-            context.rng,
-        )?
+        context.nelder_mead(local, refined, state.personal_costs[chosen])?
     };
     if refined_cost < state.personal_costs[chosen] {
         state.personal[range].copy_from_slice(refined);
@@ -397,14 +467,7 @@ fn refine_generation_best(
     let range = particle * n..(particle + 1) * n;
     let cost = state.costs[particle];
     refined.copy_from_slice(&state.positions[range.clone()]);
-    let value = local.rvnd(
-        refined,
-        cost,
-        context.strategy,
-        context.search,
-        context.pool,
-        context.rng,
-    )?;
+    let value = context.rvnd(local, refined, cost)?;
     if value < cost {
         state.positions[range.clone()].copy_from_slice(refined);
         state.costs[particle] = value;
@@ -426,7 +489,7 @@ fn refine_generation_best(
 ///
 /// * `local` - Local-search engine with its Elite-policy Nelder-Mead arena.
 /// * `refined` - Reusable scratch buffer of length `n`.
-/// * `generation_best` - Index of the generation's lowest-cost particle, if any was moved.
+/// * `generation_best` - Index of the generation's lowest-cost particle.
 /// * `state` - Mutable swarm buffers and global incumbent.
 /// * `context` - Search context supplying the intensification policy, budget, pool and RNG.
 ///
@@ -436,7 +499,7 @@ fn refine_generation_best(
 fn intensify_generation(
     local: &mut LocalSearch,
     refined: &mut [f64],
-    generation_best: Option<usize>,
+    generation_best: usize,
     state: &mut SwarmState<'_>,
     improved_before_nm: bool,
     context: &mut Context<'_, '_>,
@@ -445,142 +508,51 @@ fn intensify_generation(
         Intensification::NelderMead => {
             refine_personal(local, refined, state, improved_before_nm, context)
         }
-        Intensification::Rvnd => match generation_best {
-            Some(particle) => refine_generation_best(local, refined, particle, state, context),
-            None => Ok(()),
-        },
+        Intensification::Rvnd => {
+            refine_generation_best(local, refined, generation_best, state, context)
+        }
         Intensification::Both => {
             refine_personal(local, refined, state, improved_before_nm, context)?;
-            match generation_best {
-                Some(particle) => refine_generation_best(local, refined, particle, state, context),
-                None => Ok(()),
-            }
+            refine_generation_best(local, refined, generation_best, state, context)
         }
     }
 }
 
 /// Runs PSO until the search budget ends.
 pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
-    let n = context.search.dimension();
     let mut adapter = Adapter::new(spec, context)?;
     let mut local = LocalSearch::with_policy(PoolPolicy::Elite);
-    let size = adapter.params()[0] as usize;
-    let mut positions = vec![0.0; n * size];
-    let mut velocities = vec![0.0; n * size];
-    let mut personal = vec![0.0; n * size];
-    let mut costs = vec![0.0; size];
-    let mut personal_costs = vec![0.0; size];
-    random_keys(&mut positions, context.rng);
-    init_velocities(
-        &mut velocities,
-        context.pso_motion.velocity_init,
-        context.rng,
-    );
-    for particle in 0..size {
-        costs[particle] = context
-            .search
-            .eval(&positions[particle * n..(particle + 1) * n])?;
-    }
-    personal.copy_from_slice(&positions);
-    personal_costs.copy_from_slice(&costs);
-    let mut leader = 0;
-    for particle in 1..size {
-        if costs[particle] < costs[leader] {
-            leader = particle;
-        }
-    }
-    let mut global = positions[leader * n..(leader + 1) * n].to_vec();
-    let mut global_cost = costs[leader];
-    context.publish(global_cost, &global);
-    let mut refined = vec![0.0; n];
+    let mut swarm = Swarm::random(adapter.params()[0] as usize, context)?;
+    context.publish(swarm.global_cost, &swarm.global);
+    let mut refined = vec![0.0; swarm.global.len()];
     let mut stagnation = StagnationRestart::new(context.pso_stagnation_restart);
-
     loop {
         adapter.begin(context);
-        let (swarm, c1, c2, inertia) = {
-            let params = adapter.params();
-            (params[0] as usize, params[1], params[2], params[3])
+        let params = adapter.params();
+        let motion = Motion {
+            coefficients: [params[3], params[1], params[2]],
+            boundary: context.boundary,
+            reflect_velocity: context.pso_motion.reflect_velocity,
         };
-        if adapter.adaptive() {
-            resize_swarm(
-                SwarmBuffers {
-                    positions: &mut positions,
-                    velocities: &mut velocities,
-                    personal: &mut personal,
-                    costs: &mut costs,
-                    personal_costs: &mut personal_costs,
-                },
-                swarm,
-                context,
-            )?;
-        }
-
-        let mut best_of_generation = f64::INFINITY;
-        let mut generation_best: Option<usize> = None;
-        let previous_global = global_cost;
-        for particle in 0..costs.len() {
-            let range = particle * n..(particle + 1) * n;
-            let position = &mut positions[range.clone()];
-            let velocity = &mut velocities[range.clone()];
-            let own_best = &personal[range.clone()];
-            let social = social_attractor(
-                &personal,
-                &personal_costs,
-                &global,
-                particle,
-                context.pso_ring_topology,
-            );
-            move_particle(
-                position,
-                velocity,
-                own_best,
-                social,
-                Motion {
-                    coefficients: [inertia, c1, c2],
-                    boundary: context.boundary,
-                    reflect_velocity: context.pso_motion.reflect_velocity,
-                },
-                context.rng,
-            );
-            let cost = context.search.eval(&positions[range.clone()])?;
-            costs[particle] = cost;
-            if cost < best_of_generation {
-                generation_best = Some(particle);
-            }
-            best_of_generation = best_of_generation.min(cost);
-            if cost < personal_costs[particle] {
-                personal[range.clone()].copy_from_slice(&positions[range.clone()]);
-                personal_costs[particle] = cost;
-            }
-            if cost < global_cost {
-                global.copy_from_slice(&positions[range]);
-                global_cost = cost;
-            }
-        }
-
-        let mut state = SwarmState {
-            positions: &mut positions,
-            velocities: &mut velocities,
-            personal: &mut personal,
-            costs: &mut costs,
-            personal_costs: &mut personal_costs,
-            global: &mut global,
-            global_cost: &mut global_cost,
-        };
-        let improved_before_nm = *state.global_cost < previous_global;
+        let size = params[0] as usize;
+        let previous_global = swarm.global_cost;
+        swarm.advance(size, motion, context)?;
+        let generation_best = first_lowest(&swarm.costs);
+        let best_of_generation = swarm.costs[generation_best];
+        let improved_before_nm = swarm.global_cost < previous_global;
         intensify_generation(
             &mut local,
             &mut refined,
             generation_best,
-            &mut state,
+            &mut swarm.state(),
             improved_before_nm,
             context,
         )?;
-        let improved = *state.global_cost < previous_global;
+        let improved = swarm.global_cost < previous_global;
         if improved {
-            context.publish(*state.global_cost, state.global);
+            context.publish(swarm.global_cost, &swarm.global);
         }
-        stagnation.step(improved, &mut state, context)?;
-        adapter.finish_epoch(previous_global, *state.global_cost, best_of_generation);
+        stagnation.step(improved, &mut swarm.state(), context)?;
+        adapter.finish_epoch(previous_global, swarm.global_cost, best_of_generation);
     }
 }

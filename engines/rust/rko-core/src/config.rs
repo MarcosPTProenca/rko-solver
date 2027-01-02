@@ -356,45 +356,56 @@ impl Config {
             .any(|spec| spec.algorithm == Algorithm::BrkgaCs);
         let rules = [
             (
-                self.binary_epoch_reward && !adaptive,
+                self.binary_epoch_reward,
+                adaptive,
                 "binary epoch reward requires at least one adaptive search",
             ),
             (
-                self.improvement_schedule && !adaptive,
+                self.improvement_schedule,
+                adaptive,
                 "improvement schedule requires at least one adaptive search",
             ),
             (
-                self.improvement_schedule && self.progress_schedule,
+                self.improvement_schedule,
+                !self.progress_schedule,
                 "improvement schedule cannot be combined with progress_schedule",
             ),
             (
-                self.brkga_cs_community == CommunityRule::V3 && !brkga_cs,
+                self.brkga_cs_community == CommunityRule::V3,
+                brkga_cs,
                 "BRKGA-CS community rule v3 requires a BRKGA_CS search",
             ),
             (
-                self.qtable_export && !adaptive,
+                self.qtable_export,
+                adaptive,
                 "Q-table export requires at least one adaptive search",
             ),
             (
-                self.ipr_options.strategy != IprStrategy::Legacy && !ipr,
+                self.ipr_options.strategy != IprStrategy::Legacy,
+                ipr,
                 "non-legacy IPR path strategy requires an IPR search",
             ),
             (
-                self.ipr_options.endpoint_selector != IprEndpointSelector::Random && !ipr,
+                self.ipr_options.endpoint_selector != IprEndpointSelector::Random,
+                ipr,
                 "non-random IPR endpoint selector requires an IPR search",
             ),
             (
-                self.nm_pair_selector != NmPairSelector::Default && !runs_nelder_mead(specs),
+                self.nm_pair_selector != NmPairSelector::Default,
+                runs_nelder_mead(specs),
                 "non-default NM pair selector requires a metaheuristic that runs Nelder-Mead",
             ),
             (
-                self.qtable_import.is_some() && !self.imports_into(specs),
+                self.qtable_import.is_some(),
+                self.imports_into(specs),
                 "Q-table import requires an adaptive search of the snapshot's algorithm",
             ),
         ];
         rules
             .into_iter()
-            .find_map(|(violated, message)| violated.then_some(message))
+            .find_map(|(requested, satisfied, message)| {
+                (requested && !satisfied).then_some(message)
+            })
             .or_else(|| self.algorithm_rules(specs))
     }
 

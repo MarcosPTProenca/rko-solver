@@ -49,19 +49,21 @@ mod ipr_endpoints;
 mod ipr_paths;
 pub mod lns;
 pub mod multi_start;
+mod parameter_domain;
 mod population;
 pub mod pso;
 pub mod pso_restart;
 pub mod sa;
 pub mod sa_cycle;
 pub mod sa_temperature;
-mod trajectory_domain;
+mod trajectory;
 pub mod ts;
 mod ts_moves;
 mod validation;
 pub mod vns;
 
 use crate::boundary::Boundary;
+use crate::local_search::LocalSearch;
 use crate::nm_exchange::{ExchangeEnv, ExchangeTarget, NmExchangeGate, PoolReadReason};
 use crate::operators::{NelderMead, Shaker};
 use crate::pool::Pool;
@@ -115,6 +117,9 @@ pub enum Algorithm {
 /// Search entry point signature shared by every algorithm.
 type Runner = fn(&Spec, &mut Context<'_, '_>) -> Result<(), Stop>;
 
+/// Domain predicate over a finite parameter vector of an accepted length.
+type Domain = fn(&[f64]) -> bool;
+
 /// Canonical display names indexed by the discriminant of [`Algorithm`].
 const NAMES: [&str; 18] = [
     "SA",
@@ -157,6 +162,28 @@ const RUNNERS: [Runner; 18] = [
     acor::run,
     ails2::run,
     alns::run,
+];
+
+/// Parameter domain of each algorithm, indexed by the discriminant of [`Algorithm`].
+const DOMAINS: [Domain; 18] = [
+    parameter_domain::annealing,
+    parameter_domain::intensity_range,
+    parameter_domain::variable_neighborhood,
+    lns::values_ok,
+    parameter_domain::brkga,
+    parameter_domain::brkga_cs,
+    parameter_domain::swarm,
+    parameter_domain::genetic,
+    parameter_domain::grasp,
+    parameter_domain::unconstrained,
+    parameter_domain::unconstrained,
+    de::values_ok,
+    eils::values_ok,
+    ts::values_ok,
+    eda::values_ok,
+    acor::values_ok,
+    ails2::values_ok,
+    alns::values_ok,
 ];
 
 impl Algorithm {
@@ -302,6 +329,37 @@ impl Context<'_, '_> {
         self.shaker.shake_rows(source, rows, betas, self.rng);
     }
 
+    /// Refines `keys` of cost `cost` in place with one RVND descent and returns the final cost.
+    pub(crate) fn rvnd(
+        &mut self,
+        local: &mut LocalSearch,
+        keys: &mut [f64],
+        cost: f64,
+    ) -> Result<f64, Stop> {
+        let strategy = self.strategy;
+        local.rvnd(keys, cost, strategy, self.search, self.pool, self.rng)
+    }
+
+    /// Refines `keys` of cost `cost` in place with Nelder-Mead and returns the final cost.
+    pub(crate) fn nelder_mead(
+        &mut self,
+        local: &mut LocalSearch,
+        keys: &mut [f64],
+        cost: f64,
+    ) -> Result<f64, Stop> {
+        local.nelder_mead(keys, cost, self.search, self.pool, self.rng)
+    }
+
+    /// Scores `keys`, refines them with one RVND descent and returns the final cost.
+    pub(crate) fn descend(
+        &mut self,
+        local: &mut LocalSearch,
+        keys: &mut [f64],
+    ) -> Result<f64, Stop> {
+        let cost = self.search.eval(keys)?;
+        self.rvnd(local, keys, cost)
+    }
+
     /// Returns whether interval-gated Nelder-Mead information exchange is enabled.
     #[inline]
     #[must_use]
@@ -434,27 +492,7 @@ impl Algorithm {
         }
     }
 
-    /// Joint constraints of the BRKGA variants: room for crossover offspring and, for BRKGA,
-    /// at least one mutant so every generation draws a fresh uniform chromosome.
-    fn genetic_values_ok(self, values: &[f64]) -> bool {
-        let unit = |value: f64| (0.0..=1.0).contains(&value);
-        let population = values[0];
-        let elite = (population * values[1]).floor().max(1.0);
-        let mutants = if self == Self::Brkga {
-            (population * values[2]).floor()
-        } else {
-            0.0
-        };
-        population >= 2.0
-            && unit(values[1])
-            && unit(values[2])
-            && unit(values[3])
-            && (self != Self::Brkga || mutants >= 1.0)
-            && elite + mutants < population
-            && values.get(4).is_none_or(|sigma| unit(*sigma))
-    }
-
-    /// Checks one parameter vector (`online` selects the GRASP axis layout).
+    /// Checks one parameter vector (`online` selects the length of an online state).
     pub fn validate_values(self, values: &[f64], online: bool) -> Result<(), String> {
         let label = self.name();
         let expected = if online {
@@ -471,31 +509,7 @@ impl Algorithm {
         if values.iter().any(|value| !value.is_finite()) {
             return Err(format!("{label}: parameters must be finite"));
         }
-        let unit = |value: f64| (0.0..=1.0).contains(&value);
-        let ok = match self {
-            Self::Sa | Self::Ils | Self::Vns | Self::Eils | Self::Ts | Self::Ails2 | Self::Alns => {
-                self.trajectory_values_ok(values)
-            }
-            Self::Lns => lns::values_ok(values),
-            Self::Brkga | Self::BrkgaCs => self.genetic_values_ok(values),
-            Self::Pso => {
-                values[0] >= 1.0 && values[1] >= 0.0 && values[2] >= 0.0 && values[3] >= 0.0
-            }
-            Self::Ga => values[0] >= 3.0 && unit(values[1]) && unit(values[2]),
-            Self::Grasp => {
-                let (start, end) = if online {
-                    (values[1], values[2])
-                } else {
-                    (values[0], values[1])
-                };
-                start > 0.0 && end > 0.0 && end <= start && (!online || unit(values[0]))
-            }
-            Self::De => de::values_ok(values),
-            Self::Eda => eda::values_ok(values),
-            Self::Acor => acor::values_ok(values),
-            Self::Ipr | Self::MultiStart => true,
-        };
-        if ok {
+        if DOMAINS[self as usize](values) {
             Ok(())
         } else {
             Err(format!(

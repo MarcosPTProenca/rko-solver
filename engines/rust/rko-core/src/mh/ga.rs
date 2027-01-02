@@ -49,82 +49,26 @@ use super::{Adapter, Context, Spec};
 use crate::local_search::{Intensification, LocalSearch};
 use crate::operators::{PoolPolicy, random_keys};
 use crate::rng::Rng;
-use crate::search::Stop;
-
-/// Applies the configured GA intensification to the generation's offspring.
-///
-/// # Arguments
-///
-/// * `offspring` - Flat keys of the generation, `refined.len()` genes per slot.
-/// * `offspring_costs` - Cost of every offspring slot; the refined slot is updated in place.
-/// * `modified` - Ascending slots that were re-evaluated this generation.
-/// * `local` - Local-search engine with its Elite-policy Nelder-Mead arena.
-/// * `refined` - Reusable scratch buffer of length `n`.
-/// * `context` - Search context supplying the intensification policy, budget, pool and RNG.
-///
-/// # Returns
-///
-/// The cost of the refined offspring, or `f64::INFINITY` when RVND has no modified offspring.
-///
-/// # Errors
-///
-/// Propagates `Stop` if the refinement hits cancellation or the search budget.
-fn intensify_offspring(
-    offspring: &mut [f64],
-    offspring_costs: &mut [f64],
-    modified: &[usize],
-    local: &mut LocalSearch,
-    refined: &mut [f64],
-    context: &mut Context<'_, '_>,
-) -> Result<f64, Stop> {
-    match context.candidate_intensification.ga {
-        Intensification::NelderMead => {
-            refine_random_individual(offspring, offspring_costs, local, refined, context)
-        }
-        Intensification::Rvnd => refine_best_modified(
-            offspring,
-            offspring_costs,
-            modified,
-            local,
-            refined,
-            context,
-        ),
-        Intensification::Both => {
-            let nm_cost =
-                refine_random_individual(offspring, offspring_costs, local, refined, context)?;
-            let rvnd_cost = refine_best_modified(
-                offspring,
-                offspring_costs,
-                modified,
-                local,
-                refined,
-                context,
-            )?;
-            Ok(nm_cost.min(rvnd_cost))
-        }
-    }
-}
+use crate::search::{Stop, first_lowest};
 
 /// Runs legacy Nelder-Mead on one uniformly chosen offspring and writes the result back.
 ///
 /// # Arguments
 ///
-/// * `offspring` - Flat keys of the generation, `refined.len()` genes per slot.
-/// * `offspring_costs` - Cost of every offspring slot; the chosen slot is updated in place.
+/// * `offspring` - Generation being built; the chosen slot is updated in place.
 /// * `local` - Local-search engine with its Elite-policy Nelder-Mead arena.
 /// * `refined` - Reusable scratch buffer of length `n` receiving the refined keys.
 /// * `context` - Search context supplying the budget, pool and RNG.
 ///
 /// # Returns
 ///
-/// The cost of the refined offspring, which is always written back to its slot.
+/// The cost of the refined offspring, or `f64::INFINITY` when the exchange gate replaces it.
 ///
 /// # Errors
 ///
 /// Propagates `Stop` if Nelder-Mead hits cancellation or the search budget.
 fn refine_random_individual(
-    offspring: &mut [f64],
-    offspring_costs: &mut [f64],
+    offspring: &mut Individuals,
     local: &mut LocalSearch,
     refined: &mut [f64],
     context: &mut Context<'_, '_>,
@@ -133,85 +77,56 @@ fn refine_random_individual(
         return Ok(f64::INFINITY);
     }
     let n = refined.len();
-    let chosen = context.rng.below(offspring_costs.len());
-    refined.copy_from_slice(&offspring[chosen * n..(chosen + 1) * n]);
-    let refined_cost = local.nelder_mead(
-        refined,
-        offspring_costs[chosen],
-        context.search,
-        context.pool,
-        context.rng,
-    )?;
-    offspring[chosen * n..(chosen + 1) * n].copy_from_slice(refined);
-    offspring_costs[chosen] = refined_cost;
+    let chosen = context.rng.below(offspring.costs.len());
+    let keys = &mut offspring.keys[chosen * n..(chosen + 1) * n];
+    refined.copy_from_slice(keys);
+    let refined_cost = context.nelder_mead(local, refined, offspring.costs[chosen])?;
+    keys.copy_from_slice(refined);
+    offspring.costs[chosen] = refined_cost;
     Ok(refined_cost)
 }
 
 /// Runs one RVND call on the best modified offspring and reinserts it only when it improves.
 ///
-/// # Arguments
-///
-/// * `offspring` - Flat keys of the generation, `refined.len()` genes per slot.
-/// * `offspring_costs` - Cost of every offspring slot; updated in place on improvement.
-/// * `modified` - Ascending slots that were re-evaluated this generation.
-/// * `local` - Local-search engine with its Elite-policy Nelder-Mead arena.
-/// * `refined` - Reusable scratch buffer of length `n` receiving the candidate keys.
-/// * `context` - Search context supplying the RVND strategy, budget, pool and RNG.
-///
-/// # Returns
-///
-/// The cost of the best modified offspring after refinement, or `f64::INFINITY` when no
-/// offspring changed this generation.
-///
-/// # Errors
-///
-/// Propagates `Stop` if RVND hits cancellation or the search budget.
+/// Returns the final cost of that offspring, or `f64::INFINITY` when the generation changed
+/// none; `Stop` is propagated as in `refine_random_individual`.
 fn refine_best_modified(
-    offspring: &mut [f64],
-    offspring_costs: &mut [f64],
-    modified: &[usize],
+    offspring: &mut Individuals,
     local: &mut LocalSearch,
     refined: &mut [f64],
     context: &mut Context<'_, '_>,
 ) -> Result<f64, Stop> {
     let n = refined.len();
-    let Some(slot) = cheapest_slot(modified.iter().copied(), offspring_costs) else {
+    let Some(slot) = cheapest_slot(offspring.modified.iter().copied(), &offspring.costs) else {
         return Ok(f64::INFINITY);
     };
-    let cost = offspring_costs[slot];
-    refined.copy_from_slice(&offspring[slot * n..(slot + 1) * n]);
-    let value = local.rvnd(
-        refined,
-        cost,
-        context.strategy,
-        context.search,
-        context.pool,
-        context.rng,
-    )?;
-    if value < cost {
-        offspring[slot * n..(slot + 1) * n].copy_from_slice(refined);
-        offspring_costs[slot] = value;
+    let keys = &mut offspring.keys[slot * n..(slot + 1) * n];
+    refined.copy_from_slice(keys);
+    let value = context.rvnd(local, refined, offspring.costs[slot])?;
+    if value < offspring.costs[slot] {
+        keys.copy_from_slice(refined);
+        offspring.costs[slot] = value;
     }
-    Ok(offspring_costs[slot])
+    Ok(offspring.costs[slot])
 }
 
-/// Returns the index of the first lowest cost.
-///
-/// # Arguments
-///
-/// * `costs` - Non-empty finite costs of the population.
-///
-/// # Returns
-///
-/// The slot of the cheapest chromosome, the earliest one on ties.
-fn leader_slot(costs: &[f64]) -> usize {
-    let mut leader = 0;
-    for index in 1..costs.len() {
-        if costs[index] < costs[leader] {
-            leader = index;
+/// Returns the winner of a tournament between three distinct uniform rivals; the first drawn
+/// wins ties.
+fn tournament(costs: &[f64], rng: &mut Rng) -> usize {
+    let size = costs.len();
+    let first = rng.below(size);
+    let mut second = rng.below(size - 1);
+    if second >= first {
+        second += 1;
+    }
+    let mut third = rng.below(size - 2);
+    for taken in [first.min(second), first.max(second)] {
+        if third >= taken {
+            third += 1;
         }
     }
-    leader
+    let rivals = [first, second, third];
+    rivals[first_lowest(&rivals.map(|rival| costs[rival]))]
 }
 
 /// Fills `selected` with the winners of one three-way tournament per slot.
@@ -227,29 +142,7 @@ fn select_parents(population: &Individuals, selected: &mut Individuals, rng: &mu
     selected.keys.resize(n * size, 0.0);
     selected.costs.resize(size, 0.0);
     for slot in 0..size {
-        let first = rng.below(size);
-        let mut second = rng.below(size - 1);
-        if second >= first {
-            second += 1;
-        }
-        let mut third = rng.below(size - 2);
-        let (low, high) = if first < second {
-            (first, second)
-        } else {
-            (second, first)
-        };
-        if third >= low {
-            third += 1;
-        }
-        if third >= high {
-            third += 1;
-        }
-        let mut winner = first;
-        for rival in [second, third] {
-            if population.costs[rival] < population.costs[winner] {
-                winner = rival;
-            }
-        }
+        let winner = tournament(&population.costs, rng);
         selected.keys[slot * n..(slot + 1) * n]
             .copy_from_slice(&population.keys[winner * n..(winner + 1) * n]);
         selected.costs[slot] = population.costs[winner];
@@ -338,19 +231,73 @@ impl Breeder {
         let best_offspring = offspring.costs[..ranked]
             .iter()
             .fold(f64::INFINITY, |best, &cost| best.min(cost));
-        let refined_cost = intensify_offspring(
-            &mut offspring.keys,
-            &mut offspring.costs,
-            &offspring.modified,
-            &mut self.local,
-            &mut self.refined,
-            context,
-        )?;
+        let refined_cost = self.intensify(context)?;
+        let offspring = &mut self.offspring;
         if policy == GaGeneration::V3 {
             offspring.keep_elite(population);
         }
         std::mem::swap(population, offspring);
         Ok(best_offspring.min(refined_cost))
+    }
+
+    /// Applies the configured intensification to the scored offspring and returns the lowest
+    /// refined cost, `f64::INFINITY` when nothing was refined.
+    ///
+    /// # Errors
+    ///
+    /// Propagates `Stop` if a refinement hits cancellation or the search budget.
+    fn intensify(&mut self, context: &mut Context<'_, '_>) -> Result<f64, Stop> {
+        let policy = context.candidate_intensification.ga;
+        let (local, refined) = (&mut self.local, &mut self.refined);
+        let mut cost = f64::INFINITY;
+        if matches!(policy, Intensification::NelderMead | Intensification::Both) {
+            cost = refine_random_individual(&mut self.offspring, local, refined, context)?;
+        }
+        if matches!(policy, Intensification::Rvnd | Intensification::Both) {
+            cost = cost.min(refine_best_modified(
+                &mut self.offspring,
+                local,
+                refined,
+                context,
+            )?);
+        }
+        Ok(cost)
+    }
+
+    /// Publishes the cheapest individual when it beats `best_cost`, runs the gated pool
+    /// exchange on it and returns its final cost.
+    ///
+    /// # Arguments
+    ///
+    /// * `population` - Current generation; the leader is refined in place.
+    /// * `best_cost` - Lowest cost found so far, updated on improvement.
+    /// * `context` - Search context supplying the pool and the exchange gate.
+    ///
+    /// # Errors
+    ///
+    /// Propagates `Stop` if the exchange hits cancellation or the search budget.
+    fn promote_leader(
+        &mut self,
+        population: &mut Individuals,
+        best_cost: &mut f64,
+        context: &mut Context<'_, '_>,
+    ) -> Result<f64, Stop> {
+        let n = self.refined.len();
+        let leader = first_lowest(&population.costs);
+        let keys = &mut population.keys[leader * n..(leader + 1) * n];
+        let cost = &mut population.costs[leader];
+        let improved = *cost < *best_cost;
+        if improved {
+            *best_cost = *cost;
+            context.publish(*cost, keys);
+        }
+        context.exchange_incumbent(
+            self.local.nelder_mead_mut(),
+            keys,
+            (&mut *cost, best_cost),
+            improved,
+        )?;
+        Ok(*cost)
     }
 }
 
@@ -403,38 +350,20 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
     context
         .search
         .eval_rows(&population.keys, &mut population.costs)?;
-    let leader = leader_slot(&population.costs);
+    let leader = first_lowest(&population.costs);
     let mut best_cost = population.costs[leader];
     context.publish(best_cost, &population.keys[leader * n..(leader + 1) * n]);
     let mut breeder = Breeder::new(n);
 
     loop {
         adapter.begin(context);
-        let (size_pop, crossover, mutation) = {
-            let params = adapter.params();
-            (params[0] as usize, params[1], params[2])
-        };
-        if adapter.adaptive() {
-            resize_population(&mut population, size_pop, context)?;
-        }
-        let mut best_offspring = breeder.breed(&mut population, (crossover, mutation), context)?;
-
-        let leader = leader_slot(&population.costs);
+        let params = adapter.params();
+        let rates = (params[1], params[2]);
+        resize_population(&mut population, params[0] as usize, context)?;
+        let best_offspring = breeder.breed(&mut population, rates, context)?;
         let epoch_best = best_cost;
-        let improved = population.costs[leader] < best_cost;
-        if improved {
-            best_cost = population.costs[leader];
-            context.publish(best_cost, &population.keys[leader * n..(leader + 1) * n]);
-        }
-        let leader_keys = &mut population.keys[leader * n..(leader + 1) * n];
-        context.exchange_incumbent(
-            breeder.local.nelder_mead_mut(),
-            leader_keys,
-            (&mut population.costs[leader], &mut best_cost),
-            improved,
-        )?;
-        best_offspring = best_offspring.min(population.costs[leader]);
-        adapter.finish_epoch(epoch_best, best_cost, best_offspring);
+        let leader_cost = breeder.promote_leader(&mut population, &mut best_cost, context)?;
+        adapter.finish_epoch(epoch_best, best_cost, best_offspring.min(leader_cost));
         context.search.check()?;
     }
 }
