@@ -120,6 +120,31 @@ fn pair_weight(
     rule.edge_weight(correlation, sigma)
 }
 
+/// Returns the label with the largest total edge weight among `neighbors`, the first one met on
+/// ties.
+///
+/// # Arguments
+///
+/// * `neighbors` - Non-empty weighted adjacency list of one node.
+/// * `labels` - Current label of every node.
+fn heaviest_label(neighbors: &[(usize, f64)], labels: &[usize]) -> usize {
+    let mut weights: Vec<(usize, f64)> = Vec::new();
+    for &(neighbor, weight) in neighbors {
+        let label = labels[neighbor];
+        match weights.iter_mut().find(|entry| entry.0 == label) {
+            Some(entry) => entry.1 += weight,
+            None => weights.push((label, weight)),
+        }
+    }
+    let mut best = weights[0];
+    for &entry in &weights[1..] {
+        if entry.1 > best.1 {
+            best = entry;
+        }
+    }
+    best.0
+}
+
 /// Label propagation over a weighted graph, visiting nodes in a random order each pass.
 ///
 /// # Arguments
@@ -144,22 +169,9 @@ fn label_propagation(adjacency: &[Vec<(usize, f64)>], rng: &mut Rng, passes: usi
             if adjacency[node].is_empty() {
                 continue;
             }
-            let mut weights: Vec<(usize, f64)> = Vec::new();
-            for &(neighbor, weight) in &adjacency[node] {
-                let label = labels[neighbor];
-                match weights.iter_mut().find(|entry| entry.0 == label) {
-                    Some(entry) => entry.1 += weight,
-                    None => weights.push((label, weight)),
-                }
-            }
-            let mut best = weights[0];
-            for &entry in &weights[1..] {
-                if entry.1 > best.1 {
-                    best = entry;
-                }
-            }
-            if best.0 != labels[node] {
-                labels[node] = best.0;
+            let label = heaviest_label(&adjacency[node], &labels);
+            if label != labels[node] {
+                labels[node] = label;
                 moved = true;
             }
         }

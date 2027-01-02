@@ -164,14 +164,7 @@ pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
         let beta = schedule.beta();
         context.shake_from(&best, &mut candidate, (beta, beta));
         let start = context.search.eval(&candidate)?;
-        let cost = local.rvnd(
-            &mut candidate,
-            start,
-            context.strategy,
-            context.search,
-            context.pool,
-            context.rng,
-        )?;
+        let cost = context.rvnd(&mut local, &mut candidate, start)?;
         let improved = cost < best_cost;
         if improved {
             best_cost = cost;

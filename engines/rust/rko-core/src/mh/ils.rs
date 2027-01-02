@@ -33,6 +33,7 @@
 //! References:
 //! - `docs/references.md, section iterated-local-search-ils`.
 
+use super::trajectory::Trajectory;
 use super::{Adapter, Context, Spec};
 use crate::local_search::LocalSearch;
 use crate::operators::random_keys;
@@ -125,90 +126,29 @@ pub(super) fn initial_solution(
 ) -> Result<(Vec<f64>, f64), Stop> {
     let mut best = vec![0.0; context.search.dimension()];
     random_keys(&mut best, context.rng);
-    let first = context.search.eval(&best)?;
-    let best_cost = local.rvnd(
-        &mut best,
-        first,
-        context.strategy,
-        context.search,
-        context.pool,
-        context.rng,
-    )?;
+    let best_cost = context.descend(local, &mut best)?;
     context.publish(best_cost, &best);
     Ok((best, best_cost))
 }
 
 /// Runs ILS until the search budget ends.
 pub fn run(spec: &Spec, context: &mut Context<'_, '_>) -> Result<(), Stop> {
-    let n = context.search.dimension();
     let mut adapter = Adapter::new(spec, context)?;
     let mut local = LocalSearch::new();
-    let (mut best, mut best_cost) = initial_solution(&mut local, context)?;
-    let mut current = best.clone();
-    let mut current_cost = best_cost;
-    let mut trajectory = IlsTrajectory::new(context.ils_acceptance);
-    let mut candidate = vec![0.0; n];
+    let (start, start_cost) = initial_solution(&mut local, context)?;
+    let mut candidate = vec![0.0; start.len()];
+    let mut trajectory = Trajectory::new(start, start_cost);
+    let mut acceptance = IlsTrajectory::new(context.ils_acceptance);
     loop {
         adapter.begin(context);
-        let (beta_min, beta_max) = (adapter.params()[0], adapter.params()[1]);
-        candidate.copy_from_slice(&current);
-        context
-            .shaker
-            .shake(&mut candidate, beta_min, beta_max, context.rng);
-        let start = context.search.eval(&candidate)?;
-        let cost = local.rvnd(
-            &mut candidate,
-            start,
-            context.strategy,
-            context.search,
-            context.pool,
-            context.rng,
-        )?;
-        if trajectory.accept(cost, current_cost) {
-            current_cost = cost;
-            current.copy_from_slice(&candidate);
+        let betas = (adapter.params()[0], adapter.params()[1]);
+        context.shake_from(&trajectory.keys, &mut candidate, betas);
+        let cost = context.descend(&mut local, &mut candidate)?;
+        let epoch_best = trajectory.best_cost;
+        if acceptance.accept(cost, trajectory.cost) {
+            trajectory.replace(&candidate, cost);
         }
-        let epoch_best = best_cost;
-        let mut incumbent = IlsIncumbent {
-            current: &mut current,
-            current_cost: &mut current_cost,
-            best: &mut best,
-            best_cost: &mut best_cost,
-        };
-        update_ils_incumbent(&mut local, &candidate, cost, &mut incumbent, context)?;
-        adapter.finish_epoch(epoch_best, best_cost, cost);
+        trajectory.settle(cost < epoch_best, &mut local, context)?;
+        adapter.finish_epoch(epoch_best, trajectory.best_cost, cost);
     }
-}
-
-/// Mutable current and best ILS incumbents updated after each RVND descent.
-struct IlsIncumbent<'a> {
-    current: &'a mut [f64],
-    current_cost: &'a mut f64,
-    best: &'a mut [f64],
-    best_cost: &'a mut f64,
-}
-
-/// Publishes strict ILS improvements and runs gated Nelder-Mead exchange when enabled.
-fn update_ils_incumbent(
-    local: &mut LocalSearch,
-    candidate: &[f64],
-    cost: f64,
-    incumbent: &mut IlsIncumbent<'_>,
-    context: &mut Context<'_, '_>,
-) -> Result<(), Stop> {
-    let improved = cost < *incumbent.best_cost;
-    if improved {
-        *incumbent.best_cost = cost;
-        incumbent.best.copy_from_slice(candidate);
-        context.publish(*incumbent.best_cost, incumbent.best);
-    }
-    if context.exchange_incumbent(
-        local.nelder_mead_mut(),
-        incumbent.current,
-        (incumbent.current_cost, incumbent.best_cost),
-        improved,
-    )? {
-        incumbent.best.copy_from_slice(incumbent.current);
-    }
-    Ok(())
 }

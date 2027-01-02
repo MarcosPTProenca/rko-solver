@@ -24,7 +24,7 @@
 //! - Input: a key slice whose length equals the city count.
 //! - Output: the tour length as a finite `f64`.
 
-use crate::problem::{Incremental, InstanceError, Problem};
+use crate::problem::{Incremental, InstanceError, Problem, Tokens};
 
 thread_local! {
     static TOUR_ORDER: std::cell::RefCell<Vec<u32>> = const { std::cell::RefCell::new(Vec::new()) };
@@ -56,22 +56,11 @@ impl Tsp {
 
     /// Parses the city count followed by one `x y` pair per city.
     pub fn parse(text: &str) -> Result<Self, InstanceError> {
-        let mut tokens = text.split_whitespace();
-        let count: usize = tokens
-            .next()
-            .ok_or(InstanceError::Truncated)?
-            .parse()
-            .map_err(|_| InstanceError::Malformed("city count".to_owned()))?;
+        let mut tokens = Tokens::new(text);
+        let count = tokens.count("city count")?;
         let mut coordinates = Vec::with_capacity(count);
         for _ in 0..count {
-            let mut coordinate = [0.0_f64; 2];
-            for slot in &mut coordinate {
-                let token = tokens.next().ok_or(InstanceError::Truncated)?;
-                *slot = token
-                    .parse()
-                    .map_err(|_| InstanceError::Malformed(token.to_owned()))?;
-            }
-            coordinates.push((coordinate[0], coordinate[1]));
+            coordinates.push((tokens.number()?, tokens.number()?));
         }
         Ok(Self::new(&coordinates))
     }
@@ -146,6 +135,22 @@ impl TourState<'_> {
             self.position[city as usize] = place;
         }
         self.cost = self.problem.tour_length(&self.order);
+    }
+
+    /// Tour positions exchanged by `changes`, or `None` unless they swap two different keys
+    /// exactly.
+    fn exchanged_positions(
+        &self,
+        keys: &[f64],
+        changes: &[(usize, f64)],
+    ) -> Option<(usize, usize)> {
+        let &[(i, vi), (j, vj)] = changes else {
+            return None;
+        };
+        let exchange = i != j && vi == keys[j] && vj == keys[i] && keys[i] != keys[j];
+        exchange
+            .then(|| self.exact_swap_positions(keys, i, j))
+            .flatten()
     }
 
     fn exact_swap_positions(&self, keys: &[f64], i: usize, j: usize) -> Option<(usize, usize)> {
@@ -228,28 +233,18 @@ impl Incremental for TourState<'_> {
     }
 
     fn commit(&mut self, keys: &[f64], changes: &[(usize, f64)]) {
-        match changes {
-            [(i, vi), (j, vj)]
-                if i != j
-                    && *vi == keys[*j]
-                    && *vj == keys[*i]
-                    && keys[*i] != keys[*j]
-                    && self.exact_swap_positions(keys, *i, *j).is_some() =>
-            {
-                let (p, q) = self.exact_swap_positions(keys, *i, *j).unwrap_or((0, 0));
-                self.cost += self.swap_delta(p, q);
-                self.order.swap(p, q);
-                self.position[self.order[p] as usize] = p;
-                self.position[self.order[q] as usize] = q;
-            }
-            _ => {
-                let mut moved = keys.to_vec();
-                for &(index, value) in changes {
-                    moved[index] = value;
-                }
-                self.rebuild(&moved);
-            }
+        if let Some((p, q)) = self.exchanged_positions(keys, changes) {
+            self.cost += self.swap_delta(p, q);
+            self.order.swap(p, q);
+            self.position[self.order[p] as usize] = p;
+            self.position[self.order[q] as usize] = q;
+            return;
         }
+        let mut moved = keys.to_vec();
+        for &(index, value) in changes {
+            moved[index] = value;
+        }
+        self.rebuild(&moved);
     }
 }
 
