@@ -661,40 +661,80 @@ fn execute_mode(
         return run_portfolio(problem, specs, config)
             .map_err(|err| format!("solver failed: {err}"));
     }
+    let started = Instant::now();
+    let workers = args.threads.clamp(1, specs.len());
+    let outcomes = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|worker| {
+                scope.spawn(move || run_independent_worker(problem, args, specs, config, worker))
+            })
+            .collect();
+        handles
+            .into_iter()
+            .map(|handle| {
+                handle
+                    .join()
+                    .map_err(|_| "an independent worker panicked".to_owned())?
+            })
+            .collect::<Result<Vec<_>, String>>()
+    })?;
+    let mut indexed: Vec<(usize, PortfolioResult)> = outcomes.into_iter().flatten().collect();
+    indexed.sort_by_key(|(index, _)| *index);
     let mut best_cost = f64::INFINITY;
     let mut best_keys = Vec::new();
     let mut reports = Vec::with_capacity(specs.len());
-    let mut total_elapsed = 0.0;
-    let per_time = if args.time_limit.is_some() {
-        config.time_limit / specs.len() as f64
-    } else {
-        config.time_limit
-    };
-    for (idx, spec) in specs.iter().enumerate() {
-        let mut per_cfg = config.clone();
-        per_cfg.seed = config.seed.wrapping_add(idx as u64);
-        per_cfg.time_limit = per_time;
-        per_cfg.threads = Some(1);
-        let sub = run_portfolio(problem, std::slice::from_ref(spec), &per_cfg)
-            .map_err(|err| format!("independent solver failed: {err}"))?;
+    for (_, sub) in indexed {
         if sub.best_cost < best_cost {
             best_cost = sub.best_cost;
             best_keys = sub.best_keys;
         }
-        total_elapsed += sub.elapsed;
         reports.extend(sub.reports);
     }
     Ok(PortfolioResult {
         best_keys,
         best_cost,
         reports,
-        elapsed: total_elapsed,
-        workers: 1,
+        elapsed: started.elapsed().as_secs_f64(),
+        workers,
         initialization: None,
         pool_credit: None,
         restart_archive: None,
         cycles: 1,
     })
+}
+
+/// Runs the searches of one worker without sharing: each has its own pool, and the worker takes
+/// every `workers`-th spec and splits the time limit evenly, as the cooperative engine assigns them.
+/// Path-relinking options reach only the IPR search, because the engine rejects them elsewhere.
+fn run_independent_worker(
+    problem: &dyn Problem,
+    args: &Args,
+    specs: &[Spec],
+    config: &Config,
+    worker: usize,
+) -> Result<Vec<(usize, PortfolioResult)>, String> {
+    let workers = args.threads.clamp(1, specs.len());
+    let assigned: Vec<usize> = (worker..specs.len()).step_by(workers).collect();
+    let share = if args.time_limit.is_some() {
+        config.time_limit / assigned.len() as f64
+    } else {
+        config.time_limit
+    };
+    assigned
+        .into_iter()
+        .map(|index| {
+            let mut isolated = config.clone();
+            isolated.seed = config.seed.wrapping_add(index as u64);
+            isolated.time_limit = share;
+            isolated.threads = Some(1);
+            if specs[index].algorithm != Algorithm::Ipr {
+                isolated.ipr_options = IprOptions::default();
+            }
+            run_portfolio(problem, std::slice::from_ref(&specs[index]), &isolated)
+                .map(|result| (index, result))
+                .map_err(|err| format!("independent solver failed: {err}"))
+        })
+        .collect()
 }
 
 fn anytime_json(result: &PortfolioResult) -> String {
@@ -996,5 +1036,55 @@ mod tests {
         let (cfg, _) = build_config(&args, 10, 50).expect("DE config");
         assert!(cfg.de_options.metropolis && cfg.de_options.best_refinement);
         assert!(apply_flag(&mut args, "--de-metropolis", "maybe").is_err());
+    }
+
+    struct Ordering;
+
+    impl Problem for Ordering {
+        fn dimension(&self) -> usize {
+            12
+        }
+
+        fn evaluate(&self, keys: &[f64]) -> f64 {
+            keys.windows(2).map(|pair| (pair[0] - pair[1]).abs()).sum()
+        }
+    }
+
+    #[test]
+    fn independent_mode_matches_across_threads_and_spends_the_exact_budget() {
+        let mut args = sample_args("independent");
+        args.total_evaluations = Some(10_000);
+        let specs = build_specs(&args).expect("portfolio");
+        let run = |threads: usize| {
+            let mut local = sample_args("independent");
+            local.total_evaluations = Some(10_000);
+            local.threads = threads;
+            apply_flag(&mut local, "--ipr-strategy", "online").expect("online IPR");
+            let (config, _) = build_config(&local, specs.len(), 12).expect("config");
+            execute_mode(&Ordering, &local, &specs, &config).expect("independent run")
+        };
+        let (single, four) = (run(1), run(4));
+        assert_eq!((single.workers, four.workers), (1, 4));
+        assert_eq!(single.best_cost.to_bits(), four.best_cost.to_bits());
+        assert_eq!(single.best_keys, four.best_keys);
+        for result in [&single, &four] {
+            let names: Vec<_> = result.reports.iter().map(|r| r.algorithm).collect();
+            let expected: Vec<_> = specs.iter().map(|s| s.algorithm.name()).collect();
+            assert_eq!(names, expected);
+            assert!(result.reports.iter().all(|r| r.evaluations == 1_000));
+        }
+    }
+
+    #[test]
+    fn independent_mode_uses_the_whole_time_limit_on_every_worker() {
+        let mut args = sample_args("independent");
+        args.total_evaluations = None;
+        args.time_limit = Some(0.2);
+        args.threads = 4;
+        let specs = build_specs(&args).expect("portfolio");
+        let (config, _) = build_config(&args, specs.len(), 12).expect("config");
+        let result = execute_mode(&Ordering, &args, &specs, &config).expect("independent run");
+        let four_core_time: f64 = result.reports.iter().map(|r| r.elapsed).sum();
+        assert!(four_core_time > 0.7, "searches used {four_core_time} s");
     }
 }
