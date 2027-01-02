@@ -5,12 +5,17 @@ fn fixture() -> Knapsack {
     Knapsack::new(&[10, 20, 30], &[5, 6, 7], 12)
 }
 
+/// Starts a search with a deadline that no test reaches.
+fn open<'a>(problem: &'a dyn Problem, cancel: &'a AtomicBool) -> Search<'a> {
+    let now = Instant::now();
+    Search::new(problem, cancel, now, now + Duration::from_secs(5), 0)
+}
+
 #[test]
 fn tracks_best_and_counts() {
     let problem = fixture();
     let cancel = AtomicBool::new(false);
-    let now = Instant::now();
-    let mut search = Search::new(&problem, &cancel, now, now + Duration::from_secs(5), 0);
+    let mut search = open(&problem, &cancel);
     assert_eq!(search.eval(&[0.9, 0.1, 0.1]).unwrap(), -10.0);
     assert_eq!(search.eval(&[0.9, 0.9, 0.1]).unwrap(), -30.0);
     assert_eq!(search.eval(&[0.1, 0.1, 0.1]).unwrap(), 0.0);
@@ -60,8 +65,7 @@ fn first_evaluation_survives_expired_deadline() {
 fn cancellation_is_immediate() {
     let problem = fixture();
     let cancel = AtomicBool::new(true);
-    let now = Instant::now();
-    let mut search = Search::new(&problem, &cancel, now, now + Duration::from_secs(5), 0);
+    let mut search = open(&problem, &cancel);
     assert_eq!(search.eval(&[0.9, 0.1, 0.1]), Err(Stop::Cancelled));
 }
 
@@ -101,9 +105,7 @@ fn probe_matches_eval_with_and_without_incremental_state() {
 fn evaluation_limit_is_exact_for_eval_probe_and_check() {
     let problem = fixture();
     let cancel = AtomicBool::new(false);
-    let now = Instant::now();
-    let mut search = Search::new(&problem, &cancel, now, now + Duration::from_secs(5), 0)
-        .with_max_evaluations(3);
+    let mut search = open(&problem, &cancel).with_max_evaluations(3);
     let mut keys = vec![0.9, 0.9, 0.1];
     assert!(search.eval(&keys).is_ok());
     assert!(search.probe(&mut keys, &[(2, 0.8)]).is_ok());
@@ -120,9 +122,7 @@ fn evaluation_limit_is_exact_for_eval_probe_and_check() {
 fn a_zero_limit_is_raised_to_one_and_cancellation_wins() {
     let problem = fixture();
     let cancel = AtomicBool::new(false);
-    let now = Instant::now();
-    let mut search = Search::new(&problem, &cancel, now, now + Duration::from_secs(5), 0)
-        .with_max_evaluations(0);
+    let mut search = open(&problem, &cancel).with_max_evaluations(0);
     assert!(search.eval(&[0.9, 0.1, 0.1]).is_ok());
     assert_eq!(search.eval(&[0.9, 0.1, 0.1]), Err(Stop::MaxEvaluations));
     cancel.store(true, Ordering::Relaxed);
@@ -134,9 +134,7 @@ fn a_block_is_truncated_at_the_limit_and_reports_the_stop() {
     use crate::problem::test_support::BatchKnapsack;
     let problem = BatchKnapsack::new(fixture(), 4);
     let cancel = AtomicBool::new(false);
-    let now = Instant::now();
-    let mut search = Search::new(&problem, &cancel, now, now + Duration::from_secs(5), 0)
-        .with_max_evaluations(6);
+    let mut search = open(&problem, &cancel).with_max_evaluations(6);
     let rows = [0.9, 0.1, 0.1, 0.9, 0.9, 0.1, 0.1, 0.1, 0.1, 0.1, 0.9, 0.9];
     let mut out = [0.0; 4];
     assert!(search.eval_batch(&rows, &mut out).is_ok());

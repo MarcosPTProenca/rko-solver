@@ -109,6 +109,33 @@ impl std::error::Error for InstanceError {}
 
 pub use crate::tsp::Tsp;
 
+/// Reader of the whitespace-separated numbers of an instance file.
+pub(crate) struct Tokens<'a>(std::str::SplitWhitespace<'a>);
+
+impl<'a> Tokens<'a> {
+    /// Starts at the first token of `text`.
+    pub(crate) fn new(text: &'a str) -> Self {
+        Self(text.split_whitespace())
+    }
+
+    /// Reads the leading element count, called `name` when it is malformed.
+    pub(crate) fn count(&mut self, name: &str) -> Result<usize, InstanceError> {
+        self.0
+            .next()
+            .ok_or(InstanceError::Truncated)?
+            .parse()
+            .map_err(|_| InstanceError::Malformed(name.to_owned()))
+    }
+
+    /// Reads the next real number.
+    pub(crate) fn number(&mut self) -> Result<f64, InstanceError> {
+        let token = self.0.next().ok_or(InstanceError::Truncated)?;
+        token
+            .parse()
+            .map_err(|_| InstanceError::Malformed(token.to_owned()))
+    }
+}
+
 /// Shifted Rastrigin function over `[-5.12, 5.12)^n` decoded linearly from the keys.
 ///
 /// The global minimum is 0 at the shift vector; the landscape is highly multimodal.
@@ -126,21 +153,11 @@ impl Rastrigin {
 
     /// Parses the dimension followed by one shift per coordinate.
     pub fn parse(text: &str) -> Result<Self, InstanceError> {
-        let mut tokens = text.split_whitespace();
-        let count: usize = tokens
-            .next()
-            .ok_or(InstanceError::Truncated)?
-            .parse()
-            .map_err(|_| InstanceError::Malformed("dimension".to_owned()))?;
-        let mut shifts = Vec::with_capacity(count);
-        for _ in 0..count {
-            let token = tokens.next().ok_or(InstanceError::Truncated)?;
-            shifts.push(
-                token
-                    .parse()
-                    .map_err(|_| InstanceError::Malformed(token.to_owned()))?,
-            );
-        }
+        let mut tokens = Tokens::new(text);
+        let count = tokens.count("dimension")?;
+        let shifts = (0..count)
+            .map(|_| tokens.number())
+            .collect::<Result<_, _>>()?;
         Ok(Self::new(shifts))
     }
 }
@@ -307,6 +324,32 @@ pub(crate) mod test_support {
 
         fn batch_size(&self) -> usize {
             self.size
+        }
+    }
+
+    /// Six-key problem that keeps every evaluated vector, for tests only.
+    pub(crate) struct Recorder {
+        pub(crate) seen: std::sync::Mutex<Vec<Vec<f64>>>,
+        cost: fn(&[f64]) -> f64,
+    }
+
+    impl Recorder {
+        pub(crate) fn new(cost: fn(&[f64]) -> f64) -> Self {
+            Self {
+                seen: std::sync::Mutex::new(Vec::new()),
+                cost,
+            }
+        }
+    }
+
+    impl Problem for Recorder {
+        fn dimension(&self) -> usize {
+            6
+        }
+
+        fn evaluate(&self, keys: &[f64]) -> f64 {
+            self.seen.lock().unwrap().push(keys.to_vec());
+            (self.cost)(keys)
         }
     }
 

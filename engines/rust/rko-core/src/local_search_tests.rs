@@ -85,76 +85,91 @@ fn sweeps_return_consistent_costs_for_both_strategies() {
     }
 }
 
+/// Scores a random vector drawn from `seed`, improves it with `improve` and returns the keys,
+/// their cost and the evaluations used.
+fn improved_start(
+    target: &dyn Problem,
+    seed: u64,
+    improve: impl FnOnce(
+        &mut LocalSearch,
+        &mut [f64],
+        f64,
+        &mut Search<'_>,
+        &mut Rng,
+    ) -> Result<f64, Stop>,
+) -> (Vec<f64>, f64, u64) {
+    let cancel = AtomicBool::new(false);
+    let now = Instant::now();
+    let mut search = Search::new(target, &cancel, now, now + Duration::from_secs(30), 0);
+    let mut rng = Rng::new(seed);
+    let mut keys = vec![0.0; 30];
+    random_keys(&mut keys, &mut rng);
+    let start = search.eval(&keys).unwrap();
+    let mut local = LocalSearch::new();
+    let cost = improve(&mut local, &mut keys, start, &mut search, &mut rng).unwrap();
+    (keys, cost, search.evaluations())
+}
+
 #[test]
 fn incremental_and_plain_evaluation_follow_identical_trajectories() {
     use crate::problem::test_support::DeltaKnapsack;
     let slow = problem();
     let fast = DeltaKnapsack(slow.clone());
-    let cancel = AtomicBool::new(false);
     for strategy in [1, 2] {
-        let mut outcomes = Vec::new();
-        for incremental in [true, false] {
-            let target: &dyn Problem = if incremental { &fast } else { &slow };
-            let now = Instant::now();
-            let mut search = Search::new(target, &cancel, now, now + Duration::from_secs(30), 0);
-            let pool = Pool::new(5);
-            let mut rng = Rng::new(21);
-            let mut local = LocalSearch::new();
-            let mut keys = vec![0.0; 30];
-            random_keys(&mut keys, &mut rng);
-            let start = search.eval(&keys).unwrap();
-            let cost = local
-                .rvnd(&mut keys, start, strategy, &mut search, &pool, &mut rng)
-                .unwrap();
-            assert_eq!(search.is_incremental(), incremental);
-            outcomes.push((keys, cost, search.evaluations()));
-        }
-        assert_eq!(outcomes[0], outcomes[1], "strategy {strategy}");
+        let descend = |target: &dyn Problem, incremental: bool| {
+            improved_start(target, 21, |local, keys, start, search, rng| {
+                let cost = local.rvnd(keys, start, strategy, search, &Pool::new(5), rng);
+                assert_eq!(search.is_incremental(), incremental);
+                cost
+            })
+        };
+        assert_eq!(
+            descend(&fast, true),
+            descend(&slow, false),
+            "strategy {strategy}"
+        );
     }
+}
+
+/// Checks that one sweep scored in blocks of `size` ends where the scalar sweep ends.
+fn check_batched_sweep(kind: u64, strategy: u8, size: usize) {
+    use crate::problem::test_support::BatchKnapsack;
+    use std::sync::atomic::Ordering;
+    let batched = BatchKnapsack::new(problem(), size);
+    let sweep = |target: &dyn Problem| {
+        improved_start(
+            target,
+            99 + kind,
+            |local, keys, start, search, rng| match kind {
+                0 => local.swap(keys, start, strategy, search, rng),
+                1 => local.mirror(keys, start, strategy, search, rng),
+                _ => local.farey(keys, start, strategy, search, rng),
+            },
+        )
+    };
+    let (keys, cost, evaluations) = sweep(&problem());
+    let (batched_keys, batched_cost, batched_evaluations) = sweep(&batched);
+    assert_eq!(
+        (batched_keys, batched_cost),
+        (keys, cost),
+        "kind {kind} strategy {strategy} block {size}"
+    );
+    assert!(batched_evaluations >= evaluations);
+    assert!(
+        strategy == 1 || batched_evaluations == evaluations,
+        "fixed base wastes nothing"
+    );
+    let calls = batched.calls.load(Ordering::Relaxed);
+    assert!(calls > 0);
+    assert!(batched.rows.load(Ordering::Relaxed) > calls);
 }
 
 #[test]
 fn batched_sweeps_reproduce_the_scalar_trajectory() {
-    use crate::problem::test_support::BatchKnapsack;
-    use std::sync::atomic::Ordering;
-    let scalar = problem();
-    let cancel = AtomicBool::new(false);
     for strategy in [1, 2] {
         for size in [2, 7, 64] {
             for kind in 0..3 {
-                let batched = BatchKnapsack::new(scalar.clone(), size);
-                let mut outcomes = Vec::new();
-                for use_batch in [false, true] {
-                    let target: &dyn Problem = if use_batch { &batched } else { &scalar };
-                    let now = Instant::now();
-                    let mut search =
-                        Search::new(target, &cancel, now, now + Duration::from_secs(30), 0);
-                    let mut rng = Rng::new(99 + kind);
-                    let mut local = LocalSearch::new();
-                    let mut keys = vec![0.0; 30];
-                    random_keys(&mut keys, &mut rng);
-                    let start = search.eval(&keys).unwrap();
-                    let cost = match kind {
-                        0 => local.swap(&mut keys, start, strategy, &mut search, &mut rng),
-                        1 => local.mirror(&mut keys, start, strategy, &mut search, &mut rng),
-                        _ => local.farey(&mut keys, start, strategy, &mut search, &mut rng),
-                    }
-                    .unwrap();
-                    outcomes.push((keys, cost, search.evaluations()));
-                }
-                assert_eq!(
-                    (&outcomes[0].0, outcomes[0].1),
-                    (&outcomes[1].0, outcomes[1].1),
-                    "kind {kind} strategy {strategy} block {size}"
-                );
-                assert!(outcomes[1].2 >= outcomes[0].2);
-                if strategy == 2 {
-                    assert_eq!(outcomes[1].2, outcomes[0].2, "fixed base wastes nothing");
-                }
-                assert!(batched.calls.load(Ordering::Relaxed) > 0);
-                assert!(
-                    batched.rows.load(Ordering::Relaxed) > batched.calls.load(Ordering::Relaxed)
-                );
+                check_batched_sweep(kind, strategy, size);
             }
         }
     }
@@ -162,22 +177,8 @@ fn batched_sweeps_reproduce_the_scalar_trajectory() {
 
 #[test]
 fn descent_tries_cheap_neighborhoods_first_and_swap_last() {
-    use std::sync::Mutex;
-    struct Recorder {
-        seen: Mutex<Vec<Vec<f64>>>,
-    }
-    impl Problem for Recorder {
-        fn dimension(&self) -> usize {
-            6
-        }
-        fn evaluate(&self, keys: &[f64]) -> f64 {
-            self.seen.lock().unwrap().push(keys.to_vec());
-            1.0
-        }
-    }
-    let problem = Recorder {
-        seen: Mutex::new(Vec::new()),
-    };
+    use crate::problem::test_support::Recorder;
+    let problem = Recorder::new(|_| 1.0);
     let cancel = AtomicBool::new(false);
     let now = Instant::now();
     let mut search = Search::new(&problem, &cancel, now, now + Duration::from_secs(30), 0);
