@@ -63,9 +63,7 @@ fn build(repository: &Repository) -> Result<Option<String>> {
 pub fn stage(repository: &Repository) -> Result<Vec<String>> {
     let navigation = repository.read(NAVIGATION)?;
     let pages = listed(&navigation);
-    if let Some(path) = unlisted(repository, &pages)? {
-        return Err(format!("{path} is missing from {NAVIGATION}").into());
-    }
+    require_listed(repository, &pages)?;
     let target = repository.root.join(STAGE);
     if target.exists() {
         std::fs::remove_dir_all(&target)?;
@@ -85,13 +83,16 @@ fn write_pages(repository: &Repository, target: &Path, pages: &[String]) -> Resu
     Ok(())
 }
 
-fn unlisted(repository: &Repository, pages: &[String]) -> Result<Option<String>> {
+fn require_listed(repository: &Repository, pages: &[String]) -> Result<()> {
     let tracked = repository.git(&["ls-files", "--", "docs/*.md"])?;
     let is_listed = |path: &str| pages.iter().any(|page| path == format!("docs/{page}"));
-    let found = tracked.lines().find(|path| {
+    let missing = tracked.lines().find(|path| {
         *path != NAVIGATION && !is_listed(path) && repository.root.join(path).is_file()
     });
-    Ok(found.map(str::to_string))
+    match missing {
+        Some(path) => Err(format!("{path} is missing from {NAVIGATION}").into()),
+        None => Ok(()),
+    }
 }
 
 /// List the pages of a navigation file.
