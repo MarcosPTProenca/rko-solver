@@ -60,6 +60,7 @@ equal\_wall & de\_vs\_pso & qap & 19/0/11 & +1.680 & [-0.793, +4.015] & 0.2005 &
   \item The mixed-strategy probability is fixed at 0.5, so pure rand/1 and pure current-to-best/1 are not isolated.
   \item No comparison against the pinned upstream RKO C++ 3.0 reference (\#275).
   \item Sign-test $p$-values are uncorrected across cells.
+  \item BRKGA and PSO run their default Nelder-Mead refinement and greedy DE runs no local search, so \texttt{de\_vs\_brkga} and \texttt{de\_vs\_pso} compare whole methods as configured and do not isolate differential evolution.
   \item DE stays opt-in and outside the default portfolio pending \#115.
 \end{itemize}
 \section*{Per-instance wins/ties/losses}

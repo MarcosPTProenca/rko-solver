@@ -96,6 +96,9 @@ DE_TEXT = ReportText(
         "current-to-best/1 are not isolated.",
         "No comparison against the pinned upstream RKO C++ 3.0 reference (\\#275).",
         "Sign-test $p$-values are uncorrected across cells.",
+        "BRKGA and PSO run their default Nelder-Mead refinement and greedy DE runs no "
+        "local search, so \\texttt{de\\_vs\\_brkga} and \\texttt{de\\_vs\\_pso} compare whole "
+        "methods as configured and do not isolate differential evolution.",
         "DE stays opt-in and outside the default portfolio pending \\#115.",
     ),
     svg_title="RKO #279/#248 DE: mean relative gain, 95% bootstrap CI (+/-8% axis)",
